@@ -2,3 +2,5 @@
 Ветка codex/abyss-first-world от 2adde49. TASK-000 начата. Добавлены AGENTS.md, .gitignore и этот файл. Godot 4.7.2 stable доступен. Проверок игры ещё нет. Далее создать точку входа, конфигурацию, тест и пресеты экспорта.
 
 TASK-000. project.godot, main.*, modules/core/settings.gd, scripts/test.sh и tests/run.gd. Импорт и запуск headless успешны, 2 проверки настроек прошли. Далее экспорт и CI.
+
+Добавлены export_presets.cfg, icon.svg, scripts/export-android.sh, scripts/godot.sha512 и .github/workflows/build.yml. Пробный debug APK прошёл apksigner v2/v3. После диагностики добавлены значок и include_filter, Build Tools обновлены до 36. Финальный экспорт повторить после игры. Windows только по запросу, Actions не запускались. Далее генерация острова и тесты.
