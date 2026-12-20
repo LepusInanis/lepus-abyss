@@ -46,7 +46,7 @@ func run() -> void:
 	file.close()
 	check(slot.read_game() != null and slot.recovered, "recover backup")
 	file = FileAccess.open(slot.path, FileAccess.WRITE)
-	file.store_string('{"version":2,"generator":1}')
+	file.store_string('{"version":999,"generator":1}')
 	file.close()
 	check(slot.read_game() == null and slot.write(game) == ERR_UNAVAILABLE, "protect future saves")
 	DirAccess.remove_absolute(slot.path)

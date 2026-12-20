@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Settlement := preload("res://modules/game/settlement.gd")
+var site := Settlement.new()
 const Island := preload("res://modules/world/island.gd")
 const ITEMS := {"wood": "Дерево", "stone": "Камень"}
 const COST := {"wood": 2, "stone": 1}
@@ -25,7 +27,7 @@ func walk(axis: Vector2, delta: float) -> void:
 	direction = v.normalized()
 	var step := v * minf(delta, 0.05) * 3.7
 	for offset: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
-		if island.clear_at(position + offset, RADIUS):
+		if island.clear_at(position + offset, RADIUS) and not site.blocked(position + offset, RADIUS):
 			position += offset
 
 func nearest() -> String:
@@ -52,7 +54,7 @@ func gather() -> String:
 	return id
 
 func add_camp(p: Vector2) -> String:
-	if not island.clear_at(p, 1.0):
+	if not island.clear_at(p, 1.0) or site.closest(p, Settlement.PIECES.keys(), 2.2) >= 0:
 		return ""
 	for i in 8:
 		var h := island.ground(p + Vector2.RIGHT.rotated(TAU * i / 8) * 0.94)

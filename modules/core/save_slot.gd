@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 1
+const VERSION := 2
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -21,7 +21,7 @@ func write(game: Journey) -> Error:
 	var record := {
 		"version": VERSION, "generator": Journey.Island.VERSION, "seed": game.island.key,
 		"position": [game.position.x, game.position.y], "time": game.clock,
-		"items": game.inventory, "removed": game.removed, "camps": locations
+		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode()
 	}
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
@@ -73,7 +73,7 @@ func decode(source: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if d.version != VERSION or d.generator != Journey.Island.VERSION:
+	if (d.version != 1 and d.version != VERSION) or d.generator != Journey.Island.VERSION:
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -99,6 +99,8 @@ func decode(source: String) -> Journey:
 	for p: Variant in d.camps:
 		if not coords(p) or game.add_camp(Vector2(p[0], p[1])).is_empty():
 			return null
+	if d.version >= 2 and not game.site.restore(d.get("parts"), game.island, game.position):
+		return null
 	if not game.island.clear_at(game.position, Journey.RADIUS):
 		return null
 	return game
