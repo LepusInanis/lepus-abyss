@@ -22,3 +22,5 @@ tests/play.gd и scripts/test.sh. 20/20 интеграционных прове�
 THIRD_PARTY_NOTICES.md, main.gd и modules/ui/interface.gd предоставляют лицензии Godot офлайн. tests/play.gd 21/21. actionlint 1.7.9 без замечаний. Далее финальная проверка сборки.
 
 Импорт добавил .uid в modules/{art,core,game,ui,world} и tests/. На c7984fb полный scripts/test.sh успешен (17 + 21). Собран debug APK, проверены подписи и содержимое. docs/GAME_DESIGN.md и docs/ROADMAP.md фиксируют границы прототипа. Далее финальные инструкции и PR.
+
+Проверка 0cb67eb из чистого git archive с пустым профилем Godot прошла (38 проверок, APK подписан). Обновлены README, docs/ARCHITECTURE.md, docs/DECISIONS.md и docs/screenshots/. Далее зафиксировать проверку, задачи и инструкции передачи.
