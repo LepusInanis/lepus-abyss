@@ -8,3 +8,5 @@ TASK-000. project.godot, main.*, modules/core/settings.gd, scripts/test.sh и te
 TASK-001. modules/world/island.gd и tests/run.gd. 8/8 headless, включая порядок чанков и коллизии. Далее отрисовка и интерфейс ресурсов.
 
 Временные модели в modules/art/ и контракт docs/ARCHITECTURE.md. Проверен синтаксис field_kit.gd. Следом подключить к сцене, проверить кадр.
+
+Домен TASK-002 готов до подключения UI. modules/game/journey.gd, modules/core/save_slot.gd и tests/run.gd. 17/17 проверок, включая полный цикл, повреждение файла и защиту будущей версии. Далее подключить мир и управление к этим данным.

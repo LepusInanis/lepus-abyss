@@ -1,0 +1,76 @@
+extends RefCounted
+
+const Island := preload("res://modules/world/island.gd")
+const ITEMS := {"wood": "Дерево", "stone": "Камень"}
+const COST := {"wood": 2, "stone": 1}
+const RADIUS := 0.29
+const REACH := 2.25
+var island: Island
+var position := Vector2.ZERO
+var direction := Vector2(0.707, 0.707)
+var clock: float = 0.36
+var inventory: Dictionary = {"wood": 0, "stone": 0}
+var removed: Array[String] = []
+var camps: Array[Vector2] = []
+
+func _init(world_key: String) -> void:
+	island = Island.new(world_key)
+	island.populate()
+
+func walk(axis: Vector2, delta: float) -> void:
+	# Camera right (+X, -Z) and down (+X, +Z). Bounded steps prevent tunneling.
+	if axis.is_zero_approx():
+		return
+	var v := axis.limit_length().rotated(-PI / 4)
+	direction = v.normalized()
+	var step := v * minf(delta, 0.05) * 3.7
+	for offset: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
+		if island.clear_at(position + offset, RADIUS):
+			position += offset
+
+func nearest() -> String:
+	var distance := REACH
+	var result := ""
+	for id in island.objects:
+		var obj := island.objects[id]
+		if obj.kind == "camp":
+			continue
+		var d := position.distance_to(obj.at)
+		if d < distance or (is_equal_approx(d, distance) and id < result):
+			result = id
+			distance = d
+	return result
+
+func gather() -> String:
+	var id := nearest()
+	if not id.is_empty():
+		var tree: bool = island.objects[id].kind == "tree"
+		var item := "wood" if tree else "stone"
+		inventory[item] += 2 if tree else 1
+		removed.append(id)
+		island.objects.erase(id)
+	return id
+
+func add_camp(p: Vector2) -> String:
+	if not island.clear_at(p, 1.0):
+		return ""
+	for i in 8:
+		var h := island.ground(p + Vector2.RIGHT.rotated(TAU * i / 8) * 0.94)
+		if h < Island.SHORE or absf(h - island.ground(p)) > 0.21:
+			return ""
+	var id := "camp%d" % camps.size()
+	camps.append(p)
+	island.objects[id] = {"kind": "camp", "at": p, "style": 0.0}
+	return id
+
+func build() -> String:
+	for item: String in COST:
+		if inventory[item] < COST[item]:
+			return ""
+	for i in 8:
+		var id := add_camp(position + direction.rotated(TAU * i / 8) * 1.65)
+		if not id.is_empty():
+			for item: String in COST:
+				inventory[item] -= COST[item]
+			return id
+	return ""
