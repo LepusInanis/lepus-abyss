@@ -3,7 +3,10 @@ extends RefCounted
 const Settlement := preload("res://modules/game/settlement.gd")
 var site := Settlement.new()
 const Island := preload("res://modules/world/island.gd")
-const ITEMS := {"wood": "Дерево", "stone": "Камень"}
+const Crafting := preload("res://modules/game/crafting.gd")
+const Data := Crafting.Data
+const ITEMS := Data.ITEMS
+var workshop := Crafting.new()
 const COST := {"wood": 2, "stone": 1}
 const RADIUS := 0.29
 const REACH := 2.25
@@ -48,7 +51,7 @@ func gather() -> String:
 	if not id.is_empty():
 		var tree: bool = island.objects[id].kind == "tree"
 		var item := "wood" if tree else "stone"
-		inventory[item] += 2 if tree else 1
+		inventory[item] += (2 if tree else 1) + workshop.wear("axe" if tree else "pick")
 		removed.append(id)
 		island.erase(id)
 	return id
@@ -76,3 +79,17 @@ func build() -> String:
 				inventory[item] -= COST[item]
 			return id
 	return ""
+
+func by_bench() -> bool:
+	return site.closest(position, ["bench"]) >= 0
+
+func by_fire() -> bool:
+	if site.closest(position, ["fire"]) >= 0:
+		return true
+	for p in camps:
+		if position.distance_to(p) < 2.5:
+			return true
+	return false
+
+func craft(key: String) -> String:
+	return workshop.craft(key, inventory, by_bench(), by_fire())

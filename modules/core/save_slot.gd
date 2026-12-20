@@ -21,7 +21,7 @@ func write(game: Journey) -> Error:
 	var record := {
 		"version": VERSION, "generator": Journey.Island.VERSION, "seed": game.island.key,
 		"position": [game.position.x, game.position.y], "time": game.clock,
-		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode()
+		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools
 	}
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
@@ -85,7 +85,11 @@ func decode(source: String) -> Journey:
 	if not d.removed is Array or not d.camps is Array or d.camps.size() > 576:
 		return null
 	var game := Journey.new(d.seed)
-	for key: String in Journey.ITEMS:
+	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {})):
+		return null
+	for key: String in d.items:
+		if not Journey.ITEMS.has(key):
+			return null
 		var count: Variant = d.items.get(key)
 		if not number(count) or count < 0 or count > 100000 or floorf(count) != count:
 			return null

@@ -26,6 +26,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	buildings()
+	crafting()
 	print("%d phase checks, %d failures" % [checks, errors])
 	quit(1 if errors else 0)
 
@@ -60,3 +61,24 @@ func buildings() -> void:
 	check(s.dismantle(5, bag) == "" and bag.wood == wood + 1, "partial refund")
 	check(s.place(world, game.position, bag, "wall", Vector2.DOWN, 0) != "", "reject overlap")
 	check(Site.align("fire", Vector2(0.5,1), 0, true).x == 0.5, "free prop")
+
+func crafting() -> void:
+	var g := Journey.new("Кедр")
+	g.inventory.wood = 25
+	g.inventory.stone = 8
+	check(g.craft("board") != "" and g.inventory.wood == 25, "bench required")
+	g.site.add("bench", Vector2(-1,1), 0)
+	check(g.craft("board") == "" and g.inventory.board == 2, "saw boards")
+	check(g.craft("axe0") == "" and g.craft("axe0") != "", "prevent waste")
+	check(g.craft("axe2") == "" and g.craft("axe1") != "", "upgrade only")
+	var start: int = g.inventory.wood
+	g.gather()
+	check(g.inventory.wood == start + 5 and g.workshop.tools.axe.left == 35, "quality and wear")
+	for tool: String in ["rod", "hoe", "pick", "spade"]:
+		check(g.craft(tool + "0") == "", tool)
+	var loaded := roundtrip(g)
+	if loaded:
+		check(loaded.workshop.tools == g.workshop.tools, "tools persisted")
+	for i in 8:
+		g.workshop.wear("pick")
+	check(g.workshop.grade("pick") < 0, "tool breaks")

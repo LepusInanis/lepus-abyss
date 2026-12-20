@@ -170,12 +170,13 @@ func command(action: String) -> void:
 func interact(action: String) -> void:
 	if action == "collect":
 		var wood: int = game.inventory.wood
+		var stone: int = game.inventory.stone
 		var id := game.gather()
 		if id.is_empty():
 			toast("Подойдите к дереву или валуну")
 			return
 		scene.remove_model(id)
-		toast("Дерево   +2" if game.inventory.wood > wood else "Камень   +1")
+		toast("Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone))
 	else:
 		var id := game.build()
 		if id.is_empty():
@@ -293,6 +294,8 @@ func book_action(action: String) -> void:
 			ui.place_mode(build_kind)
 			refresh_ghost()
 			return
+		"craft":
+			note = game.craft(ui.selected)
 		"salvage":
 			note = site.dismantle(site.closest(game.position, [ui.selected]), game.inventory)
 		"toggle":

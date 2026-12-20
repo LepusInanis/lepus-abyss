@@ -1,0 +1,30 @@
+extends RefCounted
+
+const ITEMS := {
+	"wood":"Дерево", "stone":"Камень", "board":"Брус", "fiber":"Шнур",
+	"bait":"Наживка"
+}
+const TOOLS := {"axe":"Топор", "pick":"Кирка", "spade":"Лопата", "hoe":"Мотыга", "rod":"Удочка"}
+# Material determines lifetime and yield bonus.
+const GRADES := [
+	{"name":"Деревянный", "uses":8, "bonus":1, "extra":{}},
+	{"name":"Каменный", "uses":18, "bonus":2, "extra":{"stone":1}},
+	{"name":"Усиленный", "uses":36, "bonus":3, "extra":{"board":1,"stone":1}}
+]
+const STATIONS := {"hand":"Вручную", "bench":"У верстака", "fire":"У костра или лагеря"}
+# Inputs, production station, output stack, quantity.
+const RECIPES := {
+	"board":[{"wood":2},"bench","board",2],
+	"fiber":[{"wood":1},"hand","fiber",3],
+	"bait":[{"fiber":1},"hand","bait",4]
+}
+
+static func recipes() -> Dictionary:
+	var result := RECIPES.duplicate(true)
+	for tool: String in TOOLS:
+		for grade in GRADES.size():
+			var cost: Dictionary = GRADES[grade].extra.duplicate()
+			cost["wood"] = 1
+			var key := tool + str(grade)
+			result[key] = [cost,"bench" if grade == 2 else "hand",tool,1,grade]
+	return result

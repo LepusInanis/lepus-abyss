@@ -9,7 +9,7 @@ var panel: Panel
 var details: Label
 var primary: Button
 var mode: Button
-var tabs := {"pack":"Рюкзак", "build":"Стройка"}
+var tabs := {"pack":"Рюкзак", "build":"Стройка", "craft":"Ремесло"}
 
 func open_book(game: Journey, tab: String, pick: String = "", note: String = "") -> void:
 	if page != tab or pick == "":
@@ -43,6 +43,7 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	match page:
 		"pack": inventory_page(game)
 		"build": construction_page(game)
+		"craft": craft_page(game)
 	scroll.set_deferred("scroll_vertical", scroll_y)
 	var status := text(panel, note if note else "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone], Rect2(15,489,944,44), 19, GOLD)
 	status.clip_text = true
@@ -69,11 +70,24 @@ func act(title: String, action: String, row: int = 0, col: int = -1, enabled: bo
 
 func inventory_page(game: Journey) -> void:
 	var names := {"camp":"Лагерь", "storage":"Сундук", "gate":"Дверь"}
+	for item: String in game.inventory:
+		if game.inventory[item] > 0:
+			names[item] = "%s  ×%d" % [Journey.ITEMS[item],game.inventory[item]]
+	for item: String in game.workshop.tools:
+		names[item] = "%s  ·  %d" % [Journey.Data.TOOLS[item],game.workshop.tools[item].left]
 	choices(names)
 	if selected == "camp":
 		describe("Лагерь", "2 дерева  ·  1 камень\nПалатка и тёплый свет костра.\nМесто выбирается рядом с вами.")
 		act("Поставить лагерь", "camp")
 		act("Модульное строительство", "tab/build", 1)
+	elif selected in Journey.ITEMS:
+		describe(Journey.ITEMS[selected], "В рюкзаке   × %d" % game.inventory[selected])
+		act("К рецептам", "tab/craft")
+	elif selected in Journey.Data.TOOLS:
+		var tool: Dictionary = game.workshop.tools[selected]
+		var grade: Dictionary = Journey.Data.GRADES[tool.grade]
+		describe(Journey.Data.TOOLS[selected], "Класс %d  ·  %s\nПрочность %d/%d\nПрименяется автоматически." % [tool.grade+1, grade.name, tool.left, grade.uses])
+		act("К рецептам", "tab/craft")
 	elif selected == "storage":
 		var i := game.site.closest(game.position, ["chest"])
 		if i < 0:
@@ -122,3 +136,21 @@ func place_mode(kind: String) -> void:
 	mode = button(frame, "Сетка", "snap", Rect2(-61,-96,176,67), false, edge)
 	mode.disabled = not kind in Site.LOOSE
 	primary = button(frame, "Поставить", "confirm", Rect2(127,-96,267,67), true, edge)
+
+func craft_page(game: Journey) -> void:
+	var shop := game.workshop
+	var names := {}
+	for key: String in shop.recipes:
+		names[key] = shop.label(key)
+	choices(names)
+	var recipe: Array = shop.recipes[selected]
+	var info := costs(game.inventory, recipe[0]) + "\n" + str(Journey.Data.STATIONS[recipe[1]])
+	if recipe.size() == 5:
+		var grade: Dictionary = Journey.Data.GRADES[recipe[4]]
+		info += "\n%s  ·  Прочность %d" % [grade.name,grade.uses]
+		if shop.tools.has(recipe[2]) and shop.grade(recipe[2]) < recipe[4]:
+			info += "\nЗаменит старый инструмент"
+	describe(names[selected], info)
+	var reason := shop.problem(selected,game.inventory,game.by_bench(),game.by_fire())
+	act("Создать" if reason == "" else reason, "craft", 0, -1, reason == "")
+	act("Рюкзак", "tab/pack", 1)
