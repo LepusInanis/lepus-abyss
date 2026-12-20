@@ -1,0 +1,123 @@
+extends Node3D
+
+const Journey := preload("res://modules/game/journey.gd")
+const Landscape := preload("res://modules/world/landscape.gd")
+const Island := Journey.Island
+const CAMERA := Vector3(12, 14, 12)
+var kit := Landscape.Kit.new()
+var provider: Object
+var game: Journey
+var hero: Node3D
+var models: Dictionary[String, Node3D] = {}
+var camera := Camera3D.new()
+var sun := DirectionalLight3D.new()
+var sky := Environment.new()
+var stride: float = 0
+var zoom: float = 10.5
+var target := MeshInstance3D.new()
+
+func visual(kind: String, style: float) -> Node3D:
+	if provider and provider.has_method("create_visual"):
+		var result: Node3D = provider.call("create_visual", kind, style)
+		if result:
+			return result
+	return kit.create_visual(kind, style)
+
+func setup(state: Journey, quality: int) -> void:
+	game = state
+	var landscape := Landscape.new(game.island, kit)
+	for x in range(Island.FIRST, Island.END):
+		for z in range(Island.FIRST, Island.END):
+			add_child(landscape.chunk(Vector2i(x, z)))
+	var ocean := PlaneMesh.new()
+	ocean.size = Vector2(150, 150)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("0a618a")
+	ocean.material = mat
+	var backdrop := MeshInstance3D.new()
+	backdrop.mesh = ocean
+	backdrop.position.y = -0.06
+	add_child(backdrop)
+	for id in game.island.objects:
+		spawn(id)
+	hero = visual("traveler", 0)
+	add_child(hero)
+	var outline := TorusMesh.new()
+	outline.inner_radius = 0.65
+	outline.outer_radius = 0.706
+	outline.rings = 24
+	outline.ring_segments = 6
+	var gold := StandardMaterial3D.new()
+	gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold.albedo_color = Color("ffe089")
+	outline.material = gold
+	target.mesh = outline
+	add_child(target)
+	var world := WorldEnvironment.new()
+	sky.background_mode = Environment.BG_COLOR
+	sky.background_color = Color("83bdbf")
+	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	world.environment = sky
+	add_child(world)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 42
+	add_child(sun)
+	set_quality(quality)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.far = 80
+	add_child(camera)
+	camera.current = true
+	camera.position = game.island.point(game.position) + CAMERA
+	camera.look_at(camera.position - CAMERA)
+	update_view(0.0, false)
+
+func set_quality(level: int) -> void:
+	sun.shadow_enabled = level > 0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if level < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+
+func spawn(id: String) -> void:
+	var obj := game.island.objects[id]
+	var node := visual(obj.kind, obj.style)
+	node.position = game.island.point(obj.at)
+	if obj.kind != "camp":
+		node.rotation.y = obj.style * TAU
+		node.scale = Vector3.ONE * (0.85 + 0.3 * obj.style)
+	add_child(node)
+	models[id] = node
+
+func remove_model(id: String) -> void:
+	models[id].queue_free()
+	models.erase(id)
+
+func lighting() -> void:
+	var phase := TAU * (game.clock - 0.25)
+	var light := smoothstep(-0.16, 0.28, sin(phase))
+	var noon := smoothstep(0.08, 0.75, sin(phase))
+	sun.rotation_degrees = Vector3(-24 - 32 * noon, -42 + cos(phase) * 60, 0)
+	sun.light_energy = lerpf(0.33, 0.56, light)
+	var day := Color("ffab73").lerp(Color("fff1d3"), noon)
+	sun.light_color = Color("879fea").lerp(day, light)
+	sky.ambient_light_color = Color("778bde").lerp(Color("d2eaff"), light)
+	sky.ambient_light_energy = lerpf(0.32, 0.52, light)
+
+func update_view(delta: float, moving: bool) -> void:
+	lighting()
+	var pos := game.island.point(game.position)
+	if moving:
+		stride += delta * 14
+	hero.position = pos + Vector3.UP * (absf(sin(stride)) * 0.125 if moving else 0.0)
+	hero.rotation.y = atan2(game.direction.x, game.direction.y)
+	hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
+	camera.size = zoom
+	camera.position = pos + CAMERA + Vector3.UP * 0.55
+	var id := game.nearest()
+	target.visible = not id.is_empty()
+	if target.visible:
+		target.position = models[id].position + Vector3.UP * 0.17
+	# Suppress only foliage directly between camera and traveler.
+	for key in models:
+		var obj := game.island.objects[key]
+		if obj.kind == "tree":
+			var offset: Vector2 = (obj.at - game.position).rotated(PI / 4)
+			var blocked := absf(offset.x) < 1.04 and offset.y > 0.4 and offset.y < 4.0
+			models[key].scale = Vector3.ONE * (0.26 if blocked else 0.85 + 0.3 * obj.style)
