@@ -21,7 +21,8 @@ func write(game: Journey) -> Error:
 	var record := {
 		"version": VERSION, "generator": Journey.Island.VERSION, "seed": game.island.key,
 		"position": [game.position.x, game.position.y], "time": game.clock,
-		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools
+		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
+		"garden": game.garden.encode()
 	}
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
@@ -104,6 +105,8 @@ func decode(source: String) -> Journey:
 		if not coords(p) or game.add_camp(Vector2(p[0], p[1])).is_empty():
 			return null
 	if d.version >= 2 and not game.site.restore(d.get("parts"), game.island, game.position):
+		return null
+	if d.has("garden") and not game.garden.restore(d.garden, game.island, game.site):
 		return null
 	if not game.island.clear_at(game.position, Journey.RADIUS):
 		return null

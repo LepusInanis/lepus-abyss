@@ -27,6 +27,7 @@ func _initialize() -> void:
 func run() -> void:
 	buildings()
 	crafting()
+	farming()
 	print("%d phase checks, %d failures" % [checks, errors])
 	quit(1 if errors else 0)
 
@@ -82,3 +83,27 @@ func crafting() -> void:
 	for i in 8:
 		g.workshop.wear("pick")
 	check(g.workshop.grade("pick") < 0, "tool breaks")
+
+func farming() -> void:
+	for crop: String in Journey.Garden.CROPS:
+		var g := Journey.new("Роса")
+		g.gather()
+		check(g.farm("till",crop) != "", "hoe required")
+		g.craft("hoe0")
+		g.craft("spade0")
+		check(g.farm("till",crop) == "" and g.farm("sow",crop) == "", "plant " + crop)
+		check(g.garden.conflict("base",Vector2.ZERO,0), "plot blocks construction")
+		check(g.farm("sow",crop) != "" and g.farm("harvest",crop) != "", "no double planting or early harvest")
+		g.garden.plots[0].water = 0.0
+		g.garden.advance(10, 0.5, g.island)
+		check(g.garden.plots[0].growth == 0 and g.farm("water",crop) == "", "drought")
+		g.garden.advance(8, 0.5, g.island)
+		var restored := roundtrip(g)
+		if restored:
+			check(restored.garden.plots == g.garden.plots and restored.garden.seeds == g.garden.seeds, "growth persists")
+		for t in 180:
+			if t == 70:
+				g.farm("water",crop)
+			g.garden.advance(1,0.5,g.island)
+		check(g.farm("harvest",crop) == "" and g.inventory[crop] == 2 and g.garden.seeds[crop] == 4, "harvest " + crop)
+		check(g.farm("dig",crop) == "" and g.garden.plots.is_empty(), "dig empty plot")

@@ -252,6 +252,7 @@ func _physics_process(delta: float) -> void:
 	var previous := game.position
 	game.walk(axis, delta)
 	game.clock = fposmod(game.clock + delta / 480.0, 1.0)
+	game.garden.advance(delta, game.clock, game.island)
 	scene.update_view(delta, previous != game.position)
 	refresh_time -= delta
 	if refresh_time <= 0:
@@ -294,6 +295,8 @@ func book_action(action: String) -> void:
 			ui.place_mode(build_kind)
 			refresh_ghost()
 			return
+		"farm":
+			note = game.farm(key, ui.selected)
 		"craft":
 			note = game.craft(ui.selected)
 		"salvage":
@@ -318,6 +321,8 @@ func persist(success: String) -> String:
 func refresh_ghost() -> void:
 	var point := Journey.Settlement.align(build_kind, cursor, turn, free_mode)
 	var reason := game.site.problem(game.island, game.position, build_kind, point, turn)
+	if game.garden.conflict(build_kind,point,turn):
+		reason = "Здесь грядка"
 	var data: Array = Journey.Settlement.PIECES[build_kind]
 	for item: String in data[1]:
 		if game.inventory[item] < data[1][item]:
@@ -339,6 +344,8 @@ func placement(action: String) -> void:
 			return
 		"confirm":
 			var point := Journey.Settlement.align(build_kind, cursor, turn, free_mode)
+			if game.garden.conflict(build_kind,point,turn):
+				return
 			var reason := game.site.place(game.island, game.position, game.inventory, build_kind, point, turn)
 			if reason == "":
 				scene.preview("", Vector2.ZERO, 0, false)

@@ -4,6 +4,8 @@ const Journey := preload("res://modules/game/journey.gd")
 const Landscape := preload("res://modules/world/landscape.gd")
 const Island := Journey.Island
 const CAMERA := Vector3(12, 14, 12)
+var crops := Node3D.new()
+var seen_garden := -1
 var structures := Node3D.new()
 var seen_revision := -1
 var ghost: Node3D
@@ -32,6 +34,7 @@ func visual(kind: String, style: float) -> Node3D:
 
 func setup(state: Journey, quality: int) -> void:
 	game = state
+	add_child(crops)
 	add_child(structures)
 	preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -112,6 +115,7 @@ func lighting() -> void:
 
 func update_view(delta: float, moving: bool) -> void:
 	sync_site()
+	sync_garden()
 	next_light -= delta
 	if next_light <= 0.0 or delta == 0:
 		lighting()
@@ -189,3 +193,33 @@ func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:
 		ghost.position = game.island.point(p) + Vector3.UP * 0.06
 		ghost.rotation.y = turn * PI / 2
 		preview_mat.albedo_color = Color("5cffe2bc") if valid else Color("ff6049c9")
+
+func sync_garden() -> void:
+	if seen_garden == game.garden.revision:
+		return
+	seen_garden = game.garden.revision
+	for old in crops.get_children():
+		crops.remove_child(old)
+		old.queue_free()
+	for plot in game.garden.plots:
+		var stage := game.garden.stage(plot)
+		var key := "plot_%s_%d_%s" % [plot.crop, stage, plot.water > 0.2]
+		if not kit.cache.has(key):
+			var m := Landscape.Facets.new()
+			for row in 3:
+				var z := row * 0.3 - 0.3
+				m.box(Vector3(0,0.02,z),Vector3(0.92,0.13,0.28),Color("674437" if plot.water > 0.2 else "ac7a48"))
+				for col in 3:
+					if stage == 0:
+						continue
+					var p := Vector3(col * 0.28 - 0.28,0.085,z)
+					var h := stage * (0.17 if plot.crop == "wheat" else 0.1)
+					m.taper(p,p + Vector3.UP * h,Vector2.ONE * 0.07,Vector2.ONE * 0.032,Color("619435"),5)
+					var tint := Color("9dd95a")
+					if stage == 4:
+						tint = Color({"wheat":"ffcc52","radish":"f84559","berry":"9555d2"}[plot.crop])
+					m.lump(p + Vector3.UP * h, Vector3(0.1,0.07,0.08),tint,5)
+			kit.cache[key] = m.mesh()
+		var plant := kit.instance(kit.cache[key])
+		plant.position = game.island.point(plot.at)
+		crops.add_child(plant)

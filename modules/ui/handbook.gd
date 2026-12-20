@@ -9,7 +9,7 @@ var panel: Panel
 var details: Label
 var primary: Button
 var mode: Button
-var tabs := {"pack":"Рюкзак", "build":"Стройка", "craft":"Ремесло"}
+var tabs := {"pack":"Рюкзак", "build":"Стройка", "craft":"Ремесло", "farm":"Огород"}
 
 func open_book(game: Journey, tab: String, pick: String = "", note: String = "") -> void:
 	if page != tab or pick == "":
@@ -44,6 +44,7 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 		"pack": inventory_page(game)
 		"build": construction_page(game)
 		"craft": craft_page(game)
+		"farm": farm_page(game)
 	scroll.set_deferred("scroll_vertical", scroll_y)
 	var status := text(panel, note if note else "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone], Rect2(15,489,944,44), 19, GOLD)
 	status.clip_text = true
@@ -154,3 +155,28 @@ func craft_page(game: Journey) -> void:
 	var reason := shop.problem(selected,game.inventory,game.by_bench(),game.by_fire())
 	act("Создать" if reason == "" else reason, "craft", 0, -1, reason == "")
 	act("Рюкзак", "tab/pack", 1)
+
+func farm_page(game: Journey) -> void:
+	var garden := game.garden
+	var names := {}
+	for key: String in garden.CROPS:
+		names[key] = "%s  ·  семян %d" % [Journey.ITEMS[key],garden.seeds[key]]
+	choices(names)
+	var i := garden.index(game.position)
+	var traits := {"wheat":"Любит солнце, требует мало воды.", "berry":"Растёт и в сумерках, часто просит пить.", "radish":"Быстро созревает на солнце."}
+	if i < 0:
+		describe("Под ногами", "На ровной земле вскопайте грядку мотыгой.\nРядом с водой влага уходит медленнее.\n" + traits[selected])
+		act("Вскопать", "farm/till")
+		act("Ремесло", "tab/craft", 1)
+		return
+	var plot := garden.plots[i]
+	var label: String = "Грядка" if plot.crop == "" else Journey.ITEMS[plot.crop]
+	var info := "Влажность %d%%    ·    Рост %d%%" % [plot.water * 100,plot.growth * 100]
+	info += "\n" + str(traits[selected if plot.crop == "" else plot.crop])
+	describe(label, info + "\nВернитесь в мир, чтобы время шло.")
+	if plot.crop == "":
+		act("Посадить  ·  " + str(Journey.ITEMS[selected]), "farm/sow")
+		act("Убрать лопатой", "farm/dig", 1)
+	else:
+		act("Полить", "farm/water", 0, -1, plot.water < 0.95)
+		act("Собрать урожай", "farm/harvest", 1, -1, plot.growth >= 1)

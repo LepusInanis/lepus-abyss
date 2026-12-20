@@ -2,6 +2,7 @@ extends RefCounted
 
 const ITEMS := {
 	"wood":"Дерево", "stone":"Камень", "board":"Брус", "fiber":"Шнур",
+	"radish":"Редис", "wheat":"Пшеница", "berry":"Ягоды",
 	"bait":"Наживка"
 }
 const TOOLS := {"axe":"Топор", "pick":"Кирка", "spade":"Лопата", "hoe":"Мотыга", "rod":"Удочка"}
@@ -14,6 +15,8 @@ const GRADES := [
 const STATIONS := {"hand":"Вручную", "bench":"У верстака", "fire":"У костра или лагеря"}
 # Inputs, production station, output stack, quantity.
 const RECIPES := {
+	"grain_bait":[{"wheat":1},"hand","bait",8],
+	"berry_bait":[{"berry":1},"hand","bait",6],
 	"board":[{"wood":2},"bench","board",2],
 	"fiber":[{"wood":1},"hand","fiber",3],
 	"bait":[{"fiber":1},"hand","bait",4]

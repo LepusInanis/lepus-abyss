@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Garden := preload("res://modules/game/garden.gd")
+var garden := Garden.new()
 const Settlement := preload("res://modules/game/settlement.gd")
 var site := Settlement.new()
 const Island := preload("res://modules/world/island.gd")
@@ -57,6 +59,9 @@ func gather() -> String:
 	return id
 
 func add_camp(p: Vector2) -> String:
+	for plot in garden.plots:
+		if p.distance_to(plot.at) < 1.65:
+			return ""
 	if not island.clear_at(p, 1.0) or site.closest(p, Settlement.PIECES.keys(), 2.2) >= 0:
 		return ""
 	for i in 8:
@@ -93,3 +98,32 @@ func by_fire() -> bool:
 
 func craft(key: String) -> String:
 	return workshop.craft(key, inventory, by_bench(), by_fire())
+
+func farm(action: String, crop: String) -> String:
+	var p := position.round()
+	var i := garden.index(p)
+	match action:
+		"till":
+			if not garden.soil(island,site,p):
+				return "Нужна свободная ровная земля"
+			if workshop.grade("hoe") < 0:
+				return "Создайте мотыгу"
+			garden.till(p, workshop.wear("hoe"))
+		"sow":
+			if not garden.plant(i,crop):
+				return "Нет семян или грядка занята"
+		"water":
+			if not garden.water(i):
+				return "Почва уже влажная"
+		"harvest":
+			if not garden.harvest(i,inventory):
+				return "Растение ещё растёт"
+		"dig":
+			if i < 0 or garden.plots[i].crop != "":
+				return "Можно убрать только пустую грядку"
+			if not workshop.wear("spade"):
+				return "Создайте лопату"
+			garden.plots.remove_at(i)
+			garden.revision += 1
+		_: return "Нет действия"
+	return ""
