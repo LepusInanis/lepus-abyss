@@ -42,6 +42,11 @@ func run() -> void:
 	root.add_child(app)
 	await process_frame
 	check(app.screen == "home", "opens on home")
+	app.command("settings")
+	app.command("licenses")
+	check(app.screen == "licenses", "offline engine credits")
+	app.back()
+	app.back()
 	click(app.ui.first.get_global_rect().get_center())
 	await process_frame
 	check(app.screen == "new", "open world creation by mouse")

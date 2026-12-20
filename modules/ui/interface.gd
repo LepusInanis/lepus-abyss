@@ -163,10 +163,11 @@ func paused(note: String = "") -> void:
 	text(panel, note, Rect2(12, 382, 440, 44), 18, GOLD)
 
 func options(settings: Settings) -> void:
-	var panel := dialog("Настройки", 374)
+	var panel := dialog("Настройки", 436)
 	button(panel, "Графика     ‹   %s   ›" % settings.LEVELS[settings.quality], "quality", Rect2(32, 90, 400, 60))
 	button(panel, "Кадры/с     ‹   %d   ›" % settings.cap, "fps", Rect2(32, 166, 400, 60))
-	button(panel, "Готово", "back", Rect2(32, 274, 400, 60), true)
+	button(panel, "Лицензии Godot", "licenses", Rect2(32, 242, 400, 60))
+	button(panel, "Готово", "back", Rect2(32, 342, 400, 60), true)
 
 func pack(game: Journey) -> void:
 	var panel := dialog("Рюкзак", 434)
@@ -212,3 +213,22 @@ func refresh(game: Journey) -> void:
 	else:
 		var action := "Срубить дерево" if game.island.objects[id].kind == "tree" else "Разбить камень"
 		hint.text = action + ("   ·   Топор" if OS.has_feature("mobile") else "   [E]     Лагерь   [C]")
+
+func licenses() -> void:
+	var panel := dialog("Godot Engine", 540)
+	var body := RichTextLabel.new()
+	body.add_theme_font_size_override("normal_font_size", 16)
+	body.add_theme_color_override("default_color", CREAM)
+	place(panel, body, Vector2.ZERO, Rect2(28, 82, 408, 346))
+	var lines := PackedStringArray([Engine.get_license_text()])
+	for component: Dictionary in Engine.get_copyright_info():
+		lines.append(component.name)
+		for part: Dictionary in component.parts:
+			lines.append("\n".join(part.copyright))
+			lines.append(part.license)
+	var licenses_by_name := Engine.get_license_info()
+	for name_id: String in licenses_by_name:
+		lines.append(name_id)
+		lines.append(licenses_by_name[name_id])
+	body.text = "\n\n".join(lines)
+	button(panel, "Назад", "back", Rect2(32, 452, 400, 60), true)

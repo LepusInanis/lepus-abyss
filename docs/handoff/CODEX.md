@@ -18,3 +18,5 @@ modules/core/controls.gd и modules/ui/ добавляют InputMap, стик, �
 main.gd связывает сцены, сохранение, паузу и управление. tests/capture.gd получил кадры меню, создания мира, дня, ночи и паузы в OpenGL. Далее интеграционные проверки ввода, улучшение ночного кадра и экспорт.
 
 tests/play.gd и scripts/test.sh. 20/20 интеграционных проверок headless после исправления фокуса. Проверены синтетические жесты, клавиши, геймпад, пауза, смена суток и возврат. Обновлены modules/ui/interface.gd, modules/world/expedition.gd и modules/art/field_kit.gd. Далее лицензии, полный прогон и финальная сборка.
+
+THIRD_PARTY_NOTICES.md, main.gd и modules/ui/interface.gd предоставляют лицензии Godot офлайн. tests/play.gd 21/21. actionlint 1.7.9 без замечаний. Далее финальная проверка сборки.

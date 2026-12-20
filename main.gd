@@ -76,6 +76,7 @@ func back() -> void:
 	match screen:
 		"play": pause_game()
 		"pause", "pack": resume()
+		"licenses": command("settings")
 		"settings", "new":
 			if game:
 				pause_game()
@@ -121,6 +122,9 @@ func command(action: String) -> void:
 		"settings":
 			screen = action
 			ui.options(settings)
+		"licenses":
+			screen = action
+			ui.licenses()
 		"quality", "fps":
 			if action == "quality":
 				settings.quality = (settings.quality + 1) % Settings.LEVELS.size()
