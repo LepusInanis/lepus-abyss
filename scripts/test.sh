@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+godot --headless --import 2>&1 | tee "$log"
+godot --headless --script tests/run.gd 2>&1 | tee -a "$log"
+godot --headless --quit-after 5 2>&1 | tee -a "$log"
+if grep -Eq 'SCRIPT ERROR|ERROR:|Failed to load' "$log"; then exit 1; fi
