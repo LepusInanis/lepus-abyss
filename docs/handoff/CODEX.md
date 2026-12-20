@@ -14,3 +14,5 @@ TASK-001. modules/world/island.gd и tests/run.gd. 8/8 headless, включая 
 TASK-001. modules/world/{expedition,landscape}.gd, modules/art/lagoon.gdshader, tests/capture.gd. Кадр острова получен в Godot OpenGL llvmpipe. Снижена яркость. Далее меню, InputMap, HUD и игровой запуск.
 
 modules/core/controls.gd и modules/ui/ добавляют InputMap, стик, меню и HUD. --check-only прошёл. Следом связать экраны с симуляцией и проверить реальный ввод.
+
+main.gd связывает сцены, сохранение, паузу и управление. tests/capture.gd получил кадры меню, создания мира, дня, ночи и паузы в OpenGL. Далее интеграционные проверки ввода, улучшение ночного кадра и экспорт.

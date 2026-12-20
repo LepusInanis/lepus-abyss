@@ -1,12 +1,235 @@
 extends Node
 
 const Settings := preload("res://modules/core/settings.gd")
+const SaveSlot := preload("res://modules/core/save_slot.gd")
+const Controls := preload("res://modules/core/controls.gd")
+const Expedition := preload("res://modules/world/expedition.gd")
+const Journey := Expedition.Journey
+const Interface := preload("res://modules/ui/interface.gd")
+
 var settings := Settings.new()
+var slot := SaveSlot.new()
+var controls := Controls.new()
+var ui := Interface.new()
+var scene: Expedition
+var game: Journey
+var screen := "home"
+var toast_time := 0.0
+var auto_time := 0.0
+var refresh_time := 0.0
 
 func _ready() -> void:
 	settings.read()
 	settings.apply(get_viewport())
-	var title := Label.new()
-	title.text = "LEPUS    /    ABYSS"
-	add_child(title)
-	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	controls.setup()
+	get_tree().auto_accept_quit = false
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(ui)
+	ui.command.connect(command)
+	show_home()
+
+func show_world(state: Journey) -> void:
+	if scene:
+		remove_child(scene)
+		scene.queue_free()
+	scene = Expedition.new()
+	add_child(scene)
+	scene.setup(state, settings.quality)
+
+func show_home(note: String = "") -> void:
+	screen = "home"
+	game = null
+	show_world(Journey.new("Лагуна"))
+	scene.target.hide()
+	scene.camera.position += Vector3(-2.5, 0, 2.5)
+	scene.camera.size = 9.0
+	ui.home(slot.exists(), note)
+	Engine.max_fps = 24
+
+func start(state: Journey) -> void:
+	game = state
+	show_world(game)
+	auto_time = 0
+	resume()
+
+func resume() -> void:
+	screen = "play"
+	Engine.max_fps = settings.cap
+	ui.play()
+	ui.refresh(game)
+	scene.update_view(0, false)
+	toast_time = 0
+
+func toast(note: String) -> void:
+	ui.message.text = note
+	ui.message.show()
+	toast_time = 2.4
+
+func pause_game(note: String = "") -> void:
+	controls.reset()
+	screen = "pause"
+	ui.paused(note if note else "Seed    " + game.island.key.left(26))
+	Engine.max_fps = 20
+
+func back() -> void:
+	match screen:
+		"play": pause_game()
+		"pause", "pack": resume()
+		"settings", "new":
+			if game:
+				pause_game()
+			else:
+				screen = "home"
+				ui.home(slot.exists())
+		"home": get_tree().quit()
+
+func command(action: String) -> void:
+	match action:
+		"pause", "back", "home": back()
+		"resume": resume()
+		"new":
+			screen = "new"
+			ui.new_world(slot.exists())
+		"start":
+			var key := ui.field.text.strip_edges()
+			if key.is_empty():
+				key = str(randi())
+			if slot.exists():
+				slot.read_game()
+			var state := Journey.new(key)
+			if slot.write(state) == OK:
+				start(state)
+			else:
+				screen = "home"
+				ui.home(slot.exists(), "Не удалось заменить сохранение")
+		"load":
+			var state := slot.read_game()
+			if state:
+				start(state)
+				if slot.recovered:
+					toast("Загружена резервная копия")
+			else:
+				ui.home(true, "Нужна новая версия" if slot.unsupported else "Сохранение повреждено")
+		"save", "leave":
+			if slot.write(game) != OK:
+				pause_game("Ошибка сохранения")
+			elif action == "leave":
+				show_home()
+			else:
+				pause_game("Мир сохранён")
+		"settings":
+			screen = action
+			ui.options(settings)
+		"quality", "fps":
+			if action == "quality":
+				settings.quality = (settings.quality + 1) % Settings.LEVELS.size()
+			else:
+				settings.cap = Settings.CAPS[(Settings.CAPS.find(settings.cap) + 1) % Settings.CAPS.size()]
+			settings.apply(get_viewport())
+			scene.set_quality(settings.quality)
+			Engine.max_fps = 20
+			if settings.write() != OK:
+				push_warning("Unable to persist video options")
+			ui.options(settings)
+		"pack":
+			if screen == "pack":
+				resume()
+			elif screen == "play":
+				controls.reset()
+				screen = action
+				ui.pack(game)
+				Engine.max_fps = 20
+		"collect", "camp":
+			if screen == "pack":
+				resume()
+			if screen == "play":
+				interact(action)
+
+func interact(action: String) -> void:
+	if action == "collect":
+		var wood: int = game.inventory.wood
+		var id := game.gather()
+		if id.is_empty():
+			toast("Подойдите к дереву или валуну")
+			return
+		scene.remove_model(id)
+		toast("Дерево   +2" if game.inventory.wood > wood else "Камень   +1")
+	else:
+		var id := game.build()
+		if id.is_empty():
+			toast("Нужно 2 дерева и 1 камень" if game.inventory.wood < 2 or game.inventory.stone < 1 else "Найдите свободную ровную площадку")
+			return
+		scene.spawn(id)
+		toast("Лагерь готов")
+	scene.update_view(0, false)
+	ui.refresh(game)
+	if slot.write(game) != OK:
+		toast("Не удалось сохранить мир")
+
+func _notification(what: int) -> void:
+	if not is_node_ready():
+		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		back()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if game and slot.write(game) != OK:
+			pause_game("Ошибка сохранения")
+		else:
+			get_tree().quit()
+	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if game:
+			var error := slot.write(game)
+			if screen == "play" or error != OK:
+				pause_game("" if error == OK else "Ошибка сохранения")
+
+func _input(event: InputEvent) -> void:
+	if screen != "play":
+		return
+	if controls.touch(event, ui.stick.get_global_rect().get_center()):
+		ui.stick.offset = controls.stick
+		ui.stick.queue_redraw()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_released("approach") and controls.pointer:
+		controls.reset()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
+		back()
+	elif event.is_action_pressed("pack"):
+		command("pack")
+	elif screen == "play":
+		if event.is_action_pressed("collect"):
+			command("collect")
+		elif event.is_action_pressed("camp"):
+			command("camp")
+		elif event.is_action_pressed("approach") and controls.finger < 0:
+			controls.pointer = true
+		elif event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				scene.zoom = maxf(7, scene.zoom - 1)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				scene.zoom = minf(16, scene.zoom + 1)
+
+func _physics_process(delta: float) -> void:
+	if screen != "play":
+		return
+	var view := get_viewport()
+	var axis := controls.movement(view.get_mouse_position() - view.get_visible_rect().size / 2)
+	var previous := game.position
+	game.walk(axis, delta)
+	game.clock = fposmod(game.clock + delta / 480.0, 1.0)
+	scene.update_view(delta, previous != game.position)
+	refresh_time -= delta
+	if refresh_time <= 0:
+		ui.refresh(game)
+		refresh_time = 0.15
+	if toast_time > 0:
+		toast_time -= delta
+		if toast_time <= 0:
+			ui.message.hide()
+	auto_time += delta
+	if auto_time >= 30:
+		auto_time = 0
+		if slot.write(game) != OK:
+			toast("Ошибка автосохранения")
