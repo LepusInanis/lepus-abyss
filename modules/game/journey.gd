@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Angling := preload("res://modules/game/angling.gd")
+var line := Angling.new()
+var meals := 0
 const Garden := preload("res://modules/game/garden.gd")
 var garden := Garden.new()
 const Settlement := preload("res://modules/game/settlement.gd")
@@ -54,6 +57,9 @@ func gather() -> String:
 		var tree: bool = island.objects[id].kind == "tree"
 		var item := "wood" if tree else "stone"
 		inventory[item] += (2 if tree else 1) + workshop.wear("axe" if tree else "pick")
+		if meals > 0:
+			meals -= 1
+			inventory[item] += 1
 		removed.append(id)
 		island.erase(id)
 	return id
@@ -127,3 +133,25 @@ func farm(action: String, crop: String) -> String:
 			garden.revision += 1
 		_: return "Нет действия"
 	return ""
+
+func cast(bait: bool) -> String:
+	if bait and inventory.get("bait",0) <= 0:
+		return "Создайте наживку"
+	if workshop.grade("rod") < 0:
+		return "Сначала сделайте удочку"
+	if not line.cast(island,position,clock,workshop.grade("rod"),bait):
+		return "Подойдите к воде"
+	workshop.wear("rod")
+	if bait:
+		inventory.bait -= 1
+	return ""
+
+func reel(delta: float, active: bool) -> int:
+	if line.fish == "":
+		return 0
+	var result := line.step(delta,active)
+	if result == 1:
+		inventory[line.fish] = inventory.get(line.fish,0) + 1
+	if result != 0:
+		line.fish = ""
+	return result

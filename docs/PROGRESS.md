@@ -54,3 +54,4 @@ ADB не был подключён. Установка и фактический
 - 003B. main, ui/handbook, art/workshop, world/expedition, tests/book. 4/4 сценария UI, 22/22 интеграции. Проверен кадр 1024×768.
 - 004. game/catalog, crafting, journey, core/save_slot, ui/handbook и main. 35 фазовых, 23 базовых и 4 UI проверки успешны.
 - 005. game/garden, journey, catalog, ui/handbook, world/expedition, core/save_slot. 65 проверок механик и 22 интеграционных, в том числе засуха, урожай и восстановление всех трёх культур.
+- 006. game/angling, catalog, journey, ui/reel, handbook, expedition, сохранение и main. 76 проверок механик и 4 UI. Проверены обрыв, успешная ловля и уха.

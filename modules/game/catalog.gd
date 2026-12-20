@@ -3,6 +3,8 @@ extends RefCounted
 const ITEMS := {
 	"wood":"Дерево", "stone":"Камень", "board":"Брус", "fiber":"Шнур",
 	"radish":"Редис", "wheat":"Пшеница", "berry":"Ягоды",
+	"perch":"Окунь", "mullet":"Кефаль", "trout":"Форель", "moonfish":"Лунник",
+	"supper":"Уха", "stew":"Похлёбка",
 	"bait":"Наживка"
 }
 const TOOLS := {"axe":"Топор", "pick":"Кирка", "spade":"Лопата", "hoe":"Мотыга", "rod":"Удочка"}
@@ -17,6 +19,8 @@ const STATIONS := {"hand":"Вручную", "bench":"У верстака", "fire
 const RECIPES := {
 	"grain_bait":[{"wheat":1},"hand","bait",8],
 	"berry_bait":[{"berry":1},"hand","bait",6],
+	"stew":[{"radish":1,"wheat":1},"fire","stew",2],
+	"roe":[{"perch":1},"hand","bait",7],
 	"board":[{"wood":2},"bench","board",2],
 	"fiber":[{"wood":1},"hand","fiber",3],
 	"bait":[{"fiber":1},"hand","bait",4]
@@ -24,6 +28,8 @@ const RECIPES := {
 
 static func recipes() -> Dictionary:
 	var result := RECIPES.duplicate(true)
+	for fish: String in preload("res://modules/game/angling.gd").SPECIES:
+		result["soup_" + fish] = [{fish:1},"fire","supper",2 if fish == "moonfish" else 1]
 	for tool: String in TOOLS:
 		for grade in GRADES.size():
 			var cost: Dictionary = GRADES[grade].extra.duplicate()

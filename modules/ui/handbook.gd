@@ -1,6 +1,9 @@
 extends "res://modules/ui/interface.gd"
 
 const Site := Journey.Settlement
+const Reel := preload("res://modules/ui/reel.gd")
+var gauge: Reel
+var reeling := false
 var page := "pack"
 var selected := ""
 var scroll_y := 0
@@ -9,7 +12,7 @@ var panel: Panel
 var details: Label
 var primary: Button
 var mode: Button
-var tabs := {"pack":"Рюкзак", "build":"Стройка", "craft":"Ремесло", "farm":"Огород"}
+var tabs := {"pack":"Рюкзак", "build":"Стройка", "craft":"Ремесло", "farm":"Огород", "fish":"Рыбалка"}
 
 func open_book(game: Journey, tab: String, pick: String = "", note: String = "") -> void:
 	if page != tab or pick == "":
@@ -45,6 +48,7 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 		"build": construction_page(game)
 		"craft": craft_page(game)
 		"farm": farm_page(game)
+		"fish": fish_page(game)
 	scroll.set_deferred("scroll_vertical", scroll_y)
 	var status := text(panel, note if note else "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone], Rect2(15,489,944,44), 19, GOLD)
 	status.clip_text = true
@@ -83,6 +87,8 @@ func inventory_page(game: Journey) -> void:
 		act("Модульное строительство", "tab/build", 1)
 	elif selected in Journey.ITEMS:
 		describe(Journey.ITEMS[selected], "В рюкзаке   × %d" % game.inventory[selected])
+		if selected in ["supper","stew"]:
+			act("Съесть   ·   +1 к трём добычам", "eat", 1)
 		act("К рецептам", "tab/craft")
 	elif selected in Journey.Data.TOOLS:
 		var tool: Dictionary = game.workshop.tools[selected]
@@ -180,3 +186,38 @@ func farm_page(game: Journey) -> void:
 	else:
 		act("Полить", "farm/water", 0, -1, plot.water < 0.95)
 		act("Собрать урожай", "farm/harvest", 1, -1, plot.growth >= 1)
+
+func fish_page(game: Journey) -> void:
+	var line := game.line
+	var names := {"cast":"Заброс"}
+	for key: String in line.SPECIES:
+		names[key] = "%s   ×%d" % [Journey.ITEMS[key],game.inventory.get(key,0)]
+	choices(names)
+	if selected != "cast":
+		var fish: Array = line.SPECIES[selected]
+		describe(fish[0], "%s\nЦенность   %d\nДля ухи подойдите к костру." % [fish[1],fish[2]])
+		act("К рецептам", "tab/craft")
+		return
+	var water := "Подойдите к воде"
+	if line.near_water(game.island, game.position):
+		water = "Залив" if line.gulf else "Открытый берег"
+	describe(water, "Зажимайте и отпускайте кнопку, чтобы удерживать метку в зелёной зоне. Красная зона опасна. Ночью встречается лунник. Наживка повышает шанс.")
+	act("Без наживки", "cast/plain", 0, 0)
+	act("С наживкой   ×%d" % game.inventory.get("bait",0), "cast/bait", 0, 1, game.inventory.get("bait",0)>0)
+	act("Сделать удочку или наживку", "tab/craft", 1)
+
+func fishing(line: Journey.Angling) -> void:
+	clear()
+	reeling = false
+	var bar := Panel.new()
+	bar.add_theme_stylebox_override("panel", style(GLASS,24))
+	place(frame,bar,Vector2(0.5,1),Rect2(-302,-250,604,226))
+	details = text(bar, "Держите метку в зелёной зоне",Rect2(0,8,604,52),21)
+	gauge = Reel.new()
+	gauge.line = line
+	place(bar,gauge,Vector2.ZERO,Rect2(32,66,540,60))
+	var hold := button(bar,"Тянуть   ·   Пробел","",Rect2(210,140,362,64),true)
+	hold.focus_mode = FOCUS_NONE
+	hold.button_down.connect(func() -> void: reeling = true)
+	hold.button_up.connect(func() -> void: reeling = false)
+	button(bar,"Завершить","stop_fishing",Rect2(32,140,164,64))

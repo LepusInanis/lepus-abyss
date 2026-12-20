@@ -81,6 +81,7 @@ func pause_game(note: String = "") -> void:
 
 func back() -> void:
 	match screen:
+		"fish": finish_fishing("Леска смотана")
 		"place": placement("cancel")
 		"play": pause_game()
 		"pause", "pack": resume()
@@ -98,6 +99,7 @@ func command(action: String) -> void:
 		placement(action)
 		return
 	match action:
+		"stop_fishing": finish_fishing("Леска смотана")
 		"pause", "back", "home": back()
 		"meter":
 			ui.diagnostics = not ui.diagnostics
@@ -201,6 +203,8 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if game:
+			if screen == "fish":
+				finish_fishing("Леска смотана")
 			var error := slot.write(game)
 			if screen == "play" or error != OK:
 				pause_game("" if error == OK else "Ошибка сохранения")
@@ -218,6 +222,8 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
 		back()
+	elif screen == "fish":
+		return
 	elif screen == "place":
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			cursor = scene.aim(event.position)
@@ -245,6 +251,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				scene.zoom = minf(16, scene.zoom + 1)
 
 func _physics_process(delta: float) -> void:
+	if screen == "fish":
+		var caught := game.line.fish
+		var result := game.reel(delta,ui.reeling or Input.is_physical_key_pressed(KEY_SPACE))
+		ui.gauge.queue_redraw()
+		ui.details.text = "Держите метку в зелёной зоне   ·   %d с" % ceili(14 - game.line.elapsed)
+		if result != 0:
+			finish_fishing("Улов   ·   " + str(Journey.ITEMS[caught]) if result == 1 else "Рыба сорвалась")
+		return
 	if screen != "play":
 		return
 	var view := get_viewport()
@@ -295,6 +309,21 @@ func book_action(action: String) -> void:
 			ui.place_mode(build_kind)
 			refresh_ghost()
 			return
+		"eat":
+			if ui.selected in ["supper","stew"] and game.inventory.get(ui.selected,0) > 0:
+				game.inventory[ui.selected] -= 1
+				game.meals += 3
+				note = persist("Бонус к добыче   × %d" % game.meals)
+		"cast":
+			note = game.cast(key == "bait")
+			if note == "":
+				screen = "fish"
+				Engine.max_fps = settings.cap
+				ui.fishing(game.line)
+				scene.show_line()
+				if slot.write(game) != OK:
+					finish_fishing("Ошибка сохранения")
+				return
 		"farm":
 			note = game.farm(key, ui.selected)
 		"craft":
@@ -353,3 +382,9 @@ func placement(action: String) -> void:
 				toast(persist("Построено"))
 				return
 	refresh_ghost()
+
+func finish_fishing(note: String) -> void:
+	game.line.fish = ""
+	scene.hide_line()
+	resume()
+	toast(persist(note))

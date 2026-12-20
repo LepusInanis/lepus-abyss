@@ -28,6 +28,7 @@ func run() -> void:
 	buildings()
 	crafting()
 	farming()
+	fishing()
 	print("%d phase checks, %d failures" % [checks, errors])
 	quit(1 if errors else 0)
 
@@ -107,3 +108,32 @@ func farming() -> void:
 			g.garden.advance(1,0.5,g.island)
 		check(g.farm("harvest",crop) == "" and g.inventory[crop] == 2 and g.garden.seeds[crop] == 4, "harvest " + crop)
 		check(g.farm("dig",crop) == "" and g.garden.plots.is_empty(), "dig empty plot")
+
+func fishing() -> void:
+	var g := Journey.new("Сеть")
+	g.inventory.wood = 2
+	g.craft("rod0")
+	g.inventory.bait = 1
+	g.position = Vector2(-7,0)
+	check(g.cast(true) != "" and g.inventory.bait == 1, "no cast inland")
+	g.position = Vector2(4,-3)
+	check(g.cast(true) == "" and g.inventory.bait == 0 and g.line.gulf, "bait and spot")
+	var result := 0
+	for frame in 900:
+		result = g.reel(1.0/60,true)
+		if result: break
+	check(result == -1, "one press fails")
+	check(g.cast(false) == "", "plain hook")
+	var species := g.line.fish
+	for frame in 900:
+		result = g.reel(1.0/60,g.line.tension < g.line.target)
+		if result: break
+	check(result == 1 and g.inventory.get(species) == 1, "land a fish")
+	check(g.reel(1.0/60,false) == 0 and g.inventory.get(species) == 1, "no duplicate catch")
+	check(g.craft("soup_" + species) != "", "fire required")
+	g.position = Vector2.ZERO
+	g.site.add("fire", Vector2(1,1), 0)
+	check(g.craft("soup_" + species) == "" and g.inventory.supper > 0, "cook catch")
+	var loaded := roundtrip(g)
+	if loaded:
+		check(loaded.line.casts == 2 and loaded.inventory.supper == g.inventory.supper, "catch persisted")

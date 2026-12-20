@@ -223,3 +223,20 @@ func sync_garden() -> void:
 		var plant := kit.instance(kit.cache[key])
 		plant.position = game.island.point(plot.at)
 		crops.add_child(plant)
+
+var fishing_line: MeshInstance3D
+
+func show_line() -> void:
+	var m := Landscape.Facets.new()
+	var bob := Vector3(game.line.spot.x,0.075,game.line.spot.y)
+	var hand := hero.position + Vector3.UP * 0.68
+	var tip := hand.lerp(bob,0.44) + Vector3.UP * 1.34
+	m.taper(hand,tip,Vector2.ONE * 0.035,Vector2.ONE * 0.022,Color("8f4929"),5)
+	m.taper(bob,tip,Vector2.ONE * 0.012,Vector2.ONE * 0.009,Color.WHITE,4)
+	m.lump(bob,Vector3(0.11,0.14,0.11),Color("ff4936"))
+	fishing_line = kit.instance(m.mesh())
+	add_child(fishing_line)
+
+func hide_line() -> void:
+	if fishing_line:
+		fishing_line.queue_free()

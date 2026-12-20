@@ -22,7 +22,7 @@ func write(game: Journey) -> Error:
 		"version": VERSION, "generator": Journey.Island.VERSION, "seed": game.island.key,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
-		"garden": game.garden.encode()
+		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals
 	}
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
@@ -95,6 +95,12 @@ func decode(source: String) -> Journey:
 		if not number(count) or count < 0 or count > 100000 or floorf(count) != count:
 			return null
 		game.inventory[key] = int(count)
+	for key: String in ["casts","meals"]:
+		var n: Variant = d.get(key,0)
+		if not number(n) or n < 0 or n > 2147483647 or n != floorf(n):
+			return null
+	game.line.casts = int(d.get("casts",0))
+	game.meals = int(d.get("meals",0))
 	game.position = Vector2(d.position[0], d.position[1])
 	game.clock = d.time
 	for id: Variant in d.removed:
