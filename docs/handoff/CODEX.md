@@ -12,3 +12,5 @@ TASK-001. modules/world/island.gd и tests/run.gd. 8/8 headless, включая 
 Домен TASK-002 готов до подключения UI. modules/game/journey.gd, modules/core/save_slot.gd и tests/run.gd. 17/17 проверок, включая полный цикл, повреждение файла и защиту будущей версии. Далее подключить мир и управление к этим данным.
 
 TASK-001. modules/world/{expedition,landscape}.gd, modules/art/lagoon.gdshader, tests/capture.gd. Кадр острова получен в Godot OpenGL llvmpipe. Снижена яркость. Далее меню, InputMap, HUD и игровой запуск.
+
+modules/core/controls.gd и modules/ui/ добавляют InputMap, стик, меню и HUD. --check-only прошёл. Следом связать экраны с симуляцией и проверить реальный ввод.
