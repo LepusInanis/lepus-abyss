@@ -400,6 +400,19 @@ func disc(center: Vector3, normal: Vector3, radius: float, sides: int, col_cente
 
 # --------------------------------------------------------------------------- output
 
+## Multiplies the cover mask of every vertex (and of all parts). VisualLibrary uses 0.5 for
+## man-made assets: they get snow but never moss.
+func scale_cover(factor: float) -> void:
+	for k in _surfs:
+		var s: Surf = _surfs[k]
+		for i in s.colors.size():
+			var c := s.colors[i]
+			c.a *= factor
+			s.colors[i] = c
+	for pname in parts:
+		(parts[pname].builder as VLMeshBuilder).scale_cover(factor)
+
+
 ## Merges another builder's surfaces into this one (transform applied).
 func merge(other: VLMeshBuilder, t: Transform3D = Transform3D.IDENTITY) -> void:
 	var nb := t.basis.inverse().transposed()

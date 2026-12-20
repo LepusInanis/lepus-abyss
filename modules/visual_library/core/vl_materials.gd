@@ -142,8 +142,8 @@ static func materials_for(palette: VLPalette) -> Dictionary:
 
 
 static func apply_palette_to_terrain(m: ShaderMaterial, p: VLPalette) -> void:
-	m.set_shader_parameter(&"grass_a", p.c(&"grass_root").lerp(p.c(&"grass_tip"), 0.35))
-	m.set_shader_parameter(&"grass_b", p.c(&"grass_root").lerp(p.c(&"grass_tip"), 0.7))
+	m.set_shader_parameter(&"grass_a", p.c(&"grass_root").lerp(p.c(&"grass_tip"), 0.3))
+	m.set_shader_parameter(&"grass_b", p.c(&"grass_root").lerp(p.c(&"grass_tip"), 0.58))
 	m.set_shader_parameter(&"soil_a", p.c(&"soil"))
 	m.set_shader_parameter(&"soil_b", p.c(&"soil_dark"))
 	m.set_shader_parameter(&"sand_a", p.c(&"sand"))
@@ -152,6 +152,10 @@ static func apply_palette_to_terrain(m: ShaderMaterial, p: VLPalette) -> void:
 	m.set_shader_parameter(&"stone_b", p.c(&"rock_dark"))
 	m.set_shader_parameter(&"snow_a", p.c(&"snow"))
 	m.set_shader_parameter(&"snow_b", p.c(&"snow").darkened(0.12).lerp(Color(0.6, 0.7, 0.9), 0.2))
+	var ab := VLPalette.preset(&"abyss")
+	m.set_shader_parameter(&"abyss_a", ab.c(&"soil"))
+	m.set_shader_parameter(&"abyss_b", ab.c(&"soil_dark"))
+	m.set_shader_parameter(&"abyss_glow", VLPalette.LEPUS_VIOLET_GLOW)
 
 
 ## Standalone terrain material showing a single surface type (0 grass, 1 soil, 2 sand, 3 stone, 4 snow).
@@ -257,9 +261,9 @@ static func _apply_globals(key: StringName, m: ShaderMaterial) -> void:
 			m.set_shader_parameter(&"wetness", _wetness)
 			var p := VLPalette.preset(StringName(biome)) if VLPalette.list_presets().has(biome) else null
 			if p != null:
-				var amount := lerpf(p.cover_amount, 0.85, _snow)
-				m.set_shader_parameter(&"cover_amount", amount)
-				m.set_shader_parameter(&"cover_color", p.cover_color.lerp(Color(0.95, 0.97, 1.0), clampf(_snow * 1.5, 0.0, 1.0)))
+				m.set_shader_parameter(&"cover_amount", p.cover_amount * (1.0 - _snow))
+				m.set_shader_parameter(&"cover_color", p.cover_color)
+				m.set_shader_parameter(&"snow_amount", clampf(maxf(p.snow_amount, _snow * 0.9), 0.0, 1.0))
 		&"metal", &"glass":
 			m.set_shader_parameter(&"wetness", _wetness)
 		&"terrain":

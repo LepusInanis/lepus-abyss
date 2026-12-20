@@ -171,8 +171,9 @@ static func terrain_patch(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLP
 
 
 ## Generic heightfield writer (surface "terrain"). height_fn(x, z) -> float in world units,
-## splat_fn(x, z, y) -> Color(soil, sand, stone, snow). Smooth normals.
-static func heightfield(b: VLMeshBuilder, size: Vector2, res: Vector2i, height_fn: Callable, splat_fn: Callable, origin := Vector3.ZERO) -> void:
+## splat_fn(x, z, y) -> Color(soil, sand, stone, snow). Optional abyss_fn(x, z) -> 0..1
+## (6th layer, stored in UV2.x). Smooth normals.
+static func heightfield(b: VLMeshBuilder, size: Vector2, res: Vector2i, height_fn: Callable, splat_fn: Callable, origin := Vector3.ZERO, abyss_fn: Callable = Callable()) -> void:
 	b.surface(&"terrain")
 	var w := res.x + 1
 	var h := res.y + 1
@@ -196,8 +197,10 @@ static func heightfield(b: VLMeshBuilder, size: Vector2, res: Vector2i, height_f
 			var c: Color = splat_fn.call(x, z, y)
 			var saved := b.cover
 			b.cover = c.a
+			b.sway = float(abyss_fn.call(x, z)) if abyss_fn.is_valid() else 0.0
 			var idx := b.vertex(Vector3(x, origin.y + y, z), n, c, Vector2(x, z))
 			b.cover = saved
+			b.sway = 0.0
 			if first < 0:
 				first = idx
 	for j in res.y:

@@ -19,7 +19,7 @@ static func faceted_rock(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPa
 	var planes: Array[Plane] = []
 	for i in cuts:
 		var n := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1.0), rng.randf_range(-1, 1)).normalized()
-		planes.append(Plane(n, rng.randf_range(0.62, 0.9)))
+		planes.append(Plane(n, rng.randf_range(0.55, 0.82)))
 	# flat top facet now and then
 	if rng.randf() < 0.5:
 		planes.append(Plane(Vector3(rng.randf_range(-0.2, 0.2), 1, rng.randf_range(-0.2, 0.2)).normalized(), rng.randf_range(0.55, 0.8)))
@@ -63,9 +63,9 @@ static func rock_small(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPale
 	var n := _li(lod, [5, 3])
 	for i in n:
 		var a := rng.randf() * TAU
-		var r := rng.randf_range(0.0, 0.35) if i > 0 else 0.0
-		var f := 1.0 if i == 0 else rng.randf_range(0.45, 0.8)
-		var sz := Vector3(rng.randf_range(0.14, 0.22), rng.randf_range(0.08, 0.13), rng.randf_range(0.12, 0.2)) * f
+		var r := rng.randf_range(0.2, 0.42) if i > 0 else 0.0
+		var f := 1.0 if i == 0 else rng.randf_range(0.4, 0.75)
+		var sz := Vector3(rng.randf_range(0.36, 0.46), rng.randf_range(0.22, 0.3), rng.randf_range(0.32, 0.42)) * f
 		# only the biggest pebble gets the finer sphere
 		faceted_rock(b, rng, pal, Vector3(cos(a) * r, sz.y * 0.4, sin(a) * r), sz, 1 if (i == 0 and lod == 0) else 0, 3, pal.cj(&"rock_dark", rng), pal.cj(&"rock_light", rng))
 
@@ -138,36 +138,41 @@ static func ore(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lo
 	var size := Vector3(0.95, 0.75, 0.85) * s
 	var center := Vector3(0, size.y * 0.5, 0)
 	faceted_rock(b, rng, pal, center, size, _li(lod, [2, 1]), 6, dark, light)
-	var count := _li(lod, [9, 5])
+	var count := _li(lod, [8, 5])
 	b.cover = 0.0
 	for i in count:
-		# point on the upper hemisphere of the rock
-		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.1, 1.0), rng.randf_range(-1, 1)).normalized()
-		var pos := center + Vector3(dir.x * size.x, dir.y * size.y, dir.z * size.z) * 0.62
+		# points spread over the upper half, pushed out so they read from far away
+		var a := TAU * float(i) / count + rng.randf_range(-0.35, 0.35)
+		var up := rng.randf_range(0.05, 0.85)
+		var dir := Vector3(cos(a) * (1.0 - up * 0.6), up, sin(a) * (1.0 - up * 0.6)).normalized()
+		var pos := center + Vector3(dir.x * size.x, dir.y * size.y, dir.z * size.z) * 0.68
 		match kind:
 			"crystal", "abyssite":
 				b.surface(&"glow")
 				var col := pal.c(&"crystal") if kind == "crystal" else VLPalette.LEPUS_BONE.lerp(VLPalette.LEPUS_VIOLET_GLOW, rng.randf_range(0.2, 0.6))
-				var l := rng.randf_range(0.3, 0.6) * s
-				crystal(b, pos - dir * 0.05, (dir + Vector3(0, 0.6, 0)).normalized(), l, l * 0.2, _li(lod, [6, 4]), col.darkened(0.4), col)
+				var l := rng.randf_range(0.35, 0.7) * s
+				crystal(b, pos - dir * 0.08, (dir + Vector3(0, 0.7, 0)).normalized(), l, l * 0.22, _li(lod, [6, 4]), col.darkened(0.4), col)
 			"coal":
 				b.surface(&"prop")
-				var r := rng.randf_range(0.1, 0.18) * s
-				b.blob(pos, Vector3(r, r * 0.7, r), 0, pal.c(&"ore_coal"), pal.c(&"ore_coal").lightened(0.15), rng, 0.15, true)
+				var r := rng.randf_range(0.16, 0.26) * s
+				nodule(b, rng, pos, dir, r, pal.c(&"ore_coal"), pal.c(&"ore_coal").lightened(0.2))
 			"iron":
-				b.surface(&"prop")
-				var r := rng.randf_range(0.08, 0.15) * s
-				b.blob(pos, Vector3(r, r * 0.8, r), 0, pal.c(&"ore_iron").darkened(0.3), pal.c(&"ore_iron"), rng, 0.2, true)
+				var rust := i % 2 == 0
+				b.surface(&"prop" if rust else &"metal")
+				var r := rng.randf_range(0.14, 0.22) * s
+				var col := pal.c(&"ore_iron") if rust else pal.c(&"iron").lightened(0.25)
+				nodule(b, rng, pos, dir, r, col.darkened(0.25), col.lightened(0.1))
 			"copper":
-				b.surface(&"metal" if i % 3 != 0 else &"prop")
-				var r := rng.randf_range(0.07, 0.13) * s
-				var col := pal.c(&"ore_copper") if i % 3 != 0 else pal.c(&"ore_copper_patina")
-				b.blob(pos, Vector3(r, r * 0.8, r), 0, col.darkened(0.2), col, rng, 0.2, true)
+				var patina := i % 3 == 0
+				b.surface(&"prop" if patina else &"metal")
+				var r := rng.randf_range(0.13, 0.2) * s
+				var col := pal.c(&"ore_copper_patina") if patina else pal.c(&"ore_copper")
+				nodule(b, rng, pos, dir, r, col.darkened(0.2), col.lightened(0.1))
 			"gold", "silver":
 				b.surface(&"metal")
-				var r := rng.randf_range(0.06, 0.12) * s
+				var r := rng.randf_range(0.12, 0.19) * s
 				var col := pal.c(&"ore_gold") if kind == "gold" else pal.c(&"ore_silver")
-				b.blob(pos, Vector3(r, r * 0.75, r), 0, col.darkened(0.15), col.lightened(0.1), rng, 0.2, true)
+				nodule(b, rng, pos, dir, r, col.darkened(0.15), col.lightened(0.15))
 	# vein stripes on coal / iron for readability from distance
 	if lod == 0 and (kind == "coal" or kind == "iron"):
 		b.surface(&"prop")
@@ -178,3 +183,9 @@ static func ore(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lo
 			var p1 := center + Vector3(cos(a + 0.9) * size.x * 0.7, size.y * 0.42, sin(a + 0.9) * size.z * 0.7)
 			b.tube(PackedVector3Array([p0, p0.lerp(p1, 0.5) + Vector3(0, 0.05, 0), p1]), PackedFloat32Array([0.05, 0.06, 0.04]) , PackedColorArray([vc, vc, vc]), 4, true, true, null, 0.0, true)
 	b.cover = 1.0
+
+
+## Faceted ore nodule sitting on the rock surface (flat shaded, slightly elongated along `dir`).
+static func nodule(b: VLMeshBuilder, rng: RandomNumberGenerator, pos: Vector3, dir: Vector3, r: float, c0: Color, c1: Color) -> void:
+	var radii := Vector3(r, r * 0.8, r) * Vector3(rng.randf_range(0.8, 1.2), rng.randf_range(0.8, 1.2), rng.randf_range(0.8, 1.2))
+	b.blob(pos + dir * r * 0.3, radii, 0, c0, c1, rng, 0.25, true)

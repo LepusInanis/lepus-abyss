@@ -13,8 +13,10 @@ const LEPUS_VIOLET_GLOW := Color(0.74, 0.50, 1.0)
 @export var biome_id: StringName = &"meadow"
 @export var colors: Dictionary = {}
 ## Colour that covers upward-facing surfaces of props (moss, snow, sand dust).
-@export var cover_color := Color(0.36, 0.52, 0.22)
+@export var cover_color := Color(0.27, 0.42, 0.16)
 @export_range(0.0, 1.0) var cover_amount := 0.35
+## Permanent snow on every upward surface (buildings included), e.g. tundra.
+@export_range(0.0, 1.0) var snow_amount := 0.0
 @export var water_shallow := Color(0.30, 0.72, 0.70)
 @export var water_deep := Color(0.07, 0.28, 0.42)
 @export var sky_top := Color(0.36, 0.58, 0.86)
@@ -144,6 +146,7 @@ static func preset(id: StringName) -> VLPalette:
 			}
 			p.cover_color = Color(0.95, 0.97, 1.0)
 			p.cover_amount = 0.75
+			p.snow_amount = 0.5
 			p.water_shallow = Color(0.46, 0.74, 0.84)
 			p.water_deep = Color(0.10, 0.26, 0.40)
 			p.sky_top = Color(0.52, 0.66, 0.86)
@@ -173,7 +176,7 @@ static func preset(id: StringName) -> VLPalette:
 				&"conifer_a": Color(0.14, 0.10, 0.24), &"conifer_b": Color(0.28, 0.18, 0.44),
 				&"grass_root": Color(0.12, 0.10, 0.20), &"grass_tip": Color(0.56, 0.44, 0.80),
 				&"rock": Color(0.20, 0.19, 0.24), &"rock_dark": Color(0.10, 0.09, 0.13), &"rock_light": Color(0.36, 0.34, 0.42),
-				&"soil": Color(0.16, 0.13, 0.20), &"soil_dark": Color(0.08, 0.07, 0.11),
+				&"soil": Color(0.27, 0.21, 0.34), &"soil_dark": Color(0.15, 0.12, 0.20),
 				&"flower_1": Color(0.96, 0.94, 1.0), &"flower_2": Color(0.80, 0.66, 1.0),
 				&"mushroom_cap": Color(0.62, 0.36, 0.96), &"mushroom_stem": Color(0.88, 0.86, 0.95),
 				&"sand": Color(0.36, 0.32, 0.42),

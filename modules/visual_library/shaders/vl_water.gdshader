@@ -11,7 +11,11 @@ uniform float clarity : hint_range(0.0, 1.0) = 0.55;
 
 void fragment() {
 	float raw = texture(depth_tex, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec4 ndc = vec4(vec3(SCREEN_UV, raw) * 2.0 - 1.0, 1.0);
+#else
 	vec4 ndc = vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
+#endif
 	vec4 view = INV_PROJECTION_MATRIX * ndc;
 	view.xyz /= view.w;
 	float scene_z = -view.z;

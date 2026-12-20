@@ -28,6 +28,11 @@ const LOD_SMALL := [14.0, 28.0]
 const LOD_PROP := [25.0, 60.0]
 const LOD_BUILD := [45.0, 120.0]
 
+## Distance between the game camera and the point it looks at (metres). Visibility ranges are
+## measured from the camera position, so an isometric camera hovering 40 m away needs every
+## LOD distance shifted by that amount. Set it before creating / scattering assets.
+static var lod_camera_offset := 0.0
+
 static var _defs: Dictionary = {}
 static var _mesh_cache: Dictionary = {}
 static var _cache_hits := 0
@@ -203,6 +208,8 @@ static func build(id: StringName, variant := 0, lod := 0, biome: Variant = &"mea
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_for(id, variant, int(opts.get("seed", 0)))
 	(def.gen as Callable).call(b, rng, palette_of(biome), lod, opts)
+	if def.category == "building" or def.category == "prop":
+		b.scale_cover(0.5)
 	return b
 
 
@@ -268,8 +275,8 @@ static func create(id: StringName, variant := 0, biome: Variant = &"meadow", opt
 		mi.mesh = get_mesh(id, variant, lod, biome, gen_opts)
 		mi.cast_shadow = shadow_mode_for(def.shadow, lod)
 		if use_lods:
-			mi.visibility_range_begin = 0.0 if lod == min_lod else float(dists[lod - 1]) * scale
-			mi.visibility_range_end = float(dists[lod]) * scale
+			mi.visibility_range_begin = 0.0 if lod == min_lod else float(dists[lod - 1]) * scale + lod_camera_offset
+			mi.visibility_range_end = float(dists[lod]) * scale + lod_camera_offset
 			mi.visibility_range_begin_margin = 2.0
 			mi.visibility_range_end_margin = 2.0
 		root.add_child(mi)
@@ -285,7 +292,7 @@ static func create(id: StringName, variant := 0, biome: Variant = &"meadow", opt
 			pm.mesh = p.mesh
 			pm.cast_shadow = shadow_mode_for(def.shadow, 0)
 			if use_lods:
-				pm.visibility_range_end = float(dists[mini(1, dists.size() - 1)]) * scale
+				pm.visibility_range_end = float(dists[mini(1, dists.size() - 1)]) * scale + lod_camera_offset
 			pivot.add_child(pm)
 			root.add_child(pivot)
 	if use_fx and extras.has("attachments"):

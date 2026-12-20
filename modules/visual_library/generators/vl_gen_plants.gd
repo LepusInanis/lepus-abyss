@@ -122,7 +122,7 @@ class PaletteJitter:
 
 static func grass_tuft(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
 	var s := lerpf(0.7, 1.25, T._size(rng, opts))
-	_grass(b, rng, pal, _li(lod, [9, 5]), 0.2 * s, 0.45 * s, 0.13 * s, pal.c(&"grass_root"), pal.c(&"grass_tip"))
+	_grass(b, rng, pal, _li(lod, [9, 5]), 0.24 * s, 0.52 * s, 0.15 * s, pal.c(&"grass_root"), pal.c(&"grass_tip"), 0.06)
 
 
 static func grass_tall(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
@@ -190,7 +190,7 @@ static func _flower_head(b: VLMeshBuilder, rng: RandomNumberGenerator, center: V
 static func flower_daisy(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
 	var h := rng.randf_range(0.22, 0.4)
 	var top := _stem(b, rng, pal, h, lod)
-	_flower_head(b, rng, top, Vector3(rng.randf_range(-0.3, 0.3), 1, rng.randf_range(-0.3, 0.3)), 0.075, _li(lod, [8, 5]), pal.c(&"flower_1"), pal.c(&"flower_center"), lod, 0.1)
+	_flower_head(b, rng, top, Vector3(rng.randf_range(-0.3, 0.3), 1, rng.randf_range(-0.3, 0.3)), 0.11, _li(lod, [8, 5]), pal.c(&"flower_1"), pal.c(&"flower_center"), lod, 0.1)
 
 
 static func flower_tulip(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
@@ -199,7 +199,7 @@ static func flower_tulip(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPa
 	var key: StringName = [&"flower_3", &"flower_2", &"flower_4"][rng.randi() % 3]
 	var col := pal.cj(key, rng, 0.02, 0.05, 0.05)
 	# closed cup: petals pointing up
-	_flower_head(b, rng, top - Vector3(0, 0.02, 0), Vector3.UP, 0.055, _li(lod, [6, 4]), col, col, 1, 1.6)
+	_flower_head(b, rng, top - Vector3(0, 0.02, 0), Vector3.UP, 0.08, _li(lod, [6, 4]), col, col, 1, 1.5)
 
 
 static func flower_bell(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
@@ -210,7 +210,7 @@ static func flower_bell(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPal
 	for i in bells:
 		var a := rng.randf() * TAU
 		var p := top + Vector3(cos(a) * 0.05, -0.04 - i * 0.05, sin(a) * 0.05)
-		_flower_head(b, rng, p, Vector3(cos(a) * 0.4, -1, sin(a) * 0.4), 0.04, 5, col, col.lightened(0.3), 1, 1.4)
+		_flower_head(b, rng, p, Vector3(cos(a) * 0.4, -1, sin(a) * 0.4), 0.06, 5, col, col.lightened(0.3), 1, 1.4)
 
 
 ## Lepus moon flower: white petals, violet glowing heart. Night-time landmark.
@@ -218,7 +218,7 @@ static func flower_lunar(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPa
 	var h := rng.randf_range(0.3, 0.5)
 	var top := _stem(b, rng, pal, h, lod)
 	var dir := Vector3(rng.randf_range(-0.2, 0.2), 1, rng.randf_range(-0.2, 0.2))
-	_flower_head(b, rng, top, dir, 0.1, _li(lod, [6, 4]), VLPalette.LEPUS_BONE, VLPalette.LEPUS_VIOLET, 1, 0.45)
+	_flower_head(b, rng, top, dir, 0.14, _li(lod, [6, 4]), VLPalette.LEPUS_BONE, VLPalette.LEPUS_VIOLET, 1, 0.45)
 	b.surface(&"glow")
 	b.cover = 0.0
 	b.blob(top + Vector3(0, 0.02, 0), Vector3.ONE * 0.035, 0, VLPalette.LEPUS_VIOLET_GLOW, VLPalette.LEPUS_BONE, null, 0.0, true)
@@ -238,7 +238,7 @@ static func flower_patch(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPa
 		var base := Vector3(cos(a) * r, 0, sin(a) * r)
 		var key: StringName = main_key if rng.randf() < 0.7 else keys[rng.randi() % keys.size()]
 		b.blade(base, Vector3.UP, Vector3.RIGHT.rotated(Vector3.UP, a), 0.015, h, Vector3.ZERO, 1, pal.c(&"grass_root"), pal.c(&"leaf_b"), false)
-		_flower_head(b, rng, base + Vector3(0, h, 0), Vector3.UP, 0.04, 5, pal.cj(key, rng, 0.02, 0.05, 0.05), pal.c(&"flower_center"), 1, 0.15)
+		_flower_head(b, rng, base + Vector3(0, h, 0), Vector3.UP, 0.06, 5, pal.cj(key, rng, 0.02, 0.05, 0.05), pal.c(&"flower_center"), 1, 0.15)
 
 
 # --------------------------------------------------------------------------- mushrooms
