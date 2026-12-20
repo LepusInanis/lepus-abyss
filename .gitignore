@@ -3,6 +3,7 @@
 build/
 android/build/
 *.apk
+*.apk.*
 *.aab
 *.pck
 *.exe

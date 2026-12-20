@@ -31,7 +31,7 @@ func walk(axis: Vector2, delta: float) -> void:
 func nearest() -> String:
 	var distance := REACH
 	var result := ""
-	for id in island.objects:
+	for id in island.nearby(position, REACH):
 		var obj := island.objects[id]
 		if obj.kind == "camp":
 			continue
@@ -48,7 +48,7 @@ func gather() -> String:
 		var item := "wood" if tree else "stone"
 		inventory[item] += 2 if tree else 1
 		removed.append(id)
-		island.objects.erase(id)
+		island.erase(id)
 	return id
 
 func add_camp(p: Vector2) -> String:
@@ -60,7 +60,7 @@ func add_camp(p: Vector2) -> String:
 			return ""
 	var id := "camp%d" % camps.size()
 	camps.append(p)
-	island.objects[id] = {"kind": "camp", "at": p, "style": 0.0}
+	island.insert(id, "camp", p, 0.0)
 	return id
 
 func build() -> String:

@@ -11,6 +11,7 @@ var settings := Settings.new()
 var slot := SaveSlot.new()
 var controls := Controls.new()
 var ui := Interface.new()
+var kit := Expedition.Landscape.Kit.new()
 var scene: Expedition
 var game: Journey
 var screen := "home"
@@ -34,6 +35,7 @@ func show_world(state: Journey) -> void:
 		remove_child(scene)
 		scene.queue_free()
 	scene = Expedition.new()
+	scene.kit = kit
 	add_child(scene)
 	scene.setup(state, settings.quality)
 
@@ -88,6 +90,9 @@ func back() -> void:
 func command(action: String) -> void:
 	match action:
 		"pause", "back", "home": back()
+		"meter":
+			ui.diagnostics = not ui.diagnostics
+			resume()
 		"resume": resume()
 		"new":
 			screen = "new"

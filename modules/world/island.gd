@@ -9,6 +9,7 @@ const SHORE := 0.12
 const RADII := {"tree": 0.34, "stone": 0.44, "camp": 0.68}
 var key: String
 var salt: int
+var buckets: Dictionary[Vector2i, Dictionary] = {}
 var heights: Dictionary[Vector2i, float] = {}
 var objects: Dictionary[String, Dictionary] = {}
 
@@ -74,7 +75,7 @@ func generate_chunk(chunk: Vector2i) -> void:
 				kind = "stone"
 			elif p.length() < 3.2 or ground(p) < 0.37 or sample(x, z, 8) > 0.59:
 				continue
-			objects["%d,%d" % [x, z]] = {"kind": kind, "at": p, "style": sample(x, z, 9)}
+			insert("%d,%d" % [x, z], kind, p, sample(x, z, 9))
 
 func populate() -> void:
 	for x in range(FIRST, END):
@@ -84,10 +85,37 @@ func populate() -> void:
 func clear_at(p: Vector2, radius: float) -> bool:
 	if ground(p) < SHORE:
 		return false
-	for id in objects:
+	for id in nearby(p, radius + 0.7):
 		var obj := objects[id]
 		var center: Vector2 = obj.at
 		var limit: float = RADII[obj.kind] + radius
 		if p.distance_squared_to(center) < limit * limit:
 			return false
 	return true
+
+func bucket(p: Vector2) -> Vector2i:
+	return Vector2i((p / 5.0).floor())
+
+func insert(id: String, kind: String, p: Vector2, style: float) -> void:
+	var cell := bucket(p)
+	if not buckets.has(cell):
+		buckets[cell] = {}
+	buckets[cell][id] = true
+	objects[id] = {"kind": kind, "at": p, "style": style}
+
+func erase(id: String) -> bool:
+	if not objects.has(id):
+		return false
+	buckets[bucket(objects[id].at)].erase(id)
+	return objects.erase(id)
+
+func nearby(p: Vector2, radius: float) -> Array:
+	var first := bucket(p - Vector2.ONE * radius)
+	var last := bucket(p + Vector2.ONE * radius)
+	var ids := []
+	for x in range(first.x, last.x + 1):
+		for z in range(first.y, last.y + 1):
+			var cell := Vector2i(x, z)
+			if buckets.has(cell):
+				ids.append_array(buckets[cell].keys())
+	return ids

@@ -32,6 +32,8 @@ func write(game: Journey) -> Error:
 	file.flush()
 	var error := file.get_error()
 	file.close()
+	if data.to_utf8_buffer().size() > 1048576:
+		return ERR_OUT_OF_MEMORY
 	if error != OK or FileAccess.get_file_as_string(tmp) != data:
 		return ERR_FILE_CANT_WRITE
 	if FileAccess.file_exists(path) and not recovered:
@@ -69,7 +71,9 @@ func decode(source: String) -> Journey:
 	var d: Dictionary = json.data
 	if not d.has_all(["version", "generator"]):
 		return null
-	if not number(d.version) or not number(d.generator) or d.version != VERSION or d.generator != Journey.Island.VERSION:
+	if not number(d.version) or not number(d.generator):
+		return null
+	if d.version != VERSION or d.generator != Journey.Island.VERSION:
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -89,7 +93,7 @@ func decode(source: String) -> Journey:
 	game.position = Vector2(d.position[0], d.position[1])
 	game.clock = d.time
 	for id: Variant in d.removed:
-		if not id is String or not game.island.objects.erase(id):
+		if not id is String or not game.island.erase(id):
 			return null
 		game.removed.append(id)
 	for p: Variant in d.camps:

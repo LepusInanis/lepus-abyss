@@ -9,6 +9,9 @@ const GOLD := Color("ffcb78")
 const GLASS := Color("102c39ee")
 
 signal command(action: String)
+const Meter := preload("res://modules/ui/meter.gd")
+var diagnostics := false
+var meter: Meter
 var field: LineEdit
 var stick: Glyph
 var clock: Label
@@ -155,12 +158,13 @@ func new_world(has_save: bool) -> void:
 	button(panel, "Назад", "home", Rect2(32, 300, 400, 60))
 
 func paused(note: String = "") -> void:
-	var panel := dialog("Пауза", 460)
+	var panel := dialog("Пауза", 524)
 	button(panel, "Вернуться", "resume", Rect2(32, 86, 400, 60), true)
 	button(panel, "Сохранить", "save", Rect2(32, 160, 400, 60))
 	button(panel, "Настройки", "settings", Rect2(32, 234, 400, 60))
 	button(panel, "Сохранить и выйти в меню", "leave", Rect2(32, 308, 400, 60))
-	text(panel, note, Rect2(12, 382, 440, 44), 18, GOLD)
+	button(panel, "Диагностика   ·   " + ("вкл" if diagnostics else "выкл"), "meter", Rect2(32, 382, 400, 60))
+	text(panel, note, Rect2(12, 458, 440, 44), 18, GOLD)
 
 func options(settings: Settings) -> void:
 	var panel := dialog("Настройки", 436)
@@ -198,8 +202,13 @@ func play() -> void:
 	message = text(frame, "", Rect2(-252, 90, 504, 48), 20, GOLD, Vector2(0.5, 0))
 	message.add_theme_stylebox_override("normal", style(DARK, 24))
 	message.hide()
+	if diagnostics:
+		meter = Meter.new()
+		place(frame, meter, Vector2.ZERO, Rect2(24, 90, 315, 62))
 
 func refresh(game: Journey) -> void:
+	if diagnostics:
+		meter.active = game.island.objects.size() + 1
 	var minutes := int(game.clock * 1440)
 	clock.text = "      %02d:%02d" % [minutes / 60, minutes % 60]
 	var symbol := "sun" if minutes >= 360 and minutes < 1080 else "moon"

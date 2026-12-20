@@ -78,6 +78,9 @@ func run() -> void:
 	pad.button_index = JOY_BUTTON_START
 	root.push_input(pad, true)
 	check(app.screen == "pause", "gamepad pauses")
+	app.command("meter")
+	check(app.ui.meter.active == app.scene.models.size() + 1, "diagnostic active count")
+	app.pause_game()
 	var clock := app.game.clock
 	await physics_frame
 	await physics_frame

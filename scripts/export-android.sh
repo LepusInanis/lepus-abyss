@@ -12,9 +12,24 @@ export/android/java_sdk_path = "$JAVA_HOME"
 export/android/android_sdk_path = "$ANDROID_HOME"
 SETTINGS
 apk=build/lepus-debug.apk
+if [[ "${LEPUS_UPDATE:-0}" == 1 ]]; then
+  key="${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore"
+  [[ -s "$key" ]] || { echo "Missing persistent Godot debug key" >&2; exit 1; }
+  apk=build/lepus-update.apk
+fi
 godot --headless --export-debug Android "$apk"
 tools="$ANDROID_HOME/build-tools/36.0.0"
-"$tools/apksigner" verify --verbose "$apk"
+"$tools/apksigner" verify --verbose --print-certs "$apk" > build/verify.log
+grep '^Verified using' build/verify.log
+if [[ "${LEPUS_UPDATE:-0}" == 1 ]]; then
+  expected=569b3c7f7749f5367d4bb557c1943280054cb7cf87d9c7445c37572ac5d5a410
+  grep -Fxq "Signer #1 certificate SHA-256 digest: $expected" build/verify.log || {
+    echo "Wrong test certificate. Do not install this file." >&2
+    mv "$apk" "$apk.rejected"
+    exit 1
+  }
+fi
+"$tools/zipalign" -c -P 16 4 "$apk"
 "$tools/aapt" dump badging "$apk" > build/manifest.log
 grep "^package: name='org.lepusinanis.abyss'" build/manifest.log
 grep "^native-code:" build/manifest.log
