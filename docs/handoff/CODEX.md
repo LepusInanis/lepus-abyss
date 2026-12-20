@@ -26,3 +26,5 @@ THIRD_PARTY_NOTICES.md, main.gd и modules/ui/interface.gd предоставл�
 Проверка 0cb67eb из чистого git archive с пустым профилем Godot прошла (38 проверок, APK подписан). Обновлены README, docs/ARCHITECTURE.md, docs/DECISIONS.md и docs/screenshots/. Далее зафиксировать проверку, задачи и инструкции передачи.
 
 docs/TESTING.md, docs/TASKS.md и docs/PROGRESS.md фиксируют матрицу приёмки, ограничения и SHA-256 файла. Без устройства доступна TASK-003B — тест сохранения v1 на фиксированных данных.
+
+TASK-003B. Добавлены tests/fixtures/island-v1.json и 6 проверок в tests/run.gd. Обновлены docs/TESTING.md и docs/TASKS.md. 23/23 проверки модели. Далее сводный прогон и передача.

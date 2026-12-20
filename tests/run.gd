@@ -16,6 +16,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
+	check_legacy_world()
 	var island := Island.new("Берег")
 	island.populate()
 	var other := Island.new("Берег")
@@ -61,3 +62,16 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+func check_legacy_world() -> void:
+	# Fixed input independent of the current writer. Keep it through migrations.
+	var saved := SaveSlot.new("res://tests/fixtures/island-v1.json").read_game()
+	check(saved != null, "load v1 fixture")
+	if not saved:
+		return
+	check(saved.position == Vector2(-0.5, -0.4) and saved.clock == 0.75, "v1 location and time")
+	check(saved.inventory == {"wood": 2, "stone": 0} and saved.island.objects.has("camp0"), "v1 items and camp")
+	check(saved.island.objects.size() == 146 and not saved.island.objects.has("-8,-2"), "v1 object delta")
+	var rock: Dictionary = saved.island.objects.get("-6,8", {})
+	check(rock.get("kind") == "stone" and rock.at.is_equal_approx(Vector2(-5.306595, 9.256124)), "v1 anchor rock")
+	check(is_equal_approx(saved.island.ground(Vector2(-9, 10)), 1.182), "v1 terrain")
