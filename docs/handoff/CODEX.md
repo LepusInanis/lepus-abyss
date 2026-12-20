@@ -20,3 +20,5 @@ main.gd связывает сцены, сохранение, паузу и уп�
 tests/play.gd и scripts/test.sh. 20/20 интеграционных проверок headless после исправления фокуса. Проверены синтетические жесты, клавиши, геймпад, пауза, смена суток и возврат. Обновлены modules/ui/interface.gd, modules/world/expedition.gd и modules/art/field_kit.gd. Далее лицензии, полный прогон и финальная сборка.
 
 THIRD_PARTY_NOTICES.md, main.gd и modules/ui/interface.gd предоставляют лицензии Godot офлайн. tests/play.gd 21/21. actionlint 1.7.9 без замечаний. Далее финальная проверка сборки.
+
+Импорт добавил .uid в modules/{art,core,game,ui,world} и tests/. На c7984fb полный scripts/test.sh успешен (17 + 21). Собран debug APK, проверены подписи и содержимое. docs/GAME_DESIGN.md и docs/ROADMAP.md фиксируют границы прототипа. Далее финальные инструкции и PR.
