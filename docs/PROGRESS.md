@@ -51,3 +51,4 @@ ADB не был подключён. Установка и фактический
 ## Phase 2
 - 003A. modules/world/island.gd, game/journey, core/save_slot, ui/meter, interface, main, пресеты и экспорт. 23+22 headless успешны. Сертификат локального профиля совпал с APK 0.1.0. См. TESTING.md.
 - 003B. modules/game/settlement.gd, journey, core/save_slot, tests/phase.gd. Исправлено сравнение JSON-версии. 23 проверки v1 и 22 проверки построек v2 прошли.
+- 003B. main, ui/handbook, art/workshop, world/expedition, tests/book. 4/4 сценария UI, 22/22 интеграции. Проверен кадр 1024×768.

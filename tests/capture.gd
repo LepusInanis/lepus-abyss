@@ -19,6 +19,9 @@ func render() -> void:
 	await capture("new")
 	app.start(Main.Journey.new("Лагуна"))
 	await capture("frame")
+	app.command("build")
+	await capture("book")
+	app.command("resume")
 	app.game.clock = 0.95
 	app.game.gather()
 	app.game.gather()

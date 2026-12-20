@@ -1,0 +1,124 @@
+extends "res://modules/ui/interface.gd"
+
+const Site := Journey.Settlement
+var page := "pack"
+var selected := ""
+var scroll_y := 0
+var list: VBoxContainer
+var panel: Panel
+var details: Label
+var primary: Button
+var mode: Button
+var tabs := {"pack":"Рюкзак", "build":"Стройка"}
+
+func open_book(game: Journey, tab: String, pick: String = "", note: String = "") -> void:
+	if page != tab or pick == "":
+		scroll_y = 0
+	elif is_instance_valid(list):
+		scroll_y = list.get_parent().scroll_vertical
+	page = tab
+	selected = pick
+	clear()
+	var shade := ColorRect.new()
+	shade.color = Color("071d2e90")
+	add_child(shade)
+	move_child(shade, 0)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	panel = Panel.new()
+	panel.add_theme_stylebox_override("panel", style(DARK, 24))
+	place(frame, panel, Vector2(0.5,0.5), Rect2(-487,-274,974,548))
+	var x := 22
+	for key: String in tabs:
+		var tab_button := button(panel, tabs[key], "tab/" + key, Rect2(x,18,132,55), page == key)
+		tab_button.add_theme_font_size_override("font_size", 18)
+		x += 139
+	button(panel, "×", "resume", Rect2(890,18,60,55))
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	place(panel, scroll, Vector2.ZERO, Rect2(22,93,342,388))
+	list = VBoxContainer.new()
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	match page:
+		"pack": inventory_page(game)
+		"build": construction_page(game)
+	scroll.set_deferred("scroll_vertical", scroll_y)
+	var status := text(panel, note if note else "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone], Rect2(15,489,944,44), 19, GOLD)
+	status.clip_text = true
+
+func choices(names: Dictionary) -> void:
+	if not names.has(selected):
+		selected = names.keys()[0]
+	for key: String in names:
+		var row := button(list, names[key], "pick/" + key, Rect2(), selected == key)
+		row.custom_minimum_size = Vector2(313,60)
+		row.add_theme_font_size_override("font_size", 19)
+
+func describe(heading: String, info: String) -> void:
+	text(panel, heading, Rect2(385,96,558,52), 27, GOLD)
+	details = text(panel, info, Rect2(390,153,548,157), 19)
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func act(title: String, action: String, row: int = 0, col: int = -1, enabled: bool = true) -> Button:
+	var box := Rect2(395,321+row*76,535,63) if col < 0 else Rect2(395+col*272,321+row*76,263,63)
+	var b := button(panel, title, action, box, row == 0 and col < 1)
+	b.add_theme_font_size_override("font_size", 18)
+	b.disabled = not enabled
+	return b
+
+func inventory_page(game: Journey) -> void:
+	var names := {"camp":"Лагерь", "storage":"Сундук", "gate":"Дверь"}
+	choices(names)
+	if selected == "camp":
+		describe("Лагерь", "2 дерева  ·  1 камень\nПалатка и тёплый свет костра.\nМесто выбирается рядом с вами.")
+		act("Поставить лагерь", "camp")
+		act("Модульное строительство", "tab/build", 1)
+	elif selected == "storage":
+		var i := game.site.closest(game.position, ["chest"])
+		if i < 0:
+			describe("Сундук", "Поставьте сундук и подойдите к нему.")
+			return
+		var stock: Dictionary = game.site.parts[i].stock
+		describe("Ближайший сундук", "Дерево   %d     Камень   %d" % [stock.get("wood",0), stock.get("stone",0)])
+		act("Положить дерево", "put/wood", 0, 0)
+		act("Положить камень", "put/stone", 0, 1)
+		act("Забрать дерево", "take/wood", 1, 0)
+		act("Забрать камень", "take/stone", 1, 1)
+	else:
+		var i := game.site.closest(game.position, ["door"])
+		describe("Дверь", "Выберите действие рядом с дверью." if i >= 0 else "Подойдите к двери.")
+		if i >= 0:
+			act("Закрыть" if game.site.parts[i].open else "Открыть", "toggle")
+
+func costs(bag: Dictionary, cost: Dictionary) -> String:
+	var line := PackedStringArray()
+	for item: String in cost:
+		line.append("%s  %d/%d" % [Journey.ITEMS[item], bag.get(item,0), cost[item]])
+	return "    ·    ".join(line)
+
+func construction_page(game: Journey) -> void:
+	var names := {}
+	for key: String in Site.PIECES:
+		names[key] = Site.PIECES[key][0]
+	choices(names)
+	var extra := "Совмещается с сеткой 2 м."
+	if selected in Site.LOOSE:
+		extra = "Можно отключить привязку к сетке."
+	if selected == "roof":
+		extra = "Нужны основание и стена."
+	describe(names[selected], costs(game.inventory, Site.PIECES[selected][1]) + "\n" + extra + "\nДемонтаж возвращает половину с округлением вниз.")
+	act("Выбрать место", "preview")
+	var index := game.site.closest(game.position, [selected])
+	act("Разобрать ближайший модуль" if index >= 0 else "Нет рядом", "salvage", 1, -1, index >= 0)
+
+func place_mode(kind: String) -> void:
+	clear()
+	details = text(frame, "", Rect2(-340,24,680,62), 20, CREAM, Vector2(0.5,0))
+	details.add_theme_stylebox_override("normal", style(GLASS))
+	var edge := Vector2(0.5,1)
+	button(frame, "Назад", "cancel", Rect2(-394,-96,144,67), false, edge)
+	button(frame, "Поворот", "rotate", Rect2(-238,-96,165,67), false, edge)
+	mode = button(frame, "Сетка", "snap", Rect2(-61,-96,176,67), false, edge)
+	mode.disabled = not kind in Site.LOOSE
+	primary = button(frame, "Поставить", "confirm", Rect2(127,-96,267,67), true, edge)

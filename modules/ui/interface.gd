@@ -173,18 +173,9 @@ func options(settings: Settings) -> void:
 	button(panel, "Лицензии Godot", "licenses", Rect2(32, 242, 400, 60))
 	button(panel, "Готово", "back", Rect2(32, 342, 400, 60), true)
 
-func pack(game: Journey) -> void:
-	var panel := dialog("Рюкзак", 434)
-	var y := 80
-	for item: String in Journey.ITEMS:
-		text(panel, "%s     × %d" % [Journey.ITEMS[item], game.inventory[item]], Rect2(32, y, 400, 42))
-		y += 44
-	text(panel, "Лагерь   ·   2 дерева + 1 камень", Rect2(32, 182, 400, 44), 19, GOLD)
-	button(panel, "Поставить лагерь", "camp", Rect2(32, 245, 400, 60), true)
-	button(panel, "Назад", "resume", Rect2(32, 325, 400, 60))
-
 func play() -> void:
 	clear()
+	button(frame, "Стройка", "build", Rect2(-168,94,144,55), false, Vector2.RIGHT)
 	clock = text(frame, "", Rect2(24, 22, 136, 56), 21)
 	clock.add_theme_stylebox_override("normal", style(GLASS, 28))
 	phase = Glyph.new("sun")
@@ -208,7 +199,7 @@ func play() -> void:
 
 func refresh(game: Journey) -> void:
 	if diagnostics:
-		meter.active = game.island.objects.size() + 1
+		meter.active = game.island.objects.size() + game.site.parts.size() + 1
 	var minutes := int(game.clock * 1440)
 	clock.text = "      %02d:%02d" % [minutes / 60, minutes % 60]
 	var symbol := "sun" if minutes >= 360 and minutes < 1080 else "moon"

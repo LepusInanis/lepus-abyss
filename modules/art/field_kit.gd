@@ -26,12 +26,12 @@ func create_visual(kind: String, style: float) -> Node3D:
 			"stone": stone(m, index)
 			"traveler": traveler(m)
 			"camp": camp(m)
-			_: return null
+			_: preload("res://modules/art/workshop.gd").make(m, kind)
 		cache[key] = m.mesh()
 	var node := instance(cache[key])
-	if kind == "camp":
+	if kind in ["camp", "fire"]:
 		var fire := OmniLight3D.new()
-		fire.position = Vector3(0.88, 0.56, 0.18)
+		fire.position = Vector3.UP * 0.6 if kind == "fire" else Vector3(0.88, 0.56, 0.18)
 		fire.light_color = Color("ff9a46")
 		fire.light_energy = 1.55
 		fire.omni_range = 4.5

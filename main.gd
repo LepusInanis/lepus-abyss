@@ -5,8 +5,12 @@ const SaveSlot := preload("res://modules/core/save_slot.gd")
 const Controls := preload("res://modules/core/controls.gd")
 const Expedition := preload("res://modules/world/expedition.gd")
 const Journey := Expedition.Journey
-const Interface := preload("res://modules/ui/interface.gd")
+const Interface := preload("res://modules/ui/handbook.gd")
 
+var build_kind := ""
+var turn := 0
+var free_mode := false
+var cursor := Vector2.ZERO
 var settings := Settings.new()
 var slot := SaveSlot.new()
 var controls := Controls.new()
@@ -69,6 +73,7 @@ func toast(note: String) -> void:
 	toast_time = 2.4
 
 func pause_game(note: String = "") -> void:
+	scene.preview("", Vector2.ZERO, 0, false)
 	controls.reset()
 	screen = "pause"
 	ui.paused(note if note else "Seed    " + game.island.key.left(26))
@@ -76,6 +81,7 @@ func pause_game(note: String = "") -> void:
 
 func back() -> void:
 	match screen:
+		"place": placement("cancel")
 		"play": pause_game()
 		"pause", "pack": resume()
 		"licenses": command("settings")
@@ -88,6 +94,9 @@ func back() -> void:
 		"home": get_tree().quit()
 
 func command(action: String) -> void:
+	if screen == "place":
+		placement(action)
+		return
 	match action:
 		"pause", "back", "home": back()
 		"meter":
@@ -145,15 +154,18 @@ func command(action: String) -> void:
 			if screen == "pack":
 				resume()
 			elif screen == "play":
-				controls.reset()
-				screen = action
-				ui.pack(game)
-				Engine.max_fps = 20
+				book("pack")
+		"build":
+			book("build")
 		"collect", "camp":
 			if screen == "pack":
 				resume()
 			if screen == "play":
 				interact(action)
+
+		_:
+			if screen == "pack":
+				book_action(action)
 
 func interact(action: String) -> void:
 	if action == "collect":
@@ -205,6 +217,17 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
 		back()
+	elif screen == "place":
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			cursor = scene.aim(event.position)
+			refresh_ghost()
+		elif event is InputEventKey and event.pressed:
+			match event.physical_keycode:
+				KEY_R: placement("rotate")
+				KEY_G: placement("snap")
+				KEY_ENTER: placement("confirm")
+	elif screen == "play" and event is InputEventKey and event.pressed and event.physical_keycode == KEY_B:
+		book("build")
 	elif event.is_action_pressed("pack"):
 		command("pack")
 	elif screen == "play":
@@ -242,3 +265,81 @@ func _physics_process(delta: float) -> void:
 		auto_time = 0
 		if slot.write(game) != OK:
 			toast("Ошибка автосохранения")
+
+func book(tab: String, pick: String = "", note: String = "") -> void:
+	controls.reset()
+	screen = "pack"
+	Engine.max_fps = 24
+	ui.open_book(game, tab, pick, note)
+
+func book_action(action: String) -> void:
+	var op := action.get_slice("/", 0)
+	var key := action.get_slice("/", 1)
+	var note := ""
+	var site := game.site
+	match op:
+		"tab":
+			book(key)
+			return
+		"pick":
+			book(ui.page, key)
+			return
+		"preview":
+			screen = "place"
+			build_kind = ui.selected
+			turn = 0
+			free_mode = false
+			cursor = game.position + game.direction * 1.5
+			ui.place_mode(build_kind)
+			refresh_ghost()
+			return
+		"salvage":
+			note = site.dismantle(site.closest(game.position, [ui.selected]), game.inventory)
+		"toggle":
+			var i := site.closest(game.position, ["door"])
+			if i >= 0 and not site.toggle(i, game.position):
+				note = "Отойдите от двери"
+		"take", "put":
+			var i := site.closest(game.position, ["chest"])
+			if i < 0 or not site.transfer(i, game.inventory, key, op == "put"):
+				note = "Нет запаса"
+		_: return
+	if note == "":
+		note = persist("Готово")
+	book(ui.page, ui.selected, note)
+
+func persist(success: String) -> String:
+	scene.update_view(0, false)
+	return success if slot.write(game) == OK else "Ошибка сохранения"
+
+func refresh_ghost() -> void:
+	var point := Journey.Settlement.align(build_kind, cursor, turn, free_mode)
+	var reason := game.site.problem(game.island, game.position, build_kind, point, turn)
+	var data: Array = Journey.Settlement.PIECES[build_kind]
+	for item: String in data[1]:
+		if game.inventory[item] < data[1][item]:
+			reason = ui.costs(game.inventory, data[1])
+	scene.preview(build_kind, point, turn, reason == "")
+	ui.details.text = data[0] + "   ·   " + ("Коснитесь места на земле" if reason == "" else reason)
+	ui.primary.disabled = reason != ""
+	ui.mode.text = "Свободно" if free_mode else "Сетка"
+
+func placement(action: String) -> void:
+	match action:
+		"rotate": turn = (turn + 1) % 4
+		"snap":
+			if build_kind in Journey.Settlement.LOOSE:
+				free_mode = not free_mode
+		"cancel":
+			scene.preview("", Vector2.ZERO, 0, false)
+			book("build", build_kind)
+			return
+		"confirm":
+			var point := Journey.Settlement.align(build_kind, cursor, turn, free_mode)
+			var reason := game.site.place(game.island, game.position, game.inventory, build_kind, point, turn)
+			if reason == "":
+				scene.preview("", Vector2.ZERO, 0, false)
+				resume()
+				toast(persist("Построено"))
+				return
+	refresh_ghost()

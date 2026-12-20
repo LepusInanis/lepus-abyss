@@ -4,6 +4,11 @@ const Journey := preload("res://modules/game/journey.gd")
 const Landscape := preload("res://modules/world/landscape.gd")
 const Island := Journey.Island
 const CAMERA := Vector3(12, 14, 12)
+var structures := Node3D.new()
+var seen_revision := -1
+var ghost: Node3D
+var ghost_type := ""
+var preview_mat := StandardMaterial3D.new()
 var kit := Landscape.Kit.new()
 var provider: Object
 var game: Journey
@@ -27,6 +32,9 @@ func visual(kind: String, style: float) -> Node3D:
 
 func setup(state: Journey, quality: int) -> void:
 	game = state
+	add_child(structures)
+	preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var landscape := Landscape.new(game.island, kit)
 	for x in range(Island.FIRST, Island.END):
 		for z in range(Island.FIRST, Island.END):
@@ -103,6 +111,7 @@ func lighting() -> void:
 	sky.ambient_light_energy = lerpf(0.42, 0.49, light)
 
 func update_view(delta: float, moving: bool) -> void:
+	sync_site()
 	next_light -= delta
 	if next_light <= 0.0 or delta == 0:
 		lighting()
@@ -118,6 +127,9 @@ func update_view(delta: float, moving: bool) -> void:
 	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
 		return
 	last_cell = game.position
+	for node: Node3D in structures.get_children():
+		if node.has_meta("roof"):
+			node.visible = game.position.distance_to(Vector2(node.position.x, node.position.z)) > 1.65
 	var id := game.nearest()
 	target.visible = not id.is_empty()
 	if target.visible:
@@ -131,3 +143,49 @@ func update_view(delta: float, moving: bool) -> void:
 			var scale_factor: float = 0.26 if blocked else 0.85 + 0.3 * obj.style
 			if not is_equal_approx(models[key].scale.x, scale_factor):
 				models[key].scale = Vector3.ONE * scale_factor
+
+func sync_site() -> void:
+	if seen_revision == game.site.revision:
+		return
+	seen_revision = game.site.revision
+	for old in structures.get_children():
+		structures.remove_child(old)
+		old.queue_free()
+	for part in game.site.parts:
+		var model := visual("door_open" if part.open else part.kind, 0)
+		model.position = game.island.point(part.at)
+		model.rotation.y = part.turn * PI/2
+		if part.kind == "roof":
+			model.set_meta("roof", true)
+		structures.add_child(model)
+	last_cell = Vector2.INF
+
+func aim(pixel: Vector2) -> Vector2:
+	var origin := camera.project_ray_origin(pixel)
+	var ray := camera.project_ray_normal(pixel)
+	var height := game.island.ground(game.position)
+	var p := Vector2.ZERO
+	for i in 4:
+		var hit := origin + ray * ((height - origin.y) / ray.y)
+		p = Vector2(hit.x, hit.z).limit_length(32)
+		height = clampf(game.island.ground(p), 0, 4)
+	return p
+
+func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:
+	if ghost_type != kind:
+		if ghost:
+			ghost.queue_free()
+		ghost_type = kind
+		if kind == "":
+			ghost = null
+			return
+		ghost = kit.create_visual(kind, 0)
+		ghost.material_override = preview_mat
+		ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for child in ghost.get_children():
+			child.queue_free()
+		add_child(ghost)
+	if ghost:
+		ghost.position = game.island.point(p) + Vector3.UP * 0.06
+		ghost.rotation.y = turn * PI / 2
+		preview_mat.albedo_color = Color("5cffe2bc") if valid else Color("ff6049c9")

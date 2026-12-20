@@ -44,3 +44,13 @@ func mesh() -> ArrayMesh:
 		arrays[Mesh.ARRAY_COLOR] = colors
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return result
+
+func box(center: Vector3, size: Vector3, tint: Color) -> void:
+	var half := size * 0.5
+	var a := center - half
+	var b := center + half
+	var corners := [a, Vector3(b.x,a.y,a.z), Vector3(b.x,a.y,b.z), Vector3(a.x,a.y,b.z),
+		Vector3(a.x,b.y,a.z), Vector3(b.x,b.y,a.z), b, Vector3(a.x,b.y,b.z)]
+	for side: Array in [[4,5,6,7], [0,3,2,1], [0,1,5,4], [1,2,6,5], [2,3,7,6], [3,0,4,7]]:
+		face(corners[side[0]], corners[side[1]], corners[side[2]], tint)
+		face(corners[side[0]], corners[side[2]], corners[side[3]], tint)
