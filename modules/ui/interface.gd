@@ -103,7 +103,7 @@ func button(parent: Control, title: String, action: String, box: Rect2, primary:
 		b.focus_mode = FOCUS_NONE
 	elif not first:
 		first = b
-		b.grab_focus.call_deferred()
+		b.grab_focus()
 	return b
 
 func home(has_save: bool, note: String = "") -> void:

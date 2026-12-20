@@ -14,6 +14,8 @@ var sun := DirectionalLight3D.new()
 var sky := Environment.new()
 var stride: float = 0
 var zoom: float = 10.5
+var last_cell := Vector2.INF
+var next_light := 0.0
 var target := MeshInstance3D.new()
 
 func visual(kind: String, style: float) -> Node3D:
@@ -94,14 +96,17 @@ func lighting() -> void:
 	var light := smoothstep(-0.16, 0.28, sin(phase))
 	var noon := smoothstep(0.08, 0.75, sin(phase))
 	sun.rotation_degrees = Vector3(-24 - 32 * noon, -42 + cos(phase) * 60, 0)
-	sun.light_energy = lerpf(0.33, 0.56, light)
+	sun.light_energy = lerpf(0.39, 0.48, light)
 	var day := Color("ffab73").lerp(Color("fff1d3"), noon)
 	sun.light_color = Color("879fea").lerp(day, light)
 	sky.ambient_light_color = Color("778bde").lerp(Color("d2eaff"), light)
-	sky.ambient_light_energy = lerpf(0.32, 0.52, light)
+	sky.ambient_light_energy = lerpf(0.42, 0.49, light)
 
 func update_view(delta: float, moving: bool) -> void:
-	lighting()
+	next_light -= delta
+	if next_light <= 0.0 or delta == 0:
+		lighting()
+		next_light = 0.2
 	var pos := game.island.point(game.position)
 	if moving:
 		stride += delta * 14
@@ -110,6 +115,9 @@ func update_view(delta: float, moving: bool) -> void:
 	hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	camera.size = zoom
 	camera.position = pos + CAMERA + Vector3.UP * 0.55
+	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
+		return
+	last_cell = game.position
 	var id := game.nearest()
 	target.visible = not id.is_empty()
 	if target.visible:
@@ -120,4 +128,6 @@ func update_view(delta: float, moving: bool) -> void:
 		if obj.kind == "tree":
 			var offset: Vector2 = (obj.at - game.position).rotated(PI / 4)
 			var blocked := absf(offset.x) < 1.04 and offset.y > 0.4 and offset.y < 4.0
-			models[key].scale = Vector3.ONE * (0.26 if blocked else 0.85 + 0.3 * obj.style)
+			var scale_factor: float = 0.26 if blocked else 0.85 + 0.3 * obj.style
+			if not is_equal_approx(models[key].scale.x, scale_factor):
+				models[key].scale = Vector3.ONE * scale_factor

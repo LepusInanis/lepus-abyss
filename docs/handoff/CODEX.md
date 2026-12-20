@@ -16,3 +16,5 @@ TASK-001. modules/world/{expedition,landscape}.gd, modules/art/lagoon.gdshader, 
 modules/core/controls.gd и modules/ui/ добавляют InputMap, стик, меню и HUD. --check-only прошёл. Следом связать экраны с симуляцией и проверить реальный ввод.
 
 main.gd связывает сцены, сохранение, паузу и управление. tests/capture.gd получил кадры меню, создания мира, дня, ночи и паузы в OpenGL. Далее интеграционные проверки ввода, улучшение ночного кадра и экспорт.
+
+tests/play.gd и scripts/test.sh. 20/20 интеграционных проверок headless после исправления фокуса. Проверены синтетические жесты, клавиши, геймпад, пауза, смена суток и возврат. Обновлены modules/ui/interface.gd, modules/world/expedition.gd и modules/art/field_kit.gd. Далее лицензии, полный прогон и финальная сборка.
