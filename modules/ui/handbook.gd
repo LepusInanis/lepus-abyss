@@ -32,10 +32,10 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	place(frame, panel, Vector2(0.5,0.5), Rect2(-487,-274,974,548))
 	var x := 22
 	for key: String in tabs:
-		var tab_button := button(panel, tabs[key], "tab/" + key, Rect2(x,18,132,55), page == key)
+		var tab_button := button(panel, tabs[key], "tab/" + key, Rect2(x,18,132,62), page == key)
 		tab_button.add_theme_font_size_override("font_size", 18)
 		x += 139
-	button(panel, "×", "resume", Rect2(890,18,60,55))
+	button(panel, "×", "resume", Rect2(887,18,66,62))
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -51,6 +51,10 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 		"fish": fish_page(game)
 		"skills": skill_page(game)
 	scroll.set_deferred("scroll_vertical", scroll_y)
+	if scroll_y == 0 and pick != "":
+		for row in list.get_children():
+			if row.get_meta("item","") == selected:
+				scroll.call_deferred("ensure_control_visible",row)
 	var status := text(panel, note if note else "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone], Rect2(15,489,944,44), 19, GOLD)
 	status.clip_text = true
 
@@ -59,18 +63,20 @@ func choices(names: Dictionary) -> void:
 		selected = names.keys()[0]
 	for key: String in names:
 		var row := button(list, names[key], "pick/" + key, Rect2(), selected == key)
-		row.custom_minimum_size = Vector2(313,60)
-		row.add_theme_font_size_override("font_size", 19)
+		row.custom_minimum_size = Vector2(313,64)
+		row.add_theme_font_size_override("font_size", 20)
+		row.clip_text = true
+		row.set_meta("item",key)
 
 func describe(heading: String, info: String) -> void:
 	text(panel, heading, Rect2(385,96,558,52), 27, GOLD)
-	details = text(panel, info, Rect2(390,153,548,157), 19)
+	details = text(panel, info, Rect2(390,153,548,157), 20)
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func act(title: String, action: String, row: int = 0, col: int = -1, enabled: bool = true) -> Button:
 	var box := Rect2(395,321+row*76,535,63) if col < 0 else Rect2(395+col*272,321+row*76,263,63)
 	var b := button(panel, title, action, box, row == 0 and col < 1)
-	b.add_theme_font_size_override("font_size", 18)
+	b.add_theme_font_size_override("font_size", 19)
 	b.disabled = not enabled
 	return b
 
@@ -87,10 +93,17 @@ func inventory_page(game: Journey) -> void:
 		act("Поставить лагерь", "camp")
 		act("Модульное строительство", "tab/build", 1)
 	elif selected in Journey.ITEMS:
-		describe(Journey.ITEMS[selected], "В рюкзаке   × %d" % game.inventory[selected])
+		var recipes := PackedStringArray()
+		for id: String in game.workshop.recipes:
+			if selected in game.workshop.recipes[id][0]:
+				recipes.append(game.workshop.label(id))
+		var usage := "В рюкзаке   × %d" % game.inventory[selected]
+		if recipes:
+			usage += "\n\nМожно сделать — " + ", ".join(recipes.slice(0,3))
+		describe(Journey.ITEMS[selected], usage)
 		if selected in ["supper","stew"]:
 			act("Съесть   ·   +1 к трём добычам", "eat", 1)
-		act("К рецептам", "tab/craft")
+		act("К рецептам", "uses/" + selected if recipes else "tab/craft")
 	elif selected in Journey.Data.TOOLS:
 		var tool: Dictionary = game.workshop.tools[selected]
 		var grade: Dictionary = Journey.Data.GRADES[tool.grade]

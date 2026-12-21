@@ -41,6 +41,11 @@ func run() -> void:
 		var bounds := app.ui.frame.get_global_rect()
 		check(bounds.size == Vector2(size),"canvas size %s vs %s" % [bounds.size,size])
 		check(bounds.encloses(app.ui.stick.get_global_rect()) and bounds.encloses(app.ui.stock.get_global_rect()),"HUD")
+		var zoom := app.scene.zoom
+		press("+")
+		check(app.scene.zoom == zoom - 1,"touch zoom in")
+		press("−")
+		check(app.scene.zoom == zoom,"touch zoom out")
 		tap(app.ui.stock.get_global_rect().get_center())
 		await process_frame
 		check(app.screen == "pack", "touch inventory")

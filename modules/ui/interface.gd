@@ -185,28 +185,30 @@ func options(settings: Settings) -> void:
 
 func play() -> void:
 	clear()
-	button(frame, "Стройка", "build", Rect2(-168,94,144,55), false, Vector2.RIGHT)
-	nearby = button(frame, "Рюкзак", "nearby", Rect2(-168,160,144,55), false, Vector2.RIGHT)
+	button(frame, "Стройка", "build", Rect2(-184,100,160,64), false, Vector2.RIGHT)
+	nearby = button(frame, "Рюкзак", "nearby", Rect2(-184,176,160,64), false, Vector2.RIGHT)
 	clock = text(frame, "", Rect2(24, 22, 136, 56), 21)
 	clock.add_theme_stylebox_override("normal", style(GLASS, 28))
 	phase = Glyph.new("sun")
 	place(clock, phase, Vector2.ZERO, Rect2(10, 8, 40, 40))
-	stock = button(frame, "", "pack", Rect2(-363, 22, 262, 56), false, Vector2.RIGHT)
-	stock.add_theme_font_size_override("font_size", 18)
-	place(stock, Glyph.new("bag"), Vector2.ZERO, Rect2(10, 6, 44, 44))
-	button(frame, "", "pause", Rect2(-80, 22, 56, 56), false, Vector2.RIGHT, "pause")
+	stock = button(frame, "", "pack", Rect2(-415, 22, 314, 64), false, Vector2.RIGHT)
+	stock.add_theme_font_size_override("font_size", 19)
+	place(stock, Glyph.new("bag"), Vector2.ZERO, Rect2(10, 10, 44, 44))
+	button(frame, "", "pause", Rect2(-88, 22, 64, 64), false, Vector2.RIGHT, "pause")
+	button(frame, "−", "zoom_out", Rect2(-184,252,74,62),false,Vector2.RIGHT)
+	button(frame, "+", "zoom_in", Rect2(-98,252,74,62),false,Vector2.RIGHT)
 	stick = Glyph.new("stick")
 	place(frame, stick, Vector2.DOWN, Rect2(38, -220, 186, 186))
-	button(frame, "", "camp", Rect2(-246, -120, 80, 80), false, Vector2.ONE, "camp")
-	button(frame, "", "collect", Rect2(-150, -192, 110, 110), true, Vector2.ONE, "collect")
+	button(frame, "", "camp", Rect2(-254, -127, 88, 88), false, Vector2.ONE, "camp")
+	button(frame, "", "collect", Rect2(-154, -196, 118, 118), true, Vector2.ONE, "collect")
 	hint = text(frame, "", Rect2(-224, -72, 448, 46), 18, CREAM, Vector2(0.5, 1))
 	hint.add_theme_stylebox_override("normal", style(GLASS, 23))
-	message = text(frame, "", Rect2(-252, 90, 504, 48), 20, GOLD, Vector2(0.5, 0))
+	message = text(frame, "", Rect2(-238, 100, 476, 52), 20, GOLD, Vector2(0.5, 0))
 	message.add_theme_stylebox_override("normal", style(DARK, 24))
 	message.hide()
 	if diagnostics:
 		meter = Meter.new()
-		place(frame, meter, Vector2.ZERO, Rect2(24, 90, 315, 62))
+		place(frame, meter, Vector2.ZERO, Rect2(24, 94, 300, 86))
 
 func refresh(game: Journey) -> void:
 	var i := game.site.closest(game.position,["door","chest","bench","fire"])
@@ -223,13 +225,16 @@ func refresh(game: Journey) -> void:
 	if phase.kind != symbol:
 		phase.kind = symbol
 		phase.queue_redraw()
-	stock.text = "       Дерево %d  ·  Камень %d" % [game.inventory.wood, game.inventory.stone]
+	stock.text = "       Дерево %s  ·  Камень %s" % [short_count(game.inventory.wood),short_count(game.inventory.stone)]
 	var id := game.nearest()
 	if id.is_empty():
 		hint.text = "Лагерь   ·   2 дерева + 1 камень"
 	else:
 		var action := "Срубить дерево" if game.island.objects[id].kind == "tree" else "Разбить камень"
 		hint.text = action + ("   ·   Топор" if OS.has_feature("mobile") else "   [E]     Лагерь   [C]")
+
+func short_count(value: int) -> String:
+	return str(value) if value < 1000 else "%.1fк" % (value / 1000.0)
 
 func licenses() -> void:
 	var panel := dialog("Godot Engine", 540)

@@ -45,7 +45,11 @@ func _ready() -> void:
 func show_world(state: Journey) -> void:
 	if scene:
 		remove_child(scene)
-		scene.queue_free()
+		# GLES needs one render flush if the menu is replaced before its first draw.
+		if DisplayServer.get_name() != "headless" and scene.created_frame == Engine.get_frames_drawn():
+			RenderingServer.frame_post_draw.connect(scene.queue_free,CONNECT_ONE_SHOT)
+		else:
+			scene.queue_free()
 	scene = Expedition.new()
 	scene.kit = kit
 	if settings.detailed:
@@ -158,6 +162,8 @@ func command(action: String) -> void:
 			ui.diagnostics = not ui.diagnostics
 			resume()
 		"resume": resume()
+		"zoom_in","zoom_out":
+			scene.zoom = clampf(scene.zoom + (-1 if action=="zoom_in" else 1),7,16)
 		"new":
 			screen = "new"
 			ui.new_world(slot.exists())
@@ -370,6 +376,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			cursor = scene.aim(event.position)
 			refresh_ghost()
+		elif event is InputEventScreenDrag or (event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			cursor = scene.aim(event.position)
+			refresh_ghost()
 		elif event.is_action_pressed("rotate_piece"):
 			placement("rotate")
 		elif event.is_action_pressed("toggle_grid"):
@@ -445,6 +454,11 @@ func book_action(action: String) -> void:
 	var note := ""
 	var site := game.site
 	match op:
+		"uses":
+			for id: String in game.workshop.recipes:
+				if key in game.workshop.recipes[id][0]:
+					book("craft",id)
+					return
 		"tab":
 			book(key)
 			return
@@ -508,7 +522,7 @@ func refresh_ghost() -> void:
 		if game.inventory[item] < data[1][item]:
 			reason = ui.costs(game.inventory, data[1])
 	scene.preview(build_kind, point, turn, reason == "")
-	ui.details.text = data[0] + "   ·   " + ("Коснитесь места на земле" if reason == "" else reason)
+	ui.details.text = "%s   ·   %d°   ·   %s" % [data[0],turn * 90,"Коснитесь земли или ведите пальцем" if reason == "" else reason]
 	ui.primary.disabled = reason != ""
 	ui.mode.text = "Свободно" if free_mode else "Сетка"
 

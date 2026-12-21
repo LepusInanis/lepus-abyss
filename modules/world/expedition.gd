@@ -1,5 +1,7 @@
 extends Node3D
 
+var created_frame := Engine.get_frames_drawn()
+
 const Climate := preload("res://modules/art/climate.gd")
 var climate: Climate
 var weather_mode := 0
