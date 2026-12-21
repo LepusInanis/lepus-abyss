@@ -112,21 +112,29 @@ key kept outside the repository (CI secrets); it is not part of this task.
 
 Preset `Android Benchmark`: arm64-v8a + armeabi-v7a, immersive mode, sensor landscape,
 Compatibility renderer, no permissions. `Windows Benchmark`: x86_64 with an embedded pck.
-Both presets exclude `tests/`, `docs/`, `tools/` and `ci/`.
+Both presets exclude `tests/`, `docs/` and `tools/`.
 
 ### GitHub Actions artifacts
-`ci/visual-benchmark.yml` is a ready workflow built on the same verified steps as the game's
-milestone workflow:
-- installs Godot 4.7.2 and checks its SHA-512 (`export/godot.sha512`);
-- assembles the project, imports it and runs the tests;
-- installs the export templates (also checked by SHA-512) and the Android build-tools (checked by SHA-256);
-- builds the Android APK or the Windows exe;
-- uploads it as a workflow artifact, kept for 7 days.
-
-It uses no secrets. **This task may not change `.github/workflows`, so the workflow is kept here as
-a template.** To enable it, a maintainer copies it unchanged to
-`.github/workflows/visual-benchmark.yml`. Then start it from Actions → Visual Benchmark → Run
-workflow with Android, Windows or Tests, and download the APK or exe from the run's Artifacts.
+`.github/workflows/visual-benchmark.yml` (the only workflow change, made with the owner's permission):
+- **Triggers**: every push to `claude/visual-benchmark` that touches `modules/**` or the workflow
+  builds the Android APK. *Run workflow* (Android / Windows / Tests) works once the workflow is on
+  the default branch.
+- **Runner**: free GitHub-hosted `ubuntu-24.04`. Godot 4.7.2 and its export templates are checked by
+  SHA-512 (`export/godot.sha512`), the Android build-tools by SHA-256. Pinned action commits.
+- **Artifact** `lepus-abyss-benchmark-Android-<run>`, kept 7 days:
+  `lepus-abyss-benchmark-debug.apk`, `signing.txt` (certificate SHA-256 fingerprint) and
+  `SHA256SUMS.txt`. Download it from the run page → Artifacts (a GitHub login is needed). No release.
+- **Signing and updates**:
+  - Without secrets, Godot creates a **disposable debug key on every run**. Each APK has another
+    signature, so Android refuses to install it over the previous one. Uninstall the old benchmark
+    first; its saved results are deleted with it, so copy or export them before.
+  - For updates that keep the data, add three repository secrets: `BENCHMARK_DEBUG_KEYSTORE_BASE64`
+    (base64 of a debug keystore), `BENCHMARK_DEBUG_KEYSTORE_USER` (alias) and
+    `BENCHMARK_DEBUG_KEYSTORE_PASSWORD`. The workflow then signs every build with that key.
+    `signing.txt` shows which key was used. Create the key locally, for example:
+    `keytool -genkeypair -keystore bench.keystore -alias benchdebug -keyalg RSA -keysize 2048 -validity 10000 -storepass <pw> -keypass <pw> -dname "CN=Lepus Benchmark Debug"`,
+    then `base64 -w0 bench.keystore`. Never commit the keystore.
+- The benchmark tests run with target *Tests*; APK builds skip them.
 
 ## 3. Files
 
@@ -141,7 +149,7 @@ workflow with Android, Windows or Tests, and download the APK or exe from the ru
 | `ui/vb_overlay.gd` | `VBOverlay`: live diagnostics |
 | `export/` | `project.godot.in`, `export_presets.cfg.in`, `icon.svg`, `godot.sha512` |
 | `tools/vb_assemble.sh`, `tools/vb_export_android.sh` | build scripts |
-| `ci/visual-benchmark.yml` | GitHub Actions workflow template |
+| `.github/workflows/visual-benchmark.yml` | CI build of the APK (outside the module, by permission) |
 | `tests/vb_test_runner.gd` | headless tests; `tests/vb_ui_shot.gd`: UI screenshots |
 | `docs/` | screenshots, sample reports from the software-rendered test run |
 
@@ -160,14 +168,14 @@ godot --headless --path /tmp/vbb --script res://modules/visual_benchmark/tests/v
 xvfb-run -a godot --path /tmp/vbb --rendering-driver opengl3 --resolution 1280x720 \
   --script res://modules/visual_benchmark/tests/vb_ui_shot.gd -- /tmp/vb_shots 2
 ```
-The tests (178 checks) cover:
+The tests (176 checks) cover:
 - the statistics maths against hand-computed values;
 - the report format, JSON round trip, and that no invented temperature, power or battery values appear;
 - the scene registry and the 2-minute and 10-minute timing;
 - presets reaching all libraries, and being kept after the demos' own `_ready`;
 - every stop of every route against each demo's state;
 - export templates: package id, no internet permission, empty keystore fields, own user folder;
-- the workflow template;
+- the APK check script;
 - the menu controls and touch sizes, an interactive demo with Auto route, and a short automatic run.
 
 Results: see `PROGRESS.md`.
@@ -176,10 +184,8 @@ Results: see `PROGRESS.md`.
 
 - FPS numbers in `docs/sample_*` come from a container without a GPU (Mesa llvmpipe). They only
   show that the tool works; they say nothing about phones or PCs.
-- The Android APK and the Windows exe were not built here: this environment has no export
-  templates and cannot reach the Android SDK download host. Export presets were checked with
-  `--export-pack`, and the exported pack ran a full scaled test. The first real APK will come from
-  the workflow.
+- APKs from the workflow without the signing secrets cannot be installed over each other (see
+  "Signing and updates").
 - Exporting to `Documents` depends on Android storage rules; when it is refused, the app says so,
   and Copy text / Copy JSON still work.
 - Android may force VSync, so FPS can be capped at the display refresh rate. The report records the
