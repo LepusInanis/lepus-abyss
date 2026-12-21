@@ -113,3 +113,25 @@ def finish_person(r):
     batch(mapping)
     for ob in r.children:
         if ob.name in gear:ob.hide_render=True
+
+def grip_gloves():
+    # Rebuild knuckles after proportion changes, around the actual grip line.
+    for s,suf in sides:
+        h=bones['grip'+suf][0]
+        wrist=bones['hand'+suf][0]
+        d=hand_axis
+        lateral=wrist-h
+        n=(lateral-d*lateral.dot(d)).normalized()
+        u=n.cross(d)*s
+        del data['Gauntlet'+suf]
+        part('Gauntlet'+suf,'hand'+suf)
+        center=h+n*.041
+        path(8,[(*wrist,.041),(*(wrist.lerp(center,.7)),.036),(*center,.022)],10)
+        path(9,[(*(center+d*k),r,w) for k,r,w in [(-.053,.012,.013),(-.032,.024,.036),(.031,.021,.032),(.051,.012,.015)]],10,ref=tuple(u))
+        for i in range(4):
+            p=h+d*(i-1.5)*.023
+            def finger(a):return p+.034*(cos(a)*n+sin(a)*u)
+            path(10,[(*finger(a),r) for a,r in [(.48,.015),(1.29,.014),(2.01,.0125),(2.76,.011),(3.41,.009)]],8)
+            oval(6,*finger(1.11),.009,.01,.01,7)
+            if race=='draconid':line(12,finger(3.38),finger(3.998),.008,.001,7)
+        path(11,[(*(h+d*a+n*f-u*g),r) for a,f,g,r in [(-.037,.049,.012,.019),(-.036,.014,.036,.016),(-.019,-.023,.034,.014),(.009,-.031,.02,.011)]])

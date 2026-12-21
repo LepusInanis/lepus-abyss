@@ -7,6 +7,7 @@ steps=dict(idle=64,walk=32,run=20,turn_left=24,turn_right=24,crouch=32,pickup=36
            thrust_spear=24,bow_draw=28,bow_hold=46,bow_release=14,block=14,block_hold=38,
            block_hit=16,parry=20,dodge_left=24,dodge_right=24,dodge_back=24,
            draw_belt=20,sheathe_belt=20,draw_back=24,sheathe_back=24,walk_free=32,run_free=20)
+steps.update(fish_cast=38,fish_wait=72,fish_reel=32,plant=40,water=38,sit=68,sleep=86,wave=44)
 def smooth(t):
     t=max(0,min(1,t))
     return t*t*(3-2*t)
@@ -52,6 +53,43 @@ def actor_pose(clip,t):
             lean=.18+.053*breath
             hand('_l',(.081,.147,-.229))
             hand('_r',(.146,-.181,-.096))
+    elif clip=='wave':
+        hand('_r',(-.084,-.113,.605*pulse),Q(.144,1.16*sin(3*a)*pulse))
+        hand('_l',(.223,.344,-.298))
+        lean=.092*pulse
+    elif clip=='sleep':
+        rot['root']=Q(-1.57)
+        pos['root']=V((0,-.85,0))
+        bend=.206+.044*breath
+        hand('_r',(.138,-.037,.189))
+        hand('_l',(.121,.261,-.032))
+    elif clip=='sit':
+        bend=1.206
+        lean=.144+.043*breath
+        hand('_r',(.113,-.13,-.032))
+        hand('_l',(.102,.129,-.219))
+    elif clip=='plant':
+        lean=.704*pulse
+        bend=1.093*pulse
+        hand('_r',(.138*pulse,-.236*pulse,-.113*pulse),Q(.971*pulse))
+        hand('_l',(.069,.155,-.137))
+    elif clip=='water':
+        lean=.293*pulse
+        twist=.162*breath
+        hand('_r',(.112*pulse,-.221*pulse,.116*pulse),Q(.844*pulse))
+        hand('_l',(.149,.228,-.081))
+    elif clip.startswith('fish_'):
+        if clip=='fish_cast':
+            action=Q(-1.151*wind+.171*hit,-.135,-.104*hit)
+            shift=V((.034,.03,.226))*wind
+            lean=.135*hit-.182*wind
+        elif clip=='fish_reel':
+            action=Q(-.342*pulse,-.184,-.086*breath)
+            shift=V((.032,.069,.117))*pulse
+            lean=-.207*pulse
+        else:
+            action=Q(.039*breath,-.153)
+            lean=.082
     elif clip.startswith('turn_'):
         rot['root']=Q(z=(1 if clip=='turn_left' else -1)*pi*.5*smooth(t))
         twist=.28*sin(a)
@@ -176,7 +214,7 @@ def actor_pose(clip,t):
             else:hi=m
         limit=lo
     assert solve(limit,True)
-    ground(rot,pos,fall_points if clip=='death' else soles)
+    ground(rot,pos,fall_points if clip in ('death','sleep') else soles)
     return rot,pos
 
 def support():

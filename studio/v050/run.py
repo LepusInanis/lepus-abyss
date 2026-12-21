@@ -8,6 +8,7 @@ for label,(mood,outfit) in profiles.items():
     if 'people' not in args and label not in args:continue
     begin()
     persona(label)
+    grip_gloves()
     rig=make()
     finish_person(rig)
     for name in sets[outfit]:b.data.objects[name].hide_render=False
@@ -33,3 +34,6 @@ for label,(mood,outfit) in profiles.items():
 exec(open('wild.py').read())
 for id in wild_ids:
     if id in args or 'wild' in args:critter(id)
+exec(open('abyss.py').read())
+for id in monsters:
+    if id in args or 'monsters' in args:critter(id,True)

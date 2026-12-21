@@ -1,5 +1,5 @@
 """Tools in grip space. +Z in Blender becomes +Y in Godot."""
-weapons=['club','dagger','sword','spear','battleaxe','maul','bow','shield','axe','pick','hoe','spade','rod','skinning_knife']
+weapons=['club','dagger','sword','spear','battleaxe','maul','bow','shield','axe','pick','hoe','spade','rod','skinning_knife','hammer','watering_can','seed_pouch']
 two={'spear','battleaxe','maul','pick','hoe','spade','axe','rod'}
 def tool(id):
     part(id,'root')
@@ -15,7 +15,20 @@ def tool(id):
     def blade(z,length,width):
         loft(28,[(0,0,z+length*t,width*d,.018*d) for t,d in [(0,.53),(.09,1),(.22,.77),(.73,.64),(1,.005)]],4,sharp=True)
         path(29,[(0,-.018,z+.03,.005),(0,-.015,z+length*.35,.006),(0,-.003,z+length*.85,.001)],5,True)
-    if id in ('dagger','sword','skinning_knife'):
+    if id=='hammer':
+        haft(-.103,.311)
+        path(30,[(-.117,0,.311,.042),(.091,0,.311,.056),(.13,0,.311,.061)],8,True)
+        ferrule(.311,.025,.151)
+    elif id=='seed_pouch':
+        oval(10,0,0,-.166,.099,.092,.121)
+        ferrule(-.062,.062,.027)
+        line(9,(0,0,-.062),(0,0,.063),.018)
+    elif id=='watering_can':
+        band(30,.137,0,-.047,.119,.103,.212)
+        band(6,.137,0,.053,.127,.111,.018)
+        path(8,[(.087,0,-.114,.015),(0,0,-.072,.016),(0,0,.063,.016),(.126,0,.091,.017)])
+        path(28,[(.196,0,-.104,.046),(.353,0,.024,.015),(.426,0,.071,.053)])
+    elif id in ('dagger','sword','skinning_knife'):
         haft(-.126,.128)
         oval(6,0,0,-.147,.034,.027,.034)
         if id=='skinning_knife':
@@ -92,8 +105,9 @@ def goods():
         ob=b.data.objects[id]
         ob.location=((i%7-3)*.651,0,1.82 if i<7 else (-.366 if i==12 else 0))
     b.data.objects["shield"].rotation_euler.z=pi
+    for i,id in enumerate(weapons[14:]):b.data.objects[id].location=(-1.31+i*.92,0,-.687)
     source('armory')
-    capture('armory',(0,0,1.16),4.91,.12,.09,1240)
+    capture('armory',(0,0,1.13),5.18,.12,.09,1240)
     for id in weapons:
         ob=b.data.objects[id]
         ob.location=(0,0,0)
