@@ -1,0 +1,245 @@
+extends Control
+
+const Glyph := preload("res://modules/ui/glyph.gd")
+const Settings := preload("res://modules/core/settings.gd")
+const Journey := preload("res://modules/game/journey.gd")
+const DARK := Color("102c39")
+const CREAM := Color("fff3d6")
+const GOLD := Color("ffcb78")
+const GLASS := Color("102c39ee")
+
+signal command(action: String)
+const Meter := preload("res://modules/ui/meter.gd")
+var diagnostics := false
+var meter: Meter
+var field: LineEdit
+var stick: Glyph
+var clock: Label
+var phase: Glyph
+var nearest_action := "pack"
+var nearby: Button
+var stock: Button
+var hint: Label
+var message: Label
+var first: Button
+var frame: Control
+
+func _ready() -> void:
+	mouse_filter = MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	get_viewport().size_changed.connect(safe_area)
+
+func safe_area() -> void:
+	if not is_instance_valid(frame) or not OS.has_feature("android"):
+		return
+	var rect := DisplayServer.get_display_safe_area()
+	var pixels := Vector2(DisplayServer.screen_get_size())
+	if rect.has_area() and pixels.x > 0 and pixels.y > 0:
+		var ratio := size / pixels
+		frame.offset_left = rect.position.x * ratio.x
+		frame.offset_top = rect.position.y * ratio.y
+		frame.offset_right = (rect.end.x - pixels.x) * ratio.x
+		frame.offset_bottom = (rect.end.y - pixels.y) * ratio.y
+
+func clear() -> void:
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	frame = Control.new()
+	add_child(frame)
+	frame.mouse_filter = MOUSE_FILTER_IGNORE
+	frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	safe_area()
+	first = null
+
+func place(parent: Control, node: Control, anchor: Vector2, box: Rect2) -> void:
+	parent.add_child(node)
+	node.anchor_left = anchor.x
+	node.anchor_right = anchor.x
+	node.anchor_top = anchor.y
+	node.anchor_bottom = anchor.y
+	node.position = parent.size * anchor + box.position
+	node.size = box.size
+
+func style(color: Color, radius: int = 14) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(radius)
+	box.shadow_color = Color(0, 0.05, 0.08, 0.22)
+	box.shadow_size = 4
+	box.shadow_offset = Vector2(0, 3)
+	return box
+
+func text(parent: Control, content: String, box: Rect2, font_size: int = 21, color: Color = CREAM, anchor: Vector2 = Vector2.ZERO) -> Label:
+	var label := Label.new()
+	label.text = content
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	place(parent, label, anchor, box)
+	return label
+
+func button(parent: Control, title: String, action: String, box: Rect2, primary: bool = false, anchor: Vector2 = Vector2.ZERO, icon: String = "") -> Button:
+	var b := Button.new()
+	b.text = title
+	var color := GOLD if primary else GLASS
+	var radius := 16 if not title.is_empty() else int(box.size.x / 2)
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		var panel := style(color, radius)
+		if state == "hover":
+			panel.bg_color = color.lightened(0.13)
+		if state == "pressed":
+			panel.bg_color = color.darkened(0.15)
+		if state == "focus":
+			panel.bg_color = Color.TRANSPARENT
+			panel.set_border_width_all(2)
+			panel.border_color = CREAM
+			panel.shadow_size = 0
+		b.add_theme_stylebox_override(state, panel)
+	b.add_theme_stylebox_override("disabled",style(Color("27404c"),radius))
+	b.add_theme_color_override("font_disabled_color",Color("ced9dc"))
+	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(key, DARK if primary else CREAM)
+	b.add_theme_font_size_override("font_size", 21)
+	b.pressed.connect(func() -> void: command.emit(action))
+	place(parent, b, anchor, box)
+	if not icon.is_empty():
+		place(b, Glyph.new(icon), Vector2(0.5, 0.5), Rect2(-22, -22, 44, 44))
+	if parent == frame:
+		b.focus_mode = FOCUS_NONE
+	elif not first:
+		first = b
+		b.grab_focus()
+	return b
+
+func home(has_save: bool, note: String = "") -> void:
+	clear()
+	var shade := Glyph.new("veil")
+	add_child(shade)
+	move_child(shade, 0)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var group := Control.new()
+	place(frame, group, Vector2(0.08, 0.5), Rect2(0, -234, 330, 468))
+	var mark := text(group, "L E P U S", Rect2(0, 0, 330, 96), 66)
+	mark.add_theme_color_override("font_shadow_color", DARK)
+	mark.add_theme_constant_override("shadow_offset_y", 4)
+	text(group, "—   A  B  Y  S  S   —", Rect2(0, 95, 330, 50), 28, GOLD)
+	var y := 192
+	if has_save:
+		button(group, "Продолжить", "load", Rect2(0, y, 330, 64), true)
+		y += 78
+	button(group, "Новый мир", "new", Rect2(0, y, 330, 64), not has_save)
+	button(group, "Настройки", "settings", Rect2(0, y + 78, 330, 64))
+	text(group, note, Rect2(-32, 424, 394, 40), 17, GOLD)
+
+func dialog(heading: String, height: int) -> Panel:
+	clear()
+	var shade := ColorRect.new()
+	shade.color = Color("08192685")
+	add_child(shade)
+	move_child(shade, 0)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", style(DARK, 24))
+	place(frame, panel, Vector2(0.5, 0.5), Rect2(-232, -height / 2.0, 464, height))
+	text(panel, heading, Rect2(0, 20, 464, 50), 30, GOLD)
+	return panel
+
+func new_world(has_save: bool) -> void:
+	var panel := dialog("Новый мир", 390)
+	text(panel, "Ключ мира  /  seed", Rect2(32, 85, 400, 32), 19)
+	field = LineEdit.new()
+	field.max_length = 48
+	field.placeholder_text = "Случайный"
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	field.add_theme_font_size_override("font_size", 23)
+	field.add_theme_stylebox_override("normal", style(Color("234754")))
+	place(panel, field, Vector2.ZERO, Rect2(32, 126, 400, 58))
+	if has_save:
+		text(panel, "Существующий мир будет заменён", Rect2(24, 189, 416, 32), 18, GOLD)
+	button(panel, "Заменить мир" if has_save else "Начать", "start", Rect2(32, 230, 400, 60), true)
+	button(panel, "Назад", "home", Rect2(32, 300, 400, 60))
+
+func paused(note: String = "") -> void:
+	var panel := dialog("Пауза", 524)
+	button(panel, "Вернуться", "resume", Rect2(32, 86, 400, 60), true)
+	button(panel, "Сохранить", "save", Rect2(32, 160, 400, 60))
+	button(panel, "Настройки", "settings", Rect2(32, 234, 400, 60))
+	button(panel, "Сохранить и выйти в меню", "leave", Rect2(32, 308, 400, 60))
+	button(panel, "Диагностика   ·   " + ("вкл" if diagnostics else "выкл"), "meter", Rect2(32, 382, 400, 60))
+	text(panel, note, Rect2(12, 458, 440, 44), 18, GOLD)
+
+func options(settings: Settings) -> void:
+	var panel := dialog("Настройки", 436)
+	button(panel, "Графика     ‹   %s   ›" % settings.LEVELS[settings.quality], "quality", Rect2(32, 90, 400, 60))
+	button(panel, "Кадры/с     ‹   %d   ›" % settings.cap, "fps", Rect2(32, 166, 400, 60))
+	button(panel, "Лицензии Godot", "licenses", Rect2(32, 242, 400, 60))
+	button(panel, "Готово", "back", Rect2(32, 342, 400, 60), true)
+
+func play() -> void:
+	clear()
+	button(frame, "Стройка", "build", Rect2(-168,94,144,55), false, Vector2.RIGHT)
+	nearby = button(frame, "Рюкзак", "nearby", Rect2(-168,160,144,55), false, Vector2.RIGHT)
+	clock = text(frame, "", Rect2(24, 22, 136, 56), 21)
+	clock.add_theme_stylebox_override("normal", style(GLASS, 28))
+	phase = Glyph.new("sun")
+	place(clock, phase, Vector2.ZERO, Rect2(10, 8, 40, 40))
+	stock = button(frame, "", "pack", Rect2(-363, 22, 262, 56), false, Vector2.RIGHT)
+	stock.add_theme_font_size_override("font_size", 18)
+	place(stock, Glyph.new("bag"), Vector2.ZERO, Rect2(10, 6, 44, 44))
+	button(frame, "", "pause", Rect2(-80, 22, 56, 56), false, Vector2.RIGHT, "pause")
+	stick = Glyph.new("stick")
+	place(frame, stick, Vector2.DOWN, Rect2(38, -220, 186, 186))
+	button(frame, "", "camp", Rect2(-246, -120, 80, 80), false, Vector2.ONE, "camp")
+	button(frame, "", "collect", Rect2(-150, -192, 110, 110), true, Vector2.ONE, "collect")
+	hint = text(frame, "", Rect2(-224, -72, 448, 46), 18, CREAM, Vector2(0.5, 1))
+	hint.add_theme_stylebox_override("normal", style(GLASS, 23))
+	message = text(frame, "", Rect2(-252, 90, 504, 48), 20, GOLD, Vector2(0.5, 0))
+	message.add_theme_stylebox_override("normal", style(DARK, 24))
+	message.hide()
+	if diagnostics:
+		meter = Meter.new()
+		place(frame, meter, Vector2.ZERO, Rect2(24, 90, 315, 62))
+
+func refresh(game: Journey) -> void:
+	var i := game.site.closest(game.position,["door","chest","bench","fire"])
+	nearest_action = game.site.parts[i].kind if i >= 0 else "pack"
+	if game.garden.index(game.position) >= 0:
+		nearest_action = "farm"
+	match nearest_action:
+		"farm": nearby.text = "Огород"
+		"pack": nearby.text = "Рюкзак"
+		_: nearby.text = Journey.Settlement.PIECES[nearest_action][0]
+	var minutes := int(game.clock * 1440)
+	clock.text = "      %02d:%02d" % [minutes / 60, minutes % 60]
+	var symbol := "sun" if minutes >= 360 and minutes < 1080 else "moon"
+	if phase.kind != symbol:
+		phase.kind = symbol
+		phase.queue_redraw()
+	stock.text = "       Дерево %d  ·  Камень %d" % [game.inventory.wood, game.inventory.stone]
+	var id := game.nearest()
+	if id.is_empty():
+		hint.text = "Лагерь   ·   2 дерева + 1 камень"
+	else:
+		var action := "Срубить дерево" if game.island.objects[id].kind == "tree" else "Разбить камень"
+		hint.text = action + ("   ·   Топор" if OS.has_feature("mobile") else "   [E]     Лагерь   [C]")
+
+func licenses() -> void:
+	var panel := dialog("Godot Engine", 540)
+	var body := RichTextLabel.new()
+	body.add_theme_font_size_override("normal_font_size", 16)
+	body.add_theme_color_override("default_color", CREAM)
+	place(panel, body, Vector2.ZERO, Rect2(28, 82, 408, 346))
+	var lines := PackedStringArray([Engine.get_license_text()])
+	for component: Dictionary in Engine.get_copyright_info():
+		lines.append(component.name)
+		for part: Dictionary in component.parts:
+			lines.append("\n".join(part.copyright))
+			lines.append(part.license)
+	var licenses_by_name := Engine.get_license_info()
+	for name_id: String in licenses_by_name:
+		lines.append(name_id)
+		lines.append(licenses_by_name[name_id])
+	body.text = "\n\n".join(lines)
+	button(panel, "Назад", "back", Rect2(32, 452, 400, 60), true)

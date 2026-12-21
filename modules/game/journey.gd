@@ -1,0 +1,197 @@
+extends RefCounted
+
+const Mastery := preload("res://modules/game/mastery.gd")
+var skills := Mastery.new()
+const Angling := preload("res://modules/game/angling.gd")
+var line := Angling.new()
+var meals := 0
+const Garden := preload("res://modules/game/garden.gd")
+var garden := Garden.new()
+const Settlement := preload("res://modules/game/settlement.gd")
+var site := Settlement.new()
+const Island := preload("res://modules/world/island.gd")
+const Crafting := preload("res://modules/game/crafting.gd")
+const Data := Crafting.Data
+const ITEMS := Data.ITEMS
+var workshop := Crafting.new()
+const COST := {"wood": 2, "stone": 1}
+const RADIUS := 0.29
+const REACH := 2.25
+var island: Island
+var position := Vector2.ZERO
+var direction := Vector2(0.707, 0.707)
+var clock: float = 0.36
+var inventory: Dictionary = {"wood": 0, "stone": 0}
+var removed: Array[String] = []
+var camps: Array[Vector2] = []
+
+func _init(world_key: String, version: int = Island.VERSION) -> void:
+	island = Island.new(world_key, version)
+	island.populate()
+
+func walk(axis: Vector2, delta: float) -> void:
+	# Camera right (+X, -Z) and down (+X, +Z). Bounded steps prevent tunneling.
+	if axis.is_zero_approx():
+		return
+	var v := axis.limit_length().rotated(-PI / 4)
+	direction = v.normalized()
+	var step := v * minf(delta, 0.05) * 3.7
+	for offset: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
+		if island.clear_at(position + offset, RADIUS) and not site.blocked(position + offset, RADIUS):
+			position += offset
+	skills.explore(position)
+
+func nearest() -> String:
+	var distance := REACH + skills.effect("explore") * 0.7
+	var radius := distance
+	var result := ""
+	for id in island.nearby(position, radius):
+		var obj := island.objects[id]
+		if obj.kind == "camp":
+			continue
+		var d := position.distance_to(obj.at)
+		if d < distance or (is_equal_approx(d, distance) and id < result):
+			result = id
+			distance = d
+	return result
+
+func gather() -> String:
+	var id := nearest()
+	if not id.is_empty():
+		var tree: bool = island.objects[id].kind == "tree"
+		var item := "wood" if tree else "stone"
+		inventory[item] += (2 if tree else 1) + tool_use("axe" if tree else "pick")
+		if meals > 0:
+			meals -= 1
+			inventory[item] += 1
+		var skill := "logging" if tree else "mining"
+		if island.sample(removed.size(),0,152) < skills.effect(skill) * 0.5:
+			inventory[item] += 1
+		skills.award(skill, 4)
+		var loot := island.find_at(island.objects[id].at)
+		if loot != "":
+			inventory[loot] = inventory.get(loot,0) + 1
+		removed.append(id)
+		island.erase(id)
+	return id
+
+func add_camp(p: Vector2) -> String:
+	for plot in garden.plots:
+		if p.distance_to(plot.at) < 1.65:
+			return ""
+	if not island.clear_at(p, 1.0) or site.closest(p, Settlement.PIECES.keys(), 2.2) >= 0:
+		return ""
+	for i in 8:
+		var h := island.ground(p + Vector2.RIGHT.rotated(TAU * i / 8) * 0.94)
+		if h < Island.SHORE or absf(h - island.ground(p)) > 0.21:
+			return ""
+	var id := "camp%d" % camps.size()
+	camps.append(p)
+	island.insert(id, "camp", p, 0.0)
+	return id
+
+func build() -> String:
+	for item: String in COST:
+		if inventory[item] < COST[item]:
+			return ""
+	for i in 8:
+		var id := add_camp(position + direction.rotated(TAU * i / 8) * 1.65)
+		if not id.is_empty():
+			for item: String in COST:
+				inventory[item] -= COST[item]
+			skills.structure(camps.size() + site.parts.size())
+			return id
+	return ""
+
+func by_bench() -> bool:
+	return site.closest(position, ["bench"]) >= 0
+
+func by_fire() -> bool:
+	if site.closest(position, ["fire"]) >= 0:
+		return true
+	for p in camps:
+		if position.distance_to(p) < 2.5:
+			return true
+	return false
+
+func craft(key: String) -> String:
+	var reason := workshop.craft(key, inventory, by_bench(), by_fire())
+	if reason == "":
+		skills.award("craft", 3)
+	return reason
+
+func farm(action: String, crop: String) -> String:
+	var p := position.round()
+	var i := garden.index(p)
+	match action:
+		"till":
+			if not garden.soil(island,site,p):
+				return "Нужна свободная ровная земля"
+			if workshop.grade("hoe") < 0:
+				return "Создайте мотыгу"
+			garden.till(p, tool_use("hoe"))
+		"sow":
+			if not garden.plant(i,crop):
+				return "Нет семян или грядка занята"
+		"water":
+			if not garden.water(i):
+				return "Почва уже влажная"
+		"harvest":
+			if not garden.harvest(i,inventory):
+				return "Растение ещё растёт"
+			skills.award("farm", 6)
+		"dig":
+			if i < 0 or garden.plots[i].crop != "":
+				return "Можно убрать только пустую грядку"
+			if not tool_use("spade"):
+				return "Создайте лопату"
+			garden.plots.remove_at(i)
+			garden.revision += 1
+		_: return "Нет действия"
+	return ""
+
+func cast(bait: bool) -> String:
+	if bait and inventory.get("bait",0) <= 0:
+		return "Создайте наживку"
+	if workshop.grade("rod") < 0:
+		return "Сначала сделайте удочку"
+	if not line.cast(island,position,clock,workshop.grade("rod"),bait):
+		return "Подойдите к воде"
+	tool_use("rod")
+	line.margin += skills.effect("fish") * 0.08
+	if bait:
+		inventory.bait -= 1
+	return ""
+
+func reel(delta: float, active: bool) -> int:
+	if line.fish == "":
+		return 0
+	var result := line.step(delta,active)
+	if result == 1:
+		skills.award("fish", 5 + Angling.SPECIES[line.fish][2])
+		inventory[line.fish] = inventory.get(line.fish,0) + 1
+	if result != 0:
+		line.fish = ""
+	return result
+
+var uses := 0
+
+func tool_use(tool: String) -> int:
+	var grade := workshop.grade(tool)
+	if grade < 0:
+		return 0
+	uses += 1
+	if island.sample(uses,1,153) < skills.effect("craft") * 0.25:
+		return Data.GRADES[grade].bonus
+	return workshop.wear(tool)
+
+func build_range() -> float:
+	return 4.5 + skills.effect("building") * 1.8
+
+func construct(kind: String, p: Vector2, turn: int) -> String:
+	if garden.conflict(kind,p,turn):
+		return "Здесь грядка"
+	var reason := site.place(island, position, inventory, kind, p, turn, build_range())
+	if reason == "":
+		skills.structure(site.parts.size() + camps.size())
+	return reason

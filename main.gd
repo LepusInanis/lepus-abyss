@@ -1,0 +1,415 @@
+extends Node
+
+const Settings := preload("res://modules/core/settings.gd")
+const SaveSlot := preload("res://modules/core/save_slot.gd")
+const Controls := preload("res://modules/core/controls.gd")
+const Expedition := preload("res://modules/world/expedition.gd")
+const Journey := Expedition.Journey
+const Interface := preload("res://modules/ui/handbook.gd")
+
+var build_kind := ""
+var turn := 0
+var free_mode := false
+var cursor := Vector2.ZERO
+var settings := Settings.new()
+var slot := SaveSlot.new()
+var controls := Controls.new()
+var ui := Interface.new()
+var kit := Expedition.Landscape.Kit.new()
+var scene: Expedition
+var game: Journey
+var screen := "home"
+var toast_time := 0.0
+var auto_time := 0.0
+var refresh_time := 0.0
+
+func _ready() -> void:
+	settings.read()
+	settings.apply(get_viewport())
+	controls.setup()
+	get_tree().auto_accept_quit = false
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(ui)
+	ui.command.connect(command)
+	show_home()
+
+func show_world(state: Journey) -> void:
+	if scene:
+		remove_child(scene)
+		scene.queue_free()
+	scene = Expedition.new()
+	scene.kit = kit
+	add_child(scene)
+	scene.setup(state, settings.quality)
+
+func show_home(note: String = "") -> void:
+	screen = "home"
+	game = null
+	show_world(Journey.new("Лагуна"))
+	scene.target.hide()
+	scene.camera.position += Vector3(-2.5, 0, 2.5)
+	scene.camera.size = 9.0
+	ui.home(slot.exists(), note)
+	Engine.max_fps = 24
+
+func start(state: Journey) -> void:
+	game = state
+	show_world(game)
+	auto_time = 0
+	resume()
+
+func resume() -> void:
+	screen = "play"
+	Engine.max_fps = settings.cap
+	ui.play()
+	refresh_hud()
+	scene.update_view(0, false)
+	toast_time = 0
+
+func refresh_hud() -> void:
+	ui.refresh(game)
+	if ui.diagnostics:
+		ui.meter.active = scene.models.size() + scene.crops.get_child_count() + scene.structures.get_child_count() + 1
+		ui.meter.chunks = scene.chunks.size()
+
+func toast(note: String) -> void:
+	ui.message.text = note
+	ui.message.show()
+	toast_time = 2.4
+
+func pause_game(note: String = "") -> void:
+	scene.preview("", Vector2.ZERO, 0, false)
+	controls.reset()
+	screen = "pause"
+	ui.paused(note if note else "Seed    " + game.island.key.left(26))
+	Engine.max_fps = 20
+
+func back() -> void:
+	match screen:
+		"fish": finish_fishing("Леска смотана")
+		"place": placement("cancel")
+		"play": pause_game()
+		"pause", "pack": resume()
+		"licenses": command("settings")
+		"settings", "new":
+			if game:
+				pause_game()
+			else:
+				screen = "home"
+				ui.home(slot.exists())
+		"home": get_tree().quit()
+
+func command(action: String) -> void:
+	if screen == "place":
+		placement(action)
+		return
+	match action:
+		"stop_fishing": finish_fishing("Леска смотана")
+		"pause", "back", "home": back()
+		"meter":
+			ui.diagnostics = not ui.diagnostics
+			resume()
+		"resume": resume()
+		"new":
+			screen = "new"
+			ui.new_world(slot.exists())
+		"start":
+			var key := ui.field.text.strip_edges()
+			if key.is_empty():
+				key = str(randi())
+			if slot.exists():
+				slot.read_game()
+			var state := Journey.new(key)
+			if slot.write(state) == OK:
+				start(state)
+			else:
+				screen = "home"
+				ui.home(slot.exists(), "Не удалось заменить сохранение")
+		"load":
+			var state := slot.read_game()
+			if state:
+				start(state)
+				if slot.recovered:
+					toast("Загружена резервная копия")
+			else:
+				ui.home(true, "Нужна новая версия" if slot.unsupported else "Сохранение повреждено")
+		"save", "leave":
+			if slot.write(game) != OK:
+				pause_game("Ошибка сохранения")
+			elif action == "leave":
+				show_home()
+			else:
+				pause_game("Мир сохранён")
+		"settings":
+			screen = action
+			ui.options(settings)
+		"licenses":
+			screen = action
+			ui.licenses()
+		"quality", "fps":
+			if action == "quality":
+				settings.quality = (settings.quality + 1) % Settings.LEVELS.size()
+			else:
+				settings.cap = Settings.CAPS[(Settings.CAPS.find(settings.cap) + 1) % Settings.CAPS.size()]
+			settings.apply(get_viewport())
+			scene.set_quality(settings.quality)
+			Engine.max_fps = 20
+			if settings.write() != OK:
+				push_warning("Unable to persist video options")
+			ui.options(settings)
+		"pack":
+			if screen == "pack":
+				resume()
+			elif screen == "play":
+				book("pack")
+		"nearby":
+			match ui.nearest_action:
+				"door": book("pack","gate")
+				"chest": book("pack","storage")
+				"farm": book("farm")
+				"bench", "fire": book("craft")
+				_: book("pack")
+		"build":
+			book("build")
+		"collect", "camp":
+			if screen == "pack":
+				resume()
+			if screen == "play":
+				interact(action)
+
+		_:
+			if screen == "pack":
+				book_action(action)
+
+func interact(action: String) -> void:
+	if action == "collect":
+		var wood: int = game.inventory.wood
+		var stone: int = game.inventory.stone
+		var target := game.nearest()
+		var bonus := game.island.find_at(game.island.objects[target].at) if target != "" else ""
+		var id := game.gather()
+		if id.is_empty():
+			toast("Подойдите к дереву или валуну")
+			return
+		scene.remove_model(id)
+		var note := "Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone)
+		toast(note + ("   ·   " + str(Journey.ITEMS[bonus]) if bonus != "" else ""))
+	else:
+		var id := game.build()
+		if id.is_empty():
+			toast("Нужно 2 дерева и 1 камень" if game.inventory.wood < 2 or game.inventory.stone < 1 else "Найдите свободную ровную площадку")
+			return
+		scene.spawn(id)
+		toast("Лагерь готов")
+	scene.update_view(0, false)
+	refresh_hud()
+	if slot.write(game) != OK:
+		toast("Не удалось сохранить мир")
+
+func _notification(what: int) -> void:
+	if not is_node_ready():
+		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		back()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if game and slot.write(game) != OK:
+			pause_game("Ошибка сохранения")
+		else:
+			get_tree().quit()
+	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if game:
+			if screen == "fish":
+				finish_fishing("Леска смотана")
+			var error := slot.write(game)
+			if screen == "play" or error != OK:
+				pause_game("" if error == OK else "Ошибка сохранения")
+
+func _input(event: InputEvent) -> void:
+	if screen != "play":
+		return
+	if controls.touch(event, ui.stick.get_global_rect().get_center()):
+		ui.stick.offset = controls.stick
+		ui.stick.queue_redraw()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_released("approach") and controls.pointer:
+		controls.reset()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
+		back()
+	elif screen == "fish":
+		return
+	elif screen == "place":
+		if (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+			cursor = scene.aim(event.position)
+			refresh_ghost()
+		elif event.is_action_pressed("rotate_piece"):
+			placement("rotate")
+		elif event.is_action_pressed("toggle_grid"):
+			placement("snap")
+		elif event.is_action_pressed("place_piece"):
+			placement("confirm")
+	elif screen == "play" and event.is_action_pressed("nearby"):
+		command("nearby")
+	elif screen == "play" and event.is_action_pressed("build"):
+		book("build")
+	elif event.is_action_pressed("pack"):
+		command("pack")
+	elif screen == "play":
+		if event.is_action_pressed("collect"):
+			command("collect")
+		elif event.is_action_pressed("camp"):
+			command("camp")
+		elif event.is_action_pressed("approach") and controls.finger < 0:
+			controls.pointer = true
+		elif event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				scene.zoom = maxf(7, scene.zoom - 1)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				scene.zoom = minf(16, scene.zoom + 1)
+
+func _physics_process(delta: float) -> void:
+	if screen == "place":
+		var axis := Input.get_vector("west","east","north","south")
+		if not axis.is_zero_approx():
+			cursor = game.position + (cursor - game.position + axis.rotated(-PI/4) * delta * 4).limit_length(game.build_range())
+			refresh_ghost()
+		return
+	if screen == "fish":
+		var caught := game.line.fish
+		var result := game.reel(delta,ui.reeling or Input.is_action_pressed("reel"))
+		ui.gauge.queue_redraw()
+		ui.details.text = "Держите метку в зелёной зоне   ·   %d с" % ceili(14 - game.line.elapsed)
+		if result != 0:
+			finish_fishing("Улов   ·   " + str(Journey.ITEMS[caught]) if result == 1 else "Рыба сорвалась")
+		return
+	if screen != "play":
+		return
+	var view := get_viewport()
+	var axis := controls.movement(view.get_mouse_position() - view.get_visible_rect().size / 2)
+	var previous := game.position
+	game.walk(axis, delta)
+	game.clock = fposmod(game.clock + delta / 480.0, 1.0)
+	game.garden.advance(delta * (1 + game.skills.effect("farm") * 0.4), game.clock, game.island)
+	scene.update_view(delta, previous != game.position)
+	refresh_time -= delta
+	if refresh_time <= 0:
+		refresh_hud()
+		refresh_time = 0.15
+	if toast_time > 0:
+		toast_time -= delta
+		if toast_time <= 0:
+			ui.message.hide()
+	auto_time += delta
+	if auto_time >= 30:
+		auto_time = 0
+		if slot.write(game) != OK:
+			toast("Ошибка автосохранения")
+
+func book(tab: String, pick: String = "", note: String = "") -> void:
+	controls.reset()
+	screen = "pack"
+	Engine.max_fps = 24
+	ui.open_book(game, tab, pick, note)
+
+func book_action(action: String) -> void:
+	var op := action.get_slice("/", 0)
+	var key := action.get_slice("/", 1)
+	var note := ""
+	var site := game.site
+	match op:
+		"tab":
+			book(key)
+			return
+		"pick":
+			book(ui.page, key)
+			return
+		"preview":
+			screen = "place"
+			build_kind = ui.selected
+			turn = 0
+			free_mode = false
+			cursor = game.position + game.direction * 1.5
+			ui.place_mode(build_kind)
+			refresh_ghost()
+			return
+		"eat":
+			if ui.selected in ["supper","stew"] and game.inventory.get(ui.selected,0) > 0:
+				game.inventory[ui.selected] -= 1
+				game.meals += 3
+				note = persist("Бонус к добыче   × %d" % game.meals)
+		"cast":
+			note = game.cast(key == "bait")
+			if note == "":
+				screen = "fish"
+				Engine.max_fps = settings.cap
+				ui.fishing(game.line)
+				scene.show_line()
+				if slot.write(game) != OK:
+					finish_fishing("Ошибка сохранения")
+				return
+		"farm":
+			note = game.farm(key, ui.selected)
+		"craft":
+			note = game.craft(ui.selected)
+		"salvage":
+			note = site.dismantle(site.closest(game.position, [ui.selected]), game.inventory)
+		"toggle":
+			var i := site.closest(game.position, ["door"])
+			if i >= 0 and not site.toggle(i, game.position):
+				note = "Отойдите от двери"
+		"take", "put":
+			var i := site.closest(game.position, ["chest"])
+			if i < 0 or not site.transfer(i, game.inventory, key, op == "put"):
+				note = "Нет запаса"
+		_: return
+	if note == "":
+		note = persist("Готово")
+	book(ui.page, ui.selected, note)
+
+func persist(success: String) -> String:
+	scene.update_view(0, false)
+	return success if slot.write(game) == OK else "Ошибка сохранения"
+
+func refresh_ghost() -> void:
+	var point := Journey.Settlement.align(build_kind, cursor, turn, free_mode)
+	var reason := game.site.problem(game.island, game.position, build_kind, point, turn, false, game.build_range())
+	if game.garden.conflict(build_kind,point,turn):
+		reason = "Здесь грядка"
+	var data: Array = Journey.Settlement.PIECES[build_kind]
+	for item: String in data[1]:
+		if game.inventory[item] < data[1][item]:
+			reason = ui.costs(game.inventory, data[1])
+	scene.preview(build_kind, point, turn, reason == "")
+	ui.details.text = data[0] + "   ·   " + ("Коснитесь места на земле" if reason == "" else reason)
+	ui.primary.disabled = reason != ""
+	ui.mode.text = "Свободно" if free_mode else "Сетка"
+
+func placement(action: String) -> void:
+	match action:
+		"rotate": turn = (turn + 1) % 4
+		"snap":
+			if build_kind in Journey.Settlement.LOOSE:
+				free_mode = not free_mode
+		"cancel":
+			scene.preview("", Vector2.ZERO, 0, false)
+			book("build", build_kind)
+			return
+		"confirm":
+			var point := Journey.Settlement.align(build_kind, cursor, turn, free_mode)
+			if game.garden.conflict(build_kind,point,turn):
+				return
+			var reason := game.construct(build_kind, point, turn)
+			if reason == "":
+				scene.preview("", Vector2.ZERO, 0, false)
+				resume()
+				toast(persist("Построено"))
+				return
+	refresh_ghost()
+
+func finish_fishing(note: String) -> void:
+	game.line.fish = ""
+	scene.hide_line()
+	resume()
+	toast(persist(note))

@@ -1,0 +1,164 @@
+extends RefCounted
+
+# Retain generator 1 for existing islands. Samples depend only on global coordinates, seed and stream.
+const VERSION := 2
+var version: int
+var extent: int
+var regions: Dictionary[Vector2i, Dictionary] = {}
+const SIDE := 12
+const FIRST := -2
+const END := 2
+const SHORE := 0.12
+const RADII := {"tree": 0.34, "stone": 0.44, "camp": 0.68}
+var key: String
+var salt: int
+var buckets: Dictionary[Vector2i, Dictionary] = {}
+var heights: Dictionary[Vector2i, float] = {}
+var objects: Dictionary[String, Dictionary] = {}
+
+func _init(world_key: String, generation: int = VERSION) -> void:
+	version = generation
+	extent = END if version == 1 else 4
+	key = world_key
+	salt = 17
+	for byte in key.to_utf8_buffer():
+		salt = (salt * 131 + byte) & 0x7fffffff
+
+func sample(x: int, z: int, stream: int) -> float:
+	var h := (salt + x * 73856093 + z * 19349663 + stream * 83492791) & 0x7fffffff
+	h = ((h ^ (h >> 16)) * 73244475) & 0x7fffffff
+	h = ((h ^ (h >> 16)) * 73244475) & 0x7fffffff
+	return float(h ^ (h >> 16)) / 2147483648.0
+
+func noise(p: Vector2, stream: int) -> float:
+	var base := Vector2i(p.floor())
+	var t := p - p.floor()
+	t = t * t * (Vector2.ONE * 3.0 - t * 2.0)
+	var a := lerpf(sample(base.x, base.y, stream), sample(base.x + 1, base.y, stream), t.x)
+	var b := lerpf(sample(base.x, base.y + 1, stream), sample(base.x + 1, base.y + 1, stream), t.x)
+	return lerpf(a, b, t.y)
+
+func vertex(cell: Vector2i) -> float:
+	if heights.has(cell):
+		return heights[cell]
+	var p := Vector2(cell)
+	var d := p.length()
+	var coast := 18.0 + noise(p / 6.0, 1) * 5.0 - d
+	var inlet := p.distance_to(Vector2(12, -5)) - 8.0 + (noise(p / 4.0, 2) - 0.5) * 2.5
+	var ridge := noise(p / 7.0, 3) * 1.9 + noise(p / 3.0, 4) * 0.5
+	if version == 2:
+		coast += 20.0
+		var highland := smoothstep(11, 26, d) * smoothstep(0.4,0.78,noise(p / 14,18))
+		ridge = ridge * (0.38 + highland) + 3.6 * highland
+	var h := minf(minf(coast, inlet) * 0.32, 0.46 + ridge * smoothstep(2, 14, d))
+	h = lerpf(0.54, h, smoothstep(2.5, 5.0, d))
+	heights[cell] = snappedf(h, 0.001)
+	return heights[cell]
+
+# Same diagonal as the rendered mesh, including at negative coordinates.
+func ground(p: Vector2) -> float:
+	var cell := Vector2i(p.floor())
+	var t := p - p.floor()
+	var a := vertex(cell)
+	var b := vertex(cell + Vector2i.RIGHT)
+	var c := vertex(cell + Vector2i.ONE)
+	var d := vertex(cell + Vector2i.DOWN)
+	if t.x > t.y:
+		return a + (b - a) * t.x + (c - b) * t.y
+	return a + (d - a) * t.y + (c - d) * t.x
+
+func point(p: Vector2) -> Vector3:
+	return Vector3(p.x, ground(p), p.y)
+
+func generate_chunk(chunk: Vector2i) -> void:
+	var start := chunk * SIDE
+	for x in range(start.x, start.x + SIDE, 2):
+		for z in range(start.y, start.y + SIDE, 2):
+			var p := Vector2(x + 0.5 + sample(x, z, 5), z + 0.5 + sample(x, z, 6))
+			var kind := "tree" if sample(x, z, 7) < 0.68 else "stone"
+			if x == -2 and z == -2:
+				p = Vector2(-1.65, -0.65)
+				kind = "tree"
+			elif x == 0 and z == -2:
+				p = Vector2(1.05, -1.6)
+				kind = "stone"
+			elif p.length() < 3.2 or ground(p) < 0.37 or sample(x, z, 8) > 0.59:
+				continue
+			if version == 2 and p.length() > 5.5:
+				match biome(p):
+					"Горы": kind = "stone"
+					"Лес": kind = "tree"
+					"Луг":
+						if sample(x,z,16) < 0.52:
+							continue
+			insert("%d,%d" % [x, z], kind, p, sample(x, z, 9))
+
+func populate() -> void:
+	for x in range(-extent, extent):
+		for z in range(-extent, extent):
+			generate_chunk(Vector2i(x, z))
+
+func clear_at(p: Vector2, radius: float) -> bool:
+	if ground(p) < SHORE:
+		return false
+	for id in nearby(p, radius + 0.7):
+		var obj := objects[id]
+		var center: Vector2 = obj.at
+		var limit: float = RADII[obj.kind] + radius
+		if p.distance_squared_to(center) < limit * limit:
+			return false
+	return true
+
+func bucket(p: Vector2) -> Vector2i:
+	return Vector2i((p / 5.0).floor())
+
+func insert(id: String, kind: String, p: Vector2, style: float) -> void:
+	var cell := bucket(p)
+	if not buckets.has(cell):
+		buckets[cell] = {}
+	buckets[cell][id] = true
+	objects[id] = {"kind": kind, "at": p, "style": style}
+	var region := chunk_at(p)
+	if not regions.has(region):
+		regions[region] = {}
+	regions[region][id] = true
+
+
+func erase(id: String) -> bool:
+	if not objects.has(id):
+		return false
+	regions[chunk_at(objects[id].at)].erase(id)
+	buckets[bucket(objects[id].at)].erase(id)
+	return objects.erase(id)
+
+func nearby(p: Vector2, radius: float) -> Array:
+	var first := bucket(p - Vector2.ONE * radius)
+	var last := bucket(p + Vector2.ONE * radius)
+	var ids := []
+	for x in range(first.x, last.x + 1):
+		for z in range(first.y, last.y + 1):
+			var cell := Vector2i(x, z)
+			if buckets.has(cell):
+				ids.append_array(buckets[cell].keys())
+	return ids
+
+func chunk_at(p: Vector2) -> Vector2i:
+	return Vector2i((p / SIDE).floor())
+
+func biome(p: Vector2) -> String:
+	var h := ground(p)
+	if h < 0.5:
+		return "Побережье"
+	if h > 2.4:
+		return "Горы"
+	return "Лес" if noise(p / 9.0,21) > 0.55 else "Луг"
+
+func find_at(p: Vector2) -> String:
+	if version == 1 or p.length() < 5.5:
+		return ""
+	var roll := sample(floori(p.x),floori(p.y),77)
+	match biome(p):
+		"Горы": return "quartz" if roll < 0.16 else ""
+		"Лес": return "resin" if roll < 0.19 else ""
+		"Побережье": return "shell"
+		_: return "fiber" if roll < 0.13 else ""
