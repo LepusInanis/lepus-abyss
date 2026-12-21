@@ -118,3 +118,23 @@ func locate():
 		var reach := 1.34 if last_approach != home.id else 1.54
 		if absf(q.x) < home.door + .28 and q.z > home.half.y and q.z < home.half.y + reach:
 			approach = home.id
+
+
+# Draw the threshold and place the visitor using the same scaled transform as collisions.
+func doorway(outward: float, across := 0.0) -> Vector3:
+	for house in homes:
+		if house.id == room:
+			return house.inv.affine_inverse() * Vector3(across, .21, house.half.y + outward)
+	return position
+
+
+func leave_room() -> bool:
+	if room.is_empty():
+		return false
+	var outside := doorway(1.78)
+	outside.y = 0
+	if blocked(outside):
+		return false
+	position = outside
+	locate()
+	return true

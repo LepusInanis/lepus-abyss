@@ -32,15 +32,23 @@ const NAMES := {
 	"grove": "Дерево",
 	"bunting": "Гирлянда"
 }
+const HOUSE_SCALE := 1.12
+# Columns transform B vertex colours to the C palette. Mixed once per style step.
+const MOON_PALETTE := Basis(Vector3(.65, .10, .64), Vector3(-.29, .80, .34), Vector3(.42, .05, .16))
+const MOON_LIGHT := [
+	[Color("e9e0ff"), .90, Color("98b6fa"), .56],
+	[Color("f89bea"), .83, Color("939cea"), .47],
+	[Color("ad9eff"), .50, Color("9890e1"), .38],
+]
 const PLACEMENT := [
-	["guild", 0, -11, 0],
-	["tavern", -11.7, -5.7, 52],
-	["forge", 10.35, -6.8, -39],
-	["fishery", 14.8, 4.1, -80],
-	["cottage", -13, 5.25, 80],
-	["townhouse", -8.7, 14, 151],
-	["warehouse", 6.9, 15.5, -162],
-	["workshop", -14.4, -16.9, 0]
+	["guild", 0, -11.45, 0],
+	["tavern", -12.14, -5.96, 52],
+	["forge", 10.74, -7.18, -39],
+	["fishery", 15.45, 4.87, -80],
+	["cottage", -13.53, 5.36, 80],
+	["townhouse", -9.2, 14.4, 151],
+	["warehouse", 7.45, 16.25, -162],
+	["workshop", -15.6, -17.8, 0]
 ]
 const START := Vector3(0, 0, 3.73)
 var ids := NAMES.keys()
@@ -62,6 +70,7 @@ var guard_message := ""
 var paused := false
 var loaded := false
 var last_room := ""
+var last_approach := ""
 var last_focus := Vector3.INF
 
 var busy := false
@@ -115,6 +124,10 @@ func make_cursor():
 		mesh.position.y = i * .046
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		# Keep the marker readable even behind the solid fountain.
+		mat.no_depth_test = true
+		mat.render_priority = i + 1
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mat.albedo_color = Color("15202e" if i == 0 else "ffd477")
 		mesh.material_override = mat
 		pointer.add_child(mesh)
@@ -126,6 +139,9 @@ func make_cursor():
 	tip.position = Vector3(0, .078, -.063)
 	var fill := StandardMaterial3D.new()
 	fill.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fill.no_depth_test = true
+	fill.render_priority = 3
+	tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fill.albedo_color = Color("fff7cc")
 	tip.material_override = fill
 	pointer.add_child(tip)
@@ -154,7 +170,7 @@ func build_city():
 	walk.counters.clear()
 	install("plaza", 0, 0)
 	for loc in PLACEMENT:
-		install(loc[0], loc[1], loc[2], loc[3])
+		install(loc[0], loc[1], loc[2], loc[3], HOUSE_SCALE)
 	install("fountain", 0, 0)
 	install("produce", -6.5, 2.3, 24)
 	install("apothecary", 6.7, 2.94, -28)
@@ -170,17 +186,17 @@ func build_city():
 	for loc in [[-8.57, 4.47], [-8.09, 5.4], [7.67, 4.45], [8.03, 5.51]]:
 		install("crate", loc[0], loc[1], 31, 1, "near")
 	for loc in [
-		[-16, -.5],
-		[6, -11],
-		[-6.35, -10],
-		[12, -14],
+		[-17.4, .0],
+		[8.15, -13.5],
+		[-6.75, -12],
+		[14, -15],
 		[20, -5],
 		[-18, -9],
 		[15, -18],
 		[-2, -19],
 		[9, -21],
 		[-6, -19],
-		[-19, -19],
+		[-22, -19],
 		[-22, -12],
 		[-1, 16],
 		[15, 12],
@@ -189,13 +205,13 @@ func build_city():
 		[-17, 15],
 		[19, 16],
 		[-1, 20],
-		[13, 20],
+		[15, 21],
 		[-14, 20],
 		[-20, 3],
-		[20, 4]
+		[22, 4]
 	]:
 		install("grove", loc[0], loc[1], loc[0] * 41, 1.12, "far")
-	glow(Vector3(0, 3.51, .51), 4.33, true)
+	glow(Vector3(0, 3.13, .47), 3.85, true)
 	tile(0, 0, 7.75, true)
 	walk.locate()
 	azimuth = saved_pose.x
@@ -250,7 +266,9 @@ func select(index: int):
 		update_cut()
 	if page == 0:
 		for obj in town.find_children("*", "MeshInstance3D", true, false):
-			if "plaza_" in obj.name:
+			# Structural masonry and water must never be perforated by the
+			# camera aperture. The player cannot enter the fountain.
+			if "plaza_" in obj.name or "fountain_" in obj.name:
 				continue
 			blockers.append({"mesh": obj, "bounds": (obj.global_transform * obj.get_aabb()).grow(2.9)})
 	for kit in kits:
@@ -285,7 +303,32 @@ func update_lods():
 			far = false
 		kit.far = far
 		kit.near.visible = not far
-		kit.far_model.visible = far
+		# Closed buildings across the square reuse LOD 1 for the shadow map.
+		# Keep full detail when approaching, including during the roof transition.
+		var proxy: bool = (
+			page == 0
+			and quality >= 2
+			and not far
+			and kit.inside != null
+			and dist > 10.
+			and walk.approach != kit.id
+			and kit.get("fade", 0.) == 0.
+		)
+		if proxy != kit.get("proxy", false):
+			kit.proxy = proxy
+			for mesh in kit.near.find_children("*", "MeshInstance3D"):
+				mesh.cast_shadow = (
+					GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					if proxy
+					else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				)
+			for mesh in kit.far_model.find_children("*", "MeshInstance3D"):
+				mesh.cast_shadow = (
+					GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+					if proxy
+					else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				)
+		kit.far_model.visible = far or proxy
 	last_focus = walk.position
 
 
@@ -307,13 +350,17 @@ func illuminate():
 	var f := clock - a
 	var keys: Array = LIGHT[a]
 	var next: Array = LIGHT[a + 1]
-	sun.light_color = keys[0].lerp(next[0], f).lerp(Color("c9baff"), blend * .23)
-	sun.light_energy = lerpf(keys[1], next[1], f)
-	env.ambient_light_color = keys[2].lerp(next[2], f).lerp(Color("aa98f4"), blend * .22)
-	env.ambient_light_energy = lerpf(keys[3], next[3], f)
+	var moon: Array = MOON_LIGHT[a]
+	var next_moon: Array = MOON_LIGHT[a + 1]
+	sun.light_color = keys[0].lerp(next[0], f).lerp(moon[0].lerp(next_moon[0], f), blend)
+	sun.light_energy = lerpf(lerpf(keys[1], next[1], f), lerpf(moon[1], next_moon[1], f), blend)
+	env.ambient_light_color = keys[2].lerp(next[2], f).lerp(moon[2].lerp(next_moon[2], f), blend)
+	env.ambient_light_energy = lerpf(lerpf(keys[3], next[3], f), lerpf(moon[3], next_moon[3], f), blend)
 	sun.rotation_degrees = Vector3(lerpf(keys[4], next[4], f), lerpf(keys[5], next[5], f), 0)
 	var dusk := minf(clock * .79, 1.0)
 	halos.visible = dusk > .001 and quality > 0
+	halo.set_shader_parameter("tint", Vector3(1., .42, .08).lerp(Vector3(.16, .82, 1.), blend))
+	pool_amber.set_shader_parameter("tint", Vector3(1., .42, .08).lerp(Vector3(.14, .66, 1.), blend))
 	halo.set_shader_parameter("strength", dusk)
 	amethyst.set_shader_parameter("strength", dusk * blend)
 	pool_amber.set_shader_parameter("strength", dusk * .42)
@@ -323,7 +370,13 @@ func illuminate():
 	for kit in kits:
 		if kit.has("fade_mat"):
 			materials.append(kit.fade_mat)
+	var palette := Basis(
+		Vector3.RIGHT.lerp(MOON_PALETTE.x, blend),
+		Vector3.UP.lerp(MOON_PALETTE.y, blend),
+		Vector3.BACK.lerp(MOON_PALETTE.z, blend)
+	)
 	for mat in materials:
+		mat.set_shader_parameter("palette", palette)
 		mat.set_shader_parameter("dusk", dusk)
 		mat.set_shader_parameter("abyss", blend)
 
@@ -334,24 +387,27 @@ func step_city(dt: float):
 	if movement.length_squared() > .001:
 		walk.move(movement * dt * (2.65 if walk.room != "" else 4.7))
 		pointer.rotation.y = atan2(-movement.x, -movement.z)
-	if last_room != walk.approach:
-		last_room = walk.approach
+	if last_room != walk.room or last_approach != walk.approach:
+		last_room = walk.room
+		last_approach = walk.approach
 		update_lods()
 		hud.refresh()
 		logbook.record(self, "threshold")
 	if walk.position.distance_squared_to(last_focus) > .25:
 		update_lods()
 	var entering := not walk.approach.is_empty()
-	pointer.position = walk.position + Vector3.UP * (.272 if entering else .087)
-	focus = walk.position + Vector3.UP * lerpf(3.5, .62, marker_y)
+	pointer.position = walk.position + Vector3.UP * (.305 if entering else .087)
+	focus = walk.position + Vector3.UP * lerpf(minf(3.5, zoom * .19), .62, marker_y)
 	var angle := lerpf(pitch, maxf(pitch, 56), marker_y)
 	var boom := Vector3.BACK.rotated(Vector3.RIGHT, -deg_to_rad(angle)).rotated(
 		Vector3.UP, deg_to_rad(azimuth)
 	)
 	camera.position = focus + boom * 48
 	camera.look_at(focus)
-	camera.size = lerpf(zoom, minf(zoom, 9.4), marker_y)
+	camera.size = lerpf(zoom, minf(zoom, 9.4 * HOUSE_SCALE), marker_y)
 	marker_y = move_toward(marker_y, float(entering), dt * 2.35)
+	if not walk.room.is_empty():
+		hud.guide_exit()
 
 
 func fade_city(dt: float):
@@ -398,6 +454,14 @@ func _process(delta):
 	var now := Time.get_ticks_usec()
 	var elapsed: float = (now - last_tick) / 1000.0
 	last_tick = now
+	advance_view(delta)
+	if logbook.tick(self, elapsed):
+		hud.refresh()
+		if logbook.low_seconds >= 2.8 and quality > 0 and not hud.dialog.visible:
+			guard()
+
+
+func advance_view(delta: float):
 	var dt := minf(delta, .1)
 	if clock != target or blend != float(abyss):
 		clock = move_toward(clock, target, dt / 1.1)
@@ -409,10 +473,6 @@ func _process(delta):
 	elif cut != float(open):
 		cut = move_toward(cut, float(open), dt * 2.8)
 		update_cut()
-	if logbook.tick(self, elapsed):
-		hud.refresh()
-		if logbook.low_seconds >= 2.8 and quality > 0 and not hud.dialog.visible:
-			guard()
 
 
 func guard():

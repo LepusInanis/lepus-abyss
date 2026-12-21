@@ -11,6 +11,9 @@ func run(app):
 	assert(app.ids.size() == 28)
 	assert(app.walk.homes.size() == 8)
 	assert(not app.walk.blocked(app.START))
+	assert(app.hud.sanctuary.visible)
+	for item in app.blockers:
+		assert("fountain_" not in item.mesh.name)
 	assert(routes(app) == 8)
 	print("All 8 doors reached from the fountain")
 	var visible_before: int = app.get_tree().get_node_count()
@@ -18,6 +21,16 @@ func run(app):
 		app.quality = q
 		app.apply_quality()
 		assert(app.sun.shadow_enabled == (q >= 2))
+		for kit in app.kits:
+			if kit.id == "cottage":
+				assert(kit.get("proxy", false) == (q >= 2))
+				for obj in kit.far_model.find_children("*", "MeshInstance3D"):
+					assert(
+						(
+							(obj.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+							== (q >= 2)
+						)
+					)
 		for b in [false, true]:
 			app.abyss = b
 			for t in [0, 1, 2, 1, 0]:
@@ -25,6 +38,11 @@ func run(app):
 				for i in 14:
 					app._process(.1)
 				assert(app.clock == float(t) and app.blend == float(b))
+				assert(
+					app.paint.get_shader_parameter("palette").is_equal_approx(
+						app.MOON_PALETTE if b else Basis.IDENTITY
+					)
+				)
 				assert(app.town.find_children("*", "Light3D", true, false).is_empty())
 				assert(app.get_tree().get_node_count() == visible_before)
 	print("40 mode/time/profile states without extra light nodes")
@@ -52,8 +70,22 @@ func run(app):
 				app._process(.1)
 			assert(app.walk.room == id, "Walk-in failed: " + id)
 			app.hud.cancel_input()
+			assert(app.hud.buttons.exit.visible and not app.hud.buttons.reset.visible)
+			for turn in 4:
+				app.azimuth += 90
+				app.step_city(.1)
+				assert(app.hud.stripe.visible and app.hud.exit_label.visible)
+				assert(app.hud.root.get_rect().encloses(app.hud.exit_label.get_rect()))
+				assert(app.hud.stripe.points[0].distance_to(app.hud.stripe.points[1]) > 30.)
+			var goal: Vector3 = app.walk.doorway(1.78)
+			goal.y = 0.
+			app.hud.buttons.exit.pressed.emit()
+			assert(app.walk.room == "" and app.walk.position.distance_to(goal) < .02)
+			assert(not app.walk.blocked(app.walk.position))
+			assert(not app.hud.buttons.exit.visible and not app.hud.exit_label.visible)
 			app.hud.home()
 			app.select(i)
+	print("8 exit guides checked from 4 angles, 8 exit buttons returned outside")
 	app.hud.browse(1)
 	assert(app.page == 1)
 	app.hud.change_view()

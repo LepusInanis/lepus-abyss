@@ -1,6 +1,7 @@
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform float dusk = 0.0;
 uniform float abyss = 0.0;
+uniform mat3 palette = mat3(1.0);
 #ifdef ROOF_CUT
 uniform float cut = 0.0;
 #endif
@@ -18,6 +19,12 @@ void vertex(){
 #endif
     if (OUTPUT_IS_SRGB) {
         COLOR.rgb = pow(COLOR.rgb, vec3(0.454545));
+    }
+    // Palette runs on vertices. UV2 identifies glass separately from forge fire.
+    if (UV2.x < .1) {
+        COLOR.rgb = clamp(palette * COLOR.rgb, vec3(.0), vec3(1.));
+    } else if (UV2.x < .3) {
+        COLOR.rgb = mix(COLOR.rgb, vec3(.36,.92,1.),abyss);
     }
 }
 void fragment(){
@@ -44,7 +51,7 @@ void fragment(){
         EMISSION = ALBEDO * (.18 + 1.03*abyss);
     }
     if(signal_id > .7){
-        ALBEDO = mix(pigment, vec3(.24,.21,.55), abyss*.72);
+        ALBEDO = mix(pigment, vec3(.31,.14,.76), abyss*.86);
         EMISSION = ALBEDO * .16;
     }
 }

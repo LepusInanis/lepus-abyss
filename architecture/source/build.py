@@ -1240,29 +1240,56 @@ def stall(c="wine"):
 
 
 def fountain():
-    lathe(0, 0, [(-0.05, 2.37), (0.13, 2.38), (0.19, 2.16), (0.61, 2.1)], "ash", 16)
-    hoop(0, 0, 0.56, 2.21, 0.27, 0.24, "salt")
-    hoop(0, 0, 0.23, 2.17, 0.16, 0.09, "brass")
-    lathe(0, 0, [(0.62, 2), (0.702, 2)], "water", 32)
+    # Solid foot below the pavers and a recessed, closed stone bed. Both water
+    # disks overlap the inner walls of the lip, including on the reduced LOD.
+    n = 16 if far else 24
+    lathe(0, 0, [(-0.16, 2.38), (0.1, 2.38), (0.18, 2.26), (0.44, 2.13)], "coal", n)
+    lathe(0, 0, [(0.14, 2.29), (0.24, 2.28), (0.54, 2.13), (0.65, 2.15)], "rock", n)
+    hoop(0, 0, 0.27, 2.29, 0.13, 0.07, "brass", n)
+    hoop(0, 0, 0.53, 2.24, 0.32, 0.31, "salt", n)
+    hoop(0, 0, 0.76, 2.26, 0.08, 0.055, "gilt", n)
+    lathe(0, 0, [(0.61, 2.01), (0.723, 2.01)], "water", n)
+    if not far:
+        hoop(0, 0, 0.724, 1.89, 0.04, 0.008, "sky", n)
+        hoop(0, 0, 0.724, 0.91, 0.026, 0.008, "sky", n)
     lathe(
-        0, 0, [(0.67, 0.77), (0.94, 0.66), (1.09, 0.43), (1.81, 0.34), (2.02, 1.14), (2.23, 1.21)], "rock", 12
+        0,
+        0,
+        [(0.67, 0.78), (0.91, 0.75), (1.12, 0.43), (1.68, 0.34), (1.79, 0.56), (2.08, 1.18), (2.19, 1.21)],
+        "salt",
+        12,
     )
-    hoop(0, 0, 2.16, 1.22, 0.134, 0.151, "gilt", 12)
-    lathe(0, 0, [(2.22, 1.1), (2.26, 1.1)], "water", 12)
+    hoop(0, 0, 1.09, 0.49, 0.12, 0.1, "brass", 12)
+    hoop(0, 0, 2.14, 1.25, 0.18, 0.21, "gilt", 12)
+    lathe(0, 0, [(2.18, 1.14), (2.29, 1.14)], "water", 12)
+    # A single enamelled lantern in a bronze mount replaces the loose crystal cluster.
+    lathe(0, 0, [(2.26, 0.52), (2.42, 0.46), (2.59, 0.31)], "brass", 8)
+    lathe(0, 0, [(2.55, 0.29), (2.88, 0.46), (3.19, 0.39), (3.63, 0.13)], "rune", 8)
+    lathe(0, 0, [(3.42, 0.31), (3.54, 0.34), (3.72, 0.12), (4.0, 0.035)], "gilt", 8)
     for i in range(8):
         with at(angle=i * pi / 4):
+            if i % 2 == 0:
+                chain([(0.34, 0, 2.49), (0.49, 0, 2.91), (0.27, 0, 3.52)], 0.068, "gilt")
             if not far:
-                chain(
-                    [(1.12 + 0.51 * sin(j * pi / 16), 0, 2.3 - 1.62 * (j / 8) ** 2) for j in range(9)],
-                    0.077,
+                points = [
+                    (1.02 + 0.59 * sin(j * pi / 12), 0, 2.28 + 1.35 * j / 6 - 2.92 * (j / 6) ** 2)
+                    for j in range(7)
+                ]
+                # Continuous square-section arcs rather than capped segments.
+                loft(
+                    [
+                        [
+                            (x + dx, dy, z + dx * (1 - j / 6))
+                            for dx, dy in [(0.042, -0.042), (-0.042, -0.042), (-0.042, 0.042), (0.042, 0.042)]
+                        ]
+                        for j, (x, _, z) in enumerate(points)
+                    ],
                     "sky",
-                    5,
+                    caps=False,
                 )
-                gem(1.62, 0, 0.717, 0.182, "silver", 0.052)
-            if i % 2:
-                crystal(0.36, 0, 2.24, 0.87)
-            gem(2.14, 0, 0.41, 0.129, "rune", 0.16, 5)
-    crystal(0, 0, 2.23, 1.82)
+                hoop(1.61, 0, 0.732, 0.175, 0.037, 0.009, "silver", 8)
+                gem(1.61, 0, 0.751, 0.096, "sky", 0.067, 5)
+                beam((2.14, 0, 0.455), (2.208, 0, 0.455), 0.172, "gilt", n=6)
 
 
 extra = {

@@ -21,6 +21,12 @@ var bar := HBoxContainer.new()
 var selector := HBoxContainer.new()
 var row := HBoxContainer.new()
 var saved := false
+var sanctuary := Label.new()
+var exit_label := Label.new()
+var stripe := Line2D.new()
+var chevron := Polygon2D.new()
+const MINT := Color("87f3cd")
+const AMBER := Color("ffd580")
 
 
 func style(color: Color, radius: int = 12, line := Color("bca36c99")) -> StyleBoxFlat:
@@ -58,6 +64,7 @@ func _ready():
 		root.add_child(parent)
 		parent.add_theme_constant_override("separation", 8)
 		parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	setup_sanctuary()
 	button(bar, "style", "B · Фэнтези", 162, toggle_style)
 	button(bar, "time", "Вечер", 110, cycle_time)
 	button(bar, "quality", "MEDIUM", 127, cycle_quality)
@@ -69,6 +76,11 @@ func _ready():
 	button(row, "roof", "Интерьер", 141, roof)
 	button(row, "lod", "LOD 0", 99, lod)
 	button(row, "reset", "К фонтану", 144, home)
+	button(row, "exit", "К выходу", 153, leave)
+	buttons.exit.add_theme_stylebox_override("normal", style(AMBER, 12, PALE))
+	buttons.exit.add_theme_color_override("font_color", INK)
+	buttons.exit.add_theme_stylebox_override("hover", style(Color("226353"), 12, MINT))
+	setup_exit()
 	button(selector, "prev", "‹", 76, func(): browse(-1))
 	selector.add_child(title)
 	title.custom_minimum_size = Vector2(397, 58)
@@ -226,8 +238,19 @@ func refresh():
 	buttons.lod.visible = not city
 	buttons.roof.visible = not city and app.kits[0].inside != null
 	buttons.door.visible = buttons.roof.visible
-	buttons.reset.visible = city
+	var inside: bool = city and not app.walk.room.is_empty()
+	sanctuary.visible = city
+	buttons.reset.visible = city and not inside
+	buttons.exit.visible = inside
+	exit_label.visible = inside
+	stripe.visible = inside
+	chevron.visible = inside
 	buttons.style.text = "C · Бездна" if app.abyss else "B · Фэнтези"
+	var color := Color("c9a4ff") if app.abyss else GOLD
+	buttons.style.add_theme_color_override("font_color", color)
+	buttons.style.add_theme_stylebox_override(
+		"normal", style(Color("31214cf5") if app.abyss else INK, 12, color)
+	)
 	buttons.time.text = app.TIMES_RU[int(app.target)]
 	buttons.quality.text = app.LEVELS[app.quality]
 	buttons.fps.text = ("%.0f FPS  ≡" % app.logbook.fps) if app.logbook.fps > 0 else "FPS  ≡"
@@ -286,7 +309,7 @@ func visit():
 		var front: Transform3D = house.inv.affine_inverse()
 		app.walk.position = front * Vector3(0, 0, house.half.y + 1.78)
 		app.walk.locate()
-		app.azimuth = rad_to_deg(front.basis.get_euler().y)
+		app.azimuth = rad_to_deg(front.basis.orthonormalized().get_euler().y)
 		app.zoom = 12.8
 		app.pitch = 35
 		app.marker_y = 0
@@ -419,3 +442,94 @@ func handle(e):
 				drag(index, e.position, Vector2.ZERO)
 		elif orbit == -1:
 			orbit = index
+
+
+func setup_sanctuary():
+	sanctuary.text = "Безопасная зона\nДобыча запрещена"
+	sanctuary.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	sanctuary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sanctuary.add_theme_font_size_override("font_size", 16)
+	sanctuary.add_theme_color_override("font_color", MINT)
+	var skin := style(Color("0c302df5"), 12, Color("64c7a6"))
+	skin.content_margin_left = 48
+	sanctuary.add_theme_stylebox_override("normal", skin)
+	sanctuary.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(sanctuary)
+	var shield := Polygon2D.new()
+	shield.polygon = PackedVector2Array(
+		[
+			Vector2(0, -14),
+			Vector2(13, -10),
+			Vector2(11, 5),
+			Vector2(6, 12),
+			Vector2(0, 16),
+			Vector2(-6, 12),
+			Vector2(-11, 5),
+			Vector2(-13, -10)
+		]
+	)
+	shield.position = Vector2(25, 28)
+	shield.color = MINT
+	sanctuary.add_child(shield)
+	var check := Line2D.new()
+	check.points = PackedVector2Array([Vector2(-6, 0), Vector2(-1, 5), Vector2(7, -5)])
+	check.width = 3
+	check.default_color = INK
+	shield.add_child(check)
+
+
+func setup_exit():
+	root.add_child(stripe)
+	stripe.default_color = MINT
+	stripe.width = 7
+	stripe.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	stripe.end_cap_mode = Line2D.LINE_CAP_ROUND
+	stripe.add_point(Vector2.ZERO)
+	stripe.add_point(Vector2.ZERO)
+	root.add_child(chevron)
+	chevron.polygon = PackedVector2Array(
+		[Vector2(12, 0), Vector2(-8, -12), Vector2(-3, 0), Vector2(-8, 12)]
+	)
+	chevron.color = MINT
+	root.add_child(exit_label)
+	exit_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	exit_label.text = "ВЫХОД"
+	exit_label.add_theme_font_size_override("font_size", 20)
+	exit_label.add_theme_color_override("font_color", MINT)
+	exit_label.add_theme_stylebox_override("normal", style(Color("0a2a29f5"), 9, MINT))
+	exit_label.size = Vector2(110, 40)
+	exit_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	exit_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for part in [stripe, chevron, exit_label]:
+		part.visible = false
+		root.move_child(part, 0)
+
+
+func guide_exit():
+	var walk = app.walk
+	var cam: Camera3D = app.camera
+	var center := cam.unproject_position(walk.doorway(0.))
+	var direction: Vector2 = cam.unproject_position(walk.doorway(1.)) - center
+	direction = direction.normalized()
+	var span := 1.12 if walk.room in ["guild", "warehouse"] else .72
+	stripe.set_point_position(0, cam.unproject_position(walk.doorway(0., -span)))
+	stripe.set_point_position(1, cam.unproject_position(walk.doorway(0., span)))
+	var goal := center + direction * 41.
+	var limit := root.size
+	var pos := goal.clamp(Vector2(82, 119), limit - Vector2(82, 159))
+	if pos.x < 260 and pos.y > limit.y - 272:
+		pos.y = limit.y - 272
+	exit_label.position = pos - exit_label.size * .5
+	if goal.distance_to(pos) > 30.:
+		direction = (goal - pos).normalized()
+	chevron.rotation = direction.angle()
+	chevron.position = pos + direction * (33. + absf(direction.x) * 33.)
+
+
+func leave():
+	cancel_input()
+	if app.walk.leave_room():
+		app.step_city(0.)
+		app.update_lods()
+		app.logbook.record(app, "exit")
+		refresh()

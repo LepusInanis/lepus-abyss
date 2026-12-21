@@ -24,8 +24,7 @@ def plaza():
             if i > 19 and rng.random() < 0.62:
                 col = "sand"
             if i > 21 and min(abs(cos(a)), abs(sin(a))) > 0.25 and rng.random() < min(1, (i - 21) * 0.32):
-                if not far and rng.random() < 0.18:
-                    bloom(*base[0], rnd(0.28, 0.78))
+                # Plantings belong to the movable groves. Keep paving below room floors.
                 continue
             if far:
                 solid(base, [(0, 1, 2, 3)], col, tint)

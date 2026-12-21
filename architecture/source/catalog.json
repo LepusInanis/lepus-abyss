@@ -231,17 +231,17 @@
   },
   "fountain": {
     "near": {
-      "triangles": 2608,
+      "triangles": 3432,
       "surfaces": 1
     },
     "far": {
-      "triangles": 1232,
+      "triangles": 1352,
       "surfaces": 1
     }
   },
   "plaza": {
     "near": {
-      "triangles": 41454,
+      "triangles": 19194,
       "surfaces": 1
     },
     "far": {
