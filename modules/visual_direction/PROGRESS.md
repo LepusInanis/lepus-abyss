@@ -10,8 +10,8 @@ Priority if limits run short: house flicker → see-through → trees → B/C st
 | 009C occlusion / flicker | **done** (sandbox-verified, not yet on device) | see below |
 | 009B tree overhaul | **done** (B and C; A archived) | see below |
 | 009A B/C independent of quality, Auto C at night, smooth transitions | **done** | see below |
-| 009D talent filter + 12 tracks + large-graph performance | next | |
-| 009E/F/G rework stage 1, perf, Visual Preview v2 APK, docs, PR | pending | |
+| 009D talent filter + 12 tracks + large-graph performance | **done** | see below |
+| 009E/F/G rework stage 1, perf, Visual Preview v2 APK, docs, PR | next | |
 
 ### 009C — what was found (evidence, sandbox; not a proof of the device cause)
 
@@ -92,6 +92,57 @@ coplanar front faces in the building meshes.
 * Screenshots: `looks_B_C_day_evening_night.jpg`, `looks_B_C_LOW.jpg`.
 * Tests: 365 checks, 0 failed (look checks: no rebuild B <-> C on LOW and ULTRA, abyss layer
   visibility, auto by time, transition length ~1.6 s, sun energy step < 0.05 per frame, archive A).
+
+### 009D — talent tree
+
+**Filter bug (0.4.2), cause found in code:** with a filter on, matching talents were not marked
+at all — only non-matches were dimmed, and the gold ring was drawn for text search only. A
+locked matching talent therefore looked like a dimmed one. The specialization chips were not part
+of the filter group, so their pressed state was never reset.
+
+**Fix and redesign** (`menus/vd_talent_catalog.gd` new, `menus/vd_talent_view.gd` and
+`menus/vd_talents.gd` rewritten):
+* One predicate `VDTalentView.matches(i)` = text AND type AND state AND cost AND branch; one
+  array `hit[]` recomputed on every change; highlight, the "Найдено N" counter, "Следующий" and
+  the tests all use it. Every match gets the aqua halo whatever its state; non-matches fade.
+* Separate visual channels: shape = type (circle passive, diamond active, hexagon keystone,
+  ring root); fill = state (learned: branch colour; available: dark fill, white rim, glow; locked:
+  grey); rank pips; gold double ring = selected; gold edges and dots = missing steps to the
+  selection; aqua halo = match.
+* Chips get their pressed state from the view's filter state (`_sync_chips`); "Сбросить" clears
+  text, type, state, cost and branch.
+* Card: branch and type, state, ranks, cost, effects per rank, requirements (all) and
+  alternatives (one of) as tappable links, missing steps and path cost, Изучить / Путь / Назад
+  (selection history).
+* 12 directions with 12 different structures (radial, columns, lanes, clusters, grid, ring,
+  pyramid, hex, orbits, depth; 44–136 demo talents each, 907 in total — visual demo, no balance)
+  plus "Синтетика 3000 (тест)", labelled as performance test, not game content.
+* Data in the TASK-013 shape: talent `{schema, id, revision, track, topic, tags, title_key,
+  icon_id, ranks:[{cost, requires:{all|any:[{talent, rank}]}, effects}]}` and a separate layout
+  `{schema, track, revision, positions, topics}`; explicit `<track>.root`; `validate()` checks
+  duplicates, unknown requirements, positions, cycles and the root.
+* Drawing: spatial grid (400 units) for talents and edges; only cells inside the screen plus a
+  50 % margin are drawn; edges in 7 batched `draw_multiline` calls; overview draws dots + branch
+  titles (staggered when close), names and costs only zoomed in (max 260 labels). Panning and
+  small zoom steps move / scale the drawn canvas without redrawing; full redraw on data change,
+  level-of-detail change, scale outside 0.8–1.25 or leaving the margin, and once the gesture
+  rests (crisp text).
+* Input: one finger pans after 12 px, a tap selects on release, a second finger cancels the tap
+  and zooms around the midpoint; mouse drag / wheel; keys arrows/WASD, +/-, F (fit), Backspace.
+
+**Measured** (sandbox llvmpipe, CPU time of the graph draw only, not a device):
+synthetic 3000 — full redraw 15–20 ms in overview (3001 talents), 23–26 ms zoomed in
+(679 talents, 1980 edges in the drawn area); 120 frames of drag at zoom 1.0 and in overview:
+0 full redraws. Demo tree (mage, 136): 1.0–1.6 ms per full redraw. A full redraw on the
+synthetic graph is a one-frame hitch on this CPU; on a phone it is unmeasured.
+
+Tests (`vd_test_runner`): 1332 checks, 0 failed — 12 tracks valid, unique ids, TASK-013 fields,
+demo stays < 1500 talents, synthetic labelled and valid; on 4 tracks × 25 filter cases the
+highlighted set equals an independent predicate (0 mismatches), locked matches highlighted,
+reset clears state and every chip, missing path to a keystone and learning it unlocks it,
+back button, spatial grid holds every talent, zoomed view walks < 25 % of 3000.
+Screenshots: `ui_talents.jpg`, `talents_filters_path.jpg`, `talents_structures.jpg`,
+`talents_synthetic_3000.jpg` (`tests/vd_talent_shot.gd`).
 
 ---
 

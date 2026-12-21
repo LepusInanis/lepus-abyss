@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_static_checks()
 	_tree_checks()
 	await _location_checks()
+	await _talent_checks()
 	await _app_checks()
 	print("vd tests: %d checks, %d failed" % [_checks, _fails])
 	quit(_fails)
@@ -208,6 +209,159 @@ func _occlusion_checks(loc: VDLocation) -> void:
 	occ.enabled = true
 	cam.queue_free()
 	await process_frame
+
+
+## 009D: catalog shape (TASK-013), filters highlight exactly the matching set, reset, paths.
+func _talent_checks() -> void:
+	var all_ids := {}
+	var total := 0
+	for id: String in VDTalentCatalog.track_ids():
+		var t := VDTalentCatalog.build(id)
+		var errs := VDTalentCatalog.validate(t)
+		check(errs.is_empty(), "talent track %s valid %s" % [id, errs.slice(0, 3)])
+		check((t.talents as Array).size() >= 40, "track %s has a real tree" % id)
+		total += (t.talents as Array).size()
+		for d: Dictionary in t.talents:
+			check(not all_ids.has(d.id), "unique talent id " + d.id)
+			all_ids[d.id] = true
+			for k in ["schema", "id", "revision", "track", "topic", "tags", "title_key", "icon_id", "ranks"]:
+				if not d.has(k):
+					check(false, "talent %s has %s" % [d.id, k])
+	check(VDTalentCatalog.track_ids().size() == 12, "12 directions")
+	check(total < 1500, "demo catalogue stays a demo (%d)" % total)
+	var syn := VDTalentCatalog.synthetic(3000)
+	check(VDTalentCatalog.validate(syn).is_empty(), "synthetic graph valid")
+	check(syn.synthetic and (syn.talents as Array).all(func(d: Dictionary) -> bool: return d.tags.has("synthetic") or d.tags.has("root")),
+		"synthetic talents labelled")
+	# the menu with a real viewport size
+	var menu := VDTalents.new()
+	root.add_child(menu)
+	await process_frame
+	await process_frame
+	var v := menu.view
+	check(v != null and v.count > 0 and v.size.x > 100, "talent view laid out")
+	for id: String in ["adventurer", "fisher", "mage", "miner"]:
+		menu.set_track(id)
+		var t: Dictionary = v.track
+		var states := {}
+		for i in v.count:
+			states[v.state[i]] = true
+		check(states.size() == 3, "%s demo shows locked, available and learned" % id)
+		# every single filter value and some combinations: highlighted set == independent predicate
+		var cases := []
+		for ty in ["", "passive", "active", "keystone"]:
+			for st in [-1, 0, 1, 2]:
+				cases.append({"type": ty, "state": st, "cost": 0, "topic": -1, "q": ""})
+		for c in [1, 2, 3]:
+			cases.append({"type": "", "state": -1, "cost": c, "topic": -1, "q": ""})
+		for tp in v.topics.size():
+			cases.append({"type": "", "state": 0, "cost": 0, "topic": tp, "q": ""})
+		var word: String = String(t.talents[3].title).substr(0, 4)
+		cases.append({"type": "", "state": -1, "cost": 0, "topic": -1, "q": word.to_upper()})
+		cases.append({"type": "passive", "state": 0, "cost": 1, "topic": 1, "q": word})
+		var bad := 0
+		var locked_hits := 0
+		for c: Dictionary in cases:
+			menu.reset_filters()
+			menu._pick("type", c.type)
+			menu._pick("state", c.state)
+			menu._pick("cost", c.cost)
+			menu._pick("topic", c.topic)
+			v.set_search(c.q)
+			var n := 0
+			for i in v.count:
+				var d: Dictionary = t.talents[i]
+				var want: bool = not d.tags.has("root")
+				want = want and (c.q == "" or String(d.title).to_lower().contains(String(c.q).to_lower()))
+				want = want and (c.type == "" or d.tags[0] == c.type)
+				want = want and (c.state < 0 or _talent_state(v, t, i) == c.state)
+				want = want and (c.cost == 0 or mini(int(d.ranks[0].cost), 3) == c.cost)
+				want = want and (c.topic < 0 or d.topic == v.topics[c.topic].id)
+				var filtering: bool = c.q != "" or c.type != "" or c.state >= 0 or c.cost > 0 or c.topic >= 0
+				if filtering and want:
+					n += 1
+				if (v.hit[i] == 1) != (filtering and want):
+					bad += 1
+				if v.hit[i] == 1 and v.state[i] == VDTalentView.ST_LOCKED:
+					locked_hits += 1
+			if v.match_count != n:
+				bad += 1
+		check(bad == 0, "%s: every filter highlights exactly its matches (%d cases, %d mismatches)" % [id, cases.size(), bad])
+		check(locked_hits > 0, "%s: locked matches are highlighted too" % id)
+		# reset clears state and every chip
+		menu._pick("type", "active")
+		menu._pick("topic", 2)
+		menu._search.text = "x"
+		v.set_search("x")
+		menu.reset_filters()
+		var pressed := 0
+		for row: HBoxContainer in [menu._type_row, menu._state_row, menu._cost_row, menu._topic_row]:
+			for k in row.get_child_count():
+				if (row.get_child(k) as Button).button_pressed != (k == 0):
+					pressed += 1
+		check(not v.filtering() and v.match_count == 0 and pressed == 0 and menu._search.text == "", "%s: reset clears filters and chips" % id)
+		# path to the deepest locked talent: missing steps, learning them in order unlocks it
+		var deep := -1
+		for i in v.count:
+			if v.state[i] == VDTalentView.ST_LOCKED and v.kind[i] == 2:
+				deep = i
+		v.select(deep)
+		var miss := v.path
+		check(miss.size() >= 2 and miss.has(deep), "%s: missing path to keystone (%d steps)" % [id, miss.size()])
+		v.free_points = 999
+		var guard := 0
+		while v.state[deep] != VDTalentView.ST_AVAILABLE and guard < 200:
+			guard += 1
+			var learned := false
+			for j in miss:
+				if j != deep and v.rank[j] == 0 and v.can_learn(j):
+					v.learn(j)
+					learned = true
+					break
+			if not learned:
+				break
+		check(v.state[deep] == VDTalentView.ST_AVAILABLE, "%s: learning the path unlocks the keystone" % id)
+		v.select(3)
+		v.select(5)
+		v.back()
+		check(v.selected == 3, "%s: back returns to the previous talent" % id)
+	# synthetic: only visible cells are walked when zoomed in
+	menu.set_track("synthetic")
+	check(v.count == 3001, "synthetic 3000 loaded")
+	v.focus(1500)
+	var in_grid := 0
+	for c in v._grid:
+		in_grid += (v._grid[c] as PackedInt32Array).size()
+	check(in_grid == v.count, "spatial grid holds every talent (%d)" % in_grid)
+	var walked := 0
+	var has_focus := false
+	for c in v._visible_cells():
+		var cell: PackedInt32Array = v._grid.get(c, PackedInt32Array())
+		walked += cell.size()
+		has_focus = has_focus or cell.has(1500)
+	check(walked > 0 and has_focus and walked < v.count / 4, "zoomed-in view walks %d of %d talents" % [walked, v.count])
+	menu.queue_free()
+	await process_frame
+
+
+## Independent state rule (TASK-013): learned if rank > 0, available if all 'all' and one 'any' are learned.
+func _talent_state(v: VDTalentView, t: Dictionary, i: int) -> int:
+	if v.rank[i] > 0:
+		return VDTalentView.ST_LEARNED
+	var idx := {}
+	for k in v.count:
+		idx[t.talents[k].id] = k
+	var rq: Dictionary = t.talents[i].ranks[0].requires
+	for e: Dictionary in rq.get("all", []):
+		if v.rank[idx[e.talent]] == 0:
+			return VDTalentView.ST_LOCKED
+	var any: Array = rq.get("any", [])
+	if any.is_empty():
+		return VDTalentView.ST_AVAILABLE
+	for e: Dictionary in any:
+		if v.rank[idx[e.talent]] > 0:
+			return VDTalentView.ST_AVAILABLE
+	return VDTalentView.ST_LOCKED
 
 
 func _app_checks() -> void:
