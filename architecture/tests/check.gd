@@ -49,6 +49,7 @@ func run(app):
 				assert(app.get_tree().get_node_count() == visible_before)
 	print("40 mode/time/profile states without extra light nodes")
 	check_storeys(app)
+	check_navigation(app)
 	for i in range(1, 28):
 		app.select(i)
 		var kit = app.kits[0]
@@ -254,4 +255,60 @@ func check_storeys(app):
 	walk.stature = 2.2
 	app.indoor = saved_indoor
 	app.hud.home()
+	app.step_city(0.)
+
+
+## Verify visibility after the entire frame, including a late FPS refresh.
+func check_navigation(app):
+	var walk = app.walk
+	var hud = app.hud
+	var failures := 0
+	var cases := 0
+	for home in walk.homes:
+		if not home.plan.has("stairs"):
+			continue
+		var pose: Transform3D = home.inv.affine_inverse()
+		var st: Dictionary = home.plan.stairs
+		walk.position = pose * Vector3(0, 0, home.half.y + 1.78)
+		walk.locate()
+		app.step_city(.1)
+		walk.move(pose.basis * Vector3(0, 0, -2.42))
+		walk.move(pose.basis * Vector3(st.x, 0, 0))
+		app.advance_view(.1)
+		assert(walk.level == 0 and hud.exit_label.visible and hud.stair_badge.visible)
+		var run_length: float = home.plan.depth - 1.28
+		walk.move(pose.basis * Vector3(0, 0, -run_length))
+		for step in 6:
+			app.advance_view(.1)
+		assert(walk.room == home.id and walk.level == 1 and not walk.climbing)
+		walk.move(pose.basis * Vector3(-1.4, 0, 0))
+		var flashes := 0
+		app.reset_timer()
+		for frame in 120:
+			app.azimuth = frame * 3.
+			app.pitch = [45., 60., 80.][frame / 40]
+			# Force the real one-second path, without relying on a fast or slow machine.
+			if frame % 30 == 29:
+				app.logbook.window -= 1001
+			app._process(.033)
+			if frame % 30 == 29:
+				assert(app.logbook.samples.is_empty())
+			assert(walk.level == 1 and walk.room == home.id)
+			assert(hud.stair_badge.is_visible_in_tree() and hud.stair_badge.text.begins_with("↓"))
+			assert(hud.root.get_rect().encloses(hud.stair_badge.get_rect()))
+			if hud.exit_label.visible or hud.chevron.visible or hud.stripe.visible:
+				flashes += 1
+		print(home.id, " floor 2: ", flashes, " door marker flashes / 120 frames")
+		failures += flashes
+		cases += 1
+		walk.move(pose.basis * Vector3(1.4, 0, 0))
+		walk.move(pose.basis * Vector3(0, 0, run_length))
+		app.advance_view(.1)
+		assert(walk.level == 0 and hud.exit_label.visible and hud.stripe.visible and hud.chevron.visible)
+		assert(hud.stair_badge.text.begins_with("↑"))
+		hud.leave()
+		assert(not hud.exit_label.visible and not hud.stair_badge.visible)
+	assert(cases == 4)
+	assert(failures == 0)
+	hud.home()
 	app.step_city(0.)

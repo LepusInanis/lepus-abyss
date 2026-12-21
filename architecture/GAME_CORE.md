@@ -1,6 +1,8 @@
 # C02 · Подключение архитектуры к Game Core
 
-Версия данных 1, Godot 4.7.2. Это предложение к совместной приёмке. Совместимость сверена по [контракту провайдера v1](https://github.com/LepusInanis/lepus-abyss/blob/d9f113c/docs/ARCHITECTURE.md), [VDStyle](https://github.com/LepusInanis/lepus-abyss/blob/bcf6e16/modules/visual_direction/core/vd_style.gd), [VDCamera](https://github.com/LepusInanis/lepus-abyss/blob/bcf6e16/modules/visual_direction/core/vd_camera.gd) и [VDRaces](https://github.com/LepusInanis/lepus-abyss/blob/bcf6e16/modules/visual_direction/heroes/vd_races.gd). Совместного запуска с игровым миром и персонажами пока не было.
+**Актуальная передача v0.5.0** — [файлы, контракты и проверка на копии Game Core](../docs/handoff/ARCHITECTURE.md). Для этой ветки используйте путь `res://architecture/`. В прежнем примере ниже показан вариант с произвольным корнем модуля.
+
+Версия данных 1, Godot 4.7.2. Это предложение к совместной приёмке. Совместимость сверена по [контракту провайдера v1](https://github.com/LepusInanis/lepus-abyss/blob/d9f113c/docs/ARCHITECTURE.md), [VDStyle](https://github.com/LepusInanis/lepus-abyss/blob/bcf6e16/modules/visual_direction/core/vd_style.gd), [VDCamera](https://github.com/LepusInanis/lepus-abyss/blob/bcf6e16/modules/visual_direction/core/vd_camera.gd) и [VDRaces](https://github.com/LepusInanis/lepus-abyss/blob/bcf6e16/modules/visual_direction/heroes/vd_races.gd). Штатный визит в трактир проверен на копии v0.5.0-dev. Полный район и анимированные габариты всех персонажей требуют проверки в игре.
 
 ## Состав поставки
 

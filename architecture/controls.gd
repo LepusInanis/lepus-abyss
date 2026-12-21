@@ -258,14 +258,20 @@ func refresh():
 	if not city and app.open and app.walk.plans[app.kits[0].id].floors.size() > 1:
 		buttons.angle.visible = true
 		buttons.angle.text = "Этаж %d" % (app.gallery_level + 1)
+	# refresh() also runs after guide_exit() on an FPS sample. Keep a single
+	# owner of marker visibility so a late refresh cannot reveal the door upstairs.
+	var show_door: bool = inside and app.walk.level == 0
 	stair_badge.visible = inside and app.walk.current.plan.has("stairs")
-	station_badge.visible = false
+	if stair_badge.visible:
+		stair_badge.text = "↑  На этаж 2" if show_door else "↓  Вниз · выход"
+	if not inside:
+		station_badge.hide()
 	sanctuary.visible = city
 	buttons.reset.visible = city and not inside
 	buttons.exit.visible = inside
-	exit_label.visible = inside
-	stripe.visible = inside
-	chevron.visible = inside
+	exit_label.visible = show_door
+	stripe.visible = show_door
+	chevron.visible = show_door
 	buttons.style.text = "C · Бездна" if app.abyss else "B · Фэнтези"
 	var color := Color("c9a4ff") if app.abyss else GOLD
 	buttons.style.add_theme_color_override("font_color", color)
@@ -575,19 +581,11 @@ const STATIONS = {
 func guide_exit():
 	var walk = app.walk
 	var cam: Camera3D = app.camera
-	var target: Vector3 = walk.doorway(0.)
-	var upper: bool = walk.level > 0
 	if stair_badge.visible:
 		var stairs: Vector3 = walk.stair_target()
-		stair_badge.text = "↓  Вниз · выход" if upper else "↑  На этаж 2"
 		stair_badge.position = (cam.unproject_position(stairs) - Vector2(76, 60)).clamp(
 			Vector2(15, 95), root.size - Vector2(165, 160)
 		)
-		if upper:
-			target = stairs
-	stripe.visible = not upper
-	exit_label.visible = not upper
-	chevron.visible = not upper
 	station_badge.hide()
 	var nearest := 3.5
 	for st in walk.current.plan.floors[walk.level].stations:
@@ -609,9 +607,9 @@ func guide_exit():
 		)
 		if stair_badge.visible and stair_badge.get_rect().intersects(station_badge.get_rect()):
 			station_badge.hide()
-	if upper:
+	if not exit_label.visible:
 		return
-	var center := cam.unproject_position(target)
+	var center := cam.unproject_position(walk.doorway(0.))
 	var direction: Vector2 = cam.unproject_position(walk.doorway(1.)) - center
 	direction = direction.normalized()
 	var span := 1.12 if walk.room in ["guild", "warehouse"] else .72
