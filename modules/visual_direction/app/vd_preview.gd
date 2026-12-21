@@ -455,7 +455,7 @@ func _process(delta: float) -> void:
 
 
 func _panel_blocks_move() -> bool:
-	return _panel != null and not bool(_panel.get(&"allows_movement"))
+	return _panel != null and _panel.get(&"allows_movement") != true
 
 
 func _update_diag() -> void:

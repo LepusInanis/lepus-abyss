@@ -72,10 +72,13 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 https://dl.google.com/android/repository/build-tools_r36_linux.zip -o tools.zip
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/platform-tools_r35.0.2-linux.zip -o adb.zip
           echo "5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b  tools.zip" | sha256sum -c -
+          echo "acfdcccb123a8718c46c46c059b2f621140194e5ec1ac9d81715be3d6ab6cd0a  adb.zip" | sha256sum -c -
           mkdir -p sdk/build-tools
           unzip -q tools.zip -d sdk/build-tools
           mv sdk/build-tools/android-16 sdk/build-tools/36.0.0
+          unzip -q adb.zip -d sdk
       - name: Android debug APK
         if: env.TARGET == 'Android'
         env:

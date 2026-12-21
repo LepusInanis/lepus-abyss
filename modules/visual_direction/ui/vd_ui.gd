@@ -134,7 +134,8 @@ static func safe_margins(view: Viewport) -> Rect2:
 	var vis := view.get_visible_rect()
 	var win := DisplayServer.window_get_size()
 	var safe := DisplayServer.get_display_safe_area()
-	if win.x <= 0 or safe.size.x <= 0 or OS.has_feature("headless"):
+	# desktop: the "safe area" is the monitor's usable rect, unrelated to the window
+	if win.x <= 0 or safe.size.x <= 0 or not OS.has_feature("mobile"):
 		return Rect2(16, 10, 16, 10)
 	var k := vis.size.x / float(win.x)
 	var l := maxf(safe.position.x * k, 0.0)
