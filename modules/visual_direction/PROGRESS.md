@@ -14,7 +14,7 @@ Visual Preview v3.
 | 010-2 races Lepus / Human / Draconid + creator | models **done (first pass)**: `heroes/vd_races.gd` (race defs, rigs, options, sockets), `heroes/vd_hero_builder.gd` (3 LODs, LOD0 5.2–6.5k tris), `heroes/vd_hero_anims.gd` (all 18 character-library clips retargeted), `heroes/vd_hero.gd` (CLCharacter-based node, sockets); creator **done**: `menus/vd_creator.gd` | `heroes_races_*.jpg`, `creator_*.jpg` |
 | 010-4 physical inventory + loot UI (TASK-013 shapes) | **done** (demo data): `menus/vd_bags.gd`, `menus/vd_loot.gd`, `menus/vd_inv_model.gd`, 33 icons | `ui_bags.jpg`, `ui_loot_*.jpg` |
 | 010-5 character menu (8 tabs) + profession stations | **done** (demo data): `menus/vd_character.gd`, `menus/vd_station.gd` | `ui_character_*.jpg`, `ui_station_*.jpg` |
-| 010-6 bestiary (known facts only) + deer variants; talents naturalist / hunter / butchering | open | |
+| 010-6 bestiary (known facts only) + deer variants; talents naturalist / hunter / butchering | **done** (demo data): `menus/vd_bestiary.gd`, `creatures/*`, 3 talent directions | `ui_bestiary*.jpg`, `deer_variants.jpg`, `ui_talents_hunter.jpg` |
 | 010-7 optimisation, contracts, Visual Preview v3 APK, PR | open; a night diagnostic build 0.3.0-night.1 (code 3) is built from this branch first | |
 
 ### 010-0 — results (real, sandbox: Linux, Godot 4.7.2, Compatibility on llvmpipe; ratios only)
@@ -156,17 +156,33 @@ safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text re
   `ui_character_skills.jpg`, `ui_station_smithy.jpg`, `ui_station_workbench.jpg`,
   `ui_station_campfire.jpg`.
 
+### 010-6 — bestiary, creature variants, talent directions (results)
+
+* `creatures/vd_creature_variants.gd` (VDCreatureVariants) + `creatures/vd_variant_animal.gd`
+  (VDVariantAnimal extends CLAnimal): 5 deer variants built from the character-library deer
+  without touching it — vertex recolour (albino, old, moon, elite) and reusable features
+  (pink eyes, grey muzzle, neck ruff, crown / branch antlers, moon tips with a faint glow,
+  back spots, bark plates, scar marks) added to the same builder, so 1 surface per LOD; shared
+  rig and animation library; one AABB for the 3 LODs; meshes cached per variant and LOD.
+* `creatures/vd_bestiary_data.gd` (DEMO knowledge of 9 creatures) and `menus/vd_bestiary.gd`
+  (panel "Бестиарий"); the concept gallery is now listed as "Галерея моделей (инструмент
+  разработчика)".
+* Talent catalog: 15 directions; naturalist (hex), hunter (radial), butchering (columns).
+* Tests: 1970 checks, 0 failed (+ variants: one surface, LOD order, caching, pairwise
+  difference, CLAnimal API, shared AABB; bestiary: unknown facts absent, search over known
+  only, loot ids in the catalog; the 3 new directions build valid acyclic graphs).
+  Screenshots: `deer_variants.jpg` (tests/vd_variant_shot.gd), `ui_bestiary.jpg`,
+  `ui_bestiary_unknown.jpg`, `ui_talents_hunter.jpg`.
+* Limitations: variants exist for the deer only (the system takes any quadruped); the map
+  link is a toast (the prototype has no map); colours were tuned under the studio light.
+
 ### Next subtask and how to continue (Claude or Codex)
 
-1. 010-6 bestiary (known facts only: rotatable model, known rarity, study degree, behaviour,
-   knowledge sources, known abilities / loot / habitats, map link, search, filters; the full
-   creature gallery stays a dev tool) + deer variants (common, albino, old large, magical,
-   elite) + talent directions naturalist / hunter / butchering in the TASK-013 format.
-2. Then 010-7 in order; the workflow already builds `claude/rpg-foundation-0.4.4`;
+1. 010-7 (optimisation notes, contracts); the workflow already builds `claude/rpg-foundation-0.4.4`;
    bump version to 0.3.0 / code 4 (same package
    `org.lepusinanis.abyss.preview`), build v3 through Actions, open the PR against
    `claude/visual-overhaul-0.4.3`.
-3. Sandbox: `vdcheck.sh` for parsing, `tests/vd_test_runner.gd` headless, `tests/vd_night_probe.gd`
+2. Sandbox: `vdcheck.sh` for parsing, `tests/vd_test_runner.gd` headless, `tests/vd_night_probe.gd`
    / `tests/vd_shot.gd --mobile` under xvfb with `--rendering-driver opengl3`.
 
 ## TASK-ART-009 — Approved Visual Overhaul (branch `claude/visual-overhaul-0.4.3`, from `claude/visual-direction-0.4.2`)

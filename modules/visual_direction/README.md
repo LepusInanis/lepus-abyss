@@ -17,6 +17,22 @@ is wired into the game; Codex integrates. Progress and the continuation point: `
 
 | Character menu + professions | `menus/vd_character.gd` (heart button): level, XP and free points on every tab; 8 tabs — Характеристики, Экипировка (rotatable hero with the worn kit, every slot, weapons, weight), Практические навыки (progress rows that grow by doing, not ability buttons), Направления развития, Таланты, Эффекты, Репутация (known factions only), Статистика; appearance stays in the settings. `menus/vd_station.gd`: the station opens only its professions (smithy: smithing, smelting; workbench: hand crafting, woodworking, leather, sewing; campfire: cooking; alchemy needs its own table); a recipe shows result, ingredients have/need, station, tools, skill, time and the reason it cannot be made; demo craft through the shared demo inventory. 10 more icons (ingots, nails, leather, cloth, thread, rope, handle, potion, roast). **DEMO recipes and levels.** | `ui_character_gear.jpg`, `ui_character_skills.jpg`, `ui_station_*.jpg` |
 
+| Bestiary + creature variants + talents | `menus/vd_bestiary.gd`: met creatures only, known facts only (`creatures/vd_bestiary_data.gd`: every fact has a study threshold; unknown facts are absent from the data, not just hidden), search over known facts, group and rarity filters, rotatable model with known behaviour states, study degree and its sources, abilities, loot, habitats, map link, "ещё неизвестно N". `creatures/vd_creature_variants.gd` + `creatures/vd_variant_animal.gd`: data-driven variants over the character-library animals (recolour + reusable features in the same mesh: 1 surface per LOD, shared rig and animations); deer: common, albino, old large, moon (magic), elite. The old concept gallery stays as the developer tool "Галерея моделей". Talent directions 13–15: Натуралист, Охотник, Обработка добычи (TASK-013 format). **DEMO knowledge and talents.** | `ui_bestiary.jpg`, `ui_bestiary_unknown.jpg`, `deer_variants.jpg`, `ui_talents_hunter.jpg` |
+
+### Creature variants API
+
+```gdscript
+var deer := VDCreatureVariants.create(&"deer.albino")   # VDVariantAnimal = CLAnimal API
+add_child(deer)
+deer.set_locomotion(speed)            # or deer.play_state(&"eat" | &"sleep" | ...)
+VDCreatureVariants.get_def(&"deer.old")   # {species, base, name, rarity, scale, recolor, extras}
+VDBestiaryData.known(entry)            # only learned facts + "hidden" count
+```
+
+A new variant is one dictionary entry (species, base palette, recolour kind, feature ids,
+scale, rarity); a new feature is one `match` branch in `_feature()` and is reusable by every
+variant of any quadruped species.
+
 ### Heroes and gear API
 
 ```gdscript

@@ -24,6 +24,7 @@ const PANELS := {
 	&"character": "res://modules/visual_direction/menus/vd_character.gd",
 	&"talents": "res://modules/visual_direction/menus/vd_talents.gd",
 	&"creatures": "res://modules/visual_direction/menus/vd_creature_gallery.gd",
+	&"bestiary": "res://modules/visual_direction/menus/vd_bestiary.gd",
 	&"tutorial": "res://modules/visual_direction/menus/vd_tutorial.gd",
 	&"creator": "res://modules/visual_direction/menus/vd_creator.gd",
 	&"night_test": "res://modules/visual_direction/app/vd_night_test.gd",
@@ -31,7 +32,7 @@ const PANELS := {
 const PANEL_NAMES := {
 	&"inventory": "Рюкзак и сумки", &"loot": "Добыча (разделка, обыск)",
 	&"station_smithy": "Кузница (профессии)", &"station_workbench": "Верстак (профессии)", &"station_campfire": "Костёр (кулинария)", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
-	&"talents": "Дерево талантов", &"creatures": "Галерея существ", &"tutorial": "Обучение",
+	&"talents": "Дерево талантов", &"creatures": "Галерея моделей (инструмент разработчика)", &"bestiary": "Бестиарий", &"tutorial": "Обучение",
 	&"creator": "Создание персонажа",
 	&"night_test": "Ночной тест",
 }

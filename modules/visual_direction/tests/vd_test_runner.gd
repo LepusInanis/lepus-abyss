@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_gear_checks()
 	_inv_checks()
 	_station_checks()
+	_bestiary_checks()
 	await _location_checks()
 	await _talent_checks()
 	await _app_checks()
@@ -69,6 +70,51 @@ func _static_checks() -> void:
 
 
 ## TASK-ART-010 races: budgets, skin weights, rig compatibility with the character library clips.
+func _bestiary_checks() -> void:
+	# variants: one mesh per LOD, shared rig, distinct look
+	VDCreatureVariants.clear_cache()
+	var deer := VDCreatureVariants.of_species(&"deer")
+	check(deer.size() == 5, "5 deer variants (common, albino, old, magic, elite)")
+	var prints := {}
+	for id in deer:
+		var m0 := VDCreatureVariants.mesh(id, 0)
+		var m2 := VDCreatureVariants.mesh(id, 2)
+		var t0 := m0.surface_get_array_len(0) / 3
+		var t2 := m2.surface_get_array_len(0) / 3
+		check(m0.get_surface_count() == 1 and t2 < t0 and t0 < 6000, "%s: one surface, LOD2 %d < LOD0 %d tris" % [id, t2, t0])
+		var cols: PackedColorArray = m0.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		var avg := Color(0, 0, 0)
+		for c in cols:
+			avg += c
+		prints[id] = [t0, avg / float(cols.size())]
+		check(VDCreatureVariants.mesh(id, 0) == m0, "%s mesh cached" % id)
+	var ids := prints.keys()
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			var a: Array = prints[ids[i]]
+			var b: Array = prints[ids[j]]
+			var dc: float = Vector3(a[1].r - b[1].r, a[1].g - b[1].g, a[1].b - b[1].b).length()
+			check(dc > 0.04 or absi(int(a[0]) - int(b[0])) > 150, "%s and %s differ (colour %.2f, tris %d/%d)" % [ids[i], ids[j], dc, a[0], b[0]])
+	var node := VDCreatureVariants.create(&"deer.old")
+	check(node is CLAnimal and node.lod_meshes.size() == 3 and node.scale.x > 1.2 and node.play_state(&"eat"), "variant node: CLAnimal API, 3 LODs, size, states")
+	check(node.lod_meshes[0].custom_aabb == node.lod_meshes[2].custom_aabb, "variant LODs share one AABB")
+	node.free()
+	# bestiary: unknown facts are absent, search sees known facts only
+	var magic := VDBestiaryData.known(VDBestiaryData.entry(&"deer.magic"))
+	check(not magic.has("rarity") and magic.loot.is_empty() and magic.abilities.is_empty() and int(magic.hidden) >= 4, "8%% studied: rarity, loot, abilities unknown")
+	var common := VDBestiaryData.known(VDBestiaryData.entry(&"deer.common"))
+	check(common.has("rarity") and common.loot.size() == 4 and int(common.hidden) == 0, "fully studied: everything known")
+	check(not VDBestiaryData.matches(magic, "аметист", VDInvModel.demo()), "search does not find an unknown loot item")
+	check(VDBestiaryData.matches(common, "шкура", VDInvModel.demo()), "search finds a known loot item by name")
+	for e in VDBestiaryData.ENTRIES:
+		for it in e.loot:
+			check(not VDInvModel.demo().def(it[0]).is_empty(), "bestiary loot %s in the item catalog" % it[0])
+	var tracks := VDTalentCatalog.track_ids()
+	for t in ["naturalist", "hunter", "butcher"]:
+		var tr := VDTalentCatalog.build(t)
+		check(t in tracks and tr.talents.size() > 30 and VDTalentCatalog.validate(tr).is_empty(), "talent direction %s: %d talents, valid graph" % [t, tr.talents.size()])
+
+
 func _station_checks() -> void:
 	var st := VDStation.new()
 	st.model = VDInvModel.demo()
@@ -554,7 +600,7 @@ func _talent_checks() -> void:
 			for k in ["schema", "id", "revision", "track", "topic", "tags", "title_key", "icon_id", "ranks"]:
 				if not d.has(k):
 					check(false, "talent %s has %s" % [d.id, k])
-	check(VDTalentCatalog.track_ids().size() == 12, "12 directions")
+	check(VDTalentCatalog.track_ids().size() == 15, "15 directions (naturalist, hunter, butchering added)")
 	check(total < 1500, "demo catalogue stays a demo (%d)" % total)
 	var syn := VDTalentCatalog.synthetic(3000)
 	check(VDTalentCatalog.validate(syn).is_empty(), "synthetic graph valid")

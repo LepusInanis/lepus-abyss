@@ -33,7 +33,12 @@ func _initialize() -> void:
 				printerr("panel missing: ", shot)
 			elif parts.size() > 1:
 				await process_frame
-				app._panel.show_tab(StringName(parts[1]))
+				if app._panel.has_method("set_track"):
+					app._panel.set_track(parts[1])   # talent direction
+				elif app._panel.has_method("select"):
+					app._panel.select(StringName(parts[1]))   # bestiary / gallery entry
+				else:
+					app._panel.show_tab(StringName(parts[1]))
 		for i in 30:
 			await process_frame
 		await RenderingServer.frame_post_draw
