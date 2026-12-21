@@ -1,8 +1,17 @@
-# После dev.2 · PR №10
+# Передача dev.3 · PR №10
+
+Игровой коммит 5552722, Android code 8. [Скачать ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876/artifacts/17478386690) · [Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876).
+В codex/android-artifacts коммит 6f84cac обновил workflow, branch.txt и метаданные
+воспроизведения. В restore.py учтены разные отметки времени внутри одного ZIP.
+Идентичность проверена для dev.2 и dev.3. Второй runner проверил опубликованный dev.3.
+SHA-256 APK `f681b15792e932dceaae44b69d1d572e481d0483db5a6fc8f2adf3ac51af9d6d`.
+Далее сверить обратную связь по маршрутам из README и кадрам docs/screenshots/*3.png.
+Архитектурные предложения ведутся отдельно в PR №12.
+
 
 Ветка codex/world-rework-0.4.2. Сначала сверить git status и log. В main.gd, game/{catalog,guide,encyclopedia} и ui/{handbook,living,world_menu,compendium} выделены снаряжение и вкладки героя. Проверены tests/{book,field42,guide42,mobile,survival} в Godot 4.7.2 Linux. Коммит 47200f7.
 
-Далее реализованы рабочие места, модели и проверка доступа. Сверить git show --stat по коммиту «Gate existing recipes». Ключевые файлы main.gd, modules/game/{balance,catalog,crafting,journey,settlement,encyclopedia,guide}, ui/{emblem,handbook,interface,world_menu,compendium}, art/{arms,workshop}, world/expedition, tests/workshops.gd и scripts/test.sh. Изменены также project.godot, export_presets.cfg и scripts/export-android.sh. Номер слота 6 прежний. Старые сборки не знают типов forge/furnace. До проверки на устройстве и согласования не добавлять рецепты и профессии. См. [результаты и проверки](../TESTING.md). История предыдущей сборки ниже.
+Далее реализованы рабочие места, модели и проверка доступа. Сверить git show --stat по коммиту «Gate existing recipes». Ключевые файлы main.gd, modules/game/{balance,catalog,crafting,journey,settlement,encyclopedia,guide}, ui/{emblem,handbook,interface,world_menu,compendium}, art/{arms,workshop}, world/expedition, tests/workshops.gd и scripts/test.sh. Изменены также project.godot, export_presets.cfg и scripts/export-android.sh. Номер слота 6 прежний. Старые сборки не знают типов forge/furnace. Приоритет до расширения ассортимента — удобство поиска рецепта, места работы и экипировки. См. [результаты и проверки](../TESTING.md). История предыдущей сборки ниже.
 
 # Передача 0.4.2-dev.2 · TASK-012
 
