@@ -15,6 +15,7 @@ ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23
 SUMS
   unzip -q Godot_v4.7.2-stable_linux.x86_64.zip
   mv Godot_v4.7.2-stable_linux.x86_64 godot
+  mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
   unzip -qj Godot_v4.7.2-stable_export_templates.tpz templates/android_debug.apk -d "$HOME/.local/share/godot/export_templates/4.7.2.stable"
   curl -fsSL --retry 3 https://dl.google.com/android/repository/build-tools_r36_linux.zip -o tools.zip
   curl -fsSL --retry 3 https://dl.google.com/android/repository/platform-tools_r35.0.2-linux.zip -o adb.zip
