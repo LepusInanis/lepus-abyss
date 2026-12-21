@@ -1,4 +1,6 @@
-# Передача dev.3 · PR №10
+# TASK-014 · codex/rpg-foundation-0.5.0 · предыдущая поставка dev.3 ниже
+
+TASK-014 A · [Контракты v1](https://github.com/LepusInanis/lepus-abyss/blob/codex/rpg-foundation-0.5.0/docs/INTEGRATION.md). Сверены PR 10, 12, 14, C01, 10 интерфейсов и профиль сокетов. Отдельной ветки Studio при старте нет. Далее инвентарь и перенос v6.
 
 Игровой коммит 5552722, Android code 8. [Скачать ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876/artifacts/17478386690) · [Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876).
 В codex/android-artifacts коммит 6f84cac обновил workflow, branch.txt и метаданные
