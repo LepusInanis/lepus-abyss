@@ -11,7 +11,7 @@ extends Control
 ##   gold double ring   = selected; gold edges and dots = path of missing steps to the selection
 ##   aqua halo          = matches the active search / filters (every match, any state);
 ##                        non-matching talents fade to 18 % while a search or filter is active
-## Drawing: only talents and edges in grid cells that touch the visible rectangle; edges are
+## Drawing: only talents and edges in grid cells (200 units) that touch the visible rectangle; edges are
 ## batched by class into a few draw_multiline calls; overview (zoomed out) draws dots and topic
 ## titles, names and costs appear when zoomed in, only for visible talents.
 ## Input (TASK-013): one touch selects on release; moving past 12 px pans; two fingers zoom
@@ -21,7 +21,7 @@ extends Control
 signal node_selected(i: int)
 signal matches_changed(count: int)
 
-const CELL := 400.0
+const CELL := 200.0
 const KIND := {"passive": 0, "active": 1, "keystone": 2, "root": 3}
 const ST_LOCKED := 0
 const ST_AVAILABLE := 1
@@ -467,10 +467,11 @@ func focus(i: int, remember := true) -> void:
 func _visible_cells(screen_rect := Rect2()) -> Array:
 	if screen_rect.size == Vector2.ZERO:
 		screen_rect = Rect2(Vector2.ZERO, size)
-	var tl := (screen_rect.position - offset) / zoom
-	var br := (screen_rect.end - offset) / zoom
-	var c0 := Vector2i(floori(tl.x / CELL) - 1, floori(tl.y / CELL) - 1)
-	var c1 := Vector2i(floori(br.x / CELL) + 1, floori(br.y / CELL) + 1)
+	var pad := 40.0 / zoom + 30.0   # node radius, halo and label below the node
+	var tl := (screen_rect.position - offset) / zoom - Vector2(pad, pad)
+	var br := (screen_rect.end - offset) / zoom + Vector2(pad, pad)
+	var c0 := Vector2i(floori(tl.x / CELL), floori(tl.y / CELL))
+	var c1 := Vector2i(floori(br.x / CELL), floori(br.y / CELL))
 	var out := []
 	for cx in range(c0.x, c1.x + 1):
 		for cy in range(c0.y, c1.y + 1):

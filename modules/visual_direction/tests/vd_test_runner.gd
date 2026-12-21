@@ -333,9 +333,11 @@ func _talent_checks() -> void:
 	for c in v._grid:
 		in_grid += (v._grid[c] as PackedInt32Array).size()
 	check(in_grid == v.count, "spatial grid holds every talent (%d)" % in_grid)
+	v.zoom = 1.0
+	v.offset = Vector2(500, 225) - v.pos[1500]   # a phone-sized 1000 x 450 view, independent of the window
 	var walked := 0
 	var has_focus := false
-	for c in v._visible_cells():
+	for c in v._visible_cells(Rect2(0, 0, 1000, 450)):
 		var cell: PackedInt32Array = v._grid.get(c, PackedInt32Array())
 		walked += cell.size()
 		has_focus = has_focus or cell.has(1500)

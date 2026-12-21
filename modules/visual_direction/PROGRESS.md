@@ -123,7 +123,7 @@ of the filter group, so their pressed state was never reset.
   icon_id, ranks:[{cost, requires:{all|any:[{talent, rank}]}, effects}]}` and a separate layout
   `{schema, track, revision, positions, topics}`; explicit `<track>.root`; `validate()` checks
   duplicates, unknown requirements, positions, cycles and the root.
-* Drawing: spatial grid (400 units) for talents and edges; only cells inside the screen plus a
+* Drawing: spatial grid (200 units) for talents and edges; only cells inside the screen plus a
   50 % margin are drawn; edges in 7 batched `draw_multiline` calls; overview draws dots + branch
   titles (staggered when close), names and costs only zoomed in (max 260 labels). Panning and
   small zoom steps move / scale the drawn canvas without redrawing; full redraw on data change,
@@ -134,8 +134,8 @@ of the filter group, so their pressed state was never reset.
 
 **Measured** (sandbox llvmpipe, CPU time of the graph draw only, not a device):
 synthetic 3000 — full redraw 15–20 ms in overview (3001 talents), 23–26 ms zoomed in
-(679 talents, 1980 edges in the drawn area); 120 frames of drag at zoom 1.0 and in overview:
-0 full redraws. Demo tree (mage, 136): 1.0–1.6 ms per full redraw. A full redraw on the
+(679 talents, 1115 edges in the drawn area); 120 frames of drag at zoom 1.0 and in overview:
+0 full redraws. Demo tree (mage, 136): 1.0–2.3 ms per full redraw. A full redraw on the
 synthetic graph is a one-frame hitch on this CPU; on a phone it is unmeasured.
 
 Tests (`vd_test_runner`): 1332 checks, 0 failed — 12 tracks valid, unique ids, TASK-013 fields,
