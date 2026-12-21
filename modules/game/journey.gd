@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Mastery := preload("res://modules/game/mastery.gd")
+var skills := Mastery.new()
 const Angling := preload("res://modules/game/angling.gd")
 var line := Angling.new()
 var meals := 0
@@ -37,11 +39,13 @@ func walk(axis: Vector2, delta: float) -> void:
 	for offset: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
 		if island.clear_at(position + offset, RADIUS) and not site.blocked(position + offset, RADIUS):
 			position += offset
+	skills.explore(position)
 
 func nearest() -> String:
-	var distance := REACH
+	var distance := REACH + skills.effect("explore") * 0.7
+	var radius := distance
 	var result := ""
-	for id in island.nearby(position, REACH):
+	for id in island.nearby(position, radius):
 		var obj := island.objects[id]
 		if obj.kind == "camp":
 			continue
@@ -56,10 +60,14 @@ func gather() -> String:
 	if not id.is_empty():
 		var tree: bool = island.objects[id].kind == "tree"
 		var item := "wood" if tree else "stone"
-		inventory[item] += (2 if tree else 1) + workshop.wear("axe" if tree else "pick")
+		inventory[item] += (2 if tree else 1) + tool_use("axe" if tree else "pick")
 		if meals > 0:
 			meals -= 1
 			inventory[item] += 1
+		var skill := "logging" if tree else "mining"
+		if island.sample(removed.size(),0,152) < skills.effect(skill) * 0.5:
+			inventory[item] += 1
+		skills.award(skill, 4)
 		removed.append(id)
 		island.erase(id)
 	return id
@@ -88,6 +96,7 @@ func build() -> String:
 		if not id.is_empty():
 			for item: String in COST:
 				inventory[item] -= COST[item]
+			skills.structure(camps.size() + site.parts.size())
 			return id
 	return ""
 
@@ -103,7 +112,10 @@ func by_fire() -> bool:
 	return false
 
 func craft(key: String) -> String:
-	return workshop.craft(key, inventory, by_bench(), by_fire())
+	var reason := workshop.craft(key, inventory, by_bench(), by_fire())
+	if reason == "":
+		skills.award("craft", 3)
+	return reason
 
 func farm(action: String, crop: String) -> String:
 	var p := position.round()
@@ -114,7 +126,7 @@ func farm(action: String, crop: String) -> String:
 				return "Нужна свободная ровная земля"
 			if workshop.grade("hoe") < 0:
 				return "Создайте мотыгу"
-			garden.till(p, workshop.wear("hoe"))
+			garden.till(p, tool_use("hoe"))
 		"sow":
 			if not garden.plant(i,crop):
 				return "Нет семян или грядка занята"
@@ -124,10 +136,11 @@ func farm(action: String, crop: String) -> String:
 		"harvest":
 			if not garden.harvest(i,inventory):
 				return "Растение ещё растёт"
+			skills.award("farm", 6)
 		"dig":
 			if i < 0 or garden.plots[i].crop != "":
 				return "Можно убрать только пустую грядку"
-			if not workshop.wear("spade"):
+			if not tool_use("spade"):
 				return "Создайте лопату"
 			garden.plots.remove_at(i)
 			garden.revision += 1
@@ -141,7 +154,8 @@ func cast(bait: bool) -> String:
 		return "Сначала сделайте удочку"
 	if not line.cast(island,position,clock,workshop.grade("rod"),bait):
 		return "Подойдите к воде"
-	workshop.wear("rod")
+	tool_use("rod")
+	line.margin += skills.effect("fish") * 0.08
 	if bait:
 		inventory.bait -= 1
 	return ""
@@ -151,7 +165,30 @@ func reel(delta: float, active: bool) -> int:
 		return 0
 	var result := line.step(delta,active)
 	if result == 1:
+		skills.award("fish", 5 + Angling.SPECIES[line.fish][2])
 		inventory[line.fish] = inventory.get(line.fish,0) + 1
 	if result != 0:
 		line.fish = ""
 	return result
+
+var uses := 0
+
+func tool_use(tool: String) -> int:
+	var grade := workshop.grade(tool)
+	if grade < 0:
+		return 0
+	uses += 1
+	if island.sample(uses,1,153) < skills.effect("craft") * 0.25:
+		return Data.GRADES[grade].bonus
+	return workshop.wear(tool)
+
+func build_range() -> float:
+	return 4.5 + skills.effect("building") * 1.8
+
+func construct(kind: String, p: Vector2, turn: int) -> String:
+	if garden.conflict(kind,p,turn):
+		return "Здесь грядка"
+	var reason := site.place(island, position, inventory, kind, p, turn, build_range())
+	if reason == "":
+		skills.structure(site.parts.size() + camps.size())
+	return reason

@@ -60,10 +60,10 @@ func closest(p: Vector2, kinds: Array, distance: float = 2.45) -> int:
 			index = i
 	return index
 
-func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int, loading: bool = false) -> String:
+func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int, loading: bool = false, reach: float = 4.5) -> String:
 	if parts.size() >= LIMIT:
 		return "Достигнут предел построек"
-	if not loading and hero.distance_to(p) > 4.5:
+	if not loading and hero.distance_to(p) > reach:
 		return "Подойдите ближе"
 	var r := half(kind, turn)
 	if not loading and not kind in TILES and overlaps(p, r, hero, Vector2.ONE * 0.3):
@@ -93,10 +93,10 @@ func add(kind: String, p: Vector2, turn: int) -> void:
 	parts.append({"kind":kind, "at":p, "turn":turn, "open":false, "stock":{}})
 	revision += 1
 
-func place(island: Island, hero: Vector2, bag: Dictionary, kind: String, p: Vector2, turn: int) -> String:
+func place(island: Island, hero: Vector2, bag: Dictionary, kind: String, p: Vector2, turn: int, reach: float = 4.5) -> String:
 	if not PIECES.has(kind) or turn < 0 or turn > 3 or p != align(kind, p, turn, true):
 		return "Неверная привязка"
-	var reason := problem(island, hero, kind, p, turn)
+	var reason := problem(island, hero, kind, p, turn, false, reach)
 	if reason != "":
 		return reason
 	var cost: Dictionary = PIECES[kind][1]

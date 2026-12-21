@@ -12,7 +12,7 @@ var panel: Panel
 var details: Label
 var primary: Button
 var mode: Button
-var tabs := {"pack":"Рюкзак", "build":"Стройка", "craft":"Ремесло", "farm":"Огород", "fish":"Рыбалка"}
+var tabs := {"pack":"Рюкзак", "build":"Стройка", "craft":"Ремесло", "farm":"Огород", "fish":"Рыбалка", "skills":"Навыки"}
 
 func open_book(game: Journey, tab: String, pick: String = "", note: String = "") -> void:
 	if page != tab or pick == "":
@@ -49,6 +49,7 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 		"craft": craft_page(game)
 		"farm": farm_page(game)
 		"fish": fish_page(game)
+		"skills": skill_page(game)
 	scroll.set_deferred("scroll_vertical", scroll_y)
 	var status := text(panel, note if note else "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone], Rect2(15,489,944,44), 19, GOLD)
 	status.clip_text = true
@@ -221,3 +222,21 @@ func fishing(line: Journey.Angling) -> void:
 	hold.button_down.connect(func() -> void: reeling = true)
 	hold.button_up.connect(func() -> void: reeling = false)
 	button(bar,"Завершить","stop_fishing",Rect2(32,140,164,64))
+
+func skill_page(game: Journey) -> void:
+	var skills := game.skills
+	var names := {}
+	for key: String in skills.SKILLS:
+		names[key] = "%s   ·   %d" % [skills.SKILLS[key][0],skills.level(key)]
+	choices(names)
+	describe(names[selected], skills.SKILLS[selected][1])
+	var level := skills.level(selected)
+	var base := 10 * (level-1) * (level-1)
+	var bar := ProgressBar.new()
+	bar.max_value = skills.next(selected) - base
+	bar.value = skills.xp[selected] - base
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("fill",style(GOLD,8))
+	bar.add_theme_stylebox_override("background",style(Color("30505c"),8))
+	place(panel,bar,Vector2.ZERO,Rect2(408,342,520,18))
+	text(panel,"Опыт   %d / %d" % [bar.value,bar.max_value], Rect2(395,375,535,60),21,GOLD)

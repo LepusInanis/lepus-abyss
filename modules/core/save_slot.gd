@@ -22,7 +22,8 @@ func write(game: Journey) -> Error:
 		"version": VERSION, "generator": Journey.Island.VERSION, "seed": game.island.key,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
-		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals
+		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals,
+		"skills": game.skills.encode(), "uses": game.uses
 	}
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
@@ -114,6 +115,13 @@ func decode(source: String) -> Journey:
 		return null
 	if d.has("garden") and not game.garden.restore(d.garden, game.island, game.site):
 		return null
+	if d.has("skills") and not game.skills.restore(d.skills):
+		return null
+	game.skills.record = maxi(game.skills.record, game.camps.size() + game.site.parts.size())
+	var uses: Variant = d.get("uses",0)
+	if not number(uses) or uses != floorf(uses) or uses < 0 or uses > 1e15:
+		return null
+	game.uses = int(uses)
 	if not game.island.clear_at(game.position, Journey.RADIUS):
 		return null
 	return game

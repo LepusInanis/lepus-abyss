@@ -29,6 +29,7 @@ func run() -> void:
 	crafting()
 	farming()
 	fishing()
+	skills()
 	print("%d phase checks, %d failures" % [checks, errors])
 	quit(1 if errors else 0)
 
@@ -137,3 +138,25 @@ func fishing() -> void:
 	var loaded := roundtrip(g)
 	if loaded:
 		check(loaded.line.casts == 2 and loaded.inventory.supper == g.inventory.supper, "catch persisted")
+
+func skills() -> void:
+	var g := Journey.new("Рубеж")
+	g.gather()
+	g.gather()
+	check(g.skills.xp.logging == 4 and g.skills.xp.mining == 4, "gather XP")
+	g.inventory.wood = 20
+	g.construct("wall",Vector2.DOWN,0)
+	g.site.dismantle(0,g.inventory)
+	g.construct("wall",Vector2.DOWN,0)
+	check(g.skills.xp.building == 5, "no rebuild XP")
+	g.skills.explore(Vector2.ZERO)
+	g.skills.explore(Vector2.ONE)
+	check(g.skills.xp.explore == 4, "one sector once")
+	g.craft("hoe0")
+	g.craft("hoe0")
+	check(g.skills.xp.craft == 3, "failed recipe no XP")
+	g.skills.award("mining",10000000)
+	check(g.skills.level("mining") > 999 and g.skills.effect("mining") < 1, "no level ceiling")
+	var loaded := roundtrip(g)
+	if loaded:
+		check(loaded.skills.encode() == g.skills.encode(), "persistent mastery")
