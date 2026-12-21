@@ -61,51 +61,93 @@ static func tool_mesh(tool: StringName, tier := 1, lod := 0) -> ArrayMesh:
 ## All species ids, optionally of one family (&"quadruped", &"bird", &"fish").
 static func list_species(family_filter: StringName = &"") -> Array[StringName]:
 	var out: Array[StringName] = []
-	for s in CLQuadruped.SPECIES:
-		if family_filter == &"" or family_filter == &"quadruped":
-			out.append(s)
+	for fam in FAMILIES:
+		if family_filter == &"" or family_filter == fam:
+			for s in _family_script(fam).SPECIES:
+				out.append(s)
 	return out
 
 
+const FAMILIES: Array[StringName] = [&"quadruped", &"bird", &"fish"]
+
+
 static func has_species(species: StringName) -> bool:
-	return CLQuadruped.SPECIES.has(species)
+	return family_of(species) != &""
+
+
+static func family_of(species: StringName) -> StringName:
+	if CLQuadruped.SPECIES.has(species):
+		return &"quadruped"
+	if CLBird.SPECIES.has(species):
+		return &"bird"
+	if CLFish.SPECIES.has(species):
+		return &"fish"
+	return &""
+
+
+static func _family_script(fam: StringName) -> Script:
+	match fam:
+		&"bird":
+			return CLBird
+		&"fish":
+			return CLFish
+	return CLQuadruped
+
+
+static func _gen(species: StringName) -> Script:
+	var fam := family_of(species)
+	if fam == &"":
+		push_error("CharacterLibrary: unknown species '%s'" % species)
+		return null
+	return _family_script(fam)
 
 
 ## Static facts for game logic: family, size (m, unscaled), walk / run speeds (m/s at scale 1),
-## variant count, LOD ranges, states.
+## variant count, LOD ranges, states (clip names every instance of the species has).
 static func species_info(species: StringName) -> Dictionary:
-	if CLQuadruped.SPECIES.has(species):
-		var d: Dictionary = CLQuadruped.SPECIES[species]
-		return {"family": &"quadruped", "size": maxf(float(d.L) * 1.7, float(d.hb) * 1.6), "walk": d.walk, "run": d.run,
-			"variants": (d.palettes as Array).size(), "lod_ranges": _lod_ranges(float(d.L)), "states": CLAnimal.STATES + [&"alert"]}
+	var fam := family_of(species)
+	match fam:
+		&"quadruped":
+			var d: Dictionary = CLQuadruped.SPECIES[species]
+			return {"family": fam, "size": maxf(float(d.L) * 1.7, float(d.hb) * 1.6), "walk": d.walk, "run": d.run,
+				"variants": (d.palettes as Array).size(), "lod_ranges": _lod_ranges(float(d.L) * 1.4), "states": [&"idle", &"walk", &"run", &"eat", &"sleep", &"alert"]}
+		&"bird":
+			var d: Dictionary = CLBird.SPECIES[species]
+			return {"family": fam, "size": float(d.wing[0]) * 2.0 + float(d.br.x) * 2.0, "walk": d.walk, "run": d.run,
+				"variants": (d.palettes as Array).size(), "lod_ranges": _lod_ranges(float(d.L) * 3.0), "states": [&"idle", &"walk", &"run", &"eat", &"sleep", &"fly", &"glide"]}
+		&"fish":
+			var d: Dictionary = CLFish.SPECIES[species]
+			return {"family": fam, "size": d.L, "walk": d.walk, "run": d.run,
+				"variants": (d.palettes as Array).size(), "lod_ranges": _lod_ranges(float(d.L) * 1.4), "states": [&"idle", &"walk", &"run", &"eat", &"flop"]}
 	push_error("CharacterLibrary: unknown species '%s'" % species)
 	return {}
 
 
 static func _lod_ranges(size: float) -> Array:
-	var k := clampf(size / 0.5, 0.5, 1.6)
+	var k := clampf(size / 0.6, 0.45, 1.6)
 	return [10.0 * k, 26.0 * k, 0.0]
 
 
 static func animal_rig(species: StringName) -> CLRig:
-	return CLQuadruped.rig(species)
+	return _gen(species).rig(species)
 
 
 static func animal_library(species: StringName) -> AnimationLibrary:
-	return CLQuadruped.library(species)
+	return _gen(species).library(species)
 
 
 static func animal_scale(species: StringName, variant: int) -> float:
-	return CLQuadruped.variant_scale(species, variant)
+	return _gen(species).variant_scale(species, variant)
 
 
-static func animal_mesh(species: StringName, variant: int, lod: int) -> ArrayMesh:
-	var key := "animal|%s|%d|%d" % [species, variant, lod]
+static func animal_mesh(species: StringName, variant: int, lod: int, skinned := true) -> ArrayMesh:
+	var key := "animal|%s|%d|%d|%s" % [species, variant, lod, skinned]
 	if _meshes.has(key):
 		_hits += 1
 		return _meshes[key]
 	_misses += 1
-	var m := CLQuadruped.build(species, variant, lod).commit(CLMaterials.body())
+	var b: CLMeshBuilder = _gen(species).build(species, variant, lod)
+	var m := b.commit(CLMaterials.body() if skinned else CLMaterials.fish_school(CLFish.length(species)), skinned)
 	m.resource_name = key
 	_meshes[key] = m
 	return m
@@ -118,6 +160,27 @@ static func create_animal(species: StringName, variant := 0) -> CLAnimal:
 	a.variant = variant
 	a.rebuild()
 	return a
+
+
+## A school of `count` fish swimming in a ring of `radius` m around the node: one MultiMesh,
+## one draw call, animated entirely in the vertex shader (no skeleton, no CPU per fish).
+static func create_fish_school(species: StringName, count := 10, radius := 2.0, variant := 0, seed_value := 0) -> CLFishSchool:
+	var s := CLFishSchool.new()
+	s.name = "FishSchool"
+	s.setup(species, count, radius, variant, seed_value)
+	return s
+
+
+## Builds the shared meshes and animation libraries of the given species (all if empty) ahead of
+## time, e.g. behind a loading screen, so the first spawn does not hitch.
+static func prewarm(species_list: Array = [], variants := 1) -> void:
+	if species_list.is_empty():
+		species_list = list_species()
+	for s in species_list:
+		animal_library(s)
+		for v in variants:
+			for lod in 3:
+				animal_mesh(s, v, lod)
 
 
 # ------------------------------------------------------------------ cache

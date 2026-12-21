@@ -197,3 +197,35 @@ func _build_animals_close() -> void:
 			a.set_process(false)
 	cam.position = Vector3(0, 3.6, 5.4)
 	cam.look_at(Vector3(0, 0.2, -0.6))
+
+
+func _build_birds_fish() -> void:
+	var birds := CharacterLibrary.list_species(&"bird")
+	var bstates := [[&"idle", 0.3], [&"walk", 0.25], [&"fly", 0.1], [&"fly", 0.55], [&"eat", 0.18], [&"sleep", 0.3]]
+	for i in birds.size():
+		for j in bstates.size():
+			var a := CharacterLibrary.create_animal(birds[i], j % 3)
+			a.position = Vector3((j - 2.5) * 0.62, 0.0 if bstates[j][0] != &"fly" else 0.25, -i * 0.55 + 1.0)
+			a.rotation_degrees.y = 60
+			world.add_child(a)
+			a.play(bstates[j][0], 0.0)
+			a.player.seek(float(bstates[j][1]) * a.player.current_animation_length, true)
+			a.set_process(false)
+		_label(String(birds[i]), Vector3(-2.2, 0.25, -i * 0.55 + 1.0))
+	var fish := CharacterLibrary.list_species(&"fish")
+	for i in fish.size():
+		for j in 3:
+			var f := CharacterLibrary.create_animal(fish[i], j)
+			var st: StringName = [&"walk", &"eat", &"flop"][j]
+			f.position = Vector3((j - 1) * 0.75 + 0.6, 0.35 if st != &"flop" else 0.04, -i * 0.5 - 1.3)
+			f.rotation_degrees.y = 90
+			world.add_child(f)
+			f.play(st, 0.0)
+			f.player.seek(0.3 * f.player.current_animation_length, true)
+			f.set_process(false)
+		_label(String(fish[i]), Vector3(-0.9, 0.4, -i * 0.5 - 1.3))
+	var school := CharacterLibrary.create_fish_school(&"perch", 14, 0.9)
+	school.position = Vector3(2.6, 0.35, -2.3)
+	world.add_child(school)
+	cam.position = Vector3(0.2, 3.2, 3.6)
+	cam.look_at(Vector3(0.2, 0.1, -1.0))

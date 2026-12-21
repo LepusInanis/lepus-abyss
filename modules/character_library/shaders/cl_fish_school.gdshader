@@ -24,8 +24,9 @@ void vertex() {
 	float speed = cu.y;
 	float t = TIME * speed + cu.z * 6.2831;
 	// orbit position and heading (local to the MultiMeshInstance3D)
-	vec3 center = vec3(cos(t) * radius, cu.w + sin(t * 2.3 + cu.z * 11.0) * 0.12, sin(t) * radius * 0.7);
-	vec3 dir = normalize(vec3(-sin(t) * radius, cos(t * 2.3 + cu.z * 11.0) * 0.12 * 2.3, cos(t) * radius * 0.7) * sign(speed));
+	float wob = min(0.12, radius * 0.08);  // vertical wobble, kept shallow on small orbits
+	vec3 center = vec3(cos(t) * radius, cu.w + sin(t * 2.3 + cu.z * 11.0) * wob, sin(t) * radius * 0.7);
+	vec3 dir = normalize(vec3(-sin(t) * radius, cos(t * 2.3 + cu.z * 11.0) * wob * 2.3, cos(t) * radius * 0.7) * sign(speed));
 	vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), dir));
 	vec3 up = cross(dir, side);
 	// travelling body wave: stronger towards the tail
