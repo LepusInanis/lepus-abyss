@@ -18,6 +18,7 @@ func check(ok: bool, what: String) -> void:
 
 func _initialize() -> void:
 	_static_checks()
+	_tree_checks()
 	await _location_checks()
 	await _app_checks()
 	print("vd tests: %d checks, %d failed" % [_checks, _fails])
@@ -84,6 +85,41 @@ func _location_checks() -> void:
 	await _occlusion_checks(loc)
 	loc.queue_free()
 	await process_frame
+
+
+## TASK-ART-009B: tree generator (ages, determinism, LOD budgets, archived style A).
+func _tree_checks() -> void:
+	var ages := {}
+	for i in 1600:
+		var v := VDTrees.pick_variant(i * 7919 + 13)
+		ages[VDTrees.age(v)] = int(ages.get(VDTrees.age(v), 0)) + 1
+	check(ages.size() == 4 and int(ages[&"adult"]) > int(ages[&"young"]) and int(ages[&"old"]) > 0 and int(ages[&"special"]) > 0,
+		"variant ages weighted %s" % ages)
+	for kind in VDNature.TREE_KINDS:
+		check(VDTrees.height(kind, 0) < VDTrees.height(kind, 1) * 0.7, "young %s smaller" % kind)
+		var budget := {&"oak": [3800, 1400, 600], &"pine": [2000, 700, 250], &"birch": [3600, 1600, 900]}
+		var prev := 1 << 30
+		for lod in 3:
+			var worst := 0
+			for v in VDTrees.VARIANTS:
+				var m := VDNature.get_mesh(kind, &"B", v, lod)
+				var t := 0
+				for si in m.get_surface_count():
+					t += m.surface_get_array_index_len(si) / 3
+				worst = maxi(worst, t)
+				check(m.get_surface_count() == 2, "%s v%d L%d has bark + leaves" % [kind, v, lod])
+			check(worst <= int(budget[kind][lod]), "%s L%d worst %d <= %d tris" % [kind, lod, worst, budget[kind][lod]])
+			check(worst < prev, "%s L%d cheaper than L%d" % [kind, lod, lod - 1])
+			prev = worst
+		# deterministic: rebuilding gives the same vertex count
+		var a := VDNature.build(kind, &"B", 2, 0).surface_get_array_len(1)
+		var b := VDNature.build(kind, &"B", 2, 0).surface_get_array_len(1)
+		check(a == b, "%s deterministic" % kind)
+		# style A keeps the archived generator (different mesh than B)
+		check(VDNature.build(kind, &"A", 1, 0).surface_get_array_len(1) != VDNature.build(kind, &"B", 1, 0).surface_get_array_len(1),
+			"%s style A archived" % kind)
+		var cano: Array = VDNature.canopy(kind, 2, &"B")
+		check(float(cano[1]) > 1.0 and (cano[0] as Vector3).y > 2.0, "%s canopy" % kind)
 
 
 ## TASK-ART-009C: buildings fade only when they cover the hero, with hysteresis, never scaled.

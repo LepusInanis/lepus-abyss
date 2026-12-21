@@ -32,6 +32,9 @@ static func get_set(style: StringName) -> Dictionary:
 	s.trees.set_shader_parameter(&"wind_strength", 0.07)
 	s.trunks = _mat("vd_lit")
 	s.trunks.set_shader_parameter(&"use_custom_fade", true)
+	s.trunks.set_shader_parameter(&"wind_strength", 0.07)   # branch sway = the leaves' sway
+	s.trunks.set_shader_parameter(&"wind_speed", 1.6)
+	s.trees.set_shader_parameter(&"flutter", 0.025)
 	s.terrain = _mat("vd_terrain")
 	s.terrain.set_shader_parameter(&"detail", detail_texture())
 	s.water = _mat("vd_water")

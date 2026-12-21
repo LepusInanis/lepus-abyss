@@ -332,7 +332,8 @@ func _place_trees() -> Array:
 			kind = &"birch" if roll < 0.55 else &"oak"
 		else:
 			kind = &"oak" if roll < 0.62 else (&"birch" if roll < 0.82 else &"pine")
-		out.append({"kind": kind, "variant": r.randi() % 4, "pos": Vector3(p.x, height(p.x, p.y) - 0.05, p.y),
+		var vroll := r.randi()
+		out.append({"kind": kind, "variant": vroll % 4 if style == &"A" else VDTrees.pick_variant(vroll >> 4), "pos": Vector3(p.x, height(p.x, p.y) - 0.05, p.y),
 			"yaw": r.randf() * TAU, "scale": r.randf_range(0.85, 1.15), "tint": r.randf_range(-1.0, 1.0)})
 	return out
 
@@ -382,16 +383,19 @@ func _ao_at(x: float, z: float) -> float:
 
 ## Trees are grouped by kind / variant and by 12 m chunks (frustum culling per chunk); each chunk
 ## has a fine and a coarse MultiMesh switched by visibility range (distance to the camera).
-const TREE_CHUNK := 12.0
+const TREE_CHUNK := 16.0      ## HIGH / ULTRA; LOW / MEDIUM use 12 m (measured: larger chunks draw more)
 const TREE_LOD_SWITCH := 38.0
 
 
 func _build_trees(trees: Array) -> void:
 	var groups := {}
+	var chunk := TREE_CHUNK if int(preset.lod) == 0 else 12.0
 	for t in trees:
 		var p: Vector3 = t.pos
-		var ck := Vector2i(floori(p.x / TREE_CHUNK), floori(p.z / TREE_CHUNK))
-		var key := "%s|%d|%d|%d" % [t.kind, t.variant, ck.x, ck.y]
+		var ck := Vector2i(floori(p.x / chunk), floori(p.z / chunk))
+		# LOW / MEDIUM: the three adult shapes share one mesh (4 meshes per kind, as in 0.4.2)
+		var v: int = t.variant if style == &"A" or int(preset.lod) == 0 else VDTrees.lod_variant(t.variant)
+		var key := "%s|%d|%d|%d" % [t.kind, v, ck.x, ck.y]
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(t)
@@ -401,8 +405,8 @@ func _build_trees(trees: Array) -> void:
 		var list: Array = groups[key]
 		var kind := StringName(key.get_slice("|", 0))
 		var variant := int(key.get_slice("|", 1))
-		var center := Vector3((int(key.get_slice("|", 2)) + 0.5) * TREE_CHUNK, 0.0, (int(key.get_slice("|", 3)) + 0.5) * TREE_CHUNK)
-		var cano: Array = VDNature.canopy(kind, variant)
+		var center := Vector3((int(key.get_slice("|", 2)) + 0.5) * chunk, 0.0, (int(key.get_slice("|", 3)) + 0.5) * chunk)
+		var cano: Array = VDNature.canopy(kind, variant, style)
 		var mms := []
 		for li in (2 if lod1 != lod0 else 1):
 			var mm := MultiMesh.new()

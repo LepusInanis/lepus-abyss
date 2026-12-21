@@ -8,8 +8,8 @@ Priority if limits run short: house flicker → see-through → trees → B/C st
 | Stage | Status | Notes |
 |---|---|---|
 | 009C occlusion / flicker | **done** (sandbox-verified, not yet on device) | see below |
-| 009B tree overhaul | next | |
-| 009A B/C independent of quality, Auto C at night, smooth transitions | pending | |
+| 009B tree overhaul | **done** (B and C; A archived) | see below |
+| 009A B/C independent of quality, Auto C at night, smooth transitions | next | |
 | 009D talent filter + 12 tracks + large-graph performance | pending | |
 | 009E/F/G rework stage 1, perf, Visual Preview v2 APK, docs, PR | pending | |
 
@@ -45,6 +45,34 @@ coplanar front faces in the building meshes.
 * Tests: `vd_test_runner.gd` 264 checks, 0 failed (8 new occlusion checks).
 * Not verified on a device: dither shimmer at render scale < 1 (4×4 Bayer) is still possible on
   the phone; to check in Visual Preview v2.
+
+### 009B — trees
+
+* New generator `world/vd_trees.gd` (VDTrees) for styles B and C; style A keeps the archived
+  0.4.2 trees in `VDNature` (`trees_A_vs_B.jpg`).
+* One branch skeleton per tree (trunk -> limbs -> branches -> tips) from one seed; LOD 0/1/2 are
+  emitted from the same skeleton, so the silhouette survives the LOD switch.
+* Bark with grooves and ridges, root flare, surface roots, moss on old trunks, dead grey limbs,
+  a pale scar on the damaged oak; crowns of serrated leaf plates around small dark cores, normals
+  bent away from the crown centre, lighter tips, darker interior, warm / cool shift per clump, gaps
+  that show the branches; conifers as whorls of drooping needle sprays curling up at the tips,
+  bare lower trunk with dead stubs on old pines, wind-bent pine with a snapped top; birch with
+  white bark, dark lenticel dashes and dark rough base, three-stem leaning birch.
+* Six variants per species: young, three adults, old, special; `pick_variant()` weights them
+  (3 / 9 / 2 / 2 of 16). The number and positions of trees are unchanged (same RNG sequence).
+* Wind: one wave for branches (trunks material) and leaves; sway weight grows from the trunk to
+  the leaf tips; small leaf flutter (`flutter` uniform of vd_foliage).
+* Triangles per tree (worst variant, test budget): oak 3769 / 1299 / 473 (3800 / 1400 / 600),
+  pine 1790 / 617 / 177 (2000 / 700 / 250), birch 3535 / 1293 / 867 (3600 / 1600 / 900).
+  Weighted average oak L0 ~2.8k (0.4.2 average 3.6k).
+* LOW / MEDIUM use one mesh for the three adult shapes (4 meshes per species as before); tree
+  chunks 16 m on HIGH / ULTRA, 12 m on LOW / MEDIUM (larger chunks measured worse).
+* Same camera (`vd_shot --set=one --dist=27`, llvmpipe, not a device): draw calls / triangles
+  LOW 85 / 45k -> 87 / 53k, MEDIUM 209 / 147k -> 195 / 197k, HIGH 268 / 395k -> 258 / 472k,
+  ULTRA -> 299 / 577k.
+* Screenshots: `trees_variants_B.jpg`, `trees_A_vs_B.jpg`, `trees_lod_B.jpg`,
+  `trees_location_before_after.jpg`. Gallery script: `tests/vd_tree_gallery.gd`.
+* Tests: 349 checks, 0 failed (tree checks: ages, budgets, LOD order, determinism, archive, canopy).
 
 ---
 

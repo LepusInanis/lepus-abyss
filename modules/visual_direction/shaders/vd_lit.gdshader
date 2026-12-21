@@ -29,10 +29,10 @@ void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float w = UV.x;
 	if (w > 0.0 && wind_strength > 0.0) {
-		float ph = TIME * wind_speed + wp.x * 0.35 + wp.z * 0.27;
-		float s = sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3;
+		// same wave as vd_foliage, so branches (trunks material) and leaves move together
+		float ph = TIME * wind_speed + wp.x * 0.45 + wp.z * 0.31;
+		float s = sin(ph) * 0.65 + sin(ph * 2.7 + 0.9) * 0.35;
 		vec3 off = vec3(wind_dir.x, 0.0, wind_dir.y) * s * wind_strength * w;
-		off.y -= abs(s) * wind_strength * w * 0.25;
 		VERTEX += (inverse(MODEL_MATRIX) * vec4(off, 0.0)).xyz;
 	}
 	v_fade = vd_fade;

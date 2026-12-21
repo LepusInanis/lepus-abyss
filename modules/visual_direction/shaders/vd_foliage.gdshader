@@ -14,6 +14,7 @@ uniform float rim : hint_range(0.0, 1.0) = 0.0;
 uniform float wind_strength = 0.12;
 uniform vec2 wind_dir = vec2(0.8, 0.6);
 uniform float wind_speed = 1.6;
+uniform float flutter = 0.0;            // small fast leaf motion on top of the sway (trees)
 uniform bool use_custom_fade = false;
 uniform float fade_start = 0.0;          // grass: fade out between fade_start and fade_end metres
 uniform float fade_end = 0.0;
@@ -35,6 +36,10 @@ void vertex() {
 		float ph = TIME * wind_speed + wp.x * 0.45 + wp.z * 0.31;
 		float s = sin(ph) * 0.65 + sin(ph * 2.7 + 0.9) * 0.35;
 		off = vec3(wind_dir.x, 0.0, wind_dir.y) * s * wind_strength * w;
+		if (flutter > 0.0) {
+			float fp = TIME * 6.3 + dot(wp, vec3(3.1, 2.3, 2.9));
+			off += vec3(sin(fp), 0.6 * sin(fp * 1.3 + 1.1), cos(fp * 0.9)) * flutter * w * w;
+		}
 		vec3 d = wp - push_center;
 		float dist = length(d.xz);
 		if (dist < push_radius) {

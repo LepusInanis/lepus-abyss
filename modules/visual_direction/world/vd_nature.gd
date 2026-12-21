@@ -37,6 +37,9 @@ static func build(kind: StringName, style: StringName, variant: int, lod: int) -
 	var a := VDMesh.new(seed_value)
 	var b := VDMesh.new(seed_value + 1)
 	var sh := VDStyle.shape(style)
+	if kind in TREE_KINDS and style != &"A":
+		VDTrees.build(kind, style, variant, lod, a, b)
+		return _two(a, b, m.trunks, m.trees)
 	match kind:
 		&"oak":
 			_oak(a, b, style, sh, variant, lod)
@@ -94,7 +97,9 @@ static func _two(a: VDMesh, b: VDMesh, ma: Material, mb: Material) -> ArrayMesh:
 
 
 ## Canopy sphere used for the see-through fade: [centre, radius] in model space.
-static func canopy(kind: StringName, variant: int) -> Array:
+static func canopy(kind: StringName, variant: int, style := &"A") -> Array:
+	if style != &"A":
+		return VDTrees.canopy(kind, variant)
 	var h := tree_height(kind, variant)
 	match kind:
 		&"pine":
