@@ -1,0 +1,31 @@
+Underground library test report (2026-12-21)
+
+Godot 4.7.2 (headless): UL TESTS: 4599 checks, 0 failures, exit 0, error lines 0
+Godot 4.8 (headless): UL TESTS: 4599 checks, 0 failures, exit 0, error lines 0
+Godot 4.5.1 (headless): UL TESTS: 4599 checks, 0 failures, exit 0, error lines 0
+
+Rendering (xvfb, Mesa llvmpipe software GL/Vulkan; NOT device performance):
+- Compatibility (OpenGL 4.5 core): all 9 demo zones + overview + 12 category galleries rendered,
+  no shader errors. Godot 4.7.2.
+- Mobile (Vulkan 1.4 lavapipe): demo zones 3 (fungal) and 7 (lava) rendered, no shader errors.
+
+Demo draw calls / primitives per view (camera on one zone, neighbours partly visible):
+  HIGH zone_1_stone draws=154 prims=167216 lights=8
+  HIGH zone_2_crystal draws=255 prims=233325 lights=8
+  HIGH zone_3_fungal draws=197 prims=162671 lights=8
+  HIGH zone_4_lake draws=169 prims=200898 lights=8
+  HIGH zone_5_ruins draws=273 prims=269739 lights=8
+  HIGH zone_6_mine draws=266 prims=242635 lights=8
+  HIGH zone_7_lava draws=121 prims=129384 lights=8
+  HIGH zone_8_ice draws=193 prims=203289 lights=8
+  HIGH zone_9_abyss draws=215 prims=188029 lights=8
+  HIGH overview draws=673 prims=476933 lights=8
+  LOW   zone_3_fungal draws=90 prims=47279 lights=2;  zone_5_ruins draws=128 prims=79576 lights=2;  overview draws=279
+  ULTRA zone_3_fungal draws=316 prims=323175 lights=12; zone_5_ruins draws=516 prims=408062 lights=12; overview draws=919
+
+Build cost (Godot 4.7.2 headless):
+- prewarm all variants x LODs, default biomes: 720 meshes in 580 ms, static memory +16.7 MiB
+- variant-0 triangles summed over 89 assets: LOD0 28943, LOD1 18216, LOD2 8981 (avg LOD0 325)
+- one variant x 3 LODs x 9 biomes: 2856 meshes in 2266 ms
+
+FPS on real Android / Windows devices: NOT measured (no device available in this session).
