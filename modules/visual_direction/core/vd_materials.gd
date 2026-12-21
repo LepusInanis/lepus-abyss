@@ -13,6 +13,7 @@ extends RefCounted
 const DIR := "res://modules/visual_direction/shaders/"
 
 static var _sets := {}
+static var _copies := []   ## [[base, copy, kept_keys]] per-object copies (see copy_of)
 static var _detail: NoiseTexture2D
 
 
@@ -35,6 +36,8 @@ static func get_set(style: StringName) -> Dictionary:
 	s.terrain.set_shader_parameter(&"detail", detail_texture())
 	s.water = _mat("vd_water")
 	s.fire = _mat("vd_fire")
+	s.fire_small = _mat("vd_fire")
+	s.fire_small.set_shader_parameter(&"flame", 0.7)
 	s.glow = _mat("vd_lit")
 	s.glow.set_shader_parameter(&"wind_strength", 0.0)
 	s.glow.set_shader_parameter(&"glow_color", VDStyle.c(style, "abyss_glow"))
@@ -53,6 +56,7 @@ static func get_set(style: StringName) -> Dictionary:
 	s.terrain.set_shader_parameter(&"detail_strength", sh.detail)
 	if style == &"C":
 		s.fire.set_shader_parameter(&"outer", Color(1.0, 0.36, 0.22))
+		s.fire_small.set_shader_parameter(&"outer", Color(1.0, 0.36, 0.22))
 	_sets[style] = s
 	return s
 
@@ -78,6 +82,33 @@ static func configure(style: StringName, night: bool, preset: Dictionary) -> voi
 	s.water.set_shader_parameter(&"wave_detail", preset.water)
 	s.grass.set_shader_parameter(&"fade_start", preset.fade_grass * 0.7)
 	s.grass.set_shader_parameter(&"fade_end", preset.fade_grass)
+	sync_copies()
+
+
+## A private copy of a shared material for one object that needs its own value (see-through
+## fade of a building). Instance uniforms are avoided on purpose: on the Compatibility renderer
+## every instance of a material with instance uniforms reserves 16 of 4096 buffer slots, which
+## the hundreds of MultiMesh chunks of the location overflowed. Copies follow the base material
+## on every configure(); `kept` names parameters that stay as set on the copy.
+static func copy_of(base: ShaderMaterial, kept: Array = [&"vd_fade"]) -> ShaderMaterial:
+	var m := base.duplicate() as ShaderMaterial
+	_copies.append([base, m, kept])
+	return m
+
+
+static func sync_copies() -> void:
+	for c in _copies:
+		var base: ShaderMaterial = c[0]
+		var m: ShaderMaterial = c[1]
+		for u in base.shader.get_shader_uniform_list():
+			var n := StringName(u.name)
+			if n not in c[2]:
+				m.set_shader_parameter(n, base.get_shader_parameter(n))
+
+
+## Forgets the per-object copies (the location calls this before it rebuilds).
+static func drop_copies() -> void:
+	_copies.clear()
 
 
 static func set_push(style: StringName, center: Vector3) -> void:
@@ -103,6 +134,7 @@ static func detail_texture() -> NoiseTexture2D:
 
 static func clear() -> void:
 	_sets.clear()
+	_copies.clear()
 
 
 static func _mat(file: String) -> ShaderMaterial:

@@ -17,7 +17,8 @@ uniform float wind_strength = 0.06;
 uniform vec2 wind_dir = vec2(0.8, 0.6);
 uniform float wind_speed = 1.4;
 uniform bool use_custom_fade = false;   // MultiMesh: INSTANCE_CUSTOM.x = fade
-instance uniform float vd_fade = 0.0;   // MeshInstance3D: set_instance_shader_parameter("vd_fade", x)
+uniform float vd_fade = 0.0;            // MeshInstance3D: a per-object copy (VDMaterials.copy_of); no instance
+                                        // uniforms: Compatibility has 4096 slots, 16 per instance
 
 varying float v_fade;
 

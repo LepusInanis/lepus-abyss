@@ -52,7 +52,7 @@ var content: Node3D
 var stats := {}
 
 var _trees := []        ## [{mms: [MultiMesh], index, center: Vector3 (world), radius, fade}]
-var _fadeables := []    ## [{nodes: [MeshInstance3D], aabb: AABB, fade}]
+var _fadeables := []    ## [{mats: [ShaderMaterial] (private copies), aabb: AABB, fade}]
 var _lights: Array[OmniLight3D] = []
 var _light_defs := []   ## [[pos, colour, energy, range, night_only, priority]]
 var _fires: Array[Node3D] = []
@@ -178,6 +178,7 @@ func _clear() -> void:
 	add_child(content)
 	_trees.clear()
 	_fadeables.clear()
+	VDMaterials.drop_copies()
 	_lights.clear()
 	_light_defs.clear()
 	_fires.clear()
@@ -598,7 +599,15 @@ func _build_buildings() -> void:
 			var aabb: AABB = xf * (ms.mesh as ArrayMesh).get_aabb()
 			if ms.roof:
 				aabb = aabb.merge(xf * (ms.roof as ArrayMesh).get_aabb())
-			_fadeables.append({"nodes": nodes, "aabb": aabb, "fade": 0.0})
+			var mats := []
+			for n: MeshInstance3D in nodes:
+				for i in n.mesh.get_surface_count():
+					var sm := n.mesh.surface_get_material(i) as ShaderMaterial
+					if sm and sm.shader.resource_path.get_file() in ["vd_lit.gdshader", "vd_foliage.gdshader"]:
+						var cp := VDMaterials.copy_of(sm)
+						n.set_surface_override_material(i, cp)
+						mats.append(cp)
+			_fadeables.append({"mats": mats, "aabb": aabb, "fade": 0.0})
 		for l in parts.lights:
 			var prio := 0 if l[1] == "ember" else (1 if not l[4] else 3)
 			_light_defs.append([xf * (l[0] as Vector3), VDStyle.c(style, l[1]), l[2], l[3], l[4], prio])
@@ -627,7 +636,8 @@ func _add_fire(at: Vector3, s: float) -> void:
 		var k := 1.0 if i == 0 else 0.62
 		mi.position = Vector3(cos(a), 0, sin(a)) * (0.0 if i == 0 else 0.14 * s)
 		mi.scale = Vector3.ONE * s * k
-		mi.set_instance_shader_parameter(&"flame", 1.0 if i == 0 else 0.7)
+		if i > 0:
+			mi.material_override = VDMaterials.get_set(style).fire_small
 		root.add_child(mi)
 	_fires.append(root)
 
@@ -829,8 +839,8 @@ func _process(delta: float) -> void:
 		if absf(f - target) > 0.005:
 			f = lerpf(f, target, k)
 			fd.fade = f
-			for n: MeshInstance3D in fd.nodes:
-				n.set_instance_shader_parameter(&"vd_fade", f)
+			for m: ShaderMaterial in fd.mats:
+				m.set_shader_parameter(&"vd_fade", f)
 
 
 ## Counts for the diagnostics overlay.

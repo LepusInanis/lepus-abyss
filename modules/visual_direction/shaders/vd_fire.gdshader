@@ -1,5 +1,5 @@
 // Lepus: Abyss visual direction - stylised flame: camera-facing card, additive, procedural shape
-// (no texture). instance uniform `flame` scales each card (several cards form one fire).
+// (no texture). `flame` scales the card brightness (material "fire" 1.0, "fire_small" 0.7).
 shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 
@@ -7,7 +7,7 @@ uniform vec4 core : source_color = vec4(1.0, 0.92, 0.55, 1.0);
 uniform vec4 outer : source_color = vec4(1.0, 0.38, 0.08, 1.0);
 uniform float intensity = 1.6;
 uniform float speed = 1.0;
-instance uniform float flame = 1.0;
+uniform float flame = 1.0;
 
 varying float v_seed;
 
