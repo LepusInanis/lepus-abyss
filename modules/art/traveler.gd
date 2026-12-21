@@ -71,9 +71,13 @@ func tick(delta: float, reel: bool) -> void:
 			stop()
 
 func stop() -> void:
+	if is_instance_valid(attachment):
+		attachment.queue_free()
+		attachment = null
 	remaining = 0
 	fishing = false
 	if actor:
+		actor.player.speed_scale = 1.0
 		actor.stop_action(0.12)
 		actor.unequip()
 
@@ -93,3 +97,30 @@ func portrait_trim() -> void:
 		shoe.mesh = welt
 		shoe.position = Vector3(0,-0.005,0.035)
 		attachment.add_child(shoe)
+
+const Arms := preload("res://modules/art/arms.gd")
+var attachment: BoneAttachment3D
+
+func combat_clip(id: String, motion: String, aim: Vector2, duration: float) -> void:
+	stop()
+	if not aim.is_zero_approx():
+		root.rotation.y = atan2(aim.x,aim.y)
+	if id!="fists":
+		attachment = BoneAttachment3D.new()
+		attachment.bone_name = "hand_r"
+		actor.skeleton.add_child(attachment)
+		attachment.add_child(Arms.prop(id))
+	remaining = duration
+	if Arms.provider and Arms.provider.has_method("play_weapon"):
+		if Arms.provider.call("play_weapon",actor,StringName(id),StringName(motion),duration)==true:
+			return
+	var clip := &"interact" if motion=="block" or id in ["fists","spear","bow"] else &"chop"
+	actor.do_action(clip,0.07)
+	actor.player.speed_scale = maxf(1,actor.player.current_animation_length/duration)
+	actor.player.seek(0,true)
+
+func attack(id: String, aim: Vector2, delay: float) -> void:
+	combat_clip(id,"strike",aim,delay*2.0)
+
+func defend(id: String) -> void:
+	combat_clip(id,"block",Vector2.ZERO,0.45)

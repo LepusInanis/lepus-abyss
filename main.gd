@@ -172,7 +172,7 @@ func command(action: String) -> void:
 	if action.begins_with("rule/") and screen=="new":
 		ui.change_rule(action.get_slice("/",1))
 		return
-	if action in ["strike","evade"] and screen=="play":
+	if action in ["strike","evade","block"] and screen=="play":
 		fight(action)
 		return
 	if action.begins_with("break/") and screen in ["play","break"]:
@@ -279,24 +279,26 @@ func fight(action: String) -> void:
 	var combat := game.encounter
 	if combat.mode==0:
 		return
-	if action=="evade":
+	if action=="block":
+		if combat.block(game.vitals):
+			learn("guard")
+			scene.traveler.defend(combat.weapon)
+		else:
+			toast("Для блока нужны силы и передышка")
+	elif action=="evade":
 		if combat.dodge(Input.get_vector("west","east","north","south"),game.direction,game.vitals):
 			learn("dodge")
 			scene.traveler.stop()
 		else:
 			toast("Передышка перед уклонением")
 	else:
-		var grade := game.workshop.grade("axe")
-		var reason := combat.strike(game.ecology,game.site,game.position,game.vitals,grade)
+		var reason := combat.strike(game.ecology,game.site,game.position,game.vitals)
 		if reason:
 			toast(reason)
 			return
 		learn("strike")
 		var aim := game.ecology.animals[combat.target].pos-game.position
-		if grade>=0:
-			game.tool_use("axe")
-		scene.traveler.act(&"chop",grade,aim,0.5)
-		scene.traveler.actor.player.speed_scale = 2.6
+		scene.traveler.attack(combat.weapon,aim,combat.delay)
 	refresh_hud()
 
 func break_action(key: String) -> void:
@@ -571,6 +573,9 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if screen=="play" and game.encounter.mode:
+		if event.is_action_pressed("block"):
+			fight("block")
+			return
 		if event.is_action_pressed("strike") or event.is_action_pressed("evade"):
 			fight("strike" if event.is_action_pressed("strike") else "evade")
 			return
@@ -701,6 +706,13 @@ func book_action(action: String) -> void:
 	var clip := &"interact"
 	var site := game.site
 	match op:
+		"equip":
+			if game.equip(key):
+				if key!="fists":
+					learn("equip")
+				note = persist("В руках   ·   "+game.Data.Arsenal.WEAPONS[key].name)
+			else:
+				note = "Дождитесь завершения движения"
 		"uses":
 			for id: String in game.workshop.recipes:
 				if key in game.workshop.recipes[id][0]:

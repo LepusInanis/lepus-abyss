@@ -90,8 +90,15 @@ func inventory_page(game: Journey) -> void:
 			names[item] = "%s  ×%d" % [Journey.ITEMS[item],game.inventory[item]]
 	for item: String in game.workshop.tools:
 		names[item] = "%s  ·  %d" % [Journey.Data.TOOLS[item],game.workshop.tools[item].left]
+	if game.encounter.mode:
+		names.fists = "Кулаки"
 	choices(names)
-	if selected == "camp":
+	if selected in Journey.Data.Arsenal.WEAPONS:
+		var w: Dictionary = Journey.Data.Arsenal.WEAPONS[selected]
+		describe(w.name,Journey.Data.Arsenal.describe(selected))
+		var equipped := game.encounter.weapon==selected
+		act("В руках" if equipped else "Экипировать","equip/"+selected,0,-1,not equipped and game.encounter.mode!=0)
+	elif selected == "camp":
 		describe("Лагерь", "2 дерева  ·  1 камень\nПалатка и тёплый свет костра.\nМесто выбирается рядом с вами.")
 		act("Поставить лагерь", "camp")
 		act("Модульное строительство", "tab/build", 1)
@@ -168,6 +175,8 @@ func craft_page(game: Journey) -> void:
 		if shop.recipes[key].size() == 5:
 			names[key] = shop.label(key)
 	for key: String in shop.recipes:
+		if key in Journey.Data.Arsenal.WEAPONS and not game.encounter.mode:
+			continue
 		if not names.has(key):
 			names[key] = shop.label(key) + "  ·  " + str(Journey.ITEMS[shop.recipes[key][0].keys()[0]])
 	choices(names)

@@ -153,7 +153,19 @@ func by_fire() -> bool:
 			return true
 	return false
 
+func equip(key: String) -> bool:
+	if not encounter.mode or not Data.Arsenal.WEAPONS.has(key):
+		return false
+	if key!="fists" and inventory.get(key,0)<=0:
+		return false
+	if encounter.target>=0 or encounter.guard>0:
+		return false
+	encounter.weapon = key
+	return true
+
 func craft(key: String) -> String:
+	if Data.Arsenal.WEAPONS.has(key) and not encounter.mode:
+		return "В этом мире охота отключена"
 	var reason := workshop.craft(key, inventory, by_bench(), by_fire())
 	if reason == "":
 		skills.award("craft", 3)

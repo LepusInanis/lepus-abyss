@@ -1,6 +1,9 @@
 extends RefCounted
 
+const Arsenal := preload("res://modules/game/arsenal.gd")
 const ITEMS := {
+	"club":"Дубина","dagger":"Кинжал","sword":"Меч","spear":"Копьё",
+	"battleaxe":"Секира","maul":"Боевой молот","bow":"Лук","shield":"Щит",
 	"wood":"Дерево", "stone":"Камень", "board":"Брус", "fiber":"Шнур",
 	"radish":"Редис", "wheat":"Пшеница", "berry":"Ягоды",
 	"perch":"Окунь", "mullet":"Кефаль", "trout":"Форель", "moonfish":"Лунник",
@@ -26,4 +29,7 @@ static func recipes() -> Dictionary:
 			cost["wood"] = 1
 			var key := tool + str(grade)
 			result[key] = [cost,"bench" if grade == 2 else "hand",tool,1,grade]
+	for key: String in Arsenal.WEAPONS:
+		if key!="fists":
+			result[key] = [Arsenal.WEAPONS[key].materials,"hand",key,1]
 	return result

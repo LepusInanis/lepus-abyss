@@ -33,3 +33,4 @@ PROGRESS.md.
 Следующий этап — проверить APK из [PR №6](https://github.com/LepusInanis/lepus-abyss/pull/6)
 на устройстве по TESTING.md и внести замеры. Windows остаётся отдельной проверкой.
 - 010A/B/C/E. main, game/guide и balance, core/save_slot v4, UI и expedition. Правила фиксируются при создании. Частичная добыча и обучение сохраняются. Linux quality 22, play 31, phase 93, layout 41, run 29, characters 13, book 12, worlds 24, stability 39 без ошибок. Применить новые правила AGENTS.md. Шаги оружия пока ожидают 010G.
+- 010G. Arsenal, Encounter, Traveler, Arms, Inventory, Controls. Оружие, смена экипировки и окно контратаки. 55 encounters, 13 characters, 15 survival. Временные модели и клипы, контракт в ARCHITECTURE.md.
