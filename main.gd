@@ -13,6 +13,9 @@ var free_mode := false
 var cursor := Vector2.ZERO
 var graphics_dirty := false
 var settings := Settings.new()
+var guard := preload("res://modules/core/render_guard.gd").new()
+var measured := {}
+var sample_in := 1.0
 const Worlds := preload("res://modules/core/worlds.gd")
 var slot := SaveSlot.new()
 var worlds: Worlds
@@ -40,6 +43,10 @@ func _ready() -> void:
 	worlds = Worlds.new(slot)
 	slot = worlds.current()
 	settings.read()
+	guard.boot(settings)
+	if OS.has_feature("android") and settings.quality>1 and not guard.begin(settings):
+		settings.quality = 0
+		settings.detailed = false
 	apply_settings()
 	controls.setup()
 	get_tree().auto_accept_quit = false
@@ -47,7 +54,7 @@ func _ready() -> void:
 	add_child(layer)
 	layer.add_child(ui)
 	ui.command.connect(command)
-	show_home()
+	show_home("После сбоя включён Low" if guard.recovered else "")
 
 func apply_settings() -> void:
 	settings.apply(get_viewport())
@@ -70,7 +77,7 @@ func show_world(state: Journey) -> void:
 	else:
 		scene.provider = CLProvider.new()
 	add_child(scene)
-	scene.setup(state, settings.quality)
+	scene.setup(state, settings.budget())
 
 func show_home(note: String = "") -> void:
 	screen = "home"
@@ -157,8 +164,21 @@ func back() -> void:
 		"settings":
 			if graphics_dirty:
 				graphics_dirty = false
+				if not guard.begin(settings):
+					settings.read()
+					ui.options(settings,"Не удалось записать защиту. Настройки не применены.")
+					return
+				var zoom := scene.zoom
+				if OS.has_feature("android"):
+					screen = "applying"
+					ui.dialog("Применяем графику",105)
+					scene.queue_free()
+					scene = null
+					await get_tree().process_frame
+					await get_tree().process_frame
+				apply_settings()
+				settings.write()
 				if game:
-					var zoom := scene.zoom
 					show_world(game)
 					scene.zoom = zoom
 					scene.update_view(0,false)
@@ -179,7 +199,7 @@ func back() -> void:
 		"home": get_tree().quit()
 
 func command(action: String) -> void:
-	if selecting_file:
+	if selecting_file or screen=="applying":
 		return
 	if screen=="help":
 		if action=="back":
@@ -254,6 +274,12 @@ func command(action: String) -> void:
 				show_home()
 			else:
 				pause_game("Мир сохранён")
+		"diagnose":
+			var doc := JSON.stringify({"last_frame":measured,"current":guard.snapshot(settings,"menu",scene),"previous_failure":guard.previous,"note":"Zero memory counters can mean unavailable."},"  ")
+			selecting_file = true
+			if ui.choose_file(true,report_chosen.bind(doc),true)!=OK:
+				selecting_file = false
+				ui.options(settings,"Диалог сохранения недоступен")
 		"settings":
 			screen = action
 			ui.options(settings)
@@ -277,9 +303,10 @@ func command(action: String) -> void:
 				settings.quality = (settings.quality + 1) % Settings.LEVELS.size()
 			else:
 				settings.cap = Settings.CAPS[(Settings.CAPS.find(settings.cap) + 1) % Settings.CAPS.size()]
-			apply_settings()
+			if not graphics_dirty:
+				apply_settings()
 			Engine.max_fps = 20
-			if settings.write() != OK:
+			if not graphics_dirty and settings.write() != OK:
 				push_warning("Unable to persist video options")
 			ui.options(settings)
 		"pack":
@@ -305,6 +332,11 @@ func command(action: String) -> void:
 		_:
 			if screen == "pack":
 				book_action(action)
+
+func report_chosen(ok: bool, paths: PackedStringArray, _filter: int, data: String) -> void:
+	selecting_file = false
+	var saved := ok and paths.size()==1 and Worlds.export_file(paths[0],data)
+	ui.options(settings,"Диагностика сохранена" if saved else "Файл не записан")
 
 func fight(action: String) -> void:
 	var combat := game.encounter
@@ -653,6 +685,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				command("zoom_out")
 
 func _physics_process(delta: float) -> void:
+	if screen=="play":
+		guard.tick(delta,settings,scene)
+		sample_in -= delta
+		if sample_in<=0:
+			measured = guard.snapshot(settings,"play",scene)
+			sample_in = 4
 	if screen == "rest":
 		rest_left -= delta
 		game.advance_time(delta*(12 if sleeping else 2),false)

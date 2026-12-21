@@ -1,3 +1,7 @@
+# 0.4.2-dev · codex/world-rework-0.4.2 от 898557d
+
+Актуальные этапы в конце файла. Только тестовая сборка. Финал после графики Claude и приёмки владельцем.
+
 # Передача 0.4.1 · Gameplay & Quality
 
 - Ветка codex/gameplay-quality-0.4.1 от 482d5ae, целевая codex/living-world-0.4.0.
@@ -122,3 +126,4 @@ PR №1 (a704ff9) и №2 (a6671ff). Упоминание 403 в старом о
 - 010G. Arsenal, Encounter, Traveler, Arms, Inventory, Controls. Оружие, смена экипировки и окно контратаки. 55 encounters, 13 characters, 15 survival. Временные модели и клипы, контракт в ARCHITECTURE.md. Далее — визуальные ячейки, справка и оформление оружия.
 - 010D/F. UI/handbook, emblem, compendium, game/encyclopedia. Проверены mobile 55, layout 41, play 31, quality 22, снимки 1152×648 на Mesa. Статьи и связи создаются из игровых данных. Далее — проверки баланса, обучение, сборка 0.4.1.
 - Версия 0.4.1, code 5, формат 4. Добавлены настройки звука, контраста и чувствительности, уточнены шаги. На Linux прошли balance 65, run 30, play 31, mobile 55, quality 22, encounters 55, visuals 46, survival 15. Локальный APK прошёл проверку подписи v2/v3 и zipalign. Далее — перенос в Actions и проверка архива.
+- 011I. RenderGuard, settings, expedition и меню. Отложено применение, ограничен Ultra Android, откат после незавершённых 15 с игры. Тесты graphics42, visuals 46, play 31. Причина вылета не установлена. Нужен JSON с устройства. Далее — генератор 3.

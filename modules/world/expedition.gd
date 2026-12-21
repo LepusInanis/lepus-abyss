@@ -58,7 +58,8 @@ func setup(state: Journey, quality: int) -> void:
 	preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if provider is VLFieldProvider:
-		VLQuality.set_level(quality as VLQuality.Level)
+		if int(VLQuality.level)!=quality:
+			VLQuality.set_level(quality as VLQuality.Level)
 		VisualLibrary.lod_camera_offset = CAMERA.length()
 	terrain = Landscape.new(game.island, kit)
 	terrain.detailed = provider is VLFieldProvider
@@ -147,6 +148,7 @@ func set_quality(level: int) -> void:
 		terrain_shadows(chunk)
 
 	sun.shadow_enabled = level > 0
+	sun.directional_shadow_max_distance = [0.0,23.0,36.0,42.0][level]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if level < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 func terrain_shadows(chunk: Node3D) -> void:
@@ -210,6 +212,8 @@ func budget_lights() -> void:
 	local_lights.sort_custom(func(a: OmniLight3D,b: OmniLight3D) -> bool:
 		return a.global_position.distance_squared_to(focus) < b.global_position.distance_squared_to(focus))
 	var limit := int(VLQuality.get_setting("max_lights"))
+	if OS.has_feature("android"):
+		limit = mini(4,limit)
 	for i in local_lights.size():
 		var lamp := local_lights[i]
 		var active := i < limit and lamp.global_position.distance_squared_to(focus) < 324

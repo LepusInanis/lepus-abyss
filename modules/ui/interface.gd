@@ -221,8 +221,8 @@ func paused(note: String = "") -> void:
 	button(panel,"?","help",Rect2(346,454,86,58))
 	text(panel, note, Rect2(12, 522, 440, 44), 18, GOLD)
 
-func options(settings: Settings) -> void:
-	var panel := dialog("Настройки",490)
+func options(settings: Settings, note: String="") -> void:
+	var panel := dialog("Настройки",584)
 	panel.position.x -= 186
 	panel.size.x = 836
 	panel.get_child(0).position.x += 186
@@ -240,7 +240,11 @@ func options(settings: Settings) -> void:
 		var op: String = ["quality","fps","models","weather","volume","stick","contrast","licenses"][i]
 		var b := button(panel,labels[i],op,Rect2(26+400*(i%2),86+76*(i/2),384,64))
 		b.disabled = op=="weather" and not settings.detailed
-	button(panel,"Применить","back",Rect2(26,400,784,64),true)
+	button(panel,"Экспорт диагностики","diagnose",Rect2(26,395,384,61))
+	button(panel,"Применить","back",Rect2(426,395,384,61),true)
+	var notice := text(panel,"",Rect2(26,464,784,58),17,GOLD)
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	notice.text = note if note else ("Ultra на Android ограничен. При сбое следующий запуск вернёт Low." if settings.quality==3 else "После смены графики игра проверит стабильность запуска.")
 
 func play() -> void:
 	clear()

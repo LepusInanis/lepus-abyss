@@ -28,11 +28,19 @@ func read(path: String = PATH) -> void:
 		quality = clampi(preset, 0, LEVELS.size() - 1) if preset is int else 1
 		cap = fps if fps is int and fps in CAPS else 30
 
+func budget(mobile: bool=OS.has_feature("android")) -> int:
+	# Avoid the unverified Ultra lighting and particle budget on Android.
+	return mini(quality,2) if mobile else quality
+
 func apply(view: Viewport) -> void:
 	AudioServer.set_bus_mute(0,volume==0)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.01,volume/4.0)))
 	Engine.max_fps = cap
-	view.scaling_3d_scale = [0.65, 0.83, 1.0, 1.0][quality]
+	if OS.has_feature("android"):
+		view.scaling_3d_scale = [0.62,0.76,0.90,1.0][quality]
+		view.msaa_3d = Viewport.MSAA_DISABLED
+		return
+	view.scaling_3d_scale = [0.65, 0.8, 1.0, 1.0][quality]
 	view.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED,
 		Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
 
