@@ -1,3 +1,27 @@
+# Передача 0.4.1 · Gameplay & Quality
+
+- Ветка codex/gameplay-quality-0.4.1 от 482d5ae, целевая codex/living-world-0.4.0.
+  Код APK 45bc640. Следующие правки документации и снимки вне экспорта.
+  История 0.4.0 оставлена ниже. Библиотеки Claude и main не менять.
+- Проверить git status, git fetch origin и git log -5. Список изменений доступен
+  через git diff --name-only 482d5ae..45bc640. Функции, тесты и риски описаны
+  в [TESTING.md](../TESTING.md) и [PROGRESS.md](../PROGRESS.md).
+- Доставка идёт из отдельной ветки codex/android-artifacts, коммит 0672e5d.
+  [Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50816562118)
+  и [ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50816562118/artifacts/17442924521).
+  Сверены SHA-256, подпись и скачанный APK. При истечении архива следовать
+  README. Не менять эталоны 0.4.0 и 0.4.1 при новой версии. Закрытый профиль
+  подписи хранится отдельно. Не загружать его в Git, артефакты и чат.
+- Следующая задача — физическая приёмка 0.4.1 по TESTING.md. До неё не считать
+  решёнными вопросы удобства на телефоне. После обратной связи уточнить темп
+  добычи в balance.gd, длительность блока и работу жестов на реальных устройствах.
+  Когда Claude предоставит ресурсы, подключить их через Arms.provider по ARCHITECTURE.md.
+  Текущая графика оружия временная. Не сливать чужие ветки.
+- Для точечных изменений выбирать tests/quality.gd, mobile.gd, balance.gd или
+  encounters.gd. Не повторять весь набор без изменения затронутых систем.
+
+## Архив предыдущего этапа
+
 # Living World 0.4.0 · актуальная передача
 
 [PR №6](https://github.com/LepusInanis/lepus-abyss/pull/6) открыт из
@@ -94,3 +118,7 @@ PR №1 (a704ff9) и №2 (a6671ff). Упоминание 403 в старом о
 - 009C. game/vitals, journey, island, climate, интерфейс привала, main, controls и save_slot. Survival 15/15, visuals 46/46, layout 41/41. При создании и миграции мир спокойный. Следом — добровольная охота и уклонение.
 - 009D. game/encounter, ecology, journey и catalog, HUD и управление, main, save_slot, tests/encounters. 16/16, включая касания, предупреждение, урон, уклонение, сохранение и еду. Повторно ecology 26 и survival 15 без ошибок. Следом — проверка переноса из 0.3.0, маршрутов управления и полная регрессия.
 - Игровой код v0.4.0. Тестовый перенос создан старым кодом 0.3.0, проверена полнота v3. 385/385, 12 наборов, импорт, smoke, actionlint и снимки Mesa. Сверены авторские библиотеки, изменений нет. Следом — проверить подпись, ресурсы APK и открытие миров с предыдущих версий.
+- 010A/B/C/E. main, game/guide и balance, core/save_slot v4, UI и expedition. Правила фиксируются при создании. Частичная добыча и обучение сохраняются. Linux quality 22, play 31, phase 93, layout 41, run 29, characters 13, book 12, worlds 24, stability 39 без ошибок. Применить новые правила AGENTS.md. Шаги оружия пока ожидают 010G. Далее — карточки рюкзака, справочник, затем бой.
+- 010G. Arsenal, Encounter, Traveler, Arms, Inventory, Controls. Оружие, смена экипировки и окно контратаки. 55 encounters, 13 characters, 15 survival. Временные модели и клипы, контракт в ARCHITECTURE.md. Далее — визуальные ячейки, справка и оформление оружия.
+- 010D/F. UI/handbook, emblem, compendium, game/encyclopedia. Проверены mobile 55, layout 41, play 31, quality 22, снимки 1152×648 на Mesa. Статьи и связи создаются из игровых данных. Далее — проверки баланса, обучение, сборка 0.4.1.
+- Версия 0.4.1, code 5, формат 4. Добавлены настройки звука, контраста и чувствительности, уточнены шаги. На Linux прошли balance 65, run 30, play 31, mobile 55, quality 22, encounters 55, visuals 46, survival 15. Локальный APK прошёл проверку подписи v2/v3 и zipalign. Далее — перенос в Actions и проверка архива.

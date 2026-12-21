@@ -3,6 +3,9 @@ extends RefCounted
 const LEVELS := ["Low", "Medium", "High", "Ultra"]
 const CAPS := [30, 45, 60, 90, 120]
 const PATH := "user://graphics.cfg"
+var sensitivity := 1
+var volume := 4
+var contrast := false
 var detailed := true
 var weather := 0
 var quality: int = 1
@@ -11,6 +14,11 @@ var cap: int = 30
 func read(path: String = PATH) -> void:
 	var file := ConfigFile.new()
 	if file.load(path) == OK:
+		var gain: Variant = file.get_value("input","stick",1)
+		sensitivity = clampi(gain,0,2) if gain is int else 1
+		var audio: Variant = file.get_value("audio","volume",4)
+		volume = clampi(audio,0,4) if audio is int else 4
+		contrast = file.get_value("ui","contrast",false)==true
 		var library: Variant = file.get_value("video", "library", true)
 		detailed = library if library is bool else true
 		var sky: Variant = file.get_value("video", "weather", 0)
@@ -21,6 +29,8 @@ func read(path: String = PATH) -> void:
 		cap = fps if fps is int and fps in CAPS else 30
 
 func apply(view: Viewport) -> void:
+	AudioServer.set_bus_mute(0,volume==0)
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.01,volume/4.0)))
 	Engine.max_fps = cap
 	view.scaling_3d_scale = [0.65, 0.83, 1.0, 1.0][quality]
 	view.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED,
@@ -28,6 +38,9 @@ func apply(view: Viewport) -> void:
 
 func write(path: String = PATH) -> Error:
 	var file := ConfigFile.new()
+	file.set_value("input","stick",sensitivity)
+	file.set_value("audio","volume",volume)
+	file.set_value("ui","contrast",contrast)
 	file.set_value("video","library",detailed)
 	file.set_value("video","weather",weather)
 	file.set_value("video", "level", quality)

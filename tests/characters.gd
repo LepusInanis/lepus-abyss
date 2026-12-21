@@ -34,13 +34,17 @@ func run() -> void:
 	var bad := JSON.parse_string(Main.SaveSlot.serialize(game)) as Dictionary
 	bad.look = [0,-1,10]
 	check(not app.slot.decode_text(JSON.stringify(bad)),"bound choices")
+	game.island.erase("-2,-2")
+	game.island.insert("test-tree","tree",Vector2(-1.65,-0.65),0.5)
 	game.workshop.tools.axe = {"grade":2,"left":1}
 	app.command("collect")
 	check(actor.action==&"chop" and actor.tool==&"axe" and actor.tool_tier==2,"axe on last swing")
 	scene.traveler.tick(3,false)
 	check(actor.tool==&"" and actor.action==&"","clear expired tool")
+	game.island.erase("test-tree")
+	game.recovery = 0
 	app.command("collect")
-	check(actor.action==&"mine" and actor.tool==&"","no phantom pick")
+	check(actor.action==&"interact" and actor.tool==&"","no phantom pick")
 	game.walk(Vector2.LEFT,0.04)
 	scene.update_view(0.04,true)
 	check(actor.current==&"run" and scene.hero.rotation.z==0 and scene.hero.position==game.island.point(game.position),"single gait")

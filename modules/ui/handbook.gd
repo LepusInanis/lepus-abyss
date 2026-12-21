@@ -7,7 +7,12 @@ var reeling := false
 var page := "pack"
 var selected := ""
 var scroll_y := 0
-var list: VBoxContainer
+const Emblem := preload("res://modules/ui/emblem.gd")
+const FILTERS := ["Все","Материалы","Еда","Снаряжение"]
+var category := 0
+var sorting := 0
+var icons := {}
+var list: Container
 var panel: Panel
 var details: Label
 var primary: Button
@@ -19,7 +24,10 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 		scroll_y = 0
 	elif is_instance_valid(list):
 		scroll_y = list.get_parent().scroll_vertical
+	if tab=="pack" and (page!="pack" or pick in ["storage","gate"]):
+		category = 0
 	page = tab
+	icons.clear()
 	selected = pick
 	clear()
 	var shade := ColorRect.new()
@@ -29,20 +37,32 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	panel = Panel.new()
 	panel.add_theme_stylebox_override("panel", style(DARK, 24))
-	place(frame, panel, Vector2(0.5,0.5), Rect2(-487,-274,974,548))
+	place(frame, panel, Vector2(0.5,0.5), Rect2(-518,-286,1036,572))
 	var x := 22
 	for key: String in tabs:
 		var tab_button := button(panel, tabs[key], "tab/" + key, Rect2(x,18,132,62), page == key)
 		tab_button.add_theme_font_size_override("font_size", 18)
 		x += 139
-	button(panel, "×", "resume", Rect2(887,18,66,62))
+	button(panel,"?","help",Rect2(866,18,66,62))
+	button(panel, "×", "resume", Rect2(946,18,66,62))
+	var paper := Panel.new()
+	paper.add_theme_stylebox_override("panel",style(Color("193f4d"),20))
+	place(panel,paper,Vector2.ZERO,Rect2(394,93,618,403))
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	place(panel, scroll, Vector2.ZERO, Rect2(22,93,342,388))
-	list = VBoxContainer.new()
+	place(panel, scroll, Vector2.ZERO, Rect2(22,93,358,403))
+	if page=="pack":
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation",8)
+		grid.add_theme_constant_override("v_separation",8)
+		list = grid
+	else:
+		list = VBoxContainer.new()
 	list.add_theme_constant_override("separation", 8)
 	scroll.add_child(list)
+	scroll.add_child(Swipe.new())
 	match page:
 		"pack": inventory_page(game)
 		"build": construction_page(game)
@@ -55,40 +75,98 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 		for row in list.get_children():
 			if row.get_meta("item","") == selected:
 				scroll.call_deferred("ensure_control_visible",row)
-	var status := text(panel, note if note else "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone], Rect2(15,489,944,44), 19, GOLD)
-	status.clip_text = true
+	if page=="pack":
+		button(panel,FILTERS[category],"filter",Rect2(22,505,166,55)).add_theme_font_size_override("font_size",17)
+		button(panel,["Порядок","По имени","По числу"][sorting],"sort",Rect2(197,505,174,55)).add_theme_font_size_override("font_size",17)
+	var status := text(panel,"",Rect2(390,501,620,62),17,GOLD)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.text = "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone]
+	if game.guide.active:
+		status.text = game.guide.STEPS[game.guide.step][0]
+	if note and (not game.guide.active or note!="Готово"):
+		status.text = note
 
 func choices(names: Dictionary) -> void:
 	if not names.has(selected):
 		selected = names.keys()[0]
 	for key: String in names:
+		var cell := page=="pack"
 		var row := button(list, names[key], "pick/" + key, Rect2(), selected == key)
-		row.custom_minimum_size = Vector2(313,64)
-		row.add_theme_font_size_override("font_size", 20)
+		row.custom_minimum_size = Vector2(162,117) if cell else Vector2(332,66)
+		row.add_theme_font_size_override("font_size",15 if cell else 18)
 		row.clip_text = true
 		row.set_meta("item",key)
+		var image := Emblem.new(icons.get(key,key))
+		if cell:
+			for state in ["normal","hover","pressed","disabled","focus"]:
+				row.get_theme_stylebox(state).content_margin_top = 48
+			place(row,image,Vector2(0.5,0),Rect2(-22,8,44,44))
+		else:
+			for state in ["normal","hover","pressed","disabled","focus"]:
+				row.get_theme_stylebox(state).content_margin_left = 57
+			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			place(row,image,Vector2(0,0.5),Rect2(9,-20,40,40))
 
 func describe(heading: String, info: String) -> void:
-	text(panel, heading, Rect2(385,96,558,52), 27, GOLD)
-	details = text(panel, info, Rect2(390,153,548,157), 20)
+	place(panel,Emblem.new(icons.get(selected,selected)),Vector2.ZERO,Rect2(417,109,62,62))
+	var title := text(panel,"",Rect2(488,106,506,62),23,GOLD)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.text = heading
+	details = text(panel, "", Rect2(415,172,575,145), 18)
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.text = info
 
 func act(title: String, action: String, row: int = 0, col: int = -1, enabled: bool = true) -> Button:
-	var box := Rect2(395,321+row*76,535,63) if col < 0 else Rect2(395+col*272,321+row*76,263,63)
+	var box := Rect2(417,333+row*76,572,64) if col < 0 else Rect2(417+col*293,333+row*76,279,64)
 	var b := button(panel, title, action, box, row == 0 and col < 1)
 	b.add_theme_font_size_override("font_size", 19)
 	b.disabled = not enabled
 	return b
 
 func inventory_page(game: Journey) -> void:
-	var names := {"camp":"Лагерь", "storage":"Сундук", "gate":"Дверь"}
+	var names := {}
+	var quantities := {}
 	for item: String in game.inventory:
-		if game.inventory[item] > 0:
-			names[item] = "%s  ×%d" % [Journey.ITEMS[item],game.inventory[item]]
-	for item: String in game.workshop.tools:
-		names[item] = "%s  ·  %d" % [Journey.Data.TOOLS[item],game.workshop.tools[item].left]
+		if game.inventory[item]<=0:
+			continue
+		var group := 1
+		if item in ["meat","supper","stew"] or item in game.garden.CROPS or item in game.line.SPECIES:
+			group = 2
+		elif item in Journey.Data.Arsenal.WEAPONS:
+			group = 3
+		if category in [0,group]:
+			quantities[item] = game.inventory[item]
+			names[item] = "%s\n%s× %d"%[Journey.ITEMS[item],"В руках  " if item==game.encounter.weapon else "",game.inventory[item]]
+	if category in [0,3]:
+		for item: String in game.workshop.tools:
+			var t: Dictionary = game.workshop.tools[item]
+			names[item] = "%s  %s\n%d / %d"%[Journey.Data.TOOLS[item],["I","II","III"][t.grade],t.left,Journey.Data.GRADES[t.grade].uses]
+		if game.encounter.mode:
+			names.fists = "Кулаки"
+	if sorting:
+		var keys := names.keys()
+		keys.sort_custom(func(a: String,b: String) -> bool:
+			if sorting==2 and quantities.get(a,0)!=quantities.get(b,0):
+				return quantities.get(a,0)>quantities.get(b,0)
+			return names[a]<names[b])
+		var sorted := {}
+		for id: String in keys:
+			sorted[id] = names[id]
+		names = sorted
+	if category==0:
+		names.merge({"camp":"Лагерь","storage":"Сундук","gate":"Дверь"})
+	if names.is_empty():
+		selected = ""
+		describe("Здесь пока пусто","Смените категорию внизу слева или создайте первый предмет.")
+		act("Все предметы","all")
+		return
 	choices(names)
-	if selected == "camp":
+	if selected in Journey.Data.Arsenal.WEAPONS:
+		var w: Dictionary = Journey.Data.Arsenal.WEAPONS[selected]
+		describe(w.name,Journey.Data.Arsenal.describe(selected))
+		var equipped := game.encounter.weapon==selected
+		act("В руках" if equipped else "Экипировать","equip/"+selected,0,-1,not equipped and game.encounter.mode!=0)
+	elif selected == "camp":
 		describe("Лагерь", "2 дерева  ·  1 камень\nПалатка и тёплый свет костра.\nМесто выбирается рядом с вами.")
 		act("Поставить лагерь", "camp")
 		act("Модульное строительство", "tab/build", 1)
@@ -98,8 +176,12 @@ func inventory_page(game: Journey) -> void:
 			if selected in game.workshop.recipes[id][0]:
 				recipes.append(game.workshop.label(id))
 		var usage := "В рюкзаке   × %d" % game.inventory[selected]
+		if selected=="wood":
+			usage += "  ·  Ветки и рубка деревьев"
+		elif selected=="stone":
+			usage += "  ·  Галька и дробление валунов"
 		if recipes:
-			usage += "\n\nМожно сделать — " + ", ".join(recipes.slice(0,3))
+			usage += "\nМожно сделать — " + ", ".join(recipes.slice(0,3))
 		describe(Journey.ITEMS[selected], usage)
 		if selected in ["supper","stew"]:
 			act("Съесть   ·   +1 к трём добычам", "eat", 1)
@@ -137,7 +219,7 @@ func construction_page(game: Journey) -> void:
 	for key: String in Site.PIECES:
 		names[key] = Site.PIECES[key][0]
 	choices(names)
-	var extra := "Совмещается с сеткой 2 м."
+	var extra := "Ровная земля, сетка 2 м. Поверните модуль кнопкой или R."
 	if selected in Site.LOOSE:
 		extra = "Можно отключить привязку к сетке."
 	if selected == "roof":
@@ -149,6 +231,7 @@ func construction_page(game: Journey) -> void:
 
 func place_mode(kind: String) -> void:
 	clear()
+	button(frame,"?","help",Rect2(-96,22,64,64),false,Vector2.RIGHT)
 	details = text(frame, "", Rect2(-340,24,680,62), 20, CREAM, Vector2(0.5,0))
 	details.add_theme_stylebox_override("normal", style(GLASS))
 	var edge := Vector2(0.5,1)
@@ -162,20 +245,29 @@ func craft_page(game: Journey) -> void:
 	var shop := game.workshop
 	var names := {}
 	for key: String in shop.recipes:
+		icons[key] = shop.recipes[key][2]
 		if shop.recipes[key].size() == 5:
 			names[key] = shop.label(key)
 	for key: String in shop.recipes:
+		if key in Journey.Data.Arsenal.WEAPONS and not game.encounter.mode:
+			continue
 		if not names.has(key):
 			names[key] = shop.label(key) + "  ·  " + str(Journey.ITEMS[shop.recipes[key][0].keys()[0]])
 	choices(names)
 	var recipe: Array = shop.recipes[selected]
-	var info := costs(game.inventory, recipe[0]) + "\n" + str(Journey.Data.STATIONS[recipe[1]])
+	var info := costs(game.inventory, recipe[0]) + "\n" + str(Journey.Data.STATIONS[recipe[1]])+"  ·  мгновенно  ·  без инструмента"
+	var offset := 0
+	for ingredient: String in recipe[0]:
+		place(panel,Emblem.new(ingredient),Vector2.ZERO,Rect2(422+offset,173,32,32))
+		offset += 34
 	if recipe.size() == 5:
 		var grade: Dictionary = Journey.Data.GRADES[recipe[4]]
 		info += "\n%s  ·  Прочность %d" % [grade.name,grade.uses]
 		if shop.tools.has(recipe[2]) and shop.grade(recipe[2]) < recipe[4]:
 			info += "\nЗаменит старый инструмент"
 	describe(names[selected], info)
+	details.position.y += 10
+	details.size.y -= 10
 	var reason := shop.problem(selected,game.inventory,game.by_bench(),game.by_fire())
 	act("Создать" if reason == "" else reason, "craft", 0, -1, reason == "")
 	act("Рюкзак", "tab/pack", 1)
@@ -196,6 +288,9 @@ func farm_page(game: Journey) -> void:
 	var plot := garden.plots[i]
 	var label: String = "Грядка" if plot.crop == "" else Journey.ITEMS[plot.crop]
 	var info := "Влажность %d%%    ·    Рост %d%%" % [plot.water * 100,plot.growth * 100]
+	if plot.crop!="":
+		icons[selected] = plot.crop
+		info += "\nСтадия %d/4  ·  урожай %d  ·  семян 2"%[garden.stage(plot),2+int(plot.traits.vigor>=3)]
 	info += "\n" + str(traits[selected if plot.crop == "" else plot.crop])
 	describe(label, info + "\nВернитесь в мир, чтобы время шло.")
 	if plot.crop == "":
@@ -213,7 +308,7 @@ func fish_page(game: Journey) -> void:
 	choices(names)
 	if selected != "cast":
 		var fish: Array = line.SPECIES[selected]
-		describe(fish[0], "%s\nЦенность   %d\nДля ухи подойдите к костру." % [fish[1],fish[2]])
+		describe(fish[0], "%s  ·  %s\nУдочка, наживка по желанию\nДля ухи подойдите к костру." % [fish[1],line.HABITATS[selected]])
 		act("К рецептам", "tab/craft")
 		return
 	var water := "Подойдите к воде"
@@ -227,6 +322,7 @@ func fish_page(game: Journey) -> void:
 func fishing(line: Journey.Angling) -> void:
 	clear()
 	reeling = false
+	button(frame,"?","help",Rect2(-96,22,64,64),false,Vector2.RIGHT)
 	var bar := Panel.new()
 	bar.add_theme_stylebox_override("panel", style(GLASS,24))
 	place(frame,bar,Vector2(0.5,1),Rect2(-302,-250,604,226))
@@ -246,7 +342,7 @@ func skill_page(game: Journey) -> void:
 	for key: String in skills.SKILLS:
 		names[key] = "%s   ·   %d" % [skills.SKILLS[key][0],skills.level(key)]
 	choices(names)
-	describe(names[selected], skills.SKILLS[selected][1])
+	describe(names[selected], "%s\nСейчас   %s\nСледующий уровень   %s"%[skills.SKILLS[selected][1],skills.benefit(selected),skills.benefit(selected,1)])
 	var level := skills.level(selected)
 	var base := 10 * (level-1) * (level-1)
 	var bar := ProgressBar.new()
@@ -255,5 +351,5 @@ func skill_page(game: Journey) -> void:
 	bar.show_percentage = false
 	bar.add_theme_stylebox_override("fill",style(GOLD,8))
 	bar.add_theme_stylebox_override("background",style(Color("30505c"),8))
-	place(panel,bar,Vector2.ZERO,Rect2(408,342,520,18))
-	text(panel,"Опыт   %d / %d" % [bar.value,bar.max_value], Rect2(395,375,535,60),21,GOLD)
+	place(panel,bar,Vector2.ZERO,Rect2(438,350,530,20))
+	text(panel,"Опыт   %d / %d" % [bar.value,bar.max_value], Rect2(432,383,540,60),21,GOLD)

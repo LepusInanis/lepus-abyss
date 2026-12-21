@@ -2,19 +2,129 @@ extends "res://modules/ui/handbook.gd"
 
 const Worlds := preload("res://modules/core/worlds.gd")
 const ROWS := 4
-const LESSONS := [
-	["Первые шаги","Двигайтесь левым джойстиком или WASD.\nЗолотое кольцо отмечает ближайшую цель.\n\nКнопка с топором или E даёт дерево\nи камень даже без инструментов."],
-	["Своя стоянка","Два дерева и камень нужны для лагеря.\nНажмите на палатку или клавишу C.\n\nВ «Стройке» выберите деталь и место.\nБирюзовый силуэт означает, что можно\nстроить. Красный означает препятствие."],
-	["Дальше решаете вы","Откройте рюкзак кнопкой сверху или I.\nВ «Ремесле» сделайте мотыгу или удочку.\n\nНа рыбалке удерживайте и отпускайте\nкнопку, чтобы остаться в зелёной зоне.\nИгра сохраняет каждый мир отдельно."]
-]
+var task: Button
+var marker: Label
+var marked: Control
+var last_step := "?"
 
-func lesson(index: int) -> void:
-	var card := dialog(LESSONS[index][0],470)
-	text(card, "%d  /  %d" % [index+1,LESSONS.size()],Rect2(0,72,464,36),18,GOLD)
-	text(card, LESSONS[index][1],Rect2(10,118,444,212),19)
-	var last := index == LESSONS.size()-1
-	button(card,"Играть" if last else "Дальше","lesson/end" if last else "lesson/next",Rect2(24,363,204,68),true)
-	button(card,"Назад" if last else "Пропустить","lesson/back" if last else "lesson/end",Rect2(238,363,202,68))
+func lesson(game: Journey) -> void:
+	var card := dialog("Обучение",502)
+	if not game:
+		text(card,"Выберите «Новый мир» и включите\nобучение. Выполняйте по одной задаче\nили исследуйте мир в своём темпе.\n\nКоснитесь подсказки, чтобы сделать\nпаузу или пропустить задание.",Rect2(12,90,440,240),19)
+		button(card,"Новый мир","new",Rect2(26,342,412,64),true)
+	else:
+		var g := game.guide
+		var label := text(card,"",Rect2(28,77,408,108),19)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.text = str(g.STEPS[g.step][0]) if g.step else "Все задания выполнены"
+		if not g.enabled:
+			label.text = "Обучение отключено в правилах мира."
+		else:
+			button(card,"Продолжить", "lesson/continue", Rect2(26,195,412,60),true).disabled = not g.step
+			button(card,"Пропустить шаг","lesson/skip",Rect2(26,265,412,60)).disabled = not g.step
+			button(card,"Сначала","lesson/replay",Rect2(26,335,196,60))
+			button(card,"Скрыть","lesson/end",Rect2(242,335,196,60))
+	button(card,"Назад","back",Rect2(26,412,412,60))
+
+func guide_hud(game: Journey) -> void:
+	last_step = "?"
+	marked = null
+	task = button(frame,"…","lesson/start",Rect2(-290,156,580,64),false,Vector2(0.5,0))
+	task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	task.add_theme_font_size_override("font_size",17)
+	task.add_theme_color_override("font_color",GOLD)
+	marker = text(frame,"▼",Rect2(0,0,40,42),30,GOLD)
+	marker.add_theme_color_override("font_outline_color",DARK)
+	marker.add_theme_constant_override("outline_size",5)
+	marker.mouse_filter = MOUSE_FILTER_IGNORE
+	marker.hide()
+	refresh_guide(game)
+
+func highlight(node: Control) -> void:
+	if is_instance_valid(marked):
+		var old := marked.get_node_or_null("Highlight")
+		if old:
+			old.queue_free()
+	marked = node
+	if not marked:
+		return
+	var edge := Panel.new()
+	edge.name = "Highlight"
+	edge.mouse_filter = MOUSE_FILTER_IGNORE
+	var border := style(Color.TRANSPARENT,90 if marked==stick else 15)
+	border.shadow_size = 0
+	border.border_color = Color("6cfad8")
+	border.set_border_width_all(4)
+	edge.add_theme_stylebox_override("panel",border)
+	marked.add_child(edge)
+	edge.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+
+func highlight_action(key: String) -> void:
+	for node: Button in frame.find_children("*","Button",true,false):
+		if node.get_meta("action","")==key:
+			highlight(node)
+			return
+	highlight(null)
+
+func refresh_guide(game: Journey) -> void:
+	var g := game.guide
+	task.visible = g.active and not danger.visible
+	if last_step==g.step:
+		return
+	last_step = g.step
+	marker.hide()
+	if not g.active:
+		highlight(null)
+		return
+	task.text = g.STEPS[g.step][0]
+	var key: String = g.STEPS[g.step][1]
+	if key=="stick":
+		highlight(stick)
+	elif key.begins_with("tab/") or key=="cast/plain":
+		highlight(stock)
+	else:
+		highlight_action(key)
+
+func guide_book(game: Journey) -> void:
+	var g := game.guide
+	if not g.active:
+		return
+	marked = null
+	var action: String = g.STEPS[g.step][1]
+	var need := ""
+	if g.step=="till" and game.workshop.grade("hoe")<0:
+		need = "hoe0"
+	if g.step in ["cast","catch"] and game.workshop.grade("rod")<0:
+		need = "rod0"
+	if g.step=="equip":
+		for id: String in game.inventory:
+			if id in Journey.Data.Arsenal.WEAPONS and game.inventory[id]>0:
+				need = id
+				break
+		if not need:
+			need = "club"
+		elif page=="pack":
+			highlight_action("equip/"+need if selected==need else "pick/"+need)
+			return
+		else:
+			highlight_action("tab/pack")
+			return
+	if need:
+		if page=="craft":
+			action = "craft" if selected==need else "pick/"+need
+		else:
+			action = "tab/craft"
+	elif g.step=="build" and page=="build":
+		action = "preview"
+	elif g.step in ["till","sow","water","harvest"] and page=="farm":
+		action = "farm/"+g.step
+	elif g.step in ["cast","catch"] and page=="fish":
+		action = "cast/plain" if selected=="cast" else "pick/cast"
+	elif g.step=="craft" and page=="craft":
+		action = "craft" if selected in ["axe0","pick0","axe1","pick1"] else "pick/axe0"
+	elif action in ["collect","stick","zoom_in","break/open","strike","block","evade",""]:
+		action = "resume"
+	highlight_action(action)
 
 func catalogue(worlds: Worlds, index: int, note: String) -> void:
 	var card := dialog("Мои миры",552)

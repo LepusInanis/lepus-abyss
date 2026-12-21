@@ -50,7 +50,7 @@ func run() -> void:
 	view.preview("",Vector2.ZERO,0,false)
 	for key: String in view.models:
 		var obj := game.island.objects[key]
-		if obj.kind != "tree" or obj.at.length() > 6:
+		if obj.kind != "tree" or not game.size_of(key) or obj.at.length() > 8:
 			continue
 		var initial: Vector3 = Vector3.ONE * (0.85+0.3*obj.style)
 		game.position = obj.at - Vector2.ONE

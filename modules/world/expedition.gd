@@ -160,13 +160,31 @@ func spawn(id: String) -> void:
 		return
 	if provider is VLFieldProvider:
 		provider.biome = &"forest" if game.island.biome(obj.at) == "Лес" else &"meadow"
+	var loose: bool = obj.kind!="camp" and game.size_of(id)==0
 	var node := visual(obj.kind, obj.style)
-	if obj.kind == "stone" and game.island.find_at(obj.at) == "quartz":
+	if loose and obj.kind=="tree":
+		node.free()
+		node = Node3D.new()
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("be7e42")
+		for i in 3:
+			var twig := MeshInstance3D.new()
+			var mesh := CylinderMesh.new()
+			mesh.radial_segments = 6
+			mesh.height = 0.82
+			mesh.top_radius = 0.065
+			mesh.bottom_radius = 0.085
+			mesh.material = mat
+			twig.mesh = mesh
+			twig.rotation = Vector3(PI/2,0.26*i,0)
+			twig.position = Vector3(0.11*i-0.11,0.09+i*0.05,0)
+			node.add_child(twig)
+	if not loose and obj.kind == "stone" and game.island.find_at(obj.at) == "quartz":
 		node.add_child(visual("crystal",0))
 	node.position = game.island.point(obj.at)
 	if obj.kind != "camp":
 		node.rotation.y = obj.style * TAU
-		node.scale = Vector3.ONE * (0.85 + 0.3 * obj.style)
+		node.scale = Vector3.ONE * ((0.49 if obj.kind=="stone" else 1.0) if loose else (0.85 + 0.3 * obj.style))
 	chunks[cell].add_child(node)
 	models[id] = node
 	if climate and obj.kind == "camp":

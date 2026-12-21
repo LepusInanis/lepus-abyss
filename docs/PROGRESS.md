@@ -153,3 +153,11 @@ Claude сохранены без правок. На момент возобно�
 упакованных ресурсов для 0.1, 0.2 и 0.3 завершились успешно. Результаты,
 контрольная сумма и открытые проверки устройства собраны в TESTING.md.
 Слияния в main и публичного релиза нет.
+- 010A/B/C/E. main, game/guide и balance, core/save_slot v4, UI и expedition. Правила фиксируются при создании. Частичная добыча и обучение сохраняются. Linux quality 22, play 31, phase 93, layout 41, run 29, characters 13, book 12, worlds 24, stability 39 без ошибок. Применить новые правила AGENTS.md. Шаги оружия пока ожидают 010G.
+- 010G. Arsenal, Encounter, Traveler, Arms, Inventory, Controls. Оружие, смена экипировки и окно контратаки. 55 encounters, 13 characters, 15 survival. Временные модели и клипы, контракт в ARCHITECTURE.md.
+- 010D/F. UI/handbook, emblem, compendium, game/encyclopedia. Проверены mobile 55, layout 41, play 31, quality 22, снимки 1152×648 на Mesa. Статьи и связи создаются из игровых данных.
+- Версия 0.4.1, code 5, формат 4. Добавлены настройки звука, контраста и чувствительности, уточнены шаги. На Linux прошли balance 65, run 30, play 31, mobile 55, quality 22, encounters 55, visuals 46, survival 15. Локальный APK прошёл проверку подписи v2/v3 и zipalign.
+
+### Итог программной проверки 0.4.1
+
+Код 45bc640 и доставка 0672e5d. В 14 целевых наборах Linux 541 проверка прошла без ошибок. На извлечённых игровых данных APK проверен перенос копии v3 в v4 с повторным открытием мира. В GitHub Actions из исходников получен тот же APK, проверенный после скачивания отдельным runner. Снимки меню и игры на Mesa лежат в docs/screenshots/*041.png. См. TESTING.md для ограничений и приёмки на Android.

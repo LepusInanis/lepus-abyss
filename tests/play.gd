@@ -53,9 +53,9 @@ func run() -> void:
 	app.ui.field.text = "Туманная бухта"
 	click(app.ui.first.get_global_rect().get_center())
 	await process_frame
-	check(app.screen == "lesson","tutorial on first world")
+	check(app.screen == "play" and app.game.guide.active,"nonblocking tutorial")
 	app.command("lesson/next")
-	check(app.lesson_index == 1,"tutorial page")
+	check(app.game.guide.step=="move","cannot skip by turning pages")
 	app.command("lesson/end")
 	await process_frame
 	check(app.screen == "play" and app.game.island.key == "Туманная бухта", "enter seed")
@@ -123,9 +123,10 @@ func run() -> void:
 	check(app.slot.path == original and app.screen=="play","select original")
 	app.command("leave")
 	app.command("new")
+	app.command("rule/lesson")
 	app.ui.field.text = "Другой"
 	app.command("start")
-	check(app.screen=="play" and app.game.island.key=="Другой" and app.worlds.entries.size()==4,"new independent world without tutorial")
+	check(app.screen=="play" and not app.game.guide.active and app.game.island.key=="Другой" and app.worlds.entries.size()==4,"new independent world without tutorial")
 	app.command("leave")
 	app.command("world/list")
 	app.command("world/copy")

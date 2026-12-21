@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Island := preload("res://modules/world/island.gd")
+const HABITATS := {"perch":"залив","trout":"чаще в заливе","mullet":"открытый берег","moonfish":"ночью у любого берега"}
 const SPECIES := {
 	"perch":["Окунь","обычный",2],
 	"mullet":["Кефаль","обычная",3],

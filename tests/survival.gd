@@ -25,7 +25,8 @@ func run() -> void:
 	check(v.encode()==calm and v.pace()==1,"quiet default")
 	app.command("break/open")
 	app.command("break/mode")
-	check(v.mode==1 and app.screen=="break","mode")
+	check(v.mode==0 and app.screen=="break","locked mode")
+	v.mode = 1 # Fixture for an ordinary world.
 	v.climate(0.0,4,3,false,false)
 	var cold := v.temperature
 	v.advance(100,true)

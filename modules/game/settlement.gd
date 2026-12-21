@@ -1,18 +1,7 @@
 extends RefCounted
 
 const Island := preload("res://modules/world/island.gd")
-const PIECES := {
-	"base": ["Фундамент", {"stone": 2}],
-	"wall": ["Стена", {"wood": 2}],
-	"floor": ["Пол", {"wood": 1}],
-	"roof": ["Крыша", {"wood": 2}],
-	"door": ["Дверь", {"wood": 2}],
-	"window": ["Окно", {"wood": 2}],
-	"fence": ["Забор", {"wood": 1}],
-	"chest": ["Сундук", {"wood": 2}],
-	"bench": ["Верстак", {"wood": 2, "stone": 1}],
-	"fire": ["Костёр", {"wood": 1, "stone": 1}]
-}
+const PIECES := preload("res://modules/game/balance.gd").PIECES
 const TILES := ["base", "floor", "roof"]
 const EDGES := ["wall", "door", "window", "fence"]
 const LOOSE := ["bench", "fire", "chest"]

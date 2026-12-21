@@ -55,11 +55,15 @@ func run() -> void:
 	var settings := Settings.new()
 	const PATH := "user://test-settings.cfg"
 	settings.cap = 60
+	settings.volume = 2
+	settings.sensitivity = 2
+	settings.contrast = true
 	settings.quality = 3
 	check(settings.write(PATH) == OK, "write configuration")
 	settings = Settings.new()
 	settings.read(PATH)
 	check(settings.cap == 60 and settings.quality == 3, "load configuration")
+	check(settings.volume==2 and settings.sensitivity==2 and settings.contrast,"device preferences")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

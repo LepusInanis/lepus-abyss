@@ -1,0 +1,100 @@
+extends RefCounted
+
+const Journey := preload("res://modules/game/journey.gd")
+const NAMES := {"wolf":"Волк","fox":"Лиса","deer":"Олень","boar":"Кабан","rabbit":"Кролик","robin":"Малиновка","gull":"Чайка"}
+var entries := {}
+var groups := ["Все разделы"]
+
+func add(id: String, group: String, title: String, body: String, icon: String, links: Array=[]) -> void:
+	if group not in groups:
+		groups.append(group)
+	entries[id] = {"group":group,"title":title,"body":body,"icon":icon,"links":links}
+
+func search(query: String, group: int) -> Array[String]:
+	var result: Array[String] = []
+	for key: String in entries:
+		var item: Dictionary = entries[key]
+		if group!=0 and item.group!=groups[group]:
+			continue
+		if (item.title+" "+item.body+" "+item.group).findn(query.strip_edges())!=-1 or query.strip_edges()=="":
+			result.append(key)
+	return result
+
+func cost(data: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for id: String in data:
+		parts.append("%s ×%d"%[Journey.ITEMS[id],data[id]])
+	return ", ".join(parts)
+
+func _init(g: Journey) -> void:
+	add("controls","Управление","Передвижение","Левый круг или WASD — движение. Мышью удерживайте левую кнопку. Масштаб меняют +, − и колесо. Рюкзак открывает I, привал — H. Проведите по списку для прокрутки.","explore",["pickup","combat"])
+	add("pickup","Управление","Добыча","Топор на экране, E или правая кнопка. Ветки и галька подбираются сразу. Шкала показывает работу над деревом или залежью. Обычный объект требует %d ед. работы, большой — %d. Инструменты применяются автоматически."%[g.Balance.WORK[1],g.Balance.WORK[2]],"axe",["tool/axe","tool/pick"])
+	add("combat","Управление","Бой и защита","J — удар, K — блок, Shift — уклон. На экране доступны те же действия. Перед атакой зверя защититесь и ответьте в течение 3 с. Без этого волка и кабана не победить. Охота доступна только по правилам мира.","shield",["arms/shield","animal/boar"])
+	add("survival","Выживание","Привал","%s. Вода доступна у берега. Сон требует костра или лагеря. Отдых восстанавливает силы. Укрытие и огонь помогают согреться. Для перекуса нужны овощи, ягоды или готовое блюдо."%g.vitals.MODES[g.vitals.mode],"fire",["build/fire","recipe/stew"])
+	add("camp","Строительство","Лагерь","Кнопка палатки или C. Нужна ровная площадка. Материалы — "+cost(g.COST)+". Рядом можно готовить и спать.","camp",["survival","build/bench"])
+	add("cast","Рыбалка","Заброс","У берега выберите заброс. Удерживайте и отпускайте «Тянуть» или пробел, чтобы метка оставалась в зелёной полосе. Наживка расширяет зону и повышает шанс редкого улова.","rod",["tool/rod","recipe/bait"])
+	for key: String in g.Data.TOOLS:
+		var tip: String = {"axe":"Ускоряет рубку.","pick":"Разбивает валуны.","rod":"Нужна у воды.","hoe":"Готовит грядку на ровном месте.","spade":"Убирает пустую грядку."}[key]
+		var tiers := PackedStringArray()
+		for grade: Dictionary in g.Data.GRADES:
+			tiers.append("%s — %d применений"%[grade.name,grade.uses])
+		add("tool/"+key,"Инструменты",g.Data.TOOLS[key],tip+" Надевается автоматически.\n"+"\n".join(tiers),key,["recipe/"+key+"0","recipe/"+key+"2"])
+	for key: String in g.workshop.recipes:
+		var r: Array = g.workshop.recipes[key]
+		var links := []
+		var reason := g.workshop.problem(key,g.inventory,g.by_bench(),g.by_fire())
+		if key in g.Data.Arsenal.WEAPONS and not g.encounter.mode:
+			reason = "В этом мире охота отключена"
+		for ingredient: String in r[0]:
+			links.append("item/"+ingredient)
+		if r[1]!="hand":
+			links.push_front("build/"+r[1])
+		add("recipe/"+key,"Рецепты",g.workshop.label(key),"Материалы — "+cost(r[0])+".\n"+g.Data.STATIONS[r[1]]+". Изготовление мгновенное.\n"+reason,r[2],links)
+	for key: String in g.ITEMS:
+		var links := []
+		var uses := PackedStringArray()
+		for id: String in g.workshop.recipes:
+			var r: Array = g.workshop.recipes[id]
+			if key in r[0] or key==r[2]:
+				links.append("recipe/"+id)
+				uses.append(g.workshop.label(id))
+		if key in ["wood","stone"]:
+			links.push_front("pickup")
+		if key in g.garden.CROPS:
+			links.push_front("plant/"+key)
+		if key in g.line.SPECIES:
+			links.push_front("fish/"+key)
+		if key in g.Data.Arsenal.WEAPONS:
+			links.push_front("arms/"+key)
+		var note := "В рюкзаке ×%d"%g.inventory.get(key,0)
+		if uses:
+			note += "\nСвязанные рецепты — "+", ".join(uses.slice(0,6))
+		add("item/"+key,"Предметы",g.ITEMS[key],note,key,links)
+	for key: String in g.site.PIECES:
+		var piece: Array = g.site.PIECES[key]
+		var rule := "Сетка 2 м." if key not in g.site.LOOSE else "Можно выключить сетку."
+		if key=="roof":
+			rule += " Нужны основание и стена."
+		add("build/"+key,"Строительство",piece[0],cost(piece[1])+". "+rule+"\nB открывает стройку. Коснитесь почвы, выберите поворот (R) и подтвердите бирюзовый контур. Демонтаж возвращает половину с округлением вниз.",key,["item/"+piece[1].keys()[0],"skill/building"])
+	for key: String in g.garden.CROPS:
+		var crop: Array = g.garden.CROPS[key]
+		add("plant/"+key,"Растения",g.ITEMS[key],"Базовый срок — %d с. Посадите на грядке, полейте и вернитесь в мир. %s Урожай — 2–3 шт. и 2 семени. Сейчас семян %d."%[crop[0],"Переносит сумерки." if crop[2]<1 else "Предпочитает солнечный свет.",g.garden.seeds[key]],key,["tool/hoe","item/"+key])
+	for key: String in g.line.SPECIES:
+		var fish: Array = g.line.SPECIES[key]
+		add("fish/"+key,"Рыбалка",fish[0],"%s · %s\nУдочка и необязательная наживка. Для ухи отнесите рыбу к огню."%[fish[1],g.line.HABITATS[key]],key,["cast","recipe/soup_"+key])
+	var populations := {}
+	for a in g.ecology.animals:
+		if not a.fish and a.absent<=0:
+			populations[a.kind] = populations.get(a.kind,0)+1
+	for key: String in NAMES:
+		var note := "Ночной хищник." if key in g.ecology.PREDATORS else "Активнее днём."
+		if key in ["wolf","boar"]:
+			note += " Поведение — "+g.encounter.MODES[g.encounter.mode]+"."
+		add("animal/"+key,"Животные",NAMES[key],note+" В мире сейчас %d. Наблюдайте с расстояния, при приближении животные меняют поведение."%populations.get(key,0),"animals",["combat","controls"])
+	for key: String in g.skills.SKILLS:
+		add("skill/"+key,"Навыки",g.skills.SKILLS[key][0],"%s\nУровень %d · опыт %d / %d\n%s"%[g.skills.SKILLS[key][1],g.skills.level(key),g.skills.xp[key],g.skills.next(key),g.skills.benefit(key)],key,["controls","pickup"])
+	for key: String in g.Data.Arsenal.WEAPONS:
+		var links := ["combat"]
+		if key!="fists":
+			links.append("recipe/"+key)
+		add("arms/"+key,"Оружие",g.Data.Arsenal.WEAPONS[key].name,g.Data.Arsenal.describe(key)+"\n"+g.encounter.MODES[g.encounter.mode],key,links)

@@ -1,6 +1,9 @@
 extends RefCounted
 
+const Arsenal := preload("res://modules/game/arsenal.gd")
 const ITEMS := {
+	"club":"Дубина","dagger":"Кинжал","sword":"Меч","spear":"Копьё",
+	"battleaxe":"Секира","maul":"Боевой молот","bow":"Лук","shield":"Щит",
 	"wood":"Дерево", "stone":"Камень", "board":"Брус", "fiber":"Шнур",
 	"radish":"Редис", "wheat":"Пшеница", "berry":"Ягоды",
 	"perch":"Окунь", "mullet":"Кефаль", "trout":"Форель", "moonfish":"Лунник",
@@ -10,26 +13,11 @@ const ITEMS := {
 }
 const TOOLS := {"axe":"Топор", "pick":"Кирка", "spade":"Лопата", "hoe":"Мотыга", "rod":"Удочка"}
 # Material determines lifetime and yield bonus.
-const GRADES := [
-	{"name":"Деревянный", "uses":8, "bonus":1, "extra":{}},
-	{"name":"Каменный", "uses":18, "bonus":2, "extra":{"stone":1}},
-	{"name":"Усиленный", "uses":36, "bonus":3, "extra":{"board":1,"stone":1}}
-]
+const Balance := preload("res://modules/game/balance.gd")
+const GRADES := Balance.GRADES
 const STATIONS := {"hand":"Вручную", "bench":"У верстака", "fire":"У костра или лагеря"}
 # Inputs, production station, output stack, quantity.
-const RECIPES := {
-	"game_stew":[{"meat":1},"fire","stew",1],
-	"grain_bait":[{"wheat":1},"hand","bait",8],
-	"berry_bait":[{"berry":1},"hand","bait",6],
-	"stew":[{"radish":1,"wheat":1},"fire","stew",2],
-	"roe":[{"perch":1},"hand","bait",7],
-	"crystal_hook":[{"quartz":1},"bench","bait",12],
-	"glue":[{"resin":1,"wood":1},"hand","board",3],
-	"shell_bait":[{"shell":1},"hand","bait",5],
-	"board":[{"wood":2},"bench","board",2],
-	"fiber":[{"wood":1},"hand","fiber",3],
-	"bait":[{"fiber":1},"hand","bait",4]
-}
+const RECIPES := Balance.RECIPES
 
 static func recipes() -> Dictionary:
 	var result := RECIPES.duplicate(true)
@@ -41,4 +29,7 @@ static func recipes() -> Dictionary:
 			cost["wood"] = 1
 			var key := tool + str(grade)
 			result[key] = [cost,"bench" if grade == 2 else "hand",tool,1,grade]
+	for key: String in Arsenal.WEAPONS:
+		if key!="fists":
+			result[key] = [Arsenal.WEAPONS[key].materials,"hand",key,1]
 	return result

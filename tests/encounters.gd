@@ -34,14 +34,14 @@ func run() -> void:
 	check(boar.kind=="boar" and not e.hostile(boar,g.position,c.mode),"peaceful default")
 	app.command("strike")
 	check(c.target==-1 and not app.ui.attack.visible,"no accidental attack")
-	app.command("break/open")
-	app.command("break/hunt")
-	app.command("resume")
-	g.workshop.tools.axe = {"grade":1,"left":10}
+	g.encounter.mode = 1
+	app.refresh_hud()
+	g.inventory.sword = 1
+	check(g.equip("sword"),"equip sword")
 	await process_frame
 	tap(app.ui.attack)
-	check(c.target==boar.id and app.scene.traveler.actor.tool==&"axe","touch attack")
-	check(c.strike(e,g.site,g.position,v,1)!="","cooldown")
+	check(c.target==boar.id and app.scene.traveler.attachment!=null,"touch attack")
+	check(c.strike(e,g.site,g.position,v)!="","cooldown")
 	for i in 17:
 		app._physics_process(1.0/60)
 	check(boar.health==1 and boar.alarm>0,"impact and reaction")
@@ -57,12 +57,21 @@ func run() -> void:
 	c.advance(2.1,e,g.site,g.position,v,g.inventory)
 	c.advance(0.81,e,g.site,g.position,v,g.inventory)
 	check(v.health==88,"receive damage")
-	check(c.strike(e,g.site,g.position,v,0)=="","second strike")
+	check(c.strike(e,g.site,g.position,v)=="","second strike")
+	c.advance(0.3,e,g.site,g.position,v,g.inventory)
+	check(boar.health==1 and not g.inventory.has("meat"),"spam cannot finish a boar")
+	c.advance(2.1,e,g.site,g.position,v,g.inventory)
+	c.advance(0.51,e,g.site,g.position,v,g.inventory)
+	app.refresh_hud()
+	tap(app.ui.guard)
+	c.advance(0.3,e,g.site,g.position,v,g.inventory)
+	check(c.opening>0 and v.health==86,"timed block")
+	check(c.strike(e,g.site,g.position,v)=="","counter")
 	c.advance(0.3,e,g.site,g.position,v,g.inventory)
 	check(g.inventory.get("meat",0)==1 and boar.absent>0,"loot with respawn timer")
 	var slot := Main.SaveSlot.new()
 	var restored := slot.decode_text(Main.SaveSlot.serialize(g))
-	check(restored and restored.encounter.mode==1 and restored.ecology.animals[16].absent>0 and restored.vitals.health==88,"persist result")
+	check(restored and restored.encounter.mode==1 and restored.ecology.animals[16].absent>0 and restored.vitals.health==86 and restored.encounter.weapon=='sword',"persist result")
 	g.inventory.wood = 3
 	g.inventory.stone = 1
 	g.build()
@@ -75,7 +84,23 @@ func run() -> void:
 	app.command("break/hunt")
 	app.command("break/hunt")
 	app.command("resume")
-	check(c.mode==0 and c.warning==-1 and not app.ui.dodge.visible,"return to calm")
+	check(c.mode==1 and app.ui.dodge.visible,"hunt locked")
+	for key: String in g.Data.Arsenal.WEAPONS:
+		g.inventory.wood = 20
+		g.inventory.stone = 20
+		g.inventory.fiber = 20
+		if key!="fists":
+			check(g.craft(key)=="","recipe "+key)
+		check(g.equip(key),"equip "+key)
+		boar.pos = Vector2.RIGHT
+		boar.health = 3
+		c.recovery = 0
+		c.grace = 10
+		v.stamina = 100
+		app.command("strike")
+		check(c.target==boar.id and c.recovery>0 and v.stamina<100,"action "+key)
+		c.advance(1.8,e,g.site,g.position,v,g.inventory)
+		check(boar.health>=1 and (key!="fists" or boar.health==3),"no free kill "+key)
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+suffix)
 	print("%d encounter checks, %d failures" % [checks,failures])
