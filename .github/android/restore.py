@@ -82,12 +82,16 @@ def normalized_assets(apk, manifest):
     cache = cache[:4] + b"".join(records[key] for key in manifest["uids"])
     index = apk.read(PCK)
     items = pck_records(index)
-    for name in (SCENE, UID, *scenes()):
-        # Restore the original index checksums of the normalized files.
+    replacements = {SCENE: scene, UID: cache, **scenes()}
+    for name, payload in replacements.items():
+        # Godot compresses scene blocks before adding them to the sparse PCK.
+        # Different subresource IDs change both the digest and the byte count.
         checksum = bytes.fromhex(manifest["checksums"][name])
-        items[name] = items[name][:-20] + checksum + items[name][-4:]
+        length = struct.pack("<Q", len(payload))
+        items[name] = items[name][:-28] + length + checksum + items[name][-4:]
     index = index[:108] + b"".join(items[n] for n in manifest["order"] if n in items)
-    return {SCENE: scene, UID: cache, PCK: index, **scenes()}
+    replacements[PCK] = index
+    return replacements
 
 
 def process(path, record):
