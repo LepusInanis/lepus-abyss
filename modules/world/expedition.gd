@@ -130,11 +130,21 @@ func replace_hero(look: Array) -> void:
 		provider.hero_appearance = Traveler.appearance(look)
 		provider.draw_fishing_line = true
 		provider.cancel_host_motion = false
-	hero = visual("traveler",0)
+	if game.identity.appearance:
+		var avatar := VDHero.new()
+		avatar.look = game.identity.appearance.duplicate()
+		avatar.wear(game.cargo.worn.values())
+		var holder := CLHeroRoot.new()
+		holder.setup(avatar,avatar.get_height(),false)
+		hero = holder
+	else:
+		hero = visual("traveler",0)
 	hero.position = game.island.point(game.position)
 	add_child(hero)
 	if hero is CLHeroRoot:
 		traveler.bind(hero)
+		if not game.identity.appearance:
+			traveler.fit_legacy(game.cargo.worn.values())
 	if climate:
 		climate.weather.follow = hero
 

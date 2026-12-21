@@ -53,6 +53,11 @@ func run() -> void:
 	app.ui.field.text = "Туманная бухта"
 	click(app.ui.first.get_global_rect().get_center())
 	await process_frame
+	check(app.screen=="creator","create hero")
+	app.creator.nickname.text = "Лира"
+	app.creator.set_race(&"human")
+	app.creator.apply()
+	check(app.game.identity.race=="human","chosen race")
 	check(app.screen == "play" and app.game.guide.active,"nonblocking tutorial")
 	app.command("lesson/next")
 	check(app.game.guide.step=="move","cannot skip by turning pages")
@@ -130,6 +135,7 @@ func run() -> void:
 	app.command("rule/lesson")
 	app.ui.field.text = "Другой"
 	app.command("start")
+	app.creator.apply()
 	check(app.screen=="play" and not app.game.guide.active and app.game.island.key=="Другой" and app.worlds.entries.size()==4,"new independent world without tutorial")
 	app.command("leave")
 	app.command("world/list")

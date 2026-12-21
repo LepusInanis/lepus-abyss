@@ -73,6 +73,34 @@ func tick(delta: float, reel: bool) -> void:
 		if remaining <= 0:
 			stop()
 
+const WEAPON_SKINS := {"sword":"weapon.sword_iron","dagger":"weapon.dagger_copper","club":"weapon.club_wood",
+	"battleaxe":"weapon.axe_iron","maul":"weapon.hammer_stone","spear":"weapon.spear_iron",
+	"bow":"weapon.bow_wood","shield":"weapon.shield_wood"}
+
+func fit_legacy(ids: Array) -> void:
+	var shapes := VDGear.build_set(VDRaces.default_appearance(&"lepus"),VDGear.normalize(ids))
+	if shapes and shapes[0]:
+		var piece := MeshInstance3D.new()
+		piece.mesh = shapes[0]
+		piece.skin = actor.rig.skin()
+		actor.skeleton.add_child(piece)
+		piece.skeleton = NodePath("..")
+
+func attach_weapon(id: String) -> void:
+	var skin := StringName(WEAPON_SKINS[id])
+	var spec: Array = VDGear.WEAPONS[skin]
+	var grip := VDGear.hold(skin)
+	var socket: Array = VDRaces.SOCKETS[grip[0]]
+	attachment = BoneAttachment3D.new()
+	attachment.bone_name = socket[0]
+	actor.skeleton.add_child(attachment)
+	var holder := Node3D.new()
+	holder.position = socket[1]
+	attachment.add_child(holder)
+	var prop := WeaponLibrary.create(spec[0],spec[1],spec[2])
+	prop.transform = grip[1]
+	holder.add_child(prop)
+
 func hold(item: String, grade: int) -> void:
 	if fishing or remaining>0 or not actor:
 		return
@@ -85,14 +113,12 @@ func hold(item: String, grade: int) -> void:
 	if grade>=0:
 		actor.equip({"axe":&"axe","pick":&"pickaxe","spade":&"shovel","hoe":&"hoe","rod":&"fishing_rod"}[item],grade)
 	elif item!="fists":
-		attachment = BoneAttachment3D.new()
-		attachment.bone_name = "hand_r"
-		actor.skeleton.add_child(attachment)
-		attachment.add_child(Arms.prop(item))
+		attach_weapon(item)
 
 func stop() -> void:
 	visible_item = ""
 	if is_instance_valid(attachment):
+		attachment.hide()
 		attachment.queue_free()
 		attachment = null
 	remaining = 0
@@ -127,10 +153,7 @@ func combat_clip(id: String, motion: String, aim: Vector2, duration: float) -> v
 	if not aim.is_zero_approx():
 		root.rotation.y = atan2(aim.x,aim.y)
 	if id!="fists":
-		attachment = BoneAttachment3D.new()
-		attachment.bone_name = "hand_r"
-		actor.skeleton.add_child(attachment)
-		attachment.add_child(Arms.prop(id))
+		attach_weapon(id)
 	remaining = duration
 	if Arms.provider and Arms.provider.has_method("play_weapon"):
 		if Arms.provider.call("play_weapon",actor,StringName(id),StringName(motion),duration)==true:

@@ -24,6 +24,9 @@ var rest_left := 0.0
 var next_climate := 0.0
 var selection := 0
 var draft: Array[int] = []
+const Creator := preload("res://modules/ui/creator.gd")
+var creator: Creator
+var pending_world: Journey
 var journal_clip: StringName = &""
 var journal_grade := 0
 var guide_dirty := false
@@ -173,6 +176,10 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
+		"creator":
+			creator.queue_free()
+			screen = "settings" if game else "new"
+			ui.frame.show()
 		"slots": book(ui.page,ui.selected)
 		"help":
 			ui.close_help()
@@ -580,13 +587,7 @@ func execute(action: String) -> void:
 			state.vitals.mode = ui.needs
 			state.encounter.mode = ui.hunting
 			state.guide.configure(ui.lessons)
-			var entry := worlds.create(state)
-			if entry:
-				slot = entry
-				start(state)
-			else:
-				screen = "home"
-				ui.home(slot.exists(), "Не удалось создать мир")
+			open_creator(state)
 		"load":
 			open_slot(slot)
 		"save", "leave":
@@ -765,7 +766,46 @@ func break_action(key: String) -> void:
 	if game.guide.active and game.guide.step in ["drink","rest"]:
 		ui.highlight_action("break/"+("water" if game.guide.step=="drink" else "rest"))
 
+func open_creator(state: Journey) -> void:
+	screen = "creator"
+	pending_world = state
+	controls.reset()
+	ui.frame.hide()
+	creator = preload("res://modules/ui/creator.gd").new()
+	creator.equipped = state.cargo.worn.values()
+	creator.nickname.text = state.identity.hero_name
+	creator.locked = state.identity.race if game else ""
+	creator.look = state.identity.appearance.duplicate()
+	creator.closed.connect(back)
+	creator.applied.connect(finish_creator)
+	ui.add_child(creator)
+
+func finish_creator(look: Dictionary) -> void:
+	if screen!="creator" or (game and game.identity.race!=look.race):
+		return
+	var identity := pending_world.identity
+	if not identity.restore({"race":String(look.race),"look":look,"name":creator.nickname.text}):
+		creator.title = "Проверьте внешность"
+		return
+	creator.hide()
+	creator.queue_free()
+	if game:
+		scene.replace_hero(game.look)
+		resume()
+		toast(persist("Облик сохранён"))
+		return
+	var entry := worlds.create(pending_world)
+	if entry:
+		slot = entry
+		start(pending_world)
+	else:
+		screen = "home"
+		ui.home(slot.exists(),"Не удалось создать мир")
+
 func customize(key: String) -> void:
+	if key=="open" and game.identity.appearance:
+		open_creator(game)
+		return
 	if key == "apply":
 		game.look.assign(draft)
 		resume()

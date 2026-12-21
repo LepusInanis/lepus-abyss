@@ -35,3 +35,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Герой, животные, скелеты и анимации созданы для проекта. См. [происхождение ресурсов персонажей](modules/character_library/LICENSES.md).
+
+Ресурсы Lepus из PR #14 (bcf6e16), выбранные модули visual_direction, interface_library и weapon_library, перенесены без изменения исходников. Модели героя временные до приёмки Character Studio.

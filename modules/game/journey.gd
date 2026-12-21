@@ -35,6 +35,7 @@ var vitals := Vitals.new()
 const Encounter := preload("res://modules/game/encounter.gd")
 var encounter := Encounter.new()
 var island: Island
+var identity := preload("res://modules/game/identity.gd").new()
 var look: Array[int] = [0,0,0]
 var position := Vector2.ZERO
 var direction := Vector2(0.707, 0.707)

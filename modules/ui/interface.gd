@@ -183,7 +183,7 @@ func new_world(_has_save: bool) -> void:
 	field.add_theme_font_size_override("font_size", 22)
 	field.add_theme_stylebox_override("normal", style(Color("234754")))
 	place(card, field, Vector2.ZERO, Rect2(32,82,724,56))
-	button(card,"Начать", "start", Rect2(405,477,350,64),true)
+	button(card,"Создать героя", "start", Rect2(405,477,350,64),true)
 	button(card,"Назад", "home", Rect2(32,477,350,64))
 	rule_buttons.clear()
 	for i in 6:
