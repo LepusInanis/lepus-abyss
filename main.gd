@@ -11,6 +11,7 @@ var build_kind := ""
 var turn := 0
 var free_mode := false
 var cursor := Vector2.ZERO
+var graphics_dirty := false
 var settings := Settings.new()
 var slot := SaveSlot.new()
 var controls := Controls.new()
@@ -40,6 +41,9 @@ func show_world(state: Journey) -> void:
 		scene.queue_free()
 	scene = Expedition.new()
 	scene.kit = kit
+	if settings.detailed:
+		scene.provider = VLFieldProvider.new()
+		scene.weather_mode = settings.weather
 	add_child(scene)
 	scene.setup(state, settings.quality)
 
@@ -92,7 +96,23 @@ func back() -> void:
 		"play": pause_game()
 		"pause", "pack": resume()
 		"licenses": command("settings")
-		"settings", "new":
+		"settings":
+			if graphics_dirty:
+				graphics_dirty = false
+				if game:
+					var zoom := scene.zoom
+					show_world(game)
+					scene.zoom = zoom
+					scene.update_view(0,false)
+				else:
+					show_home()
+					return
+			if game:
+				pause_game()
+			else:
+				screen = "home"
+				ui.home(slot.exists())
+		"new":
 			if game:
 				pause_game()
 			else:
@@ -147,13 +167,18 @@ func command(action: String) -> void:
 		"licenses":
 			screen = action
 			ui.licenses()
-		"quality", "fps":
-			if action == "quality":
+		"quality", "fps", "models", "weather":
+			if action != "fps":
+				graphics_dirty = true
+			if action == "models":
+				settings.detailed = not settings.detailed
+			elif action == "weather":
+				settings.weather = (settings.weather + 1) % Expedition.Climate.NAMES.size()
+			elif action == "quality":
 				settings.quality = (settings.quality + 1) % Settings.LEVELS.size()
 			else:
 				settings.cap = Settings.CAPS[(Settings.CAPS.find(settings.cap) + 1) % Settings.CAPS.size()]
 			settings.apply(get_viewport())
-			scene.set_quality(settings.quality)
 			Engine.max_fps = 20
 			if settings.write() != OK:
 				push_warning("Unable to persist video options")

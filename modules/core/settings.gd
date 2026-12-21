@@ -3,12 +3,18 @@ extends RefCounted
 const LEVELS := ["Low", "Medium", "High", "Ultra"]
 const CAPS := [30, 45, 60, 90, 120]
 const PATH := "user://graphics.cfg"
+var detailed := true
+var weather := 0
 var quality: int = 1
 var cap: int = 30
 
 func read(path: String = PATH) -> void:
 	var file := ConfigFile.new()
 	if file.load(path) == OK:
+		var library: Variant = file.get_value("video", "library", true)
+		detailed = library if library is bool else true
+		var sky: Variant = file.get_value("video", "weather", 0)
+		weather = clampi(sky,0,4) if sky is int else 0
 		var preset: Variant = file.get_value("video", "level", 1)
 		var fps: Variant = file.get_value("video", "fps", 30)
 		quality = clampi(preset, 0, LEVELS.size() - 1) if preset is int else 1
@@ -22,6 +28,8 @@ func apply(view: Viewport) -> void:
 
 func write(path: String = PATH) -> Error:
 	var file := ConfigFile.new()
+	file.set_value("video","library",detailed)
+	file.set_value("video","weather",weather)
 	file.set_value("video", "level", quality)
 	file.set_value("video", "fps", cap)
 	return file.save(path)

@@ -4,6 +4,7 @@ const Island := preload("res://modules/world/island.gd")
 const Kit := preload("res://modules/art/field_kit.gd")
 const Facets := Kit.Facets
 const Water := preload("res://modules/art/lagoon.gdshader")
+var detailed := false
 var island: Island
 var kit: Kit
 var sea := ShaderMaterial.new()

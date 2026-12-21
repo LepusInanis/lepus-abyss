@@ -1,5 +1,8 @@
 extends Node3D
 
+const Climate := preload("res://modules/art/climate.gd")
+var climate: Climate
+var weather_mode := 0
 const Journey := preload("res://modules/game/journey.gd")
 const Landscape := preload("res://modules/world/landscape.gd")
 const Island := Journey.Island
@@ -24,7 +27,7 @@ var game: Journey
 var hero: Node3D
 var models: Dictionary[String, Node3D] = {}
 var camera := Camera3D.new()
-var sun := DirectionalLight3D.new()
+var sun: DirectionalLight3D
 var sky := Environment.new()
 var stride: float = 0
 var zoom: float = 10.5
@@ -45,7 +48,11 @@ func setup(state: Journey, quality: int) -> void:
 	add_child(structures)
 	preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if provider is VLFieldProvider:
+		VLQuality.set_level(quality as VLQuality.Level)
+		VisualLibrary.lod_camera_offset = CAMERA.length()
 	terrain = Landscape.new(game.island, kit)
+	terrain.detailed = provider is VLFieldProvider
 	var ocean := PlaneMesh.new()
 	ocean.size = Vector2(150, 150)
 	var mat := StandardMaterial3D.new()
@@ -53,7 +60,7 @@ func setup(state: Journey, quality: int) -> void:
 	ocean.material = mat
 	var backdrop := MeshInstance3D.new()
 	backdrop.mesh = ocean
-	backdrop.position.y = -0.06
+	backdrop.position.y = -3.5 if terrain.detailed else -0.06
 	add_child(backdrop)
 	hero = visual("traveler", 0)
 	add_child(hero)
@@ -68,15 +75,23 @@ func setup(state: Journey, quality: int) -> void:
 	outline.material = gold
 	target.mesh = outline
 	add_child(target)
-	var world := WorldEnvironment.new()
-	sky.background_mode = Environment.BG_COLOR
-	sky.background_color = Color("83bdbf")
-	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.environment = sky
-	add_child(world)
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 42
-	add_child(sun)
+	if terrain.detailed:
+		climate = Climate.new()
+		climate.choice = weather_mode
+		add_child(climate)
+		climate.setup(hero,CAMERA.length(),game.clock)
+		sky = climate.atmosphere.environment
+		sun = climate.atmosphere.sun
+	else:
+		var world := WorldEnvironment.new()
+		sky.background_mode = Environment.BG_COLOR
+		sky.background_color = Color("83bdbf")
+		sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		world.environment = sky
+		add_child(world)
+		sun = DirectionalLight3D.new()
+		sun.directional_shadow_max_distance = 42
+		add_child(sun)
 	set_quality(quality)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.far = 80
@@ -105,9 +120,11 @@ func spawn(id: String) -> void:
 	var cell := game.island.chunk_at(obj.at)
 	if not chunks.has(cell):
 		return
+	if provider is VLFieldProvider:
+		provider.biome = &"forest" if game.island.biome(obj.at) == "Лес" else &"meadow"
 	var node := visual(obj.kind, obj.style)
 	if obj.kind == "stone" and game.island.find_at(obj.at) == "quartz":
-		node.add_child(kit.create_visual("crystal",0))
+		node.add_child(visual("crystal",0))
 	node.position = game.island.point(obj.at)
 	if obj.kind != "camp":
 		node.rotation.y = obj.style * TAU
@@ -122,6 +139,9 @@ func remove_model(id: String) -> void:
 	models.erase(id)
 
 func lighting() -> void:
+	if climate:
+		climate.sync(game.island,game.position,game.clock)
+		return
 	var phase := TAU * (game.clock - 0.25)
 	var light := smoothstep(-0.16, 0.28, sin(phase))
 	var noon := smoothstep(0.08, 0.75, sin(phase))
@@ -157,6 +177,10 @@ func update_view(delta: float, moving: bool) -> void:
 		elif node.has_meta("wall"):
 			var relative := (Vector2(node.position.x,node.position.z) - game.position).rotated(PI/4)
 			node.scale.y = 0.28 if absf(relative.x) < 0.97 and relative.y > 0.2 and relative.y < 2.0 else 1.0
+	if climate:
+		VLMaterials.set_grass_interactor(pos,0.65)
+		var limit := float(VLQuality.get_setting("grass_distance"))
+		VLMaterials.set_grass_fade(pos,limit * 0.8,limit)
 	var id := game.nearest()
 	target.visible = models.has(id)
 	if target.visible:
@@ -228,6 +252,8 @@ func sync_site() -> void:
 	for old in structures.get_children():
 		structures.remove_child(old)
 		old.queue_free()
+	if provider is VLFieldProvider:
+		provider.biome = &"meadow"
 	for part in game.site.parts:
 		if not chunks.has(game.island.chunk_at(part.at)):
 			continue

@@ -171,11 +171,15 @@ func paused(note: String = "") -> void:
 	text(panel, note, Rect2(12, 458, 440, 44), 18, GOLD)
 
 func options(settings: Settings) -> void:
-	var panel := dialog("Настройки", 436)
-	button(panel, "Графика     ‹   %s   ›" % settings.LEVELS[settings.quality], "quality", Rect2(32, 90, 400, 60))
-	button(panel, "Кадры/с     ‹   %d   ›" % settings.cap, "fps", Rect2(32, 166, 400, 60))
-	button(panel, "Лицензии Godot", "licenses", Rect2(32, 242, 400, 60))
-	button(panel, "Готово", "back", Rect2(32, 342, 400, 60), true)
+	var panel := dialog("Настройки", 548)
+	button(panel, "Графика     ‹   %s   ›" % settings.LEVELS[settings.quality], "quality", Rect2(32, 81, 400, 60))
+	button(panel, "Кадры/с     ‹   %d   ›" % settings.cap, "fps", Rect2(32, 151, 400, 60))
+	button(panel, "Модели   ·   " + ("Детальные" if settings.detailed else "Простые"), "models", Rect2(32,221,400,60))
+	var weather := preload("res://modules/art/climate.gd").NAMES
+	var toggle := button(panel, "Погода   ·   " + (weather[settings.weather] if settings.detailed else "выкл"), "weather", Rect2(32,291,400,60))
+	toggle.disabled = not settings.detailed
+	button(panel, "Лицензии Godot", "licenses", Rect2(32,361,400,60))
+	button(panel, "Применить", "back", Rect2(32,453,400,64), true)
 
 func play() -> void:
 	clear()
