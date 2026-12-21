@@ -59,7 +59,7 @@ func render() -> void:
 	if app.screen == "fish":
 		app.back()
 	g.position = Vector2.ZERO
-	g.craft("hoe1")
+	g.craft("hoe0")
 	g.farm("till","radish")
 	g.farm("sow","radish")
 	g.farm("water","radish")

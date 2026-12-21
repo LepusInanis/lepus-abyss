@@ -30,7 +30,7 @@ func run() -> void:
 	check(not island.clear_at(Vector2(12, -5), 0.3), "water collision")
 	check(island.ground(Vector2(-6, 8)) == other.ground(Vector2(-6, 8)), "shared vertex")
 	check(island.sample(3, 2, 1) != Island.new("B").sample(3, 2, 1), "seed changes samples")
-	var game := SaveSlot.Journey.new("Лагуна")
+	var game := SaveSlot.Journey.new("Лагуна",2)
 	check(game.build().is_empty(), "no free camp")
 	check(game.gather() == "-2,-2" and game.gather() == "0,-2", "gather starter resources")
 	check(game.gather().is_empty() and game.inventory == {"wood": 2, "stone": 1}, "no duplicate drops")
@@ -90,5 +90,5 @@ func check_settlement_fixture() -> void:
 	check(state.site.parts[1].open and state.site.parts[2].stock.wood == 1, "v2 door and chest")
 	check(state.garden.plots[0].crop == "wheat" and state.garden.plots[0].traits.vigor == 2
 		and is_equal_approx(state.garden.plots[0].water,0.91), "v2 garden")
-	check(state.workshop.tools.hoe.left == 17 and state.skills.record == 3 and state.uses == 1, "v2 wear and record")
+	check(state.workshop.tools.hoe.left == 80 and state.skills.record == 3 and state.uses == 1, "v2 wear and record")
 	check(state.inventory.trout == 1 and state.line.casts == 3 and state.meals == 2 and state.skills.xp.fish == 11, "v2 fishing")

@@ -17,7 +17,7 @@ func run() -> void:
 	app.slot = Main.SaveSlot.new("user://needs-%08x.json" % randi())
 	root.add_child(app)
 	app.set_physics_process(false)
-	var game := Main.Journey.new("Лагуна")
+	var game := Main.Journey.new("Лагуна",2)
 	app.start(game)
 	var v := game.vitals
 	var calm := v.encode()
@@ -35,8 +35,20 @@ func run() -> void:
 	v.climate(0.0,4,3,true,false)
 	v.advance(100,true)
 	check(cold<0 and v.temperature>=20 and 100-v.food<cost,"heat and food")
+	app.command("resume")
 	v.advance(9000,true)
-	check(v.health==25 and v.pace()<1 and v.water==0,"limited exposure penalty")
+	check(v.health==0 and v.pace()<1 and v.water==0,"fatal exposure")
+	app._physics_process(0.1)
+	check(app.screen=="death" and app.slot.read_game().vitals.health==0,"dead survives reload")
+	app.command("resume")
+	check(app.screen=="death","no bypass")
+	app.command("respawn")
+	check(app.screen=="play" and game.vitals.health==100 and game.encounter.grace>0,"safe revival")
+	v = game.vitals
+	v.food = 0
+	v.water = 0
+	v.fatigue = 100
+	app.command("break/open")
 	app.command("break/water")
 	check(app.screen=="break","inland")
 	game.position = Vector2(3,-4)
@@ -53,6 +65,10 @@ func run() -> void:
 	game.gather()
 	game.gather()
 	game.build()
+	game.site.add("fire",Vector2(-1,1),0)
+	game.inventory.wood = 1
+	game.tend("fuel")
+	game.tend("light")
 	game.inventory.perch = 1
 	check(game.craft("soup_perch")=="" and game.inventory.supper==1,"cook")
 	app.command("break/open")

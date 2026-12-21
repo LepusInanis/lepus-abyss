@@ -22,6 +22,9 @@ var guard: Button
 var attack: Button
 var dodge: Button
 var danger: Label
+var enemy: Label
+var pickup_label: Label
+var source_id := ""
 var phase: Glyph
 var nearest_action := "pack"
 var nearby: Button
@@ -210,6 +213,12 @@ func change_rule(key: String) -> void:
 	rule_buttons.aggression.disabled = not hunting
 	rule_buttons.aggression.text = ["Мирные звери","Звери защищаются","Охраняют территорию"][hunting]
 
+func death_screen(note: String) -> void:
+	var panel := dialog("Вы погибли",330)
+	text(panel,note,Rect2(12,94,440,52),22)
+	text(panel,"Возврат к безопасному месту без потери вещей",Rect2(12,148,440,48),17,GOLD)
+	button(panel,"Возродиться","respawn",Rect2(32,224,400,72),true)
+
 func paused(note: String = "") -> void:
 	var panel := dialog("Пауза", 586)
 	button(panel, "Вернуться", "resume", Rect2(32, 86, 400, 60), true)
@@ -221,8 +230,20 @@ func paused(note: String = "") -> void:
 	button(panel,"?","help",Rect2(346,454,86,58))
 	text(panel, note, Rect2(12, 522, 440, 44), 18, GOLD)
 
-func options(settings: Settings) -> void:
-	var panel := dialog("Настройки",490)
+var in_world := false
+var quick: Control
+var slots: Array[String] = []
+var drag_finger := -2
+var drag_index := -1
+var drag_start := Vector2.ZERO
+var dragging := false
+var quick_key := ""
+var use: Button
+var seeds: Button
+var seed_id := "radish"
+
+func options(settings: Settings, note: String="") -> void:
+	var panel := dialog("Настройки",584)
 	panel.position.x -= 186
 	panel.size.x = 836
 	panel.get_child(0).position.x += 186
@@ -240,44 +261,164 @@ func options(settings: Settings) -> void:
 		var op: String = ["quality","fps","models","weather","volume","stick","contrast","licenses"][i]
 		var b := button(panel,labels[i],op,Rect2(26+400*(i%2),86+76*(i/2),384,64))
 		b.disabled = op=="weather" and not settings.detailed
-	button(panel,"Применить","back",Rect2(26,400,784,64),true)
+	button(panel,"Экспорт диагностики","diagnose",Rect2(26,395,384,61))
+	button(panel,"Применить","back",Rect2(426,395,384,61),true)
+	button(panel,"HUD · "+["90%","100%","112%"][settings.hud_size],"hud_size",Rect2(26,466,216,56))
+	button(panel,"Стик "+("справа" if settings.lefty else "слева"),"layout",Rect2(252,466,250,56))
+	button(panel,"Внешность","look/open",Rect2(512,466,298,56)).disabled = not in_world
+	var notice := text(panel,"",Rect2(26,526,784,52),17,GOLD)
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	notice.text = note if note else ("Ultra на Android ограничен. При сбое следующий запуск вернёт Low." if settings.quality==3 else "После смены графики игра проверит стабильность запуска.")
 
-func play() -> void:
+func wear_bar(cell: Button, tool: Dictionary, box: Rect2) -> void:
+	var bar := ProgressBar.new()
+	bar.mouse_filter = MOUSE_FILTER_IGNORE
+	bar.max_value = tool.limit if tool.has("limit") else Journey.Data.GRADES[tool.grade].uses
+	bar.value = tool.left
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("background",style(Color("612f36"),3))
+	bar.add_theme_stylebox_override("fill",style(Color("fd664d") if bar.ratio<=Journey.Balance.CRITICAL else Color("66e4a5"),3))
+	place(cell,bar,Vector2.ZERO,box)
+
+func show_wear(game: Journey, cell: Button, key: String, box: Rect2) -> void:
+	if key in game.workshop.tools:
+		wear_bar(cell,game.workshop.tools[key],box)
+	elif key in Journey.Data.Arsenal.LIFE:
+		wear_bar(cell,{"left":game.encounter.remaining(key),"limit":Journey.Data.Arsenal.LIFE[key]},box)
+
+func quick_refresh(game: Journey) -> void:
+	var signature := str([game.hand,game.hotbar,game.workshop.tools,game.encounter.durability])
+	if quick_key==signature:
+		return
+	quick_key = signature
+	drag_finger = -2
+	for old in quick.get_children():
+		quick.remove_child(old)
+		old.queue_free()
+	slots.assign(game.hotbar)
+	for i in slots.size():
+		var key := slots[i]
+		var cell := button(quick,"" if key else str(i+1),"hand/"+key,Rect2(-186+i*76,0,68,68))
+		cell.focus_mode = FOCUS_NONE
+		var edge := cell.get_theme_stylebox("normal") as StyleBoxFlat
+		edge.set_corner_radius_all(16)
+		if key==game.hand:
+			edge.set_border_width_all(3)
+			edge.border_color = GOLD
+		if key:
+			place(cell,preload("res://modules/ui/emblem.gd").new(key),Vector2.ZERO,Rect2(12,7,44,44))
+			show_wear(game,cell,key,Rect2(9,54,50,6))
+
+func slot_at(point: Vector2) -> int:
+	for cell: Button in quick.get_children():
+		if cell.get_global_rect().has_point(point):
+			return cell.get_index()
+	return -1
+
+func quick_input(event: InputEvent) -> bool:
+	var mouse := event is InputEventMouseButton or event is InputEventMouseMotion
+	if not mouse and not (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return false
+	if event is InputEventMouseButton and event.button_index!=MOUSE_BUTTON_LEFT:
+		return false
+	var finger_id: int = -1 if mouse else event.index
+	var motion := event is InputEventScreenDrag or event is InputEventMouseMotion
+	var point: Vector2 = event.position
+	if drag_finger==-2:
+		if motion or not event.pressed:
+			return false
+		drag_index = slot_at(point)
+		if drag_index<0:
+			return false
+		drag_finger = finger_id
+		drag_start = point
+		dragging = false
+		return true
+	if finger_id!=drag_finger:
+		return false if event is InputEventScreenTouch and not event.pressed else slot_at(point)>=0
+	var origin := quick.get_child(drag_index) as Button
+	if motion:
+		dragging = dragging or drag_start.distance_to(point)>14
+		if dragging:
+			origin.modulate = GOLD
+			for i in slots.size():
+				quick.get_child(i).self_modulate = GOLD if i==slot_at(point) else Color.WHITE
+		return true
+	drag_finger = -2
+	var dest := slot_at(point)
+	quick_key = ""
+	if dest>=0 and not event.canceled:
+		if dragging and dest!=drag_index:
+			command.emit("swap/%d/%d"%[drag_index,dest])
+		elif not dragging and dest==drag_index:
+			command.emit("hand/"+slots[dest] if slots[dest] else "pack")
+	return true
+
+func choose_slot(game: Journey, item: String) -> void:
+	var panel_slot := dialog("Быстрая панель",408)
+	text(panel_slot,"Назначить · "+str(Journey.Data.TOOLS.get(item,Journey.ITEMS.get(item,""))),Rect2(8,82,448,42),20,GOLD)
+	for i in game.SLOT_COUNT:
+		var cell := button(panel_slot,str(i+1) if not game.hotbar[i] else "","assign/"+str(i),Rect2(18+87*i,145,78,78),game.hotbar[i]==item)
+		if game.hotbar[i]:
+			place(cell,preload("res://modules/ui/emblem.gd").new(game.hotbar[i]),Vector2.ZERO,Rect2(12,8,54,54))
+			show_wear(game,cell,game.hotbar[i],Rect2(9,64,60,6))
+	button(panel_slot,"Убрать с панели","unpin",Rect2(18,240,426,62)).disabled = item not in game.hotbar
+	button(panel_slot,"Назад","back",Rect2(18,318,426,60))
+
+func play(settings: Settings=Settings.new()) -> void:
 	clear()
-	button(frame,"?","help",Rect2(461,22,62,60))
-	button(frame, "Стройка", "build", Rect2(-184,100,160,64), false, Vector2.RIGHT)
-	nearby = button(frame, "Рюкзак", "nearby", Rect2(-184,176,160,64), false, Vector2.RIGHT)
-	button(frame, "Герой", "look/open", Rect2(174,22,128,60))
-	button(frame, "Привал", "break/open", Rect2(316,22,132,60))
-	condition = text(frame,"",Rect2(25,95,308,48),17,CREAM)
+	var factor: float = [0.9,1.0,1.12][settings.hud_size]
+	var left := settings.lefty
+	button(frame,"?","help",Rect2(-308,18,64,64),false,Vector2.RIGHT)
+	button(frame,"","build",Rect2(-232,18,64,64),false,Vector2.RIGHT,"camp")
+	button(frame,"♥","break/open",Rect2(166,18,64,64))
+	condition = text(frame,"",Rect2(238,24,290,52),17,CREAM)
 	condition.add_theme_stylebox_override("normal",style(GLASS,18))
-	clock = text(frame, "", Rect2(24, 22, 136, 56), 21)
-	clock.add_theme_stylebox_override("normal", style(GLASS, 28))
+	clock = text(frame,"",Rect2(18,22,136,56),21)
+	clock.add_theme_stylebox_override("normal",style(GLASS,28))
 	phase = Glyph.new("sun")
-	place(clock, phase, Vector2.ZERO, Rect2(10, 8, 40, 40))
-	stock = button(frame, "", "pack", Rect2(-415, 22, 314, 64), false, Vector2.RIGHT)
-	stock.add_theme_font_size_override("font_size", 19)
-	place(stock, Glyph.new("bag"), Vector2.ZERO, Rect2(10, 10, 44, 44))
-	button(frame, "", "pause", Rect2(-88, 22, 64, 64), false, Vector2.RIGHT, "pause")
-	button(frame, "−", "zoom_out", Rect2(-184,252,74,62),false,Vector2.RIGHT)
-	button(frame, "+", "zoom_in", Rect2(-98,252,74,62),false,Vector2.RIGHT)
-	attack = button(frame,"Удар","strike",Rect2(-430,-228,156,65),true,Vector2.ONE)
-	dodge = button(frame,"Уклон","evade",Rect2(-430,-153,156,65),false,Vector2.ONE)
-	guard = button(frame,"Блок","block",Rect2(-430,-303,156,65),false,Vector2.ONE)
-	danger = text(frame,"Атака!   ·   Блок или уклон",Rect2(-177,161,354,49),20,CREAM,Vector2(0.5,0))
+	place(clock,phase,Vector2.ZERO,Rect2(10,8,40,40))
+	stock = button(frame,"","pack",Rect2(-156,18,64,64),false,Vector2.RIGHT,"bag")
+	button(frame,"","pause",Rect2(-80,18,64,64),false,Vector2.RIGHT,"pause")
+	button(frame,"−","zoom_out",Rect2(-156,94,64,60),false,Vector2.RIGHT)
+	button(frame,"+","zoom_in",Rect2(-80,94,64,60),false,Vector2.RIGHT)
+	var pad := Control.new()
+	pad.mouse_filter = MOUSE_FILTER_IGNORE
+	place(frame,pad,Vector2.DOWN if left else Vector2.ONE,Rect2(14 if left else -248,-261,234,246))
+	pad.pivot_offset = Vector2(0 if left else 234,246)
+	pad.scale = Vector2.ONE*factor
+	attack = button(pad,"Удар","strike",Rect2(0,12,108,64))
+	guard = button(pad,"Блок","block",Rect2(118,12,116,64))
+	dodge = button(pad,"Уклон","evade",Rect2(0,88,108,68))
+	nearby = button(pad,"Рядом","nearby",Rect2(118,88,116,68))
+	use = button(pad,"Поднять","collect",Rect2(0,168,234,78),true)
+	for child: Button in pad.get_children():
+		child.focus_mode = FOCUS_NONE
+	pickup_label = text(frame,"",Rect2(0,0,290,38),17,GOLD)
+	pickup_label.add_theme_stylebox_override("normal",style(GLASS,12))
+	pickup_label.hide()
+	enemy = text(frame,"",Rect2(-182,96,364,49),19,CREAM,Vector2(0.5,0))
+	enemy.add_theme_stylebox_override("normal",style(GLASS,17))
+	danger = text(frame,"Угроза · блок или уклон",Rect2(-177,96,354,49),20,CREAM,Vector2(0.5,0))
 	danger.add_theme_stylebox_override("normal",style(Color("932f2a"),20))
 	stick = Glyph.new("stick")
-	place(frame, stick, Vector2.DOWN, Rect2(38, -220, 186, 186))
-	button(frame, "", "camp", Rect2(-254, -127, 88, 88), false, Vector2.ONE, "camp")
-	button(frame, "", "collect", Rect2(-154, -196, 118, 118), true, Vector2.ONE, "collect")
-	hint = text(frame, "", Rect2(-224, -72, 448, 46), 18, CREAM, Vector2(0.5, 1))
-	hint.add_theme_stylebox_override("normal", style(GLASS, 23))
+	place(frame,stick,Vector2.ONE if left else Vector2.DOWN,Rect2(-222 if left else 36,-222,186,186))
+	stick.pivot_offset = Vector2.ONE*93
+	stick.scale = Vector2.ONE*factor
+	quick_key = ""
+	quick = Control.new()
+	quick.mouse_filter = MOUSE_FILTER_IGNORE
+	place(frame,quick,Vector2(0.5,1),Rect2(0,-94,1,1))
+	quick.scale = Vector2.ONE*factor
+	seeds = button(frame,"","seed",Rect2(-152,-240,304,60),false,Vector2(0.5,1))
+	hint = text(frame,"",Rect2(-255,-160,510,48),17,CREAM,Vector2(0.5,1))
+	hint.add_theme_stylebox_override("normal",style(GLASS,23))
 	progress = ProgressBar.new()
 	progress.show_percentage = false
 	progress.add_theme_stylebox_override("fill",style(GOLD,5))
 	progress.add_theme_stylebox_override("background",style(DARK,5))
-	place(frame,progress,Vector2(0.5,1),Rect2(-192,-88,384,10))
-	message = text(frame, "", Rect2(-238, 100, 476, 52), 20, GOLD, Vector2(0.5, 0))
+	place(frame,progress,Vector2(0.5,1),Rect2(-192,-108,384,9))
+	message = text(frame, "", Rect2(-238, 166, 476, 52), 20, GOLD, Vector2(0.5, 0))
 	message.add_theme_stylebox_override("normal", style(DARK, 24))
 	message.hide()
 	if diagnostics:
@@ -287,45 +428,93 @@ func play() -> void:
 func refresh(game: Journey) -> void:
 	var v := game.vitals
 	var fight := game.encounter
+	quick_refresh(game)
 	condition.visible = v.mode!=0 or fight.mode!=0
-	attack.visible = fight.mode!=0
-	dodge.visible = attack.visible
-	guard.visible = attack.visible
+	var fighting := fight.mode!=0 and (not game.guide.active or game.guide.section()=="combat")
+	attack.visible = fighting and game.hand=="fists"
+	dodge.visible = fighting
+	guard.visible = fighting and game.hand not in Journey.Data.TOOLS
 	guard.disabled = fight.guard_wait>0 or fight.evade>0
 	guard.text = "Защита" if fight.guard>0 else "Блок"
 	attack.text = "Ответ" if fight.opening>0 else ("Выстрел" if fight.weapon=="bow" else "Удар")
 	attack.disabled = fight.recovery>0 or fight.evade>0 or fight.guard>0
 	dodge.disabled = fight.cooldown>0
 	danger.visible = fight.warning>=0
+	enemy.hide()
+	if fighting and game.hand not in Journey.Data.TOOLS:
+		var selected_id := fight.target
+		if selected_id<0:
+			selected_id = fight.select(game.ecology,game.site,game.position,game.direction,Journey.Data.Arsenal.WEAPONS[fight.weapon].reach)
+		if fight.warning>=0:
+			selected_id = fight.warning
+		if selected_id>=0:
+			var animal := game.ecology.animals[selected_id]
+			enemy.text = "%s · Ур. %d · ♥ %d/3"%[preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health]
+			enemy.visible = not danger.visible
+			danger.text = enemy.text+" · Блок!"
 	condition.text = "Здоровье %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
-	var i := game.site.closest(game.position,["door","chest","bench","fire"])
+	var i := game.site.closest(game.position,["door","chest","bench","fire","forge","furnace"])
 	nearest_action = game.site.parts[i].kind if i >= 0 else "pack"
-	if game.garden.index(game.position) >= 0:
+	if i<0 and game.garden.index(game.position) >= 0:
 		nearest_action = "farm"
+	source_id = game.drop_near()
+	if source_id and (not game.guide.active or game.guide.step in ["take_wood","take_stone"] or nearest_action=="pack"):
+		nearest_action = "loot"
 	match nearest_action:
+		"loot": nearby.text = "Подобрать"
 		"farm": nearby.text = "Огород"
 		"pack": nearby.text = "Рюкзак"
 		_: nearby.text = Journey.Settlement.PIECES[nearest_action][0]
+	nearby.visible = nearest_action!="pack"
 	var minutes := int(game.clock * 1440)
 	clock.text = "      %02d:%02d" % [minutes / 60, minutes % 60]
 	var symbol := "sun" if minutes >= 360 and minutes < 1080 else "moon"
 	if phase.kind != symbol:
 		phase.kind = symbol
 		phase.queue_redraw()
-	stock.text = "       Дерево %s  ·  Камень %s" % [short_count(game.inventory.wood),short_count(game.inventory.stone)]
 	var id := game.nearest()
 	progress.hide()
-	if id.is_empty():
-		hint.text = "Лагерь   ·   2 дерева + 1 камень"
+	use.text = {"axe":"Рубить","pick":"Дробить","fists":"Подобрать","rod":"Рыбалка","spade":"Убрать грядку"}.get(game.hand,attack.text)
+	var plot_id := game.garden.index(game.position)
+	var farming := game.hand in ["hoe","spade"] or (game.hand=="fists" and plot_id>=0)
+	seeds.visible = farming and game.plot_action()=="sow"
+	if farming:
+		hint.show()
+		use.show()
+		var op := game.plot_action()
+		use.text = {"till":"Вскопать","sow":"Посадить","water":"Полить","harvest":"Собрать","dig":"Убрать грядку"}[op]
+		hint.text = "Мотыга · встаньте на ровную землю" if game.hand=="hoe" else "Лопата · встаньте на пустую грядку"
+		if game.hand=="spade" and plot_id<0:
+			use.text = "Убрать грядку"
+		if plot_id>=0:
+			var plot := game.garden.plots[plot_id]
+			if plot.crop:
+				hint.text = game.garden.detail(plot,game.clock,game.skills.effect("farm"))
+			else:
+				hint.text = "Грядка · влага %d%%"%[plot.water*100]
+				seeds.text = "‹   "+Journey.ITEMS[seed_id]+"  × %d   ›"%game.garden.seeds[seed_id]
+		return
+	if game.guide.active and game.guide.step in ["move","zoom"]:
+		hint.hide()
+		use.hide()
+		return
+	hint.show()
+	use.show()
+	if not id or game.hand not in ["axe","pick","fists"]:
+		hint.hide()
 		return
 	var tree: bool = game.island.objects[id].kind=="tree"
 	var size_id := game.size_of(id)
 	if not size_id:
+		use.text = "Подобрать"
 		hint.text = "Подобрать ветки" if tree else "Подобрать гальку"
 	else:
 		var grade := game.workshop.grade("axe" if tree else "pick")
+		if game.hand!=game.required(id):
+			hint.text = game.needs_tool(game.required(id))
+			return
 		var label := "Руками" if grade<0 else ("Топор" if tree else "Кирка")+" "+str(grade+1)
 		var left := int(Journey.Balance.WORK[size_id])-int(game.work.get(id,0))
 		hint.text = "%s  ·  %s  ·  ещё %d уд." % ["Дерево" if tree else "Валун", label, ceili(float(left)/game.power(id))]

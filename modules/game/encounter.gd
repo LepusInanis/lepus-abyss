@@ -5,6 +5,12 @@ const Vitals := preload("res://modules/game/vitals.gd")
 const Site := Ecology.Site
 const MODES := ["Охота выключена","Ответная защита","Территория"]
 const Arsenal := preload("res://modules/game/arsenal.gd")
+const LEVEL := {"rabbit":1,"deer":2,"fox":2,"boar":3,"wolf":3}
+# One partly used item at the front of each stack. Remaining copies are fresh.
+var loot := preload("res://modules/game/loot.gd").new()
+var durability := {}
+var aim := Vector2.ZERO
+var broken := ""
 var weapon := "fists"
 var guard := 0.0
 var guard_wait := 0.0
@@ -49,23 +55,56 @@ func block(v: Vitals) -> bool:
 	guard_wait = 1.28
 	return true
 
-func strike(e: Ecology, site: Site, p: Vector2, v: Vitals) -> String:
-	if not mode or target>=0 or recovery>0 or evade>0 or guard>0:
-		return "Подождите"
+func remaining(key: String) -> int:
+	return durability.get(key,Arsenal.LIFE.get(key,0))
+
+func wear(bag: Dictionary) -> void:
+	if weapon=="fists":
+		return
+	var left := remaining(weapon)-1
+	if left>0:
+		durability[weapon] = left
+		return
+	broken = weapon
+	durability.erase(weapon)
+	bag[weapon] -= 1
+	if not bag[weapon]:
+		weapon = "fists"
+
+func facing(at: Vector2, axis: Vector2) -> bool:
+	return axis.is_zero_approx() or at.is_zero_approx() or axis.dot(at.normalized())>=0.33
+
+func select(e: Ecology, site: Site, p: Vector2, axis: Vector2, radius: float) -> int:
+	var chosen := -1
+	var best := INF
+	for a in e.animals:
+		var delta := a.pos-p
+		if a.absent>0 or a.fish or a.bird or delta.length()>radius or not facing(delta,axis):
+			continue
+		var score := delta.length()+0.45*(1-axis.dot(delta.normalized()))
+		if score<best and clear_path(e,site,p,a.pos):
+			chosen = a.id
+			best = score
+	return chosen
+
+func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2.ZERO) -> String:
+	if not mode:
+		return "Охота отключена при создании мира"
+	if target>=0 or recovery>0 or evade>0 or guard>0:
+		return "Дождитесь конца движения"
 	var w: Dictionary = Arsenal.WEAPONS[weapon]
 	if v.stamina<w.cost:
-		return "Переведите дух"
+		return "Нужно сил · %d"%w.cost
 	reach = w.reach
-	var distance := reach
-	for a in e.animals:
-		if a.absent>0 or a.fish or a.bird:
-			continue
-		var d := a.pos.distance_to(p)
-		if d<=distance and clear_path(e,site,p,a.pos):
-			target = a.id
-			distance = d
+	target = select(e,site,p,axis,reach)
 	if target<0:
-		return "Подойдите ближе к зверю"
+		for a in e.animals:
+			if not a.absent and not a.fish and not a.bird and p.distance_to(a.pos)<=reach:
+				if facing(a.pos-p,axis):
+					return "На пути удара преграда"
+				return "Повернитесь к зверю"
+		return "Подойдите ближе · дальность %.1f м"%reach
+	aim = p.direction_to(e.animals[target].pos)
 	charged = opening>0 and counter_target==target
 	if charged:
 		opening = 0
@@ -92,14 +131,16 @@ func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
 func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	var a := e.animals[target]
 	target = -1
-	if a.absent>0 or p.distance_to(a.pos)>reach+0.25 or not clear_path(e,site,p,a.pos):
+	if a.absent>0 or p.distance_to(a.pos)>reach+0.25 or not facing(a.pos-p,aim) or not clear_path(e,site,p,a.pos):
 		return "Зверь ушёл от удара"
 	a.alarm = 5
 	if a.kind in ["boar","wolf"] and not charged:
-		if a.health==1 or weapon=="fists":
+		if weapon=="fists":
 			return "Парируйте или уклонитесь, затем бейте"
-		damage = mini(damage,a.health-1)
+		if damage>1 and a.health>1:
+			damage = mini(damage,a.health-1)
 	landed = true
+	wear(bag)
 	a.health -= damage
 	if a.health>0:
 		return "Попадание   ·   %d / 3" % a.health
@@ -107,12 +148,13 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	a.absent = 145
 	if warning == a.id:
 		warning = -1
-	bag.meat = bag.get("meat",0)+1
-	return "Дичь   +1"
+	loot.drop(a.pos,{"meat":1})
+	return "Дичь на земле · подойдите и подберите"
 
 func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:
 	landed = false
-	if mode==0:
+	broken = ""
+	if mode==0 or v.health<=0:
 		return ""
 	if not v.mode and recovery<=0 and guard<=0 and evade<=0:
 		v.stamina = minf(100,v.stamina+dt*9)
@@ -147,15 +189,13 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 		opening = 3.0
 		counter_target = foe.id
 		guard = 0
-		if evade<=0 and weapon!="shield":
-			v.health = maxf(1,v.health-2)
+		if evade<=0 and weapon=="shield":
+			wear(bag)
+		elif evade<=0:
+			v.health = maxf(0,v.health-2)
 		return "Защита! Ответьте в течение 3 с"
 	if foe.absent>0 or foe.pos.distance_to(p)>1.75 or not clear_path(e,site,p,foe.pos):
 		return "Атака миновала"
 	opening = 0 # Taking another hit loses the previous counter window.
-	v.health -= 12
-	if v.health<=0:
-		v.health = 25
-		grace = 12.0
-		return "Вы обессилели. Есть 12 секунд, чтобы отойти."
+	v.health = maxf(0,v.health-12)
 	return "Удар зверя   −12"

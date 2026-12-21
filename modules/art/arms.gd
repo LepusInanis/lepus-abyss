@@ -8,8 +8,18 @@ static func prop(id: String) -> Node3D:
 		if model is Node3D:
 			return model
 	var root := Node3D.new()
-	var wood := Color("966142")
-	var metal := Color("95c6d1")
+	# The field rig's right hand rests on the negative X side. Keep temporary
+	# props outside the torso silhouette. Providers own their own grip transforms.
+	if id=="shield":
+		root.position = Vector3(-0.12,0,0.14)
+		root.rotation.y = -0.42
+	elif id=="bow":
+		root.position = Vector3(-0.12,0,0.08)
+		root.rotation.y = -0.9
+	else:
+		root.rotation_degrees = Vector3(24,0,53)
+	var wood := Color("b97538")
+	var metal := Color("c9edfa")
 	var brass := Color("edb458")
 	match id:
 		"shield":
@@ -23,7 +33,7 @@ static func prop(id: String) -> Node3D:
 			var length := 0.68 if id=="sword" else 0.32
 			box(root,Vector3(0.06,0.26,0.06),Vector3.ZERO,wood)
 			box(root,Vector3(0.23,0.05,0.06),Vector3.UP*0.12,brass)
-			box(root,Vector3(0.08,length,0.035),Vector3.UP*(length/2+0.14),metal)
+			box(root,Vector3(0.105,length,0.065),Vector3.UP*(length/2+0.14),metal)
 		"spear":
 			box(root,Vector3(0.055,1.5,0.055),Vector3.UP*0.29,wood)
 			box(root,Vector3(0.09,0.21,0.09),Vector3.UP*1.1,metal)

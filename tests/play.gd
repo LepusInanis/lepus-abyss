@@ -62,7 +62,7 @@ func run() -> void:
 	var joystick := app.ui.stick.get_global_rect().get_center() + Vector2.UP * 66
 	touch(0, joystick, true)
 	check(Input.get_action_strength("north") > 0.8, "touch drives InputMap")
-	var axe := app.ui.frame.get_global_rect().end - Vector2(95, 137)
+	var axe := app.ui.use.get_global_rect().get_center()
 	touch(1, axe, true)
 	touch(1, axe, false)
 	check(app.game.inventory.wood == 2, "second finger collects while walking")
@@ -77,14 +77,18 @@ func run() -> void:
 	check(app.screen == "pack", "open inventory")
 	key(KEY_I)
 	key(KEY_C)
-	check(app.game.camps.size() == 1 and app.scene.models.has("camp0"), "camp appears")
+	app.command("preview")
+	app.cursor = Vector2(0,2)
+	app.command("confirm")
+	app.command("cancel")
+	check(app.game.site.parts.size() == 1 and app.scene.structures.get_child_count()==1, "camp appears")
 	var pad := InputEventJoypadButton.new()
 	pad.pressed = true
 	pad.button_index = JOY_BUTTON_START
 	root.push_input(pad, true)
 	check(app.screen == "pause", "gamepad pauses")
 	app.command("meter")
-	check(app.ui.meter.active == app.scene.models.size() + app.scene.wildlife.actors.size() + 1, "diagnostic active count")
+	check(app.ui.meter.active == app.scene.models.size() + app.scene.wildlife.actors.size() + 2, "diagnostic active count")
 	app.pause_game()
 	var clock := app.game.clock
 	await physics_frame
@@ -94,7 +98,7 @@ func run() -> void:
 	app.command("leave")
 	check(app.screen == "home", "save and return home")
 	app.command("load")
-	check(app.game.position == pos and app.game.camps.size() == 1 and app.game.removed.size() == 2, "continue after leaving")
+	check(app.game.position == pos and app.game.site.parts.size() == 1 and app.game.removed.size() == 2, "continue after leaving")
 	app.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	check(app.screen == "pause", "background pauses simulation")
 	app.command("resume")
@@ -117,7 +121,7 @@ func run() -> void:
 	var transfer := app.slot.path + ".transfer"
 	app.file_chosen(true,PackedStringArray([transfer]),0,Main.Worlds.portable(app.slot))
 	app.file_chosen(true,PackedStringArray([transfer]),0,"")
-	check(app.worlds.entries.size()==3 and app.slot.read_game().camps.size()==1,"export and import callbacks")
+	check(app.worlds.entries.size()==3 and app.slot.read_game().site.parts.size()==1,"export and import callbacks")
 	app.command("world/select/2")
 	app.command("world/play")
 	check(app.slot.path == original and app.screen=="play","select original")

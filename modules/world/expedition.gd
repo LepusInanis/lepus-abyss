@@ -18,7 +18,7 @@ var local_lights: Array[OmniLight3D] = []
 var anchor := Vector2.INF
 var coverage := Vector2.ZERO
 var pending: Array[Vector2i] = []
-var shrunk := {}
+var occlusion := preload("res://modules/art/occlusion.gd").new()
 const Wildlife := preload("res://modules/world/wildlife.gd")
 var wildlife := Wildlife.new()
 var crops := Node3D.new()
@@ -45,6 +45,8 @@ var next_light := 0.0
 var target := MeshInstance3D.new()
 
 func visual(kind: String, style: float) -> Node3D:
+	if kind in ["camp","cold_fire","forge","furnace"]:
+		return kit.create_visual(kind,style)
 	if provider and provider.has_method("create_visual"):
 		var result: Node3D = provider.call("create_visual", kind, style)
 		if result:
@@ -58,7 +60,8 @@ func setup(state: Journey, quality: int) -> void:
 	preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if provider is VLFieldProvider:
-		VLQuality.set_level(quality as VLQuality.Level)
+		if int(VLQuality.level)!=quality:
+			VLQuality.set_level(quality as VLQuality.Level)
 		VisualLibrary.lod_camera_offset = CAMERA.length()
 	terrain = Landscape.new(game.island, kit)
 	terrain.detailed = provider is VLFieldProvider
@@ -147,6 +150,7 @@ func set_quality(level: int) -> void:
 		terrain_shadows(chunk)
 
 	sun.shadow_enabled = level > 0
+	sun.directional_shadow_max_distance = [0.0,23.0,36.0,42.0][level]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if level < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 func terrain_shadows(chunk: Node3D) -> void:
@@ -185,13 +189,14 @@ func spawn(id: String) -> void:
 	if obj.kind != "camp":
 		node.rotation.y = obj.style * TAU
 		node.scale = Vector3.ONE * ((0.49 if obj.kind=="stone" else 1.0) if loose else (0.85 + 0.3 * obj.style))
+	if not loose and obj.kind in ["tree","camp","stone"]:
+		occlusion.bind(node)
 	chunks[cell].add_child(node)
 	models[id] = node
 	if climate and obj.kind == "camp":
 		register_lights(node)
 
 func remove_model(id: String) -> void:
-	shrunk.erase(id)
 	if models.has(id):
 		models[id].queue_free()
 	models.erase(id)
@@ -210,6 +215,8 @@ func budget_lights() -> void:
 	local_lights.sort_custom(func(a: OmniLight3D,b: OmniLight3D) -> bool:
 		return a.global_position.distance_squared_to(focus) < b.global_position.distance_squared_to(focus))
 	var limit := int(VLQuality.get_setting("max_lights"))
+	if OS.has_feature("android"):
+		limit = mini(4,limit)
 	for i in local_lights.size():
 		var lamp := local_lights[i]
 		var active := i < limit and lamp.global_position.distance_squared_to(focus) < 324
@@ -233,8 +240,45 @@ func lighting() -> void:
 	sky.ambient_light_color = Color("778bde").lerp(Color("d2eaff"), light)
 	sky.ambient_light_energy = lerpf(0.42, 0.49, light)
 
+var bundles := {}
+var loot_anchor := Vector2.INF
+var loot_count := -1
+var loot_serial := -1
+
+func sync_loot() -> void:
+	var loot := game.encounter.loot
+	if loot_count==loot.sources.size() and loot_serial==loot.serial and loot_anchor.distance_squared_to(game.position)<4:
+		return
+	loot_count = loot.sources.size()
+	loot_serial = loot.serial
+	loot_anchor = game.position
+	for id: String in bundles.keys():
+		if not id in loot.sources or loot_anchor.distance_to(loot.sources[id].at)>18:
+			bundles[id].queue_free()
+			bundles.erase(id)
+	for id: String in loot.sources:
+		var drop: Dictionary = loot.sources[id]
+		if id in bundles or loot_anchor.distance_to(drop.at)>18:
+			continue
+		var node := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("c65a44") if "meat" in drop.items else (Color("ce9652") if "wood" in drop.items else Color("afbbc9"))
+		box.size = Vector3(0.6,0.3,0.4)
+		box.material = mat
+		node.mesh = box
+		node.position = game.island.point(drop.at)+Vector3.UP*0.2
+		add_child(node)
+		bundles[id] = node
+		var tie := MeshInstance3D.new()
+		var strap := BoxMesh.new()
+		strap.size = Vector3(0.08,0.32,0.42)
+		tie.mesh = strap
+		node.add_child(tie)
+
 func update_view(delta: float, moving: bool) -> void:
 	stream()
+	sync_loot()
 	if climate and (seen_revision != game.site.revision or seen_garden != game.garden.revision):
 		clear_plants()
 	sync_site()
@@ -249,6 +293,7 @@ func update_view(delta: float, moving: bool) -> void:
 	var pos := game.island.point(game.position)
 	if hero is CLHeroRoot:
 		traveler.move(pos,game.direction,delta,moving)
+		traveler.hold(game.hand,game.workshop.grade(game.hand))
 	else:
 		if moving:
 			stride += delta * 14
@@ -260,38 +305,14 @@ func update_view(delta: float, moving: bool) -> void:
 	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
 		return
 	last_cell = game.position
-	for node: Node3D in structures.get_children():
-		var offset := (Vector2(node.position.x,node.position.z) - game.position).rotated(PI/4)
-		var depth := offset.y - (node.position.y - pos.y) * 1.21
-		if node.has_meta("roof"):
-			node.visible = not (absf(offset.x) < 1.6 and depth > -1.5 and depth < 5.1)
-		elif node.has_meta("wall"):
-			node.scale.y = 0.24 if absf(offset.x) < 1.18 and offset.y > 0 and depth < 3.1 else 1.0
 	if climate:
 		VLMaterials.set_grass_interactor(pos,0.65)
 		var limit := float(VLQuality.get_setting("grass_distance"))
 		VLMaterials.set_grass_fade(pos,limit * 0.8,limit)
 	var id := game.nearest()
-	target.visible = models.has(id)
+	target.visible = not ghost and models.has(id) and game.hand in ["axe","pick","fists"] and (not game.guide.active or game.guide.step in ["pickup","gravel","chop","mine"])
 	if target.visible:
 		target.position = models[id].position + Vector3.UP * 0.17
-	# Camera looks down the XZ diagonal. Project height into horizontal depth.
-	var next := {}
-	for key: String in game.island.nearby(game.position, 7.5):
-		if not models.has(key):
-			continue
-		var obj := game.island.objects[key]
-		var offset: Vector2 = (obj.at - game.position).rotated(PI / 4)
-		var depth := offset.y - (models[key].position.y - pos.y) * 1.21
-		var width := 1.65 if obj.kind == "tree" else (1.2 if obj.kind == "camp" else 0.75)
-		var reach := 5.35 if obj.kind == "tree" else (2.8 if obj.kind == "camp" else 1.25)
-		if absf(offset.x) < width and offset.y > 0.05 and depth < reach and depth > -1.0:
-			next[key] = shrunk.get(key,models[key].scale)
-			models[key].scale = Vector3.ONE * 0.25
-	for key: String in shrunk:
-		if models.has(key) and not next.has(key):
-			models[key].scale = shrunk[key]
-	shrunk = next
 
 func stream() -> void:
 	var rect := get_viewport().get_visible_rect().size
@@ -317,7 +338,6 @@ func stream() -> void:
 			if maxf(d.x,d.y) > radius + Island.SIDE / 2.0 + 2:
 				for id: String in game.island.regions.get(cell,{}):
 					models.erase(id)
-					shrunk.erase(id)
 				var old := chunks[cell]
 				remove_child(old)
 				old.queue_free()
@@ -379,13 +399,14 @@ func sync_site() -> void:
 	for part in game.site.parts:
 		if not chunks.has(game.island.chunk_at(part.at)):
 			continue
-		var model := visual("door_open" if part.open else part.kind, 0)
+		var shape: String = "door_open" if part.open else part.kind
+		if shape=="fire" and not part.lit:
+			shape = "cold_fire"
+		var model := visual(shape, 0)
 		model.position = game.island.point(part.at)
 		model.rotation.y = part.turn * PI/2
-		if part.kind == "roof":
-			model.set_meta("roof", true)
-		if part.kind in ["wall","window","door","fence","bench","chest"]:
-			model.set_meta("wall",true)
+		if part.kind in ["roof","wall","window","door","fence","bench","chest","forge","furnace"]:
+			occlusion.bind(model,part.kind=="roof")
 		structures.add_child(model)
 		if climate and part.kind == "fire":
 			register_lights(model)
@@ -413,6 +434,8 @@ func tint_preview(node: Node) -> void:
 			tint_preview(child)
 
 func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:
+	if kind:
+		target.hide()
 	if ghost_type != kind:
 		if ghost:
 			ghost.queue_free()
@@ -420,13 +443,13 @@ func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:
 		if kind == "":
 			ghost = null
 			return
-		ghost = visual(kind, 0)
+		ghost = visual("cold_fire" if kind=="fire" else kind, 0)
 		tint_preview(ghost)
 		add_child(ghost)
 	if ghost:
 		ghost.position = game.island.point(p) + Vector3.UP * 0.06
 		ghost.rotation.y = turn * PI / 2
-		preview_mat.albedo_color = Color("5cffe2bc") if valid else Color("ff6049c9")
+		preview_mat.albedo_color = Color("53f488b5") if valid else Color("ff6049c9")
 
 func sync_garden() -> void:
 	if seen_garden == game.garden.revision:

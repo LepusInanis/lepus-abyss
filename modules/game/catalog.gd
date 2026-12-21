@@ -11,25 +11,48 @@ const ITEMS := {
 	"quartz":"Кварц", "resin":"Смола", "shell":"Ракушка",
 	"bait":"Наживка","meat":"Дичь"
 }
+const GEAR := {"tools":"Инструменты","weapons":"Оружие","armor":"Броня","shields":"Щиты","bags":"Сумки"}
+
+static func gear_group(id: String) -> String:
+	if id in TOOLS:
+		return "tools"
+	if id=="shield":
+		return "shields"
+	if id in Arsenal.LIFE:
+		return "weapons"
+	return ""
+
 const TOOLS := {"axe":"Топор", "pick":"Кирка", "spade":"Лопата", "hoe":"Мотыга", "rod":"Удочка"}
 # Material determines lifetime and yield bonus.
 const Balance := preload("res://modules/game/balance.gd")
 const GRADES := Balance.GRADES
-const STATIONS := {"hand":"Вручную", "bench":"У верстака", "fire":"У костра или лагеря"}
+# Keys match settlement part IDs. The journal and field actions share this catalogue.
+const STATIONS := {
+	"hand":{"title":"Ручное создание","at":"Вручную","verb":"Создать","missing":"","purpose":"Первые инструменты, шнур и простые наживки."},
+	"fire":{"title":"Кулинария","at":"У горящего костра","verb":"Приготовить","missing":"Нужен горящий костёр рядом","purpose":"Обогрев и готовка. Добавьте дрова и разожгите."},
+	"forge":{"title":"Кузнечное дело","at":"У кузницы","verb":"Изготовить","missing":"Подойдите к кузнице","purpose":"Оружие, щит и усиленные инструменты III."},
+	"bench":{"title":"Деревообработка","at":"У верстака","verb":"Изготовить","missing":"Подойдите к верстаку","purpose":"Брус, детали и инструменты II с каменной насадкой."},
+	"furnace":{"title":"Переплавка","at":"У печи","verb":"Переплавить","missing":"Подойдите к печи","purpose":"Переплавка кварца в стеклянные приманки."}
+}
+const TOOL_STATIONS := ["hand","bench","forge"]
 # Inputs, production station, output stack, quantity.
 const RECIPES := Balance.RECIPES
 
 static func recipes() -> Dictionary:
-	var result := RECIPES.duplicate(true)
-	for fish: String in preload("res://modules/game/angling.gd").SPECIES:
-		result["soup_" + fish] = [{fish:1},"fire","supper",2 if fish == "moonfish" else 1]
+	# Keep basic tools first in material links, weapons first at the forge.
+	var result := {}
+	var advanced := {}
 	for grade in GRADES.size():
+		var target := advanced if TOOL_STATIONS[grade]=="forge" else result
 		for tool: String in TOOLS:
 			var cost: Dictionary = GRADES[grade].extra.duplicate()
 			cost["wood"] = 1
 			var key := tool + str(grade)
-			result[key] = [cost,"bench" if grade == 2 else "hand",tool,1,grade]
-	for key: String in Arsenal.WEAPONS:
-		if key!="fists":
-			result[key] = [Arsenal.WEAPONS[key].materials,"hand",key,1]
+			target[key] = [cost,TOOL_STATIONS[grade],tool,1,grade]
+	for weapon: String in Arsenal.LIFE:
+		result[weapon] = [Arsenal.WEAPONS[weapon].materials,"forge",weapon,1]
+	result.merge(advanced)
+	result.merge(RECIPES.duplicate(true))
+	for fish: String in preload("res://modules/game/angling.gd").SPECIES:
+		result["soup_" + fish] = [{fish:1},"fire","supper",2 if fish == "moonfish" else 1]
 	return result

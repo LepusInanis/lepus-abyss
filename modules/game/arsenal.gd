@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Strike time includes wind-up. Stamina cost and mass also affect defensive play.
+const LIFE := {"club":28,"dagger":44,"sword":60,"spear":42,"battleaxe":52,"maul":56,"bow":44,"shield":64}
 const WEAPONS := {
 	"fists":{"name":"Кулаки","period":0.69,"reach":1.16,"damage":1,"cost":15,"kg":0.0,"style":"Ближний бой. Против волка и кабана бьют только после защиты.","materials":{}},
 	"club":{"name":"Дубина","period":0.95,"reach":1.85,"damage":1,"cost":10,"kg":1.2,"style":"Простой взмах. После блока наносит двойной урон.","materials":{"wood":1}},

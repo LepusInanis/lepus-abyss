@@ -13,17 +13,21 @@ var current := ""
 
 func help_key(where: String, kind: String) -> String:
 	match where:
-		"break","rest": return "survival"
+		"break": return "survival" if page in ["stats","effects"] else "hero"
+		"rest": return "survival"
 		"fish": return "cast"
+		"fire": return "build/fire"
 		"place": return "build/"+kind
 		"pack":
 			match page:
-				"build": return "build/"+selected
+				"build": return "tool/hoe" if selected=="hoe" else "build/"+selected
 				"craft": return "recipe/"+selected
 				"farm": return "plant/"+selected
 				"fish": return "cast" if selected=="cast" else "fish/"+selected
 				"skills": return "skill/"+selected
-				"pack":
+				"gear","pack":
+					if page=="gear" and not selected:
+						return "equipment"
 					if selected in Journey.Data.Arsenal.WEAPONS:
 						return "arms/"+selected
 					if selected in Journey.Data.TOOLS:

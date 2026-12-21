@@ -23,7 +23,7 @@ func run() -> void:
 	var app := Main.new()
 	app.slot = Main.SaveSlot.new("user://fight-%08x.json"%randi())
 	root.add_child(app)
-	var g := Main.Journey.new("Лагуна")
+	var g := Main.Journey.new("Лагуна",2)
 	app.start(g)
 	app.set_physics_process(false)
 	var c := g.encounter
@@ -59,7 +59,22 @@ func run() -> void:
 	check(v.health==88,"receive damage")
 	check(c.strike(e,g.site,g.position,v)=="","second strike")
 	c.advance(0.3,e,g.site,g.position,v,g.inventory)
-	check(boar.health==1 and not g.inventory.has("meat"),"spam cannot finish a boar")
+	check(boar.absent>0 and c.remaining("sword")==58,"armed finisher without forced counter")
+	boar.absent = 0
+	boar.health = 1
+	boar.alarm = 5
+	var drop := g.drop_near()
+	check(drop!="" and not g.inventory.has("meat"),"manual loot")
+	g.inventory.meat = 100000
+	check(g.pickup(drop)!="" and g.drop_near()==drop,"full bag")
+	g.inventory.erase("meat")
+	var saved := Main.SaveSlot.new().decode_text(Main.SaveSlot.serialize(g))
+	check(saved and saved.drop_near()==drop and saved.pickup(drop)=="" and saved.pickup(drop)!="","restore and take once")
+	g.position = Vector2(-5,0)
+	check(g.pickup(drop)!="","no distant loot")
+	g.position = Vector2.ZERO
+	check(g.pickup(drop)=="" and g.inventory.meat==1,"manually take")
+	g.inventory.erase("meat")
 	c.advance(2.1,e,g.site,g.position,v,g.inventory)
 	c.advance(0.51,e,g.site,g.position,v,g.inventory)
 	app.refresh_hud()
@@ -68,13 +83,16 @@ func run() -> void:
 	check(c.opening>0 and v.health==86,"timed block")
 	check(c.strike(e,g.site,g.position,v)=="","counter")
 	c.advance(0.3,e,g.site,g.position,v,g.inventory)
-	check(g.inventory.get("meat",0)==1 and boar.absent>0,"loot with respawn timer")
+	check(g.pickup(g.drop_near())=="" and g.inventory.get("meat",0)==1 and boar.absent>0,"loot with respawn timer")
 	var slot := Main.SaveSlot.new()
 	var restored := slot.decode_text(Main.SaveSlot.serialize(g))
 	check(restored and restored.encounter.mode==1 and restored.ecology.animals[16].absent>0 and restored.vitals.health==86 and restored.encounter.weapon=='sword',"persist result")
 	g.inventory.wood = 3
 	g.inventory.stone = 1
 	g.build()
+	g.site.add("fire",Vector2(-1,1),0)
+	g.tend("fuel")
+	g.tend("light")
 	check(g.craft("game_stew")=="" and g.inventory.stew==1,"cook game")
 	check(not c.clear_path(e,g.site,g.position,g.camps[0]),"camp blocks strikes")
 	boar.absent = 0
@@ -85,6 +103,10 @@ func run() -> void:
 	app.command("break/hunt")
 	app.command("resume")
 	check(c.mode==1 and app.ui.dodge.visible,"hunt locked")
+	g.inventory.wood = 20
+	check(g.craft("club")!="" and g.inventory.wood==20,"weapons need a forge")
+	g.inventory.stone = 8
+	check(g.site.place(g.island,g.position,g.inventory,"forge",Vector2(0,-1),0)=="","place forge")
 	for key: String in g.Data.Arsenal.WEAPONS:
 		g.inventory.wood = 20
 		g.inventory.stone = 20
@@ -101,6 +123,29 @@ func run() -> void:
 		check(c.target==boar.id and c.recovery>0 and v.stamina<100,"action "+key)
 		c.advance(1.8,e,g.site,g.position,v,g.inventory)
 		check(boar.health>=1 and (key!="fists" or boar.health==3),"no free kill "+key)
+	c.cancel()
+	c.recovery = 0
+	c.grace = 0
+	boar.pos = Vector2.RIGHT
+	boar.absent = 0
+	boar.health = 3
+	check(c.strike(e,g.site,g.position,v,Vector2.LEFT)!="" and c.target<0,"facing")
+	var before := c.remaining("shield")
+	c.warning = boar.id
+	c.countdown = 0.1
+	check(c.block(v),"raise shield")
+	c.advance(0.11,e,g.site,g.position,v,g.inventory)
+	check(c.remaining("shield")==before-1,"wear only on contact")
+	c.warning = boar.id
+	c.countdown = 0
+	c.grace = 0
+	v.health = 1
+	app._physics_process(0.1)
+	check(v.health==0 and app.screen=="death","fatal attack")
+	var copy := app.slot.read_game()
+	check(copy and copy.encounter.remaining("shield")==before-1,"persist shield wear")
+	app.command("respawn")
+	check(app.screen=="play" and g.inventory.shield>0 and g.position.distance_to(boar.pos)>=6,"respawn outside pack")
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+suffix)
 	print("%d encounter checks, %d failures" % [checks,failures])

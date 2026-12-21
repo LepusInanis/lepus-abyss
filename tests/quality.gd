@@ -29,7 +29,7 @@ func drag(pos: Vector2) -> void:
 	root.push_input(event,true)
 
 func run() -> void:
-	var g := Journey.new("Гранит")
+	var g := Journey.new("Гранит",2)
 	var save := Save.new("user://quality-%08x.json"%randi())
 	g.vitals.mode = 2
 	g.encounter.mode = 1
@@ -54,14 +54,19 @@ func run() -> void:
 	app.command("break/mode")
 	app.command("break/hunt")
 	check(g.vitals.mode==2 and g.encounter.mode==1,"immutable")
-	app.back()
 	app.command("zoom_in")
+	app.scene.traveler.tick(5,false)
+	app._physics_process(2.5)
+	app.command("lesson/go")
 	check(g.guide.step=="move","sequence")
 	Input.action_press("south")
 	for i in 10:
 		app._physics_process(0.05)
 	Input.action_release("south")
 	check(g.guide.step=="zoom","walk")
+	app.scene.traveler.tick(5,false)
+	app._physics_process(2.5)
+	app.command("lesson/go")
 	app.command("zoom_in")
 	check(g.guide.step=="pickup","zoom")
 	app.command("lesson/start")
@@ -69,9 +74,19 @@ func run() -> void:
 	check(not g.guide.active and save.read_game().guide.step=="pickup","pause persists")
 	app.command("lesson/start")
 	app.command("lesson/continue")
+	app.scene.traveler.tick(5,false)
+	app._physics_process(2.5)
+	app.command("lesson/go")
 	g.position = Vector2.ZERO
 	app.command("collect")
-	check(g.inventory.wood==2 and g.guide.step=="pack","pickup")
+	check(g.inventory.wood==2 and g.guide.step=="gravel","pickup")
+	app.scene.traveler.tick(5,false)
+	app._physics_process(2.5)
+	app.command("lesson/go")
+	app.command("collect")
+	app.scene.traveler.tick(5,false)
+	app._physics_process(2.5)
+	app.command("lesson/go")
 	app.command("pack")
 	app.command("tab/craft")
 	await process_frame
@@ -94,10 +109,17 @@ func run() -> void:
 	check(g.position==Vector2.ZERO,"modal blocks movement")
 	app.command("pick/axe0")
 	app.command("craft")
-	check(g.guide.step=="extract" and save.read_game().guide.step=="extract","real craft")
+	check(g.guide.step=="hand_axe" and save.read_game().guide.step=="hand_axe","real craft")
+	app.scene.traveler.tick(5,false)
+	app._physics_process(2.5)
+	app.command("lesson/go")
 	app.command("resume")
+	app.command("hand/axe")
+	app.scene.traveler.tick(5,false)
+	app._physics_process(2.5)
+	app.command("lesson/go")
 	app.command("collect")
-	check(g.guide.step=="extract","wrong resource")
+	check(g.guide.step=="chop","wrong resource")
 	var tree := ""
 	for id in g.island.objects:
 		var obj := g.island.objects[id]
@@ -111,14 +133,19 @@ func run() -> void:
 	app.command("collect")
 	check(g.work.get(tree)==3 and g.skills.xp.logging==0,"partial work")
 	app.command("collect")
-	check(g.work[tree]==3 and g.workshop.tools.axe.left==7,"cooldown")
+	check(g.work[tree]==3 and g.workshop.tools.axe.left==39,"cooldown")
 	var copy := save.decode_text(Save.serialize(g))
 	check(copy!=null and copy.work==g.work,"partial work persists")
 	for i in 3:
 		g.advance_time(1,false)
 		app.command("collect")
-	check(g.inventory.wood==3 and g.guide.step=="build" and g.skills.xp.logging==3,"yield once")
+	app.scene.traveler.tick(5,false)
+	app._physics_process(2.5)
+	app.command("lesson/go")
+	app.command("nearby")
+	check(g.inventory.wood==5 and g.guide.step=="pick" and g.skills.xp.logging==3,"yield once")
 	g.guide.step = "animal"
+	g.guide.explaining = false
 	g.guide.event("animal",0,0)
 	check(not g.guide.active and g.guide.step=="","optional lessons skipped")
 	app.command("lesson/replay")

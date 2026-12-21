@@ -35,7 +35,7 @@ func run() -> void:
 	quit(1 if errors else 0)
 
 func buildings() -> void:
-	var game := Journey.new("Дом")
+	var game := Journey.new("Дом",2)
 	game.gather()
 	game.gather()
 	var s := game.site
@@ -67,33 +67,36 @@ func buildings() -> void:
 	check(Site.align("fire", Vector2(0.5,1), 0, true).x == 0.5, "free prop")
 
 func crafting() -> void:
-	var g := Journey.new("Кедр")
+	var g := Journey.new("Кедр",2)
 	g.inventory.wood = 25
 	g.inventory.stone = 8
 	check(g.craft("board") != "" and g.inventory.wood == 25, "bench required")
 	g.site.add("bench", Vector2(-1,1), 0)
 	check(g.craft("board") == "" and g.inventory.board == 2, "saw boards")
 	check(g.craft("axe0") == "" and g.craft("axe0") != "", "prevent waste")
+	check(g.craft("axe2") != "" and g.inventory.board==2,"forge required even beside bench")
+	g.site.add("forge", Vector2(1,1), 0)
 	check(g.craft("axe2") == "" and g.craft("axe1") != "", "upgrade only")
 	var start: int = g.inventory.wood
 	g.gather()
-	check(g.inventory.wood == start + 2 and g.workshop.tools.axe.left == 36, "pickup saves wear")
+	check(g.inventory.wood == start + 2 and g.workshop.tools.axe.left == 144, "pickup saves wear")
 	for tool: String in ["rod", "hoe", "pick", "spade"]:
 		check(g.craft(tool + "0") == "", tool)
 	var loaded := roundtrip(g)
 	if loaded:
 		check(loaded.workshop.tools == g.workshop.tools, "tools persisted")
-	for i in 8:
+	for i in 40:
 		g.workshop.wear("pick")
 	check(g.workshop.grade("pick") < 0, "tool breaks")
 
 func farming() -> void:
 	for crop: String in Journey.Garden.CROPS:
-		var g := Journey.new("Роса")
+		var g := Journey.new("Роса",2)
 		g.gather()
 		check(g.farm("till",crop) != "", "hoe required")
 		g.craft("hoe0")
 		g.craft("spade0")
+		g.equip("hoe")
 		check(g.farm("till",crop) == "" and g.farm("sow",crop) == "", "plant " + crop)
 		check(g.garden.conflict("base",Vector2.ZERO,0), "plot blocks construction")
 		check(g.farm("sow",crop) != "" and g.farm("harvest",crop) != "", "no double planting or early harvest")
@@ -109,12 +112,14 @@ func farming() -> void:
 				g.farm("water",crop)
 			g.garden.advance(1,0.5,g.island)
 		check(g.farm("harvest",crop) == "" and g.inventory[crop] == 2 and g.garden.seeds[crop] == 4, "harvest " + crop)
+		g.equip("spade")
 		check(g.farm("dig",crop) == "" and g.garden.plots.is_empty(), "dig empty plot")
 
 func fishing() -> void:
-	var g := Journey.new("Сеть")
+	var g := Journey.new("Сеть",2)
 	g.inventory.wood = 2
 	g.craft("rod0")
+	g.equip("rod")
 	g.inventory.bait = 1
 	g.position = Vector2(-7,0)
 	check(g.cast(true) != "" and g.inventory.bait == 1, "no cast inland")
@@ -135,20 +140,23 @@ func fishing() -> void:
 	check(g.craft("soup_" + species) != "", "fire required")
 	g.position = Vector2.ZERO
 	g.site.add("fire", Vector2(1,1), 0)
+	g.inventory.wood = 1
+	g.tend("fuel")
+	g.tend("light")
 	check(g.craft("soup_" + species) == "" and g.inventory.supper > 0, "cook catch")
 	var loaded := roundtrip(g)
 	if loaded:
 		check(loaded.line.casts == 2 and loaded.inventory.supper == g.inventory.supper, "catch persisted")
 
 func skills() -> void:
-	var g := Journey.new("Рубеж")
+	var g := Journey.new("Рубеж",2)
 	g.gather()
 	g.gather()
 	check(g.skills.xp.logging == 0 and g.skills.xp.mining == 0, "no pickup XP")
 	g.inventory.wood = 20
-	g.construct("wall",Vector2.DOWN,0)
+	g.construct("fence",Vector2.DOWN,0)
 	g.site.dismantle(0,g.inventory)
-	g.construct("wall",Vector2.DOWN,0)
+	g.construct("fence",Vector2.DOWN,0)
 	check(g.skills.xp.building == 5, "no rebuild XP")
 	g.skills.explore(Vector2.ZERO)
 	g.skills.explore(Vector2.ONE)
@@ -163,9 +171,9 @@ func skills() -> void:
 		check(loaded.skills.encode() == g.skills.encode(), "persistent mastery")
 
 func expansion() -> void:
-	var g := Journey.new("Даль")
+	var g := Journey.new("Даль",2)
 	var world := g.island
-	var other := Journey.Island.new(world.key)
+	var other := Journey.Island.new(world.key,2)
 	for x in range(3,-5,-1):
 		for z in range(3,-5,-1):
 			other.generate_chunk(Vector2i(x,z))
@@ -182,6 +190,11 @@ func expansion() -> void:
 				g.position = Vector2(x,z)
 				if g.nearest() != "": break
 		if g.position.x > 24 and g.nearest() != "": break
+	g.inventory.wood = 2
+	g.craft("axe0")
+	g.craft("pick0")
+	if g.nearest():
+		g.equip(g.required(g.nearest()))
 	var id := g.gather()
 	for i in 18:
 		if id: break

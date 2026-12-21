@@ -27,29 +27,29 @@ func cost(data: Dictionary) -> String:
 	return ", ".join(parts)
 
 func _init(g: Journey) -> void:
-	add("controls","Управление","Передвижение","Левый круг или WASD — движение. Мышью удерживайте левую кнопку. Масштаб меняют +, − и колесо. Рюкзак открывает I, привал — H. Проведите по списку для прокрутки.","explore",["pickup","combat"])
-	add("pickup","Управление","Добыча","Топор на экране, E или правая кнопка. Ветки и галька подбираются сразу. Шкала показывает работу над деревом или залежью. Обычный объект требует %d ед. работы, большой — %d. Инструменты применяются автоматически."%[g.Balance.WORK[1],g.Balance.WORK[2]],"axe",["tool/axe","tool/pick"])
-	add("combat","Управление","Бой и защита","J — удар, K — блок, Shift — уклон. На экране доступны те же действия. Перед атакой зверя защититесь и ответьте в течение 3 с. Без этого волка и кабана не победить. Охота доступна только по правилам мира.","shield",["arms/shield","animal/boar"])
+	add("hero","Управление","Вкладки героя","Сердце или H открывает героя. На вкладке «Статы» можно восстановить силы. В «Навыках» видны опыт и бонусы от практики, в «Эффектах» — действующие усиления. «Статистика» показывает результаты в этом мире. Таланты пока в разработке.","explore",["survival","skill/craft","equipment"])
+	add("equipment","Управление","Снаряжение","Откройте рюкзак → Снаряжение. Выберите категорию, затем предмет. Нажмите «Экипировать» или «На панель». Чтобы освободить руки, коснитесь предмета повторно на панели. Броня и сумки пока в разработке.","shield",["combat","tool/axe"])
+	add("controls","Управление","Передвижение","Круг или WASD — движение. Мышью удерживайте левую кнопку. Масштаб меняют +, − и колесо. Рюкзак открывает I, героя — H. 1–5 берут или убирают предмет. Рюкзак → предмет → На панель для назначения или очистки. Перетащите значок на соседний для обмена. Tab открывает рюкзак, G меняет семена. Проведите по списку для прокрутки.","explore",["pickup","combat"])
+	add("pickup","Управление","Добыча","Кнопка действия внизу, E или правая кнопка. Ветки и гальку подбирайте вручную. После рубки, добычи камня или охоты подойдите к свёртку и нажмите «Подобрать» или F. Шкала показывает работу над деревом или залежью. Обычный объект требует %d ед. работы, большой — %d. Экипируйте топор для дерева и кирку для камня. Руками собирайте только мелкие находки."%[g.Balance.WORK[1],g.Balance.WORK[2]],"axe",["tool/axe","tool/pick"])
+	add("combat","Управление","Бой и защита","J — удар, K — блок, Shift — уклон. На экране доступны те же действия. Перед атакой зверя защититесь и ответьте в течение 3 с. Для удара повернитесь к цели. Кулаками волка и кабана можно ранить только после защиты. Попадание изнашивает оружие, отражение удара — щит. При нуле здоровья возродитесь без потери вещей. Охота доступна только по правилам мира.","shield",["arms/shield","observe"])
 	add("survival","Выживание","Привал","%s. Вода доступна у берега. Сон требует костра или лагеря. Отдых восстанавливает силы. Укрытие и огонь помогают согреться. Для перекуса нужны овощи, ягоды или готовое блюдо."%g.vitals.MODES[g.vitals.mode],"fire",["build/fire","recipe/stew"])
-	add("camp","Строительство","Лагерь","Кнопка палатки или C. Нужна ровная площадка. Материалы — "+cost(g.COST)+". Рядом можно готовить и спать.","camp",["survival","build/bench"])
+	add("camp","Строительство","Лагерь","Стройка → Лагерь или C. Нужна ровная площадка. Материалы — "+cost(g.COST)+". Можно спать. Для готовки поставьте костёр, добавьте дерево и разожгите огонь.","camp",["survival","build/bench"])
 	add("cast","Рыбалка","Заброс","У берега выберите заброс. Удерживайте и отпускайте «Тянуть» или пробел, чтобы метка оставалась в зелёной полосе. Наживка расширяет зону и повышает шанс редкого улова.","rod",["tool/rod","recipe/bait"])
 	for key: String in g.Data.TOOLS:
 		var tip: String = {"axe":"Ускоряет рубку.","pick":"Разбивает валуны.","rod":"Нужна у воды.","hoe":"Готовит грядку на ровном месте.","spade":"Убирает пустую грядку."}[key]
 		var tiers := PackedStringArray()
 		for grade: Dictionary in g.Data.GRADES:
 			tiers.append("%s — %d применений"%[grade.name,grade.uses])
-		add("tool/"+key,"Инструменты",g.Data.TOOLS[key],tip+" Надевается автоматически.\n"+"\n".join(tiers),key,["recipe/"+key+"0","recipe/"+key+"2"])
+		add("tool/"+key,"Инструменты",g.Data.TOOLS[key],tip+" Выберите в рюкзаке или на панели. Ремонт в рюкзаке стоит "+cost(g.Balance.REPAIR[g.workshop.tools.get(key,{"grade":0}).grade])+".\n"+"\n".join(tiers),key,["recipe/"+key+"0","recipe/"+key+"2"])
 	for key: String in g.workshop.recipes:
 		var r: Array = g.workshop.recipes[key]
 		var links := []
-		var reason := g.workshop.problem(key,g.inventory,g.by_bench(),g.by_fire())
-		if key in g.Data.Arsenal.WEAPONS and not g.encounter.mode:
-			reason = "В этом мире охота отключена"
+		var reason := g.craft_problem(key)
 		for ingredient: String in r[0]:
 			links.append("item/"+ingredient)
 		if r[1]!="hand":
 			links.push_front("build/"+r[1])
-		add("recipe/"+key,"Рецепты",g.workshop.label(key),"Материалы — "+cost(r[0])+".\n"+g.Data.STATIONS[r[1]]+". Изготовление мгновенное.\n"+reason,r[2],links)
+		add("recipe/"+key,"Рецепты",g.workshop.label(key),"Материалы — "+cost(r[0])+".\n"+g.Data.STATIONS[r[1]].title+" · "+g.Data.STATIONS[r[1]].at+". Изготовление мгновенное.\n"+reason,r[2],links)
 	for key: String in g.ITEMS:
 		var links := []
 		var uses := PackedStringArray()
@@ -73,24 +73,28 @@ func _init(g: Journey) -> void:
 	for key: String in g.site.PIECES:
 		var piece: Array = g.site.PIECES[key]
 		var rule := "Сетка 2 м." if key not in g.site.LOOSE else "Можно выключить сетку."
+		if key in ["wall","door","window"]:
+			rule += " Нужен край фундамента."
+		var links := ["item/"+piece[1].keys()[0],"skill/building"]
+		if key in g.Data.STATIONS:
+			rule += " "+g.Data.STATIONS[key].purpose
+			for id: String in g.workshop.recipes:
+				if g.workshop.recipes[id][1]==key:
+					links.append("recipe/"+id)
+		if key=="fire":
+			rule += " Рядом с костром нажмите «Костёр». Одно дерево даёт %d с огня. Разожгите вручную. Тушение сохранит остаток."%g.Balance.FUEL_SECONDS
 		if key=="roof":
 			rule += " Нужны основание и стена."
-		add("build/"+key,"Строительство",piece[0],cost(piece[1])+". "+rule+"\nB открывает стройку. Коснитесь почвы, выберите поворот (R) и подтвердите бирюзовый контур. Демонтаж возвращает половину с округлением вниз.",key,["item/"+piece[1].keys()[0],"skill/building"])
+		add("build/"+key,"Строительство",piece[0],cost(piece[1])+". "+rule+"\nB открывает стройку. Коснитесь почвы, выберите поворот (R) и подтвердите зелёный контур. Демонтаж возвращает половину с округлением вниз.",key,links)
 	for key: String in g.garden.CROPS:
 		var crop: Array = g.garden.CROPS[key]
-		add("plant/"+key,"Растения",g.ITEMS[key],"Базовый срок — %d с. Посадите на грядке, полейте и вернитесь в мир. %s Урожай — 2–3 шт. и 2 семени. Сейчас семян %d."%[crop[0],"Переносит сумерки." if crop[2]<1 else "Предпочитает солнечный свет.",g.garden.seeds[key]],key,["tool/hoe","item/"+key])
+		add("plant/"+key,"Растения",g.ITEMS[key],"Базовый срок — %d с. Возьмите мотыгу. Вскопайте, выберите семена, посадите и полейте на месте. %s Урожай — 2–3 шт. и 2 семени. Сейчас семян %d."%[crop[0],"Переносит сумерки." if crop[2]<1 else "Предпочитает солнечный свет.",g.garden.seeds[key]],key,["tool/hoe","item/"+key])
 	for key: String in g.line.SPECIES:
 		var fish: Array = g.line.SPECIES[key]
 		add("fish/"+key,"Рыбалка",fish[0],"%s · %s\nУдочка и необязательная наживка. Для ухи отнесите рыбу к огню."%[fish[1],g.line.HABITATS[key]],key,["cast","recipe/soup_"+key])
-	var populations := {}
-	for a in g.ecology.animals:
-		if not a.fish and a.absent<=0:
-			populations[a.kind] = populations.get(a.kind,0)+1
-	for key: String in NAMES:
-		var note := "Ночной хищник." if key in g.ecology.PREDATORS else "Активнее днём."
-		if key in ["wolf","boar"]:
-			note += " Поведение — "+g.encounter.MODES[g.encounter.mode]+"."
-		add("animal/"+key,"Животные",NAMES[key],note+" В мире сейчас %d. Наблюдайте с расстояния, при приближении животные меняют поведение."%populations.get(key,0),"animals",["combat","controls"])
+	add("observe","Животные","Полевые заметки","Подойдите к животному на 4 м в открытом месте. Запись появится после наблюдения. Охота не требуется.","animals",["controls"])
+	for key in g.observed:
+		add("animal/"+key,"Животные",NAMES[key],"Источник · личное наблюдение. Вид замечен на острове.","animals",["observe"])
 	for key: String in g.skills.SKILLS:
 		add("skill/"+key,"Навыки",g.skills.SKILLS[key][0],"%s\nУровень %d · опыт %d / %d\n%s"%[g.skills.SKILLS[key][1],g.skills.level(key),g.skills.xp[key],g.skills.next(key),g.skills.benefit(key)],key,["controls","pickup"])
 	for key: String in g.Data.Arsenal.WEAPONS:

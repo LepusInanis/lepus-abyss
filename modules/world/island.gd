@@ -1,7 +1,12 @@
 extends RefCounted
 
 # Retain generator 1 for existing islands. Samples depend only on global coordinates, seed and stream.
-const VERSION := 2
+const VERSION := 3
+const LIMITS := {"tree":155,"stone":49}
+const MIN_SPACE := 2.55
+var prepared := false
+var start_point := Vector2.ZERO
+var planned := false
 var version: int
 var extent: int
 var regions: Dictionary[Vector2i, Dictionary] = {}
@@ -16,7 +21,8 @@ var buckets: Dictionary[Vector2i, Dictionary] = {}
 var heights: Dictionary[Vector2i, float] = {}
 var objects: Dictionary[String, Dictionary] = {}
 
-func _init(world_key: String, generation: int = VERSION) -> void:
+func _init(world_key: String, generation: int = VERSION, clearing: bool=false) -> void:
+	prepared = generation>=3 and clearing
 	version = generation
 	extent = END if version == 1 else 4
 	key = world_key
@@ -46,12 +52,15 @@ func vertex(cell: Vector2i) -> float:
 	var coast := 18.0 + noise(p / 6.0, 1) * 5.0 - d
 	var inlet := p.distance_to(Vector2(12, -5)) - 8.0 + (noise(p / 4.0, 2) - 0.5) * 2.5
 	var ridge := noise(p / 7.0, 3) * 1.9 + noise(p / 3.0, 4) * 0.5
-	if version == 2:
+	if version >= 2:
 		coast += 20.0
 		var highland := smoothstep(11, 26, d) * smoothstep(0.4,0.78,noise(p / 14,18))
 		ridge = ridge * (0.38 + highland) + 3.6 * highland
 	var h := minf(minf(coast, inlet) * 0.32, 0.46 + ridge * smoothstep(2, 14, d))
-	h = lerpf(0.54, h, smoothstep(2.5, 5.0, d))
+	if prepared:
+		h = lerpf(0.54,h,smoothstep(5.0,7.0,d))
+	elif version<3:
+		h = lerpf(0.54, h, smoothstep(2.5, 5.0, d))
 	heights[cell] = snappedf(h, 0.001)
 	return heights[cell]
 
@@ -71,6 +80,9 @@ func point(p: Vector2) -> Vector3:
 	return Vector3(p.x, ground(p), p.y)
 
 func generate_chunk(chunk: Vector2i) -> void:
+	if version>=3:
+		plan_regions()
+		return
 	var start := chunk * SIDE
 	for x in range(start.x, start.x + SIDE, 2):
 		for z in range(start.y, start.y + SIDE, 2):
@@ -93,7 +105,70 @@ func generate_chunk(chunk: Vector2i) -> void:
 							continue
 			insert("%d,%d" % [x, z], kind, p, sample(x, z, 9))
 
+# Plan the finite island once in seed order. Streaming reads the same spatial
+# index regardless of the camera route. Legacy islands retain their original IDs.
+func plan_regions() -> void:
+	if planned:
+		return
+	planned = true
+	if prepared:
+		insert("twig-a","tree",Vector2(-1.65,-0.65),0.05)
+		insert("gravel","stone",Vector2(1.1,-1.7),0.06)
+		insert("twig-b","tree",Vector2(2.9,0.4),0.1)
+		insert("oak","tree",Vector2(-4.4,1.0),0.55)
+		insert("boulder","stone",Vector2(0.2,-4.5),0.51)
+	var counts := {"tree":0,"stone":0}
+	for i in 2900:
+		var p := Vector2(sample(i,0,410)-0.5,sample(i,1,411)-0.5)*84
+		if p.length_squared()>1722 or (prepared and p.length()<8):
+			continue
+		var h := ground(p)
+		if h<0.35:
+			continue
+		var forest := noise(p/10,412)
+		var ridge := noise(p/8,413)
+		var rich := noise(p/5,414)>0.83
+		var stone := h>2.35 or ridge>0.69 or sample(i,2,419)<0.09
+		var kind := "stone" if stone else "tree"
+		var density := (0.53 if ridge>0.64 or h>2.35 else 0.12) if stone else lerpf(0.038,0.73,smoothstep(0.37,0.7,forest))
+		if counts[kind]>=LIMITS[kind] or (not rich and sample(i,2,415)>density):
+			continue
+		if regions.get(chunk_at(p),{}).size()>=11:
+			continue
+		var around := 0
+		var valid := true
+		for id: String in nearby(p,5.5):
+			var d := p.distance_squared_to(objects[id].at)
+			if d<MIN_SPACE*MIN_SPACE:
+				valid = false
+				break
+			around += int(d<30.25)
+		if not valid or around>=(8 if rich else 5):
+			continue
+		var style := sample(i,3,416)
+		insert("r%d"%i,kind,p,maxf(0.76,style) if rich else style)
+		counts[kind] += 1
+	if not prepared:
+		var best := -INF
+		for i in 150:
+			var p := Vector2.RIGHT.rotated(sample(i,4,417)*TAU)*lerpf(6,30,sample(i,4,418))
+			if not clear_at(p,1.4) or ground(p)<0.42:
+				continue
+			var score := 0.0
+			for id: String in nearby(p,12):
+				var obj := objects[id]
+				if obj.kind=="tree" and obj.style<0.18:
+					score = maxf(score,12.0-p.distance_to(obj.at))
+			if score>best:
+				start_point = p
+				best = score
+			if score>=5:
+				break
+
 func populate() -> void:
+	if version>=3:
+		plan_regions()
+		return
 	for x in range(-extent, extent):
 		for z in range(-extent, extent):
 			generate_chunk(Vector2i(x, z))

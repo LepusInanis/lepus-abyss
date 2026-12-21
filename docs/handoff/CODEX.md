@@ -1,3 +1,67 @@
+# Передача dev.3 · PR №10
+
+Игровой коммит 5552722, Android code 8. [Скачать ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876/artifacts/17478386690) · [Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876).
+В codex/android-artifacts коммит 6f84cac обновил workflow, branch.txt и метаданные
+воспроизведения. В restore.py учтены разные отметки времени внутри одного ZIP.
+Идентичность проверена для dev.2 и dev.3. Второй runner проверил опубликованный dev.3.
+SHA-256 APK `f681b15792e932dceaae44b69d1d572e481d0483db5a6fc8f2adf3ac51af9d6d`.
+Далее сверить обратную связь по маршрутам из README и кадрам docs/screenshots/*3.png.
+Архитектурные предложения ведутся отдельно в PR №12.
+
+
+Ветка codex/world-rework-0.4.2. Сначала сверить git status и log. В main.gd, game/{catalog,guide,encyclopedia} и ui/{handbook,living,world_menu,compendium} выделены снаряжение и вкладки героя. Проверены tests/{book,field42,guide42,mobile,survival} в Godot 4.7.2 Linux. Коммит 47200f7.
+
+Далее реализованы рабочие места, модели и проверка доступа. Сверить git show --stat по коммиту «Gate existing recipes». Ключевые файлы main.gd, modules/game/{balance,catalog,crafting,journey,settlement,encyclopedia,guide}, ui/{emblem,handbook,interface,world_menu,compendium}, art/{arms,workshop}, world/expedition, tests/workshops.gd и scripts/test.sh. Изменены также project.godot, export_presets.cfg и scripts/export-android.sh. Номер слота 6 прежний. Старые сборки не знают типов forge/furnace. Приоритет до расширения ассортимента — удобство поиска рецепта, места работы и экипировки. См. [результаты и проверки](../TESTING.md). История предыдущей сборки ниже.
+
+# Передача 0.4.2-dev.2 · TASK-012
+
+PR №10, codex/world-rework-0.4.2. Сверить git status и git log -1.
+Игровые коммиты 34dc72b, 8b7248b, 2c05b81, 60ffc74, 07a878e.
+В 012G изменены main.gd, game/journey, game/encyclopedia, core/save_slot,
+tests/mobile и версия в project.godot, export_presets.cfg, scripts/export-android.sh.
+Слот 6 читает 1–5. Наземные животные и птицы в журнале появляются после
+наблюдения в пределах четырёх метров, видимости камеры и свободной линии.
+Полный бестиарий и физические сумки пока в проекте PR №12.
+Регрессия scripts/test.sh пройдена. Подробности в [TESTING](../TESTING.md).
+Сборка `471f06f`, доставка `b06279d`, [ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50883579422/artifacts/17474296405). Второй runner подтвердил SHA-256 и сертификат. Повторное локальное скачивание через gh получило 403.
+Следующий шаг — пройти сценарии на Pixel и проверить новые материалы Claude.
+Не снимать ограничение Ultra. Ветка Claude и main не затрагиваются.
+
+# Архив 0.4.2-dev · World & Visual Rework
+
+- Ветка codex/world-rework-0.4.2 от 898557d (PR №9). Проверенный код APK — 041644d,
+  сборка с versionCode 6. Ветка доставки codex/android-artifacts на c6438c7.
+  [Запуск GitHub](https://github.com/LepusInanis/lepus-abyss/actions/runs/50828331670)
+  и [скачивание ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50828331670/artifacts/17448438293).
+  Сертификат прежний, проверка на втором runner прошла. SHA-256 самого APK
+  `74e40328336620c4270a3b435d5e70455d88586ba4c6eabae9c6b993c5f271a4`.
+- После git fetch origin переключиться на codex/world-rework-0.4.2, проверить git status
+  и git diff --stat 898557d..HEAD. После 041644d — документация и кадры в docs/screenshots.
+  Локальный прогон начинается с godot --headless --import. Запускать нужные тесты
+  командой godot --headless --script tests/guide42.gd, подставив имя набора из TESTING.md.
+  Не изменять modules/visual_library и modules/character_library.
+- Первый следующий шаг — получить от владельца результаты физической приёмки
+  по [TESTING](../TESTING.md#на-телефоне-владельца), в особенности JSON графики после сбоя.
+  Сопоставить previous_failure, last_frame и current. Проверить устройство, драйвер,
+  повторный запуск, реальный расход памяти и доступность системного сохранения JSON.
+  До этого ограничение Android Ultra оставить. Окончательная причина сбоя неизвестна.
+- Сверить опыт новичка после первой кирки, доступность веток без обучения,
+  видимость героя у палатки и подсказок в узких безопасных областях.
+  Проверить повторное прохождение побочных уроков с уже имеющимися инструментами.
+  Если предмет потерян, нажать задание → «Свободный поиск», добыть или починить,
+  затем Пауза → Обучение → Продолжить. На старом острове новый стартовый набор не создаётся.
+- После согласования графики Claude подключить утверждённые материалы отдельно.
+  Не выпускать финал, не сливать в main. Новое содержимое APK требует следующего
+  versionCode, прежнего закрытого профиля подписи и нового проверенного хеша.
+  Переиспользовать проверенную подпись можно только для идентичного файла.
+  Не публиковать keystore. Инструкция повторной выдачи артефакта в README.
+
+## История и журнал этапов
+
+# 0.4.2-dev · codex/world-rework-0.4.2 от 898557d
+
+Актуальные этапы в конце файла. Только тестовая сборка. Финал после графики Claude и приёмки владельцем.
+
 # Передача 0.4.1 · Gameplay & Quality
 
 - Ветка codex/gameplay-quality-0.4.1 от 482d5ae, целевая codex/living-world-0.4.0.
@@ -122,3 +186,21 @@ PR №1 (a704ff9) и №2 (a6671ff). Упоминание 403 в старом о
 - 010G. Arsenal, Encounter, Traveler, Arms, Inventory, Controls. Оружие, смена экипировки и окно контратаки. 55 encounters, 13 characters, 15 survival. Временные модели и клипы, контракт в ARCHITECTURE.md. Далее — визуальные ячейки, справка и оформление оружия.
 - 010D/F. UI/handbook, emblem, compendium, game/encyclopedia. Проверены mobile 55, layout 41, play 31, quality 22, снимки 1152×648 на Mesa. Статьи и связи создаются из игровых данных. Далее — проверки баланса, обучение, сборка 0.4.1.
 - Версия 0.4.1, code 5, формат 4. Добавлены настройки звука, контраста и чувствительности, уточнены шаги. На Linux прошли balance 65, run 30, play 31, mobile 55, quality 22, encounters 55, visuals 46, survival 15. Локальный APK прошёл проверку подписи v2/v3 и zipalign. Далее — перенос в Actions и проверка архива.
+- 011I. RenderGuard, settings, expedition и меню. Отложено применение, ограничен Ultra Android, откат после незавершённых 15 с игры. Тесты graphics42, visuals 46, play 31. Причина вылета не установлена. Нужен JSON с устройства. Далее — генератор 3.
+- 011A. Island v3, Ecology, Landscape, Journey, SaveSlot v5. 48 seed без обучения, среднее число деревьев 329→132, камней 189→49, стартов 48. В новых мирах 7 мирных животных и 1 территориальное, состав меняется по seed. Генераторы 1/2 сохранены. regions42 и 24 worlds прошли. Реальный темп поиска предстоит измерить. Далее — ручной выбор и износ.
+- 011B/C · Проверены economy42 и worlds. При базовом навыке ремесла инструменты выдержали 10/28/72 обычных дерева. Износ прежних инструментов пересчитывается пропорционально. Пока выбор через рюкзак. Далее — стройка и огонь.
+- 011D/E · site42 проверяет два подтверждения в одном режиме, смену модуля, опору, разбор, готовку, топливо и сохранение. 24 проверки слотов. Старые палатки остаются укрытиями, для готовки нужен отдельный огонь. Привязка стен обязательна для новых стен. Далее — полевые действия и HUD.
+- 011F/H · field42, layout (41), mobile (56). Эмуляция касаний 16:9, 20:9, 4:3, обе руки, панель, посев и урожай. Срок созревания приблизительный при текущей влажности и освещении. Проверка пальцем на Android ещё нужна. Далее — управляемый маршрут обучения.
+- 011G · Проверены 16 шагов guide42 с чтением сохранения, quality 22, mobile 56, play 31, balance 63, run 30, phase 93, book 12, characters 13, survival 15, encounters 55, stability 39. Отдельные уроки проверены частично. Исправлены лишний сброс анимации бега и сходство иконок. Далее — проверка крайних случаев и упаковка 0.4.2-dev.
+- 011I/J · Четыре бюджета и восстановление проверены, 47 визуальных проверок, guide42, 48 seed. Снимки Mesa и анализ в TESTING. Требуется проверка ULTRA на телефоне. Версия для физического тестирования, код 6. Далее — верификация APK и доставка Actions.
+- 011J · APK 0.4.2-dev из 041644d, доставка c6438c7. Успешны экспорт и независимая загрузка Actions 50828331670, SHA-256 и прежний сертификат. На данных APK пройдена миграция v4 → v5. Подробности в TESTING.md. Только dev, без проверки на устройстве. Далее — приёмка механик и диагностики на телефоне, затем утверждённые ресурсы Claude.
+
+- codex/world-rework-0.4.2 · 012A · Убраны нижние пороги HP и обязательный ответный удар с оружием. Слот 6 читает 1–5. Linux encounters 61, survival 18, run 30. Требуется приёмка на Pixel. Файлы — main.gd modules/core/save_slot.gd modules/game/{arsenal,encounter,encyclopedia,journey,vitals}.gd modules/ui/interface.gd tests/{survival,encounters}.gd. Далее — 012B, ручной подбор.
+
+- codex/world-rework-0.4.2 · 012B · Подбор F и касанием, отдельные шаги обучения. Пройдены encounters 66, balance 75, quality 22, guide42, economy42. Действует лимит формата на тип предмета, физические сумки запланированы отдельно. Файлы — main.gd modules/core/save_slot.gd modules/game/{encounter,encyclopedia,guide,journey,loot}.gd modules/game/loot.gd.uid modules/ui/interface.gd modules/world/expedition.gd tests/{balance,encounters,guide42,quality}.gd. Далее — 012C/D, панель и герой.
+
+- codex/world-rework-0.4.2 · 012C/D · Назначение в рюкзаке, обмен перетаскиванием, повторное касание освобождает руки, износ на панели и в сумке. Навыки доступны через сердце с показателями и эффектами. Linux field42, mobile 53, book 12, guide42 прошли. Уровни профессий пока в проекте. Файлы — main.gd modules/core/save_slot.gd modules/game/{encyclopedia,guide,journey}.gd modules/ui/{handbook,interface,living,world_menu}.gd tests/field42.gd. Далее — 012E/F, обучение и камера.
+
+- codex/world-rework-0.4.2 · 012E · Подсказка у края, общий фон, пауза 2,4 с и ожидание анимации. guide42 проверяет 18 шагов, зону экрана и задержку. quality 22, play 31 пройдены. Pixel требует физической проверки. Файлы — main.gd modules/game/guide.gd modules/ui/{handbook,world_menu}.gd tests/{guide42,quality}.gd. Далее — 012F, перекрытия.
+
+- codex/world-rework-0.4.2 · 012F · Контракт bind_field_occlusion(roof), маска силуэта в координатах камеры и раскрытие крыши. 54 visual checks и кадры Low на Mesa. Дизеринг требует проверки на устройстве. Библиотеки не изменены. Файлы — modules/art/occlusion.gd modules/art/occlusion.gd.uid modules/world/expedition.gd tests/visuals.gd. Далее — 012G, регрессия и подписанная доставка.

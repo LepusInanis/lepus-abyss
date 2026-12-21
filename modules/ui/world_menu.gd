@@ -10,7 +10,7 @@ var last_step := "?"
 func lesson(game: Journey) -> void:
 	var card := dialog("Обучение",502)
 	if not game:
-		text(card,"Выберите «Новый мир» и включите\nобучение. Выполняйте по одной задаче\nили исследуйте мир в своём темпе.\n\nКоснитесь подсказки, чтобы сделать\nпаузу или пропустить задание.",Rect2(12,90,440,240),19)
+		text(card,"Выберите «Новый мир» и включите\nобучение. Выполняйте по одной задаче\nс паузой перед каждым действием.\n\nКоснитесь подсказки, чтобы сделать\nпаузу или пропустить задание.",Rect2(12,90,440,240),19)
 		button(card,"Новый мир","new",Rect2(26,342,412,64),true)
 	else:
 		var g := game.guide
@@ -23,13 +23,13 @@ func lesson(game: Journey) -> void:
 			button(card,"Продолжить", "lesson/continue", Rect2(26,195,412,60),true).disabled = not g.step
 			button(card,"Пропустить шаг","lesson/skip",Rect2(26,265,412,60)).disabled = not g.step
 			button(card,"Сначала","lesson/replay",Rect2(26,335,196,60))
-			button(card,"Скрыть","lesson/end",Rect2(242,335,196,60))
+			button(card,"Свободный поиск","lesson/end",Rect2(242,335,196,60)).add_theme_font_size_override("font_size",17)
 	button(card,"Назад","back",Rect2(26,412,412,60))
 
 func guide_hud(game: Journey) -> void:
 	last_step = "?"
 	marked = null
-	task = button(frame,"…","lesson/start",Rect2(-290,156,580,64),false,Vector2(0.5,0))
+	task = button(frame,"…","lesson/start",Rect2(-285,89,570,69),false,Vector2(0.5,0))
 	task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	task.add_theme_font_size_override("font_size",17)
 	task.add_theme_color_override("font_color",GOLD)
@@ -68,7 +68,13 @@ func highlight_action(key: String) -> void:
 
 func refresh_guide(game: Journey) -> void:
 	var g := game.guide
-	task.visible = g.active and not danger.visible
+	task.visible = g.active and not danger.visible and not g.explaining
+	if g.result_left>0:
+		last_step = "?"
+		marker.hide()
+		return
+	if g.active:
+		enemy.hide()
 	if last_step==g.step:
 		return
 	last_step = g.step
@@ -78,6 +84,8 @@ func refresh_guide(game: Journey) -> void:
 		return
 	task.text = g.STEPS[g.step][0]
 	var key: String = g.STEPS[g.step][1]
+	if key.begins_with("hand/") and key.get_slice("/",1) not in slots:
+		key = "pack"
 	if key=="stick":
 		highlight(stick)
 	elif key.begins_with("tab/") or key=="cast/plain":
@@ -87,44 +95,94 @@ func refresh_guide(game: Journey) -> void:
 
 func guide_book(game: Journey) -> void:
 	var g := game.guide
-	if not g.active:
+	if not g.active or g.result_left>0:
 		return
 	marked = null
-	var action: String = g.STEPS[g.step][1]
+	var step := g.step
+	var action := "resume"
 	var need := ""
-	if g.step=="till" and game.workshop.grade("hoe")<0:
-		need = "hoe0"
-	if g.step in ["cast","catch"] and game.workshop.grade("rod")<0:
-		need = "rod0"
-	if g.step=="equip":
-		for id: String in game.inventory:
-			if id in Journey.Data.Arsenal.WEAPONS and game.inventory[id]>0:
-				need = id
-				break
-		if not need:
-			need = "club"
-		elif page=="pack":
-			highlight_action("equip/"+need if selected==need else "pick/"+need)
-			return
+	if step in ["axe","pick"]:
+		if step in game.workshop.tools:
+			action = "pick/"+step if page=="pack" else "tab/pack"
 		else:
-			highlight_action("tab/pack")
-			return
+			need = step+"0"
+	elif step=="equip":
+		need = "club"
+	elif step.begins_with("hand_") and not game.workshop.tools.has(step.trim_prefix("hand_")):
+		need = step.trim_prefix("hand_")+"0"
 	if need:
-		if page=="craft":
-			action = "craft" if selected==need else "pick/"+need
-		else:
+		var station_id: String = game.workshop.recipes[need][1]
+		if step=="equip" and page=="build":
+			action = "preview" if selected=="forge" else "pick/forge"
+		elif step=="equip" and page=="gear" and selected in game.equipment() and selected in Journey.Data.Arsenal.LIFE:
+			action = "equip/"+selected
+		elif page!="craft":
 			action = "tab/craft"
-	elif g.step=="build" and page=="build":
-		action = "preview"
-	elif g.step in ["till","sow","water","harvest"] and page=="farm":
-		action = "farm/"+g.step
-	elif g.step in ["cast","catch"] and page=="fish":
+		elif station!=station_id:
+			action = "station/"+station_id
+		elif step=="equip" and selected in game.equipment() and selected in Journey.Data.Arsenal.LIFE:
+			action = "gear_item/"+selected
+		elif not game.station_ready(station_id):
+			action = "station_build/"+station_id
+		else:
+			action = "craft" if selected==need else "pick/"+need
+	elif step.begins_with("hand_") and step.trim_prefix("hand_") not in game.hotbar:
+		var tool := step.trim_prefix("hand_")
+		action = "equip/"+tool if selected==tool else "pick/"+tool
+	elif step in ["placed_camp","switch","placed_fire"]:
+		var kind := "camp" if step=="placed_camp" else "fire"
+		action = "tab/build" if page!="build" else ("preview" if selected==kind else "pick/"+kind)
+	elif step in ["wear","repair"]:
+		action = "tab/pack" if page!="pack" else "pick/pick"
+		if step=="repair" and selected in game.workshop.tools:
+			action = "repair/"+selected
+	elif step=="skills":
+		action = "hero/skills" if page!="skills" else "pick/logging"
+	elif step in ["cast","catch"] and page=="fish":
 		action = "cast/plain" if selected=="cast" else "pick/cast"
-	elif g.step=="craft" and page=="craft":
-		action = "craft" if selected in ["axe0","pick0","axe1","pick1"] else "pick/axe0"
-	elif action in ["collect","stick","zoom_in","break/open","strike","block","evade",""]:
-		action = "resume"
+	elif step=="recipe":
+		action = "tab/craft" if page!="craft" else "craft"
+		if page=="craft" and not game.station_ready(station):
+			action = "hearth" if station=="fire" and game.site.closest(game.position,["fire"])>=0 else "station_build/"+station
+		elif page=="build":
+			action = "preview"
 	highlight_action(action)
+	if is_instance_valid(marked) and marked.get_parent()==list:
+		list.get_parent().call_deferred("ensure_control_visible",marked)
+
+func explain(game: Journey) -> void:
+	var guide := game.guide
+	# Keep controls in the safe frame, but cover the entire canvas including cutouts.
+	var cover := Control.new()
+	cover.name = "Explanation"
+	frame.add_child(cover)
+	cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color("03182862")
+	shade.mouse_filter = MOUSE_FILTER_IGNORE
+	cover.add_child(shade)
+	var align_shade := func() -> void:
+		shade.global_position = global_position
+		shade.size = size
+	align_shade.call()
+	cover.resized.connect(align_shade)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel",style(DARK,20))
+	var steps: Array = guide.MODULES[guide.section()]
+	var tip := "%d/%d   %s"%[steps.find(guide.step)+1,steps.size(),guide.STEPS[guide.step][0]]
+	var low := false
+	var top := Rect2(frame.global_position+Vector2(frame.size.x/2-295,10),Vector2(590,160))
+	if is_instance_valid(marked) and top.intersects(marked.get_global_rect()):
+		low = true
+	if is_instance_valid(marker) and marker.is_visible_in_tree() and top.intersects(marker.get_global_rect()):
+		low = true
+	place(cover,card,Vector2(0.5,1 if low else 0),Rect2(-295,-170 if low else 10,590,160))
+	var info := text(card,"",Rect2(14,6,562,78),18,CREAM)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.text = tip
+	button(card,"Пропустить","lesson/skip",Rect2(12,88,176,60))
+	button(card,"Скрыть","lesson/end",Rect2(198,88,140,60))
+	button(card,"Выполнить","lesson/go",Rect2(348,88,230,60),true)
 
 func catalogue(worlds: Worlds, index: int, note: String) -> void:
 	var card := dialog("Мои миры",552)
@@ -156,9 +214,12 @@ func catalogue(worlds: Worlds, index: int, note: String) -> void:
 	button(card,"Новый мир","new",Rect2(278,480,248,58))
 	button(card,"Импорт из файла","world/import",Rect2(542,480,310,58),count==0)
 
-func choose_file(saving: bool, callback: Callable) -> Error:
+func choose_file(saving: bool, callback: Callable, report: bool=false) -> Error:
 	var title := "Экспорт мира" if saving else "Импорт мира"
 	var filename := "Lepus-%d.json" % int(Time.get_unix_time_from_system()) if saving else ""
+	if report:
+		title = "Сохранить диагностику"
+		filename = "lepus-graphics-%d.json"%Time.get_unix_time_from_system()
 	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
 		var mode_id := DisplayServer.FILE_DIALOG_MODE_SAVE_FILE if saving else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE
 		return DisplayServer.file_dialog_show(title,"",filename,false,mode_id,PackedStringArray(["*.json"]),callback)

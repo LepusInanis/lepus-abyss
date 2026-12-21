@@ -9,6 +9,7 @@ var root: CLHeroRoot
 var remaining := 0.0
 var fishing := false
 var facing := Vector2.ZERO
+var visible_item := ""
 var last := Vector3.INF
 
 static func appearance(look: Array) -> CLAppearance:
@@ -20,6 +21,8 @@ static func appearance(look: Array) -> CLAppearance:
 	return result
 
 func bind(node: CLHeroRoot) -> void:
+	visible_item = ""
+	attachment = null
 	root = node
 	actor = node.character
 	actor.auto_locomotion = false
@@ -70,7 +73,25 @@ func tick(delta: float, reel: bool) -> void:
 		if remaining <= 0:
 			stop()
 
+func hold(item: String, grade: int) -> void:
+	if fishing or remaining>0 or not actor:
+		return
+	var stamp := item+str(grade)
+	if visible_item==stamp:
+		return
+	if visible_item:
+		stop()
+	visible_item = stamp
+	if grade>=0:
+		actor.equip({"axe":&"axe","pick":&"pickaxe","spade":&"shovel","hoe":&"hoe","rod":&"fishing_rod"}[item],grade)
+	elif item!="fists":
+		attachment = BoneAttachment3D.new()
+		attachment.bone_name = "hand_r"
+		actor.skeleton.add_child(attachment)
+		attachment.add_child(Arms.prop(item))
+
 func stop() -> void:
+	visible_item = ""
 	if is_instance_valid(attachment):
 		attachment.queue_free()
 		attachment = null

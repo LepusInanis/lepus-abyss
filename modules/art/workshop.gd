@@ -53,6 +53,20 @@ static func make(m: Facets, kind: String) -> void:
 			for x: float in [-0.32,0.32]:
 				m.box(Vector3(x,0.4,0),Vector3(0.075,0.69,0.71),METAL)
 			m.box(Vector3(0,0.52,0.35),Vector3(0.15,0.16,0.06),LIGHT)
+		"forge":
+			m.box(Vector3.UP*0.28,Vector3(1.12,0.56,0.68),EDGE)
+			m.box(Vector3.UP*0.58,Vector3(1.22,0.1,0.76),PINE)
+			m.box(Vector3.UP*0.75,Vector3(0.28,0.26,0.3),METAL)
+			m.box(Vector3.UP*0.91,Vector3(0.68,0.16,0.33),METAL.lightened(0.2))
+			m.taper(Vector3(0.32,0.92,0),Vector3(0.58,0.97,0),Vector2(0.1,0.14),Vector2.ZERO,METAL,6)
+			m.box(Vector3(-0.39,0.67,0.2),Vector3(0.12,0.09,0.24),LIGHT)
+		"furnace":
+			for i in 4:
+				m.box(Vector3.UP*(0.115+i*0.23),Vector3(0.89,0.22,0.66),EDGE.lightened(0.08*(i%2)))
+			m.box(Vector3.UP*1.08,Vector3(0.46,0.38,0.42),METAL)
+			m.box(Vector3.UP*1.27,Vector3(0.54,0.08,0.5),EDGE)
+			m.box(Vector3(0,0.44,0.33),Vector3(0.52,0.4,0.04),METAL.darkened(0.6))
+			m.box(Vector3(0,0.32,0.36),Vector3(0.44,0.08,0.02),LIGHT)
 		"bench":
 			for x: float in [-0.49,0.49]:
 				for z: float in [-0.27,0.27]:
@@ -60,8 +74,11 @@ static func make(m: Facets, kind: String) -> void:
 			m.box(Vector3.UP * 0.82, Vector3(1.26,0.16,0.79), PINE)
 			m.box(Vector3(0,0.94,0.18),Vector3(0.64,0.08,0.07),EDGE)
 			m.box(Vector3(0.25,0.98,0.18),Vector3(0.16,0.14,0.32),METAL)
-		"fire":
+		"fire","cold_fire":
 			for i in 9:
 				m.lump(Vector3(cos(i * TAU/9)*0.35,0.09,sin(i * TAU/9)*0.35), Vector3.ONE * 0.14, METAL, 5)
+			if kind=="cold_fire":
+				m.box(Vector3.UP*0.08,Vector3(0.53,0.14,0.27),Color("443932"))
+				return
 			m.taper(Vector3.ZERO, Vector3.UP * 0.78, Vector2.ONE * 0.29, Vector2.ZERO, Color("ff6328"))
 			m.taper(Vector3(0.1,0,0.11),Vector3(0.15,0.5,0.15),Vector2.ONE * 0.2,Vector2.ZERO,LIGHT)

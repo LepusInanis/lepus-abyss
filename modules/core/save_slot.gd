@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 4
+const VERSION := 6
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -17,8 +17,8 @@ static func serialize(game: Journey) -> String:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
-		"version": VERSION, "generator": game.island.version, "seed": game.island.key,
-		"weapon":game.encounter.weapon, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
+		"version": VERSION, "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
+		"observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
@@ -94,7 +94,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != VERSION) or (d.generator != 1 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -109,7 +109,11 @@ func decode_text(data: String) -> Journey:
 		return null
 	if d.version >= 2 and not d.has_all(["parts","tools","garden","casts","meals","skills","uses"]):
 		return null
-	var game := Journey.new(d.seed,int(d.generator))
+	if d.version>=5 and not d.get("clearing") is bool:
+		return null
+	if d.generator==3 and d.version<5:
+		return null
+	var game := Journey.new(d.seed,int(d.generator),d.get("clearing",false) if d.version>=5 else false)
 	if d.version >= 4:
 		if not game.guide.restore(d.get("guide")):
 			return null
@@ -134,7 +138,7 @@ func decode_text(data: String) -> Journey:
 			return null
 		if not game.ecology.restore(d.wildlife):
 			return null
-	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {})):
+	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {}),d.version<5):
 		return null
 	for key: String in d.items:
 		if not Journey.ITEMS.has(key):
@@ -143,6 +147,25 @@ func decode_text(data: String) -> Journey:
 		if not number(count) or count < 0 or count > 100000 or floorf(count) != count:
 			return null
 		game.inventory[key] = int(count)
+	if d.version>=6:
+		var species: Variant = d.get("observed",[])
+		if not species is Array or species.size()>Journey.Ecology.GROUPS.size():
+			return null
+		for kind: Variant in species:
+			if not kind is String or kind in game.observed or kind not in preload("res://modules/game/encyclopedia.gd").NAMES:
+				return null
+			game.observed.append(kind)
+		if not game.encounter.loot.restore(d.get("loot",{"serial":0.0,"rows":{}})):
+			return null
+		if not d.get("durability") is Dictionary:
+			return null
+		for key: String in d.durability:
+			var life: Variant = d.durability[key]
+			if not Journey.Data.Arsenal.LIFE.has(key) or game.inventory.get(key,0)<1:
+				return null
+			if not number(life) or life!=floorf(life) or life<1 or life>Journey.Data.Arsenal.LIFE[key]:
+				return null
+			game.encounter.durability[key] = int(life)
 	for key: String in ["casts","meals"]:
 		var n: Variant = d.get(key,0)
 		if not number(n) or n < 0 or n > 2147483647 or n != floorf(n):
@@ -150,6 +173,17 @@ func decode_text(data: String) -> Journey:
 	if d.version>=4:
 		if not d.get("weapon") is String or (d.weapon!="fists" and not game.equip(d.weapon)):
 			return null
+	if d.version>=6 and d.has("hotbar"):
+		if not d.hotbar is Array or d.hotbar.size()!=Journey.SLOT_COUNT:
+			return null
+		for i in Journey.SLOT_COUNT:
+			var item: Variant = d.hotbar[i]
+			if not item is String or (item!="" and (item in game.hotbar or not game.assign_slot(i,item))):
+				return null
+	else:
+		game.offer_slot(game.hand)
+		for item in game.equipment():
+			game.offer_slot(item)
 	game.line.casts = int(d.get("casts",0))
 	game.meals = int(d.get("meals",0))
 	game.position = Vector2(d.position[0], d.position[1])

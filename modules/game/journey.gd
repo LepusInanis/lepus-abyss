@@ -2,6 +2,7 @@ extends RefCounted
 
 const Mastery := preload("res://modules/game/mastery.gd")
 var guide := preload("res://modules/game/guide.gd").new()
+var observed: Array[String] = []
 var skills := Mastery.new()
 const Angling := preload("res://modules/game/angling.gd")
 var line := Angling.new()
@@ -20,6 +21,11 @@ const COST := Balance.CAMP
 var work := {}
 var recovery := 0.0
 var hit := false
+const SLOT_COUNT := 5
+var hotbar: Array[String] = ["","","","",""]
+var hand := "fists"
+var warning := ""
+var reason := ""
 const RADIUS := 0.29
 const REACH := 2.25
 const Ecology := preload("res://modules/game/ecology.gd")
@@ -37,10 +43,42 @@ var inventory: Dictionary = {"wood": 0, "stone": 0}
 var removed: Array[String] = []
 var camps: Array[Vector2] = []
 
-func _init(world_key: String, version: int = Island.VERSION) -> void:
-	island = Island.new(world_key, version)
+func _init(world_key: String, version: int = Island.VERSION, clearing: bool=false) -> void:
+	island = Island.new(world_key, version, clearing)
 	island.populate()
+	position = island.start_point
 	ecology = Ecology.new(island)
+
+func respawn() -> bool:
+	if vitals.health>0:
+		return false
+	# Search a bounded spiral around spawn, including worlds built over the start.
+	for n in 8192:
+		var point := island.start_point+Vector2.RIGHT.rotated(n*2.399963)*sqrt(n)*0.46
+		if not island.clear_at(point,RADIUS) or site.blocked(point,RADIUS):
+			continue
+		var safe := true
+		for a in ecology.animals:
+			if a.absent<=0 and a.kind in ["wolf","boar"] and point.distance_to(a.pos)<6:
+				safe = false
+				break
+		if not safe:
+			continue
+		position = point
+		var rules := encounter.mode
+		var wear := encounter.durability
+		var loot := encounter.loot
+		var needs := vitals.mode
+		encounter = Encounter.new()
+		encounter.mode = rules
+		encounter.durability = wear
+		encounter.loot = loot
+		encounter.grace = 12
+		vitals = Vitals.new()
+		vitals.mode = needs
+		equip(hand)
+		return true
+	return false
 
 func walk(axis: Vector2, delta: float) -> void:
 	# Camera right (+X, -Z) and down (+X, +Z). Bounded steps prevent tunneling.
@@ -58,15 +96,31 @@ func nearest() -> String:
 	var distance := REACH + skills.effect("explore") * 0.7
 	var radius := distance
 	var result := ""
+	var preferred := false
 	for id in island.nearby(position, radius):
 		var obj := island.objects[id]
 		if obj.kind == "camp":
 			continue
+		if guide.active and guide.step in ["pickup","gravel","chop","mine"]:
+			if not tutorial_target(id,guide.step):
+				continue
 		var d := position.distance_to(obj.at)
-		if d < distance or (is_equal_approx(d, distance) and id < result):
+		if d>radius:
+			continue
+		var matches := required(id)==hand
+		if preferred and not matches:
+			continue
+		if (matches and not preferred) or d<distance or (is_equal_approx(d,distance) and (not result or id<result)):
+			preferred = matches
 			result = id
 			distance = d
 	return result
+
+func tutorial_target(id: String, key: String) -> bool:
+	if key=="pickup" and island.objects.has("twig-a"):
+		return id=="twig-a"
+	var kind := "tree" if key in ["pickup","chop"] else "stone"
+	return island.objects[id].kind==kind and (size_of(id)==0)==(key in ["pickup","gravel"])
 
 func size_of(id: String) -> int:
 	return Balance.size_of(id,island.objects[id].style)
@@ -77,16 +131,50 @@ func power(id: String) -> int:
 	var skill := skills.effect("logging" if tree else "mining")
 	return Balance.POWER[grade+1] + floori(skill*3)
 
+func required(id: String) -> String:
+	if not id or size_of(id)==0:
+		return "fists"
+	return "axe" if island.objects[id].kind=="tree" else "pick"
+
+func hand_name() -> String:
+	if hand=="fists":
+		return "Пустые руки"
+	return Data.TOOLS.get(hand,ITEMS.get(hand,""))
+
+func needs_tool(id: String) -> String:
+	if hand==id and workshop.grade(id)>=0:
+		return ""
+	if workshop.tools.has(id) and workshop.grade(id)<0:
+		return "Сломан инструмент · ремонт в рюкзаке"
+	return "Возьмите в руки · "+str(Data.TOOLS[id])
+
+func drop_near() -> String:
+	var required_item: String = {"take_wood":"wood","take_stone":"stone"}.get(guide.step,"") if guide.active else ""
+	return encounter.loot.nearest(position,REACH+skills.effect("explore")*0.7,required_item)
+
+func pickup(id: String) -> String:
+	return encounter.loot.take(id,position,inventory,REACH+skills.effect("explore")*0.7)
+
 func gather() -> String:
 	hit = false
+	reason = ""
 	var id := nearest()
 	if not id or recovery>0:
 		return ""
+	warning = ""
 	var tree: bool = island.objects[id].kind=="tree"
 	var item := "wood" if tree else "stone"
 	var skill := "logging" if tree else "mining"
 	var tool := "axe" if tree else "pick"
 	var size := size_of(id)
+	var amount: int = 2 if id in ["-2,-2","twig-a"] else Balance.YIELD[size]
+	if not size and inventory[item]+amount>encounter.loot.LIMIT:
+		reason = "Нет места в рюкзаке"
+		return ""
+	if size>0:
+		reason = needs_tool(tool)
+		if reason:
+			return ""
 	hit = true
 	var grade := workshop.grade(tool)
 	if size>0:
@@ -99,17 +187,17 @@ func gather() -> String:
 		work.erase(id)
 		skills.award(skill,Balance.XP[size])
 		if island.sample(removed.size(),0,152)<skills.effect(skill)*Balance.BONUS_CHANCE:
-			inventory[item] += 1
+			amount += 1
 		if meals>0:
 			meals -= 1
-			inventory[item] += 1
+			amount += 1
 		var loot := island.find_at(island.objects[id].at)
-		if loot!="":
-			inventory[loot] = inventory.get(loot,0)+1
-	var amount: int = Balance.YIELD[size]
-	if size and grade<0:
-		amount = 1
-	inventory[item] += 2 if id=="-2,-2" else amount
+		var items := {item:amount}
+		if loot:
+			items[loot] = 1
+		encounter.loot.drop(island.objects[id].at,items)
+	else:
+		inventory[item] += amount
 	removed.append(id)
 	island.erase(id)
 	return id
@@ -142,34 +230,114 @@ func build() -> String:
 			return id
 	return ""
 
-func by_bench() -> bool:
-	return site.closest(position, ["bench"]) >= 0
-
 func by_fire() -> bool:
-	if site.closest(position, ["fire"]) >= 0:
+	for part in site.parts:
+		if part.kind=="fire" and part.lit and part.fuel>0 and position.distance_to(part.at)<=Settlement.INTERACTION_RANGE:
+			return true
+	return false
+
+func tend(action: String) -> String:
+	var index := site.closest(position,["fire"])
+	if index<0:
+		return "Подойдите к костру"
+	var fire := site.parts[index]
+	match action:
+		"fuel":
+			if fire.fuel+Balance.FUEL_SECONDS>Balance.FUEL_MAX:
+				return "Дров достаточно"
+			if inventory.wood<1:
+				return "Нужна древесина"
+			inventory.wood -= 1
+			fire.fuel += Balance.FUEL_SECONDS
+		"light":
+			if fire.fuel<=0 or fire.lit:
+				return "Сначала добавьте дрова"
+			fire.lit = true
+			site.revision += 1
+		"out":
+			if not fire.lit:
+				return "Костёр уже потушен"
+			fire.lit = false
+			site.revision += 1
+		_: return "Нет действия"
+	return ""
+
+func sheltered() -> bool:
+	if by_fire() or site.closest(position, ["camp"]) >= 0:
 		return true
 	for p in camps:
 		if position.distance_to(p) < 2.5:
 			return true
 	return false
 
-func equip(key: String) -> bool:
-	if not encounter.mode or not Data.Arsenal.WEAPONS.has(key):
+func equipment() -> Array[String]:
+	var items: Array[String] = []
+	for key: String in Data.TOOLS:
+		if workshop.tools.has(key):
+			items.append(key)
+	if encounter.mode:
+		for key: String in Data.Arsenal.WEAPONS:
+			if inventory.get(key,0)>0:
+				items.append(key)
+	return items
+
+func assign_slot(index: int, item: String) -> bool:
+	if index<0 or index>=SLOT_COUNT or (item and item not in equipment()):
 		return false
-	if key!="fists" and inventory.get(key,0)<=0:
-		return false
-	if encounter.target>=0 or encounter.guard>0:
-		return false
-	encounter.weapon = key
+	var other := hotbar.find(item) if item else -1
+	if other>=0:
+		hotbar[other] = hotbar[index]
+	hotbar[index] = item
 	return true
 
-func craft(key: String) -> String:
-	if Data.Arsenal.WEAPONS.has(key) and not encounter.mode:
+func offer_slot(key: String) -> void:
+	if key not in hotbar and key in equipment() and "" in hotbar:
+		hotbar[hotbar.find("")] = key
+
+func equip(key: String) -> bool:
+	if encounter.target>=0 or encounter.guard>0 or line.fish!="":
+		return false
+	if key in Data.TOOLS:
+		if workshop.grade(key)<0:
+			return false
+	elif key!="fists" and (not encounter.mode or not Data.Arsenal.WEAPONS.has(key) or inventory.get(key,0)<=0):
+		return false
+	hand = key
+	encounter.weapon = "fists" if key in Data.TOOLS else key
+	return true
+
+func station_ready(id: String) -> bool:
+	if id=="hand":
+		return true
+	if id=="fire":
+		return by_fire()
+	return id in Data.STATIONS and site.closest(position,[id])>=0
+
+func craft_problem(key: String) -> String:
+	if key not in workshop.recipes:
+		return "Рецепт неизвестен"
+	var recipe: Array = workshop.recipes[key]
+	if recipe[2] in Data.Arsenal.LIFE and not encounter.mode:
 		return "В этом мире охота отключена"
-	var reason := workshop.craft(key, inventory, by_bench(), by_fire())
-	if reason == "":
-		skills.award("craft", 3)
-	return reason
+	return workshop.problem(key,inventory,recipe[1] if station_ready(recipe[1]) else "")
+
+func craft(key: String) -> String:
+	var reason := craft_problem(key)
+	if reason:
+		return reason
+	workshop.apply_recipe(key,inventory)
+	offer_slot(workshop.recipes[key][2])
+	skills.award("craft", 3)
+	return ""
+
+func plot_action() -> String:
+	var i := garden.index(position)
+	if i<0:
+		return "till"
+	var plot := garden.plots[i]
+	if not plot.crop:
+		return "dig" if hand=="spade" else "sow"
+	return "harvest" if plot.growth>=1 else "water"
 
 func farm(action: String, crop: String) -> String:
 	var p := position.round()
@@ -178,8 +346,8 @@ func farm(action: String, crop: String) -> String:
 		"till":
 			if not garden.soil(island,site,p):
 				return "Нужна свободная ровная земля"
-			if workshop.grade("hoe") < 0:
-				return "Создайте мотыгу"
+			if needs_tool("hoe"):
+				return needs_tool("hoe")
 			garden.till(p, tool_use("hoe"))
 		"sow":
 			if not garden.plant(i,crop):
@@ -194,8 +362,9 @@ func farm(action: String, crop: String) -> String:
 		"dig":
 			if i < 0 or garden.plots[i].crop != "":
 				return "Можно убрать только пустую грядку"
-			if not tool_use("spade"):
-				return "Создайте лопату"
+			if needs_tool("spade"):
+				return needs_tool("spade")
+			tool_use("spade")
 			garden.plots.remove_at(i)
 			garden.revision += 1
 		_: return "Нет действия"
@@ -204,8 +373,8 @@ func farm(action: String, crop: String) -> String:
 func cast(bait: bool) -> String:
 	if bait and inventory.get("bait",0) <= 0:
 		return "Создайте наживку"
-	if workshop.grade("rod") < 0:
-		return "Сначала сделайте удочку"
+	if needs_tool("rod"):
+		return needs_tool("rod")
 	if not line.cast(island,position,clock,workshop.grade("rod"),bait):
 		return "Подойдите к воде"
 	tool_use("rod")
@@ -229,12 +398,20 @@ var uses := 0
 
 func tool_use(tool: String) -> int:
 	var grade := workshop.grade(tool)
-	if grade < 0:
+	if grade < 0 or hand!=tool:
 		return 0
+	warning = ""
 	uses += 1
 	if island.sample(uses,1,153) < skills.effect("craft") * 0.25:
 		return Data.GRADES[grade].bonus
-	return workshop.wear(tool)
+	var bonus := workshop.wear(tool)
+	var left: int = workshop.tools[tool].left
+	if not left:
+		hand = "fists"
+		warning = "Сломан инструмент · ремонт в рюкзаке"
+	elif left <= Data.GRADES[grade].uses * Balance.CRITICAL:
+		warning = "Малая прочность · осталось %d"%left
+	return bonus
 
 func build_range() -> float:
 	return 4.5 + skills.effect("building") * 1.8
@@ -270,9 +447,16 @@ func drink() -> bool:
 	return false
 
 func advance_time(delta: float, moving: bool) -> void:
+	for part in site.parts:
+		if part.lit:
+			part.fuel = maxf(0,part.fuel-delta)
+			if not part.fuel:
+				part.lit = false
+				site.revision += 1
 	recovery = maxf(0,recovery-delta)
 	clock = fposmod(clock+delta/480.0,1.0)
-	ecology.aggression = encounter.mode
+	ecology.aggression = 0 if guide.active else encounter.mode
 	ecology.advance(delta,clock,position,site)
 	garden.advance(delta*(1+skills.effect("farm")*0.4),clock,island)
-	vitals.advance(delta,moving)
+	if not guide.active:
+		vitals.advance(delta,moving)
