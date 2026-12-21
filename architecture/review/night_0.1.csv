@@ -1,0 +1,3 @@
+quality,calls,primitives,median_ms,p95_ms,static_mib,video_mib
+HIGH,154,328998,71.09,82.74,39.0,31.6
+ULTRA,154,475172,89.35,101.39,39.0,29.5
