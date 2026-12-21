@@ -125,6 +125,8 @@ func run() -> void:
 	for i in 3:
 		g.advance_time(1,false)
 		app.command("collect")
+	app.command("lesson/go")
+	app.command("nearby")
 	check(g.inventory.wood==5 and g.guide.step=="pick" and g.skills.xp.logging==3,"yield once")
 	g.guide.step = "animal"
 	g.guide.explaining = false

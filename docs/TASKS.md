@@ -58,3 +58,5 @@ PROGRESS.md.
 - 011J · APK 0.4.2-dev из 041644d, доставка c6438c7. Успешны экспорт и независимая загрузка Actions 50828331670, SHA-256 и прежний сертификат. На данных APK пройдена миграция v4 → v5. Подробности в TESTING.md. Только dev, без проверки на устройстве.
 
 - TASK-012A · Directional combat, durability, fatal damage and safe revival · 012B, ручной подбор.
+
+- TASK-012B · Persist manual harvest and hunting drops · 012C/D, панель и герой.

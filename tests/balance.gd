@@ -36,6 +36,7 @@ func run_grade(grade: int, size_id: int, tree: bool) -> void:
 		g.advance_time(0.05,false)
 		if elapsed>30:
 			break
+	check(g.inventory[cost]==before and g.pickup(g.drop_near())=="","manual loot")
 	var amount: int = g.inventory[cost]-before
 	check(clicks==ceili(float(expected)/g.Balance.POWER[grade+1]),"hits %d"%grade)
 	check(amount==(1 if grade<0 else g.Balance.YIELD[size_id]),"amount")

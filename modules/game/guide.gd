@@ -2,7 +2,7 @@ extends RefCounted
 
 # Stable IDs are persisted. An empty step means free play between field lessons.
 const MODULES := {
-	"intro":["move","zoom","pickup","gravel","axe","hand_axe","chop","pick","hand_pick","mine","wear","placed_camp","switch","placed_fire","fuel","light"],
+	"intro":["move","zoom","pickup","gravel","axe","hand_axe","chop","take_wood","pick","hand_pick","mine","take_stone","wear","placed_camp","switch","placed_fire","fuel","light"],
 	"farm":["hand_hoe","till","seed","sow","water","harvest"],
 	"fish":["hand_rod","cast","catch"],
 	"skills":["skills"],
@@ -19,10 +19,12 @@ const STEPS := {
 	"gravel":["Подберите гальку под стрелкой. Камень пригодится для лагеря.","collect"],
 	"axe":["Сумка → Ремесло → Топор I → Создать. Если топор уже есть, выберите его в сумке.","tab/craft"],
 	"hand_axe":["Закройте рюкзак и нажмите топор на нижней панели, чтобы взять его в руки.","hand/axe"],
-	"chop":["Подойдите к дереву. Нажимайте «Рубить» с паузой около секунды до получения древесины.","collect"],
+	"chop":["Подойдите к дереву. Нажимайте «Рубить» с паузой около секунды до падения дерева.","collect"],
+	"take_wood":["Подойдите к связке древесины. Нажмите «Подобрать» или F. Материалы попадут в рюкзак.","nearby"],
 	"pick":["Сумка → Ремесло → Кирка I → Создать. Готовую кирку выберите в сумке.","tab/craft"],
 	"hand_pick":["Возьмите кирку с нижней панели, чтобы дробить камень.","hand/pick"],
-	"mine":["Подойдите к валуну. Нажимайте «Дробить» с паузами до получения камня.","collect"],
+	"mine":["Подойдите к валуну. Нажимайте «Дробить» с паузами до разрушения валуна.","collect"],
+	"take_stone":["Подберите камень кнопкой «Подобрать» или F. Теперь можно строить.","nearby"],
 	"wear":["Откройте сумку и выберите кирку. Проверьте остаток прочности над кнопкой ремонта.","tab/pack"],
 	"placed_camp":["Палатка → Лагерь → Выбрать место. Поставьте зелёный шатёр на свободной земле.","build"],
 	"switch":["Стройка остаётся открытой. Нажмите «Выбор» → «Костёр» → «Выбрать место».","build"],

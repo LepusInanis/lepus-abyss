@@ -63,6 +63,17 @@ func run() -> void:
 	boar.absent = 0
 	boar.health = 1
 	boar.alarm = 5
+	var drop := g.drop_near()
+	check(drop!="" and not g.inventory.has("meat"),"manual loot")
+	g.inventory.meat = 100000
+	check(g.pickup(drop)!="" and g.drop_near()==drop,"full bag")
+	g.inventory.erase("meat")
+	var saved := Main.SaveSlot.new().decode_text(Main.SaveSlot.serialize(g))
+	check(saved and saved.drop_near()==drop and saved.pickup(drop)=="" and saved.pickup(drop)!="","restore and take once")
+	g.position = Vector2(-5,0)
+	check(g.pickup(drop)!="","no distant loot")
+	g.position = Vector2.ZERO
+	check(g.pickup(drop)=="" and g.inventory.meat==1,"manually take")
 	g.inventory.erase("meat")
 	c.advance(2.1,e,g.site,g.position,v,g.inventory)
 	c.advance(0.51,e,g.site,g.position,v,g.inventory)
@@ -72,7 +83,7 @@ func run() -> void:
 	check(c.opening>0 and v.health==86,"timed block")
 	check(c.strike(e,g.site,g.position,v)=="","counter")
 	c.advance(0.3,e,g.site,g.position,v,g.inventory)
-	check(g.inventory.get("meat",0)==1 and boar.absent>0,"loot with respawn timer")
+	check(g.pickup(g.drop_near())=="" and g.inventory.get("meat",0)==1 and boar.absent>0,"loot with respawn timer")
 	var slot := Main.SaveSlot.new()
 	var restored := slot.decode_text(Main.SaveSlot.serialize(g))
 	check(restored and restored.encounter.mode==1 and restored.ecology.animals[16].absent>0 and restored.vitals.health==86 and restored.encounter.weapon=='sword',"persist result")

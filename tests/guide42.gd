@@ -59,6 +59,8 @@ func run() -> void:
 		for i in 4:
 			g.advance_time(1,false)
 			app.command("collect")
+		go("take_wood" if key=="axe" else "take_stone")
+		app.command("nearby")
 	go("wear")
 	app.command("pack")
 	app.command("pick/pick")

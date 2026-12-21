@@ -117,6 +117,13 @@ func resume() -> void:
 
 func refresh_hud() -> void:
 	ui.refresh(game)
+	ui.pickup_label.hide()
+	if ui.nearest_action=="loot":
+		var drop: Dictionary = game.encounter.loot.sources[ui.source_id]
+		var pixel := scene.camera.unproject_position(game.island.point(drop.at)+Vector3.UP*0.6)
+		ui.pickup_label.position = (pixel-ui.frame.global_position-Vector2(145,36)).clamp(Vector2.ZERO,ui.frame.size-ui.pickup_label.size)
+		ui.pickup_label.text = game.encounter.loot.label(ui.source_id)
+		ui.pickup_label.show()
 	ui.refresh_guide(game)
 	mark_destination()
 	if ui.diagnostics:
@@ -266,7 +273,7 @@ func permitted(action: String) -> bool:
 	if op=="fire":
 		return g.step in ["fuel","light"] and action in ["fire/fuel","fire/"+g.step]
 	if op=="nearby":
-		return g.step in ["fuel","light"] or g.section()!="intro"
+		return ui.nearest_action=="loot" or g.step in ["fuel","light"] or g.section()!="intro"
 	if op=="collect":
 		if g.step in ["move","zoom"]:
 			return false
@@ -461,6 +468,17 @@ func execute(action: String) -> void:
 				book("pack")
 		"nearby":
 			match ui.nearest_action:
+				"loot":
+					var source := ui.source_id
+					var label := game.encounter.loot.label(source) if source in game.encounter.loot.sources else ""
+					var error := game.pickup(source)
+					if not error:
+						scene.traveler.act(&"interact",0)
+						if game.guide.step in ["take_wood","take_stone"]:
+							learn(game.guide.step)
+						scene.update_view(0,false)
+					refresh_hud()
+					toast(error if error else persist("Подобрано · "+label))
 				"door": book("pack","gate")
 				"chest": book("pack","storage")
 				"farm": book("farm")
@@ -654,7 +672,11 @@ func mark_destination() -> void:
 	var step := game.guide.step
 	var point := Vector2.INF
 	var best := INF
-	if step in ["pickup","gravel","chop","mine"]:
+	if step in ["take_wood","take_stone"]:
+		var id := game.encounter.loot.nearest(game.position,INF,"wood" if step=="take_wood" else "stone")
+		if id:
+			point = game.encounter.loot.sources[id].at
+	elif step in ["pickup","gravel","chop","mine"]:
 		for id: String in game.island.objects:
 			var obj := game.island.objects[id]
 			if not game.tutorial_target(id,step):
@@ -793,7 +815,7 @@ func interact(action: String) -> void:
 		var stone: int = game.inventory.stone
 		var target := game.nearest()
 		var small := target!="" and not game.size_of(target)
-		var bonus := game.island.find_at(game.island.objects[target].at) if target and not small else ""
+
 		var tree: bool = target != "" and game.island.objects[target].kind == "tree"
 		var grade := game.workshop.grade("axe" if tree else "pick")
 		var aim: Vector2 = game.island.objects[target].at - game.position if target else Vector2.ZERO
@@ -814,7 +836,7 @@ func interact(action: String) -> void:
 		learn(("pickup" if tree else "gravel") if small else ("chop" if tree else "mine"))
 		scene.remove_model(id)
 		var note := "Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone)
-		toast(game.warning if game.warning else note + ("   ·   " + str(Journey.ITEMS[bonus]) if bonus != "" else ""))
+		toast(game.warning if game.warning else (note if small else "Добыча на земле · Подобрать"))
 	scene.update_view(0, false)
 	refresh_hud()
 	if slot.write(game) != OK:

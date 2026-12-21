@@ -7,6 +7,7 @@ const MODES := ["Охота выключена","Ответная защита",
 const Arsenal := preload("res://modules/game/arsenal.gd")
 const LEVEL := {"rabbit":1,"deer":2,"fox":2,"boar":3,"wolf":3}
 # One partly used item at the front of each stack. Remaining copies are fresh.
+var loot := preload("res://modules/game/loot.gd").new()
 var durability := {}
 var aim := Vector2.ZERO
 var broken := ""
@@ -147,8 +148,8 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	a.absent = 145
 	if warning == a.id:
 		warning = -1
-	bag.meat = bag.get("meat",0)+1
-	return "Дичь   +1"
+	loot.drop(a.pos,{"meat":1})
+	return "Дичь на земле · подойдите и подберите"
 
 func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:
 	landed = false

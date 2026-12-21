@@ -23,6 +23,8 @@ var attack: Button
 var dodge: Button
 var danger: Label
 var enemy: Label
+var pickup_label: Label
+var source_id := ""
 var phase: Glyph
 var nearest_action := "pack"
 var nearby: Button
@@ -332,6 +334,9 @@ func play(settings: Settings=Settings.new()) -> void:
 	use = button(pad,"Поднять","collect",Rect2(0,168,234,78),true)
 	for child: Button in pad.get_children():
 		child.focus_mode = FOCUS_NONE
+	pickup_label = text(frame,"",Rect2(0,0,290,38),17,GOLD)
+	pickup_label.add_theme_stylebox_override("normal",style(GLASS,12))
+	pickup_label.hide()
 	enemy = text(frame,"",Rect2(-182,96,364,49),19,CREAM,Vector2(0.5,0))
 	enemy.add_theme_stylebox_override("normal",style(GLASS,17))
 	danger = text(frame,"Угроза · блок или уклон",Rect2(-177,96,354,49),20,CREAM,Vector2(0.5,0))
@@ -394,7 +399,11 @@ func refresh(game: Journey) -> void:
 	nearest_action = game.site.parts[i].kind if i >= 0 else "pack"
 	if i<0 and game.garden.index(game.position) >= 0:
 		nearest_action = "farm"
+	source_id = game.drop_near()
+	if source_id and (not game.guide.active or game.guide.step in ["take_wood","take_stone"] or nearest_action=="pack"):
+		nearest_action = "loot"
 	match nearest_action:
+		"loot": nearby.text = "Подобрать"
 		"farm": nearby.text = "Огород"
 		"pack": nearby.text = "Рюкзак"
 		_: nearby.text = Journey.Settlement.PIECES[nearest_action][0]

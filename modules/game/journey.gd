@@ -64,10 +64,12 @@ func respawn() -> bool:
 		position = point
 		var rules := encounter.mode
 		var wear := encounter.durability
+		var loot := encounter.loot
 		var needs := vitals.mode
 		encounter = Encounter.new()
 		encounter.mode = rules
 		encounter.durability = wear
+		encounter.loot = loot
 		encounter.grace = 12
 		vitals = Vitals.new()
 		vitals.mode = needs
@@ -143,6 +145,13 @@ func needs_tool(id: String) -> String:
 		return "Сломан инструмент · ремонт в рюкзаке"
 	return "Возьмите в руки · "+str(Data.TOOLS[id])
 
+func drop_near() -> String:
+	var required_item: String = {"take_wood":"wood","take_stone":"stone"}.get(guide.step,"") if guide.active else ""
+	return encounter.loot.nearest(position,REACH+skills.effect("explore")*0.7,required_item)
+
+func pickup(id: String) -> String:
+	return encounter.loot.take(id,position,inventory,REACH+skills.effect("explore")*0.7)
+
 func gather() -> String:
 	hit = false
 	reason = ""
@@ -155,6 +164,10 @@ func gather() -> String:
 	var skill := "logging" if tree else "mining"
 	var tool := "axe" if tree else "pick"
 	var size := size_of(id)
+	var amount: int = 2 if id in ["-2,-2","twig-a"] else Balance.YIELD[size]
+	if not size and inventory[item]+amount>encounter.loot.LIMIT:
+		reason = "Нет места в рюкзаке"
+		return ""
 	if size>0:
 		reason = needs_tool(tool)
 		if reason:
@@ -171,17 +184,17 @@ func gather() -> String:
 		work.erase(id)
 		skills.award(skill,Balance.XP[size])
 		if island.sample(removed.size(),0,152)<skills.effect(skill)*Balance.BONUS_CHANCE:
-			inventory[item] += 1
+			amount += 1
 		if meals>0:
 			meals -= 1
-			inventory[item] += 1
+			amount += 1
 		var loot := island.find_at(island.objects[id].at)
-		if loot!="":
-			inventory[loot] = inventory.get(loot,0)+1
-	var amount: int = Balance.YIELD[size]
-	if size and grade<0:
-		amount = 1
-	inventory[item] += 2 if id in ["-2,-2","twig-a"] else amount
+		var items := {item:amount}
+		if loot:
+			items[loot] = 1
+		encounter.loot.drop(island.objects[id].at,items)
+	else:
+		inventory[item] += amount
 	removed.append(id)
 	island.erase(id)
 	return id

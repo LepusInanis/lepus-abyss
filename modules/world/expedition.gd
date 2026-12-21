@@ -239,8 +239,45 @@ func lighting() -> void:
 	sky.ambient_light_color = Color("778bde").lerp(Color("d2eaff"), light)
 	sky.ambient_light_energy = lerpf(0.42, 0.49, light)
 
+var bundles := {}
+var loot_anchor := Vector2.INF
+var loot_count := -1
+var loot_serial := -1
+
+func sync_loot() -> void:
+	var loot := game.encounter.loot
+	if loot_count==loot.sources.size() and loot_serial==loot.serial and loot_anchor.distance_squared_to(game.position)<4:
+		return
+	loot_count = loot.sources.size()
+	loot_serial = loot.serial
+	loot_anchor = game.position
+	for id: String in bundles.keys():
+		if not id in loot.sources or loot_anchor.distance_to(loot.sources[id].at)>18:
+			bundles[id].queue_free()
+			bundles.erase(id)
+	for id: String in loot.sources:
+		var drop: Dictionary = loot.sources[id]
+		if id in bundles or loot_anchor.distance_to(drop.at)>18:
+			continue
+		var node := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("c65a44") if "meat" in drop.items else (Color("ce9652") if "wood" in drop.items else Color("afbbc9"))
+		box.size = Vector3(0.6,0.3,0.4)
+		box.material = mat
+		node.mesh = box
+		node.position = game.island.point(drop.at)+Vector3.UP*0.2
+		add_child(node)
+		bundles[id] = node
+		var tie := MeshInstance3D.new()
+		var strap := BoxMesh.new()
+		strap.size = Vector3(0.08,0.32,0.42)
+		tie.mesh = strap
+		node.add_child(tie)
+
 func update_view(delta: float, moving: bool) -> void:
 	stream()
+	sync_loot()
 	if climate and (seen_revision != game.site.revision or seen_garden != game.garden.revision):
 		clear_plants()
 	sync_site()
