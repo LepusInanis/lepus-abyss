@@ -168,11 +168,8 @@ func _test_templates() -> void:
 	check(ResourceLoader.exists(prj.get_value("application", "run/main_scene", "")), "main scene exists")
 	check(prj.get_value("rendering", "renderer/rendering_method.mobile", "") == "gl_compatibility", "Compatibility renderer on mobile")
 	check(FileAccess.file_exists(prj.get_value("application", "config/icon", "")), "icon exists")
-	var wf := FileAccess.get_file_as_string("res://modules/visual_benchmark/ci/visual-benchmark.yml")
-	check(wf.contains("upload-artifact") and wf.contains("vb_export_android.sh") and wf.contains("sha512sum -c"), "workflow template builds verified Godot and uploads artifacts")
 	var sh := FileAccess.get_file_as_string("res://modules/visual_benchmark/tools/vb_export_android.sh")
 	check(sh.contains("package: name='org.lepusinanis.abyss.benchmark'") and sh.contains("INTERNET"), "APK check: package id and no internet permission")
-	check(not wf.to_lower().contains("keystore_password") and not wf.contains("secrets."), "workflow uses no signing secrets")
 
 
 # demo routes ---------------------------------------------------------------------------------

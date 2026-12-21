@@ -4,8 +4,10 @@
 #   ANDROID_HOME=... JAVA_HOME=... modules/visual_benchmark/tools/vb_export_android.sh <build_dir>
 #
 # Uses a private, throw-away Godot config dir: the developer's editor settings are never changed.
-# Godot creates a debug keystore on this machine when none exists; nothing is read from or written
-# to the repository. Release keys are out of scope and must never be committed.
+# Signing: if GODOT_ANDROID_KEYSTORE_DEBUG_PATH / _USER / _PASSWORD are set (CI: from repository
+# secrets) that key is used, so every build has the same signature and updates install over each
+# other. Otherwise Godot creates a disposable debug key on this machine: each such build has a
+# different signature. Keys are never read from or written to the repository.
 set -euo pipefail
 : "${ANDROID_HOME:?point to the Android SDK}" "${JAVA_HOME:?point to Java 17+}"
 dir="$(cd "${1:?usage: vb_export_android.sh <build_dir>}" && pwd)"
@@ -23,9 +25,13 @@ SETTINGS
 apk="$dir/build/lepus-abyss-benchmark-debug.apk"
 "$godot" --headless --path "$dir" --export-debug "Android Benchmark" "$apk"
 tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-"$tools/apksigner" verify --verbose "$apk" > "$dir/build/verify.log"
+"$tools/apksigner" verify --verbose --print-certs "$apk" > "$dir/build/verify.log"
 grep '^Verified using' "$dir/build/verify.log"
+# public certificate fingerprint, shipped next to the APK to compare builds (not a secret)
+cert="$(grep -m1 'certificate SHA-256 digest' "$dir/build/verify.log" | sed 's/.*digest: //')"
+if [[ -n "${GODOT_ANDROID_KEYSTORE_DEBUG_PATH:-}" ]]; then kind="persistent debug key (repository secret)"; else kind="disposable debug key created on this build machine"; fi
+printf 'Signing: %s\nCertificate SHA-256: %s\n' "$kind" "$cert" | tee "$dir/build/signing.txt"
 "$tools/aapt" dump badging "$apk" > "$dir/build/manifest.log"
 grep "^package: name='org.lepusinanis.abyss.benchmark'" "$dir/build/manifest.log"
 if grep -q 'android.permission.INTERNET' "$dir/build/manifest.log"; then echo "unexpected INTERNET permission" >&2; exit 1; fi
-sha256sum "$apk"
+(cd "$dir/build" && sha256sum "$(basename "$apk")" | tee SHA256SUMS.txt)
