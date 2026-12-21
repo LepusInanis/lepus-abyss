@@ -3,6 +3,11 @@ on:
   push:
     branches: [codex/architectural-visual-library]
     paths:
+      - '.github/workflows/architecture-preview.yml'
+      - 'architecture/android/**'
+      - 'architecture/export_presets.cfg'
+      - 'architecture/tests/**'
+      - 'architecture/architecture.svg'
       - 'architecture/*.gd'
       - 'architecture/*.gdshader*'
       - 'architecture/*.tscn'

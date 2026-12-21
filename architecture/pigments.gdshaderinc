@@ -4,7 +4,18 @@ uniform float abyss = 0.0;
 #ifdef ROOF_CUT
 uniform float cut = 0.0;
 #endif
+#ifdef PASSAGE
+// One shared aperture material covers all houses. The hole follows the inspection marker.
+// Test depth as well as screen position so the far wall remains behind the marker.
+uniform vec3 observer;
+uniform float hole;
+uniform float radius;
+varying vec3 world_position;
+#endif
 void vertex(){
+#ifdef PASSAGE
+    world_position = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
+#endif
     if (OUTPUT_IS_SRGB) {
         COLOR.rgb = pow(COLOR.rgb, vec3(0.454545));
     }
@@ -14,6 +25,12 @@ void fragment(){
     if (cut > 0.0 && fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(0.06711056,0.00583715)))) < cut) {
         discard;
     }
+#endif
+#ifdef PASSAGE
+    vec3 delta = (VIEW_MATRIX * vec4(world_position-observer,0.0)).xyz;
+    float range_fade = 1.0 - smoothstep(radius * .64, radius, length(delta.xy));
+    float coverage = smoothstep(.27,.56,world_position.y) * hole * range_fade * smoothstep(.0,.32,delta.z);
+    if (coverage > fract(52.982 * fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))))) discard;
 #endif
     float signal_id = UV2.x;
     float brush = texture(grain,UV).r;

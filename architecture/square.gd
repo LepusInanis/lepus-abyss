@@ -261,7 +261,7 @@ func illuminate():
 		lights[i].light_energy = dusk * 1.84
 
 
-func _ready():
+func setup_renderer():
 	paint.shader = preload("res://paint.gdshader")
 	paint.set_shader_parameter("grain", load("res://grain.png"))
 	cutaway = ShaderMaterial.new()
@@ -285,6 +285,10 @@ func _ready():
 	sun.shadow_normal_bias = .57
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 85
+
+
+func _ready():
+	setup_renderer()
 	exhibit(0)
 	if "capture" in args:
 		capture()

@@ -1,17 +1,24 @@
 config_version=5
 
 [application]
-config/name="LEPUS · C01 | The Tide Bell"
-run/main_scene="res://square.tscn"
+config/name="Lepus: Abyss — Architecture Preview"
+config/version="0.1.0"
+config/quit_on_go_back=false
+config/icon="res://architecture.svg"
+run/main_scene="res://preview.tscn"
 
 [display]
-window/size/viewport_width=1600
-window/size/viewport_height=1000
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
 window/vsync/vsync_mode=1
 
 [rendering]
+textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/size.mobile=1024
-anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/msaa_3d=0
