@@ -10,6 +10,7 @@ Visual Preview v3.
 |---|---|---|
 | 010-0 night performance + crash diagnostics | **done in the sandbox**, device confirmation pending (v3) | `docs/NIGHT_PERFORMANCE.md` |
 | 010-1 nature + buildings | flora stage 1 **done** (bushes, stumps, logs, rocks, boulders, flowers, mushrooms); buildings / ground / water detail open | commit 6679d53 |
+| 010-3 bags, armour, weapons on all races | **done**: `heroes/vd_gear.gd`, `VDHero.wear / set_weapons` | `gear_kits.jpg` |
 | 010-2 races Lepus / Human / Draconid + creator | models **done (first pass)**: `heroes/vd_races.gd` (race defs, rigs, options, sockets), `heroes/vd_hero_builder.gd` (3 LODs, LOD0 5.2–6.5k tris), `heroes/vd_hero_anims.gd` (all 18 character-library clips retargeted), `heroes/vd_hero.gd` (CLCharacter-based node, sockets); creator **done**: `menus/vd_creator.gd` | `heroes_races_*.jpg`, `creator_*.jpg` |
 | 010-3 bags and gear on all races | open | |
 | 010-4 physical inventory + loot UI (TASK-013 shapes) | open | |
@@ -89,11 +90,43 @@ safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text re
   apply to the location hero, saved, tool kept). Screenshots: `docs/screenshots/creator_races.jpg`,
   `creator_lepus.jpg` (`tests/vd_creator_shot.gd`).
 
+### 010-3 — bags, armour, weapons (results)
+
+* `heroes/vd_gear.gd` (VDGear): item defs in the TASK-013 shape (`bag.field` in slot `back`,
+  bag kinds backpack / belt / extra / profession, slots, max grams, accepted categories — DEMO
+  numbers); 9 bags (field and frame backpacks, belt pouch, belt satchel, shoulder satchel,
+  herbalist bag, fishing creel, tool roll, hip quiver) and 9 armour pieces (hood, iron helmet,
+  leather / iron pauldrons, leather / iron cuirass, bracers, greaves, cloak). Fitted to race
+  width, build and skull from the body profile; skinned to the hero rig (straps, cuirass and
+  cloak bend with the torso); everything worn merged into one mesh per LOD (2 LODs, cached).
+* Race checks from the TASK-013 brief: horns through helmet / hood openings with rims, lepus
+  ears through ear slits, the draconid tail through a cloak slit, shield and 2h weapons on the
+  back moved out over a backpack, belt bags at the hips.
+* Weapons: 9 defs from `modules/weapon_library` (sword, dagger, club, battle axe, hammer, spear,
+  bow, two shields), stowed by class (1h on the left hip, others / shield on the back) or drawn
+  (main hand; shield and bow in the left hand). `VDHero.wear / set_weapons / draw_weapons`;
+  gear and weapons survive race rebuilds.
+* Creator: demo kits (Путник, Воин, Охотник, Натуралист, Рыбак, Ремесленник) and "weapons in
+  hand"; the location hero wears the chosen kit (saved, default Путник).
+* **Bug fixed (affects LOD switching on any device):** the hero's LOD meshes had different AABBs,
+  and visibility ranges measure the distance to each instance's AABB centre, so right at a LOD
+  boundary both LODs could be hidden and the body vanished (seen in the gear gallery at 8.6 m).
+  All hero LODs and gear now share one `custom_aabb`.
+* LOD0 triangles of the kits: traveller 1300, warrior 1274, hunter 816, naturalist 1282,
+  angler 448, crafter 560.
+* Tests: 1541 checks, 0 failed (+ every item × race at both LODs: triangles, LOD order, skin
+  weights; kit budgets; normalize; grams; cache; defs; hero gear meshes, shared AABB, stowed /
+  drawn weapons, rebuild). Screenshot `docs/screenshots/gear_kits.jpg` (front / back / drawn).
+* Limitations: drawn weapons use the idle arm pose (no combat clips yet — the weapon library's
+  combat animations are unverified WIP); no cloth simulation; no textures.
+
 ### Next subtask and how to continue (Claude or Codex)
 
-1. 010-3 bags and equipment: backpack, belt pouches, extra and profession bags, armour pieces
-   and weapons as models on `VDRaces.SOCKETS` for all three races (`VDHero.attach`).
-2. Then 010-4 … 010-7 in order; the workflow already builds `claude/rpg-foundation-0.4.4`;
+1. 010-4 physical inventory and loot UI (`menus/vd_inventory.gd` rework or a new
+   `menus/vd_bags.gd`): bag grids from `VDGear.ITEMS` (slots, kind, accepts), weight in grams,
+   stacks, quality, rarity, durability, transfer / split / sort / quick bar, failure reasons;
+   loot window with take one / part / all, butchering and search progress; DEMO data labelled.
+2. Then 010-5 … 010-7 in order; the workflow already builds `claude/rpg-foundation-0.4.4`;
    bump version to 0.3.0 / code 4 (same package
    `org.lepusinanis.abyss.preview`), build v3 through Actions, open the PR against
    `claude/visual-overhaul-0.4.3`.

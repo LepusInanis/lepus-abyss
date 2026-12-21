@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_tree_checks()
 	_flora_checks()
 	await _hero_checks()
+	_gear_checks()
 	await _location_checks()
 	await _talent_checks()
 	await _app_checks()
@@ -66,6 +67,58 @@ func _static_checks() -> void:
 
 
 ## TASK-ART-010 races: budgets, skin weights, rig compatibility with the character library clips.
+func _gear_checks() -> void:
+	var all := VDGear.ITEMS.keys()
+	for race in VDRaces.IDS:
+		var look := VDRaces.default_appearance(race)
+		var r := VDRaces.rig(race)
+		for id in all:
+			var set := VDGear.build_set(look, [id])
+			var t0 := VDGear.triangles(set[0])
+			var t1 := VDGear.triangles(set[1])
+			check(t0 > 0 and t1 > 0 and t1 < t0 and t0 <= 1400, "%s %s tris %d / %d" % [race, id, t0, t1])
+			var arr := (set[0] as ArrayMesh).surface_get_arrays(0)
+			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var wts: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			var ok := bones.size() == wts.size() and bones.size() == (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 4
+			for i in range(0, wts.size(), 4):
+				ok = ok and absf(wts[i] + wts[i + 1] + wts[i + 2] + wts[i + 3] - 1.0) < 0.002 and bones[i] < r.size() and bones[i + 1] < r.size()
+			if not ok:
+				check(false, "%s %s skin valid" % [race, id])
+		for kit in VDGear.KITS:
+			var set := VDGear.build_set(look, VDGear.KITS[kit])
+			check(VDGear.triangles(set[0]) <= 3200, "%s kit %s LOD0 %d tris (<= 3200, one mesh)" % [race, kit, VDGear.triangles(set[0])])
+	var n := VDGear.normalize(["bag.field", "bag.frame", "armor.hood", "nope", "armor.helm_iron", "bag.pouch"])
+	check(n == ["bag.frame", "armor.helm_iron", "bag.pouch"], "normalize: one item per slot, last wins, unknown dropped (%s)" % [n])
+	check(VDGear.grams(["bag.field", "armor.cloak"]) == 2200, "worn grams summed")
+	var before := VDGear.cache_size()
+	VDGear.build_set(VDRaces.default_appearance(&"human"), VDGear.KITS[&"warrior"])
+	check(VDGear.cache_size() == before, "gear set cached")
+	for id in VDGear.ITEMS:
+		var d: Dictionary = VDGear.ITEMS[id]
+		check(VDGear.SLOTS.has(d.slot) and d.has("grams") and (not VDGear.is_bag(id) or (VDGear.BAG_KINDS.has(d.kind) and int(d.slots) > 0)), "item def " + id)
+	for w in VDGear.WEAPONS:
+		var wd: Array = VDGear.WEAPONS[w]
+		check(WeaponLibrary.has_weapon(wd[0], wd[1]) and VDGear.WEAPON_NAMES.has(w), "weapon def " + String(w))
+	# on a hero: one merged mesh per LOD, shared bounds, weapons on sockets, rebuild keeps all
+	var h := VDHero.new()
+	h.look = VDRaces.default_appearance(&"draconid")
+	root.add_child(h)
+	h.wear(VDGear.KITS[&"traveller"])
+	h.set_weapons([&"weapon.sword_iron", &"weapon.shield_wood"])
+	check(h.gear_meshes.size() == 2 and h.gear_meshes[0].skeleton == NodePath("..") and h.gear_meshes[0].custom_aabb == h.bounds, "hero gear: 2 LOD meshes on the skeleton, shared AABB")
+	var same := true
+	for mi in h.lod_meshes:
+		same = same and mi.custom_aabb == h.bounds
+	check(same, "hero LODs share one AABB (no gap at a range boundary)")
+	check(h.weapon_node(&"weapon.sword_iron") != null and h.weapon_node(&"weapon.shield_wood") != null, "weapons stowed on sockets")
+	h.draw_weapons(true)
+	check(h.weapons_drawn and h.weapon_node(&"weapon.sword_iron").get_parent().get_parent().name == "Socket_hand_r", "sword drawn to the right hand")
+	h.look = VDRaces.default_appearance(&"lepus")
+	check(h.gear_meshes.size() == 2 and h.weapon_node(&"weapon.shield_wood") != null, "gear and weapons survive a race rebuild")
+	h.free()
+
+
 func _hero_checks() -> void:
 	for race in VDRaces.IDS:
 		var r := VDRaces.rig(race)

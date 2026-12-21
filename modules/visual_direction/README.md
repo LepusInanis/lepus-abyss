@@ -9,6 +9,26 @@ is wired into the game; Codex integrates. Progress and the continuation point: `
 |---|---|---|
 | **Night performance (priority)** | Owner: v2 at 5 FPS in the evening / at night on HIGH / ULTRA, then closed. Measured in the sandbox: glow (evening and night only) moves Compatibility to intermediate (with MSAA multisampled) buffers that stay allocated; up to 8 point lights. Fix: no post glow on mobile (look kept by emissive materials, halos, exposure lift); **`core/vd_light_budget.gd`** — any number of light sources in 2 draw calls (ground pools + halos), only 0/1/2/3 real point lights on mobile moving with the hero; grass on a layer mobile lights skip; moon direction with the day's shadow-caster count; **crash-surviving session log** (`app/vd_session_log.gd`); auto safe mode; **«Ночной тест»** diagnostic mode (`app/vd_night_test.gd`). Device cause **not proven**: v3 measures it on the phone. | `docs/NIGHT_PERFORMANCE.md`, `docs/screenshots/night_v2_vs_v3_mobile.jpg` |
 | Nature stage 1 | `world/vd_flora.gd`: bushes, stumps, logs, rocks, boulders, flowers, mushrooms in style B / C (A archived), same density, triangle budgets. | `flora_B_gallery.jpg`, `flora_location_before_after.jpg` |
+| Races | `heroes/`: **Lepus, Human, Draconid** (`VDRaces` race_def / appearance draft / rigs / sockets, `VDHeroBuilder` 3 LODs ≤ 6.5k tris, `VDHeroAnims` all 18 character clips retargeted, `VDHero` node). No racial bonuses (not approved). | `heroes_races_lineup.jpg`, `heroes_races_faces.jpg`, `heroes_races_poses.jpg`, `heroes_races_lods.jpg` |
+| Character creator | `menus/vd_creator.gd`: rotatable 3D hero, race cards, appearance options, height / build, outfits, demo gear kits, animation preview, face close-up; Apply puts it on the location hero (saved). | `creator_races.jpg`, `creator_draconid_gear.jpg` |
+| Bags, armour, weapons | `heroes/vd_gear.gd`: 9 bags (backpack, belt, extra, profession kinds) and 9 armour pieces fitted to race and build, skinned to the hero rig, **merged into one mesh per LOD**; 9 weapons from the weapon library stowed on belt / back or drawn. Horns through the helmet, ears through the hood, the tail through a cloak slit. | `gear_kits.jpg` |
+
+### Heroes and gear API
+
+```gdscript
+var h := VDHero.new()
+h.look = VDRaces.default_appearance(&"draconid")   # TASK-013 appearance draft (VDRaces.OPTIONS indices)
+add_child(h)
+h.wear(["bag.field", "bag.pouch", "armor.cloak"])  # VDGear.ITEMS ids, one per slot (VDGear.SLOTS)
+h.set_weapons([&"weapon.sword_iron", &"weapon.shield_wood"], false)   # stowed; draw_weapons(true)
+h.do_action(&"chop"); h.auto_locomotion = true     # CLCharacter behaviour (events "hit", "step" ...)
+h.attach(&"back", node)                            # sockets: VDRaces.SOCKETS
+VDGear.grams(h.gear)                               # demo grams of worn items (TASK-013: equipment counts)
+```
+
+Gear cost: one extra draw call per visible LOD for all bags and armour together; LOD0 kits
+448–1300 triangles, each item ≤ 1400 (tested); weapons one draw call each. Drawn weapons use the
+idle arm pose; combat clips (weapon library, unverified WIP) are not wired yet.
 
 ### Light budget API (for towns, forges, dungeons)
 

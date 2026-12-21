@@ -46,6 +46,7 @@ var hud: VDHud
 var diag: VDDiagnostics
 var session: VDSessionLog   ## crash-surviving log (app/vd_session_log.gd)
 var hero_look: Dictionary = {}   ## hero appearance (VDRaces draft), set in the creator, saved
+var hero_kit: StringName = &"traveller"   ## demo gear kit on the hero (VDGear.KITS)
 var night_results: Array = []   ## last "Ночной тест" run, part of the export
 var style: StringName = &"B"
 var night := false
@@ -114,6 +115,7 @@ func _ready() -> void:
 	camera.snap()
 	location.rebuilt.connect(_on_rebuilt)
 	location.hero.auto_locomotion = true
+	_wear_kit()
 	_build_ui()
 	_refresh_toolbar()
 	if note != "":
@@ -134,6 +136,8 @@ func _load_settings() -> void:
 		var hl: Variant = cf.get_value("hero", "look", {})
 		if hl is Dictionary and StringName((hl as Dictionary).get("race", "")) in VDRaces.IDS:
 			hero_look = hl
+		var hk := StringName(cf.get_value("hero", "kit", "traveller"))
+		hero_kit = hk if hk == &"" or VDGear.KITS.has(hk) else &"traveller"
 	if style not in VDStyle.LOOKS and not (archive and style == &"A"):
 		style = &"B"   # 0.1.0 settings may hold A: the owner approved B
 	if not VDLocation.DUSK.has(time_of_day):
@@ -149,6 +153,7 @@ func _save_settings() -> void:
 	cf.set_value("preview", "quality", quality)
 	if not hero_look.is_empty():
 		cf.set_value("hero", "look", hero_look)
+	cf.set_value("hero", "kit", String(hero_kit))
 	cf.save(SETTINGS)
 
 
@@ -224,6 +229,7 @@ func _watch_fps(delta: float) -> void:
 func _on_rebuilt() -> void:
 	camera.target = location.hero
 	location.hero.auto_locomotion = true
+	_wear_kit()
 	if _blocking:
 		_blocking = false
 	if hud:
@@ -451,10 +457,22 @@ func _on_open_menu(id: StringName) -> void:
 
 # ------------------------------------------------------------------ hero
 
+## Demo gear on the location hero: bags and armour of the kit; its weapons stay stowed (the
+## hotbar tools are used in the hands).
+func _wear_kit() -> void:
+	var h := location.hero as VDHero
+	if h == null:
+		return
+	h.wear(VDGear.KITS.get(hero_kit, []))
+	h.set_weapons(VDGear.KIT_WEAPONS.get(hero_kit, []), false)
+
 ## From the character creator: new race / appearance on the location's hero, remembered.
-func apply_hero_look(look: Dictionary) -> void:
+func apply_hero_look(look: Dictionary, kit: Variant = null) -> void:
 	hero_look = look.duplicate()
+	if kit != null:
+		hero_kit = StringName(kit)
 	location.set_hero_look(hero_look)
+	_wear_kit()
 	location.hero.auto_locomotion = true
 	_save_settings()
 	if session:

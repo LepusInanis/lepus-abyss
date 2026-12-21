@@ -2,7 +2,7 @@ extends SceneTree
 ## Hero races gallery (TASK-ART-010): renders Lepus / Human / Draconid in several appearances,
 ## face close-ups and LODs, and prints triangle counts.
 ##   godot --path <sandbox> --rendering-driver opengl3 --resolution 1600x900 \
-##     --script res://modules/visual_direction/tests/vd_hero_gallery.gd -- --out=<dir> [--shots=lineup,faces,lods,poses]
+##     --script res://modules/visual_direction/tests/vd_hero_gallery.gd -- --out=<dir> [--shots=lineup,faces,lods,poses,gear,gear_back,gear_drawn]
 
 var env: Environment
 
@@ -72,6 +72,24 @@ func _initialize() -> void:
 					x += 1.35
 				cam.fov = 30
 				_look(cam, Vector3(0, 1.6, 9.0), Vector3(0, 0.85, 0))
+			"gear", "gear_back", "gear_drawn":
+				# the six demo kits (VDGear.KITS) on alternating races, weapons stowed / drawn
+				var kits := VDGear.KITS.keys()
+				var x := -3.4
+				for i in kits.size():
+					var race: StringName = VDRaces.IDS[(i + 2) % 3]   # cloak on a draconid, helmet on a lepus
+					var h := _hero(stage, VDRaces.random_appearance(race, 60 + i), Vector3(x, 0, 0), 0.45 if shot != "gear_back" else PI - 0.5)
+					h.wear(VDGear.KITS[kits[i]])
+					h.set_weapons(VDGear.KIT_WEAPONS.get(kits[i], []), shot == "gear_drawn")
+					if shot == "gear_drawn":
+						h.play(&"idle", 0.0)
+					x += 1.36
+					var g := 0
+					for mi in h.gear_meshes:
+						g = VDGear.triangles(mi.mesh) if g == 0 else g
+					print("gear %s %s lod0 %d tris, %d g" % [kits[i], race, g, VDGear.grams(VDGear.KITS[kits[i]])])
+				cam.fov = 30
+				_look(cam, Vector3(0, 1.5, 8.6), Vector3(0, 0.9, 0))
 		for i in 6:
 			await process_frame
 		for h in stage.get_children():

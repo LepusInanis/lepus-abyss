@@ -24,6 +24,8 @@ const COLOR_ROWS := ["covering", "eyes", "hair_color"]
 const REBUILD_DELAY := 0.12
 
 var look: Dictionary = {}
+var kit: StringName = &"traveller"   ## demo gear kit (VDGear.KITS), empty = none
+var drawn := false
 var anim: StringName = &"idle"
 var close_up := false
 var hero: VDHero
@@ -52,6 +54,9 @@ func setup(p_app: Node) -> void:
 	var l: Variant = p_app.get("hero_look")
 	if l is Dictionary and not (l as Dictionary).is_empty():
 		look = (l as Dictionary).duplicate()
+	var k: Variant = p_app.get("hero_kit")
+	if k is StringName or k is String:
+		kit = StringName(k)
 
 
 func _build_tab(_id: StringName) -> void:
@@ -172,6 +177,7 @@ func _build_studio() -> void:
 	hero.auto_tools = false
 	hero.look = look.duplicate()
 	root.add_child(hero)
+	_apply_kit()
 	_cam = Camera3D.new()
 	_cam.fov = 30.0
 	root.add_child(_cam)
@@ -214,6 +220,31 @@ func _fill_options() -> void:
 	for of in VDRaces.OUTFITS:
 		outfits.append([of[0], of[1]])
 	_opts.add_child(_choice_row("outfit", outfits, true))
+	_opts.add_child(VDUI.label("Снаряжение (демо-комплекты)", 13, VDUI.TEXT_DIM))
+	var kits := HFlowContainer.new()
+	kits.add_theme_constant_override(&"h_separation", 4)
+	kits.add_theme_constant_override(&"v_separation", 4)
+	var kb := {}
+	var ids: Array = [&""] + VDGear.KITS.keys()
+	for kid in ids:
+		var b := VDUI.chip("Без снаряжения" if kid == &"" else VDGear.KIT_NAMES[kid], kid == kit, 13)
+		var kk: StringName = kid
+		b.pressed.connect(func() -> void:
+			kit = kk
+			for k2 in kb:
+				(kb[k2] as Button).button_pressed = k2 == kk
+			_apply_kit())
+		kb[kid] = b
+		kits.add_child(b)
+	_opts.add_child(kits)
+	var dw := VDUI.chip("Оружие в руках", drawn, 13)
+	dw.pressed.connect(func() -> void:
+		drawn = not drawn
+		dw.button_pressed = drawn
+		_apply_kit())
+	_opts.add_child(dw)
+	var g := VDGear.grams(VDGear.KITS.get(kit, []))
+	_opts.add_child(VDUI.label("Вес снаряжения: %.1f кг (демо)" % (g / 1000.0), 12, VDUI.TEXT_MUTE))
 	var note := VDUI.label("Расовые игровые бонусы не утверждены и не показываются. Все варианты — демонстрационные.", 12, VDUI.TEXT_MUTE)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = 220
@@ -309,7 +340,14 @@ func apply() -> void:
 	var l := look.duplicate()
 	applied.emit(l)
 	if app and app.has_method("apply_hero_look"):
-		app.apply_hero_look(l)
+		app.apply_hero_look(l, kit)
+
+
+func _apply_kit() -> void:
+	if hero == null:
+		return
+	hero.wear(VDGear.KITS.get(kit, []))
+	hero.set_weapons(VDGear.KIT_WEAPONS.get(kit, []), drawn)
 
 
 func play_anim(id: StringName) -> void:
@@ -329,7 +367,7 @@ func _rebuild_hero() -> void:
 	_dirty = -1.0
 	if hero == null:
 		return
-	hero.look = look.duplicate()
+	hero.look = look.duplicate()   # gear and weapons are rebuilt with the body
 	_update_height()
 	if anim != &"idle":
 		play_anim(anim)
