@@ -6,7 +6,7 @@ on:
         description: Source branch in this repository
         type: string
         required: true
-        default: codex/gameplay-quality-0.4.1
+        default: codex/world-rework-0.4.2
   push:
     branches: [codex/android-artifacts]
     paths: [.github/android/branch.txt]
@@ -48,7 +48,10 @@ jobs:
           echo "Game commit: $COMMIT" >> "$GITHUB_STEP_SUMMARY"
           code=$(sed -n 's/^version\/code=\([0-9]*\)$/\1/p' game/export_presets.cfg | head -1)
           [[ "$code" =~ ^[1-9][0-9]{0,8}$ && "$code" -ge 4 ]]
-          if [[ "$code" == 4 || "$code" == 5 ]]; then
+          if [[ "$code" == 6 ]]; then
+            echo 'version=0.4.2-dev' >> "$GITHUB_OUTPUT"
+            echo 'update=false' >> "$GITHUB_OUTPUT"
+          elif [[ "$code" == 4 || "$code" == 5 ]]; then
             echo "version=0.4.$((code-4))" >> "$GITHUB_OUTPUT"
             echo 'update=false' >> "$GITHUB_OUTPUT"
           else
@@ -146,6 +149,7 @@ jobs:
           case "$VERSION" in
             0.4.0) sha=b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552 ;;
             0.4.1) sha=92fc4eeb4621df4691bbbee972f01b6251c508ff1f959f364b48971cc1bfcd11 ;;
+            0.4.2-dev) sha=74e40328336620c4270a3b435d5e70455d88586ba4c6eabae9c6b993c5f271a4 ;;
             *) exit 1 ;;
           esac
           echo "$sha  lepus-$VERSION.apk" | sha256sum -c -
