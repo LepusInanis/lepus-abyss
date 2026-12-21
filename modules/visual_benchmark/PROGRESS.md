@@ -4,7 +4,7 @@ Branch `claude/visual-benchmark`, based on `claude/ocean-library` (PR #7). All f
 `modules/visual_benchmark/`; the libraries, Codex systems, `project.godot`, README, AGENTS.md and
 `.github/workflows` are unchanged.
 
-## 1. Status: complete, ready for review
+## 1. Status: complete, ready for review — PR #8 into `claude/ocean-library` (stacked on #7)
 
 ## 2. Done
 - Standalone benchmark project assembled by `tools/vb_assemble.sh` (own project.godot, export
