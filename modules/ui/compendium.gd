@@ -13,7 +13,7 @@ var current := ""
 
 func help_key(where: String, kind: String) -> String:
 	match where:
-		"break": return "survival" if page in ["stats","effects"] else "hero"
+		"break": return "progression" if page=="talents" else "survival" if page in ["stats","effects"] else "hero"
 		"rest": return "survival"
 		"fish": return "cast"
 		"cargo": return "equipment"

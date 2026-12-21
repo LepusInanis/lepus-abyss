@@ -10,7 +10,14 @@ func _initialize() -> void:
 			g.site.add("forge" if grade==2 else "bench",Vector2(-2,-1),0)
 			g.inventory.board = 2
 		var recipe := "axe"+str(grade)
-		assert(g.craft(recipe)=="" and g.hand=="fists")
+		if grade==2:
+			g.inventory.wood = 10
+			g.inventory.stone = 10
+			assert(g.craft("axe0")=="" and g.craft("pick0")=="")
+			assert(g.begin_order(recipe) and g.step_order(4)=="")
+		else:
+			assert(g.craft(recipe)=="")
+		assert(g.hand=="fists")
 		assert(g.gather()=="" and not g.hit and g.uses==0)
 		assert(g.equip("axe"))
 		var n := 0
@@ -33,7 +40,7 @@ func _initialize() -> void:
 		var before := g.inventory.duplicate()
 		for step in 60:
 			assert(g.equip("fists") and g.equip("axe"))
-		assert(g.inventory==before and g.workshop.tools.size()==1)
+		assert(g.inventory==before and g.workshop.tools.size()==(2 if grade==2 else 1))
 		print("tier ",grade," · ",n," trees · ",life," valid strikes")
 	var a := Save.Journey.new("Тест",3,true)
 	a.inventory.wood = 7

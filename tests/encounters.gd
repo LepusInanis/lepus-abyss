@@ -107,12 +107,13 @@ func run() -> void:
 	check(g.craft("club")!="" and g.inventory.wood==20,"weapons need a forge")
 	g.inventory.stone = 8
 	check(g.site.place(g.island,g.position,g.inventory,"forge",Vector2(0,-1),0)=="","place forge")
+	assert(g.craft("axe0")=="")
 	for key: String in g.Data.Arsenal.WEAPONS:
 		g.inventory.wood = 20
 		g.inventory.stone = 20
 		g.inventory.fiber = 20
 		if key!="fists":
-			check(g.craft(key)=="","recipe "+key)
+			check((g.begin_order(key) and g.step_order(4)=="") if g.work_time(key)>0 else g.craft(key)=="","recipe "+key)
 		check(g.equip(key),"equip "+key)
 		boar.pos = Vector2.RIGHT
 		boar.health = 3

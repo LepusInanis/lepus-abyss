@@ -368,7 +368,7 @@ func craft_page(game: Journey) -> void:
 	choices(names)
 	var recipe: Array = shop.recipes[selected]
 	var result: String = recipe[2]
-	var info: String = job.at+"  ·  мгновенно\n"+costs(game.inventory,recipe[0])
+	var info: String = job.at+"  ·  "+game.work_label(selected)+"\n"+costs(game.inventory,recipe[0])
 	var offset := 0
 	for ingredient: String in recipe[0]:
 		place(panel,Emblem.new(ingredient),Vector2.ZERO,Rect2(945-offset,179,37,37))

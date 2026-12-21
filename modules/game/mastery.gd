@@ -1,15 +1,16 @@
 extends RefCounted
 
 const SKILLS := {
-	"skinning":["Разделка","Снимайте шкуры кинжалом. Опыт сокращает время разделки."],
 	"logging":["Лесное дело", "Добывайте древесину. Уровень увеличивает шанс дополнительной древесины."],
 	"mining":["Горное дело", "Разбивайте камни. Повышается шанс дополнительного камня."],
 	"building":["Строительство", "Расширяйте поселение. Новый рекорд числа модулей увеличивает опыт. Растёт радиус стройки."],
 	"craft":["Ремесло", "Создавайте предметы. Снижается износ инструментов."],
 	"farm":["Земледелие", "Собирайте созревший урожай. Посадки растут быстрее."],
 	"fish":["Рыбалка", "Вытаскивайте рыбу. Зона удачной подсечки расширяется."],
+	"skinning":["Разделка","Снимайте шкуры кинжалом. Опыт сокращает время разделки."],
 	"explore":["Исследование", "Посещайте новые участки по 6 метров. Растёт радиус сбора."]
 }
+var rpg := preload("res://modules/game/progression.gd").new()
 var xp := {}
 var visited := {}
 var record := 0
@@ -18,8 +19,9 @@ func _init() -> void:
 	for key: String in SKILLS:
 		xp[key] = 0
 
-func award(key: String, amount: int) -> void:
+func award(key: String, amount: int, track: String="") -> void:
 	xp[key] += amount
+	rpg.earn(track if track else rpg.PRACTICE[key],amount)
 
 func level(key: String) -> int:
 	return 1 + int(sqrt(xp[key] / 10.0))
@@ -45,7 +47,7 @@ func structure(count: int) -> void:
 		award("building", 5)
 
 func encode() -> Dictionary:
-	return {"xp":xp, "record":record, "visited":visited.keys()}
+	return {"rpg":rpg.encode(),"xp":xp, "record":record, "visited":visited.keys()}
 
 func restore(data: Variant) -> bool:
 	if not data is Dictionary or not data.has_all(["xp","record","visited"]):
@@ -64,7 +66,7 @@ func restore(data: Variant) -> bool:
 		if not n is float or n < 0 or n > 1e15 or n != floorf(n):
 			return false
 		xp[key] = int(n)
-	return true
+	return not data.has("rpg") or rpg.restore(data.rpg)
 
 func benefit(key: String, advance: int=0) -> String:
 	var rank := level(key)-1+advance

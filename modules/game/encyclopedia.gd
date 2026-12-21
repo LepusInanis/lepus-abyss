@@ -49,7 +49,7 @@ func _init(g: Journey) -> void:
 			links.append("item/"+ingredient)
 		if r[1]!="hand":
 			links.push_front("build/"+r[1])
-		add("recipe/"+key,"Рецепты",g.workshop.label(key),"Материалы — "+cost(r[0])+".\n"+g.Data.STATIONS[r[1]].title+" · "+g.Data.STATIONS[r[1]].at+". Изготовление мгновенное.\n"+reason,r[2],links)
+		add("recipe/"+key,"Рецепты",g.workshop.label(key),"Материалы — "+cost(r[0])+".\n"+g.Data.STATIONS[r[1]].title+" · "+g.Data.STATIONS[r[1]].at+". "+g.work_label(key)+"\n"+reason,r[2],links)
 	for key: String in g.ITEMS:
 		var links := []
 		var uses := PackedStringArray()
@@ -95,6 +95,11 @@ func _init(g: Journey) -> void:
 	add("observe","Животные","Полевые заметки","Подойдите к животному на 4 м в открытом месте. Запись появится после наблюдения. Охота не требуется.","animals",["controls"])
 	for key in g.observed:
 		add("animal/"+key,"Животные",NAMES[key],"Источник · личное наблюдение. Вид замечен на острове.","animals",["observe"])
+	var r := g.skills.rpg
+	add("progression","Навыки","Уровни и таланты","Сердце → Таланты. Общие очки идут в характеристики, очки профессий открывают таланты. Возврат талантов бесплатный. Применяйте Второе дыхание там же.","explore")
+	for id: String in r.TREE:
+		var t: Dictionary = r.TREE[id]
+		add("talent/"+id,"Навыки",t.name,"%s · %s. Рангов %d. %s"%[r.TRACKS[t.track],t.effect,t.cap,r.requires(id)],"explore",["progression"])
 	for key: String in g.skills.SKILLS:
 		add("skill/"+key,"Навыки",g.skills.SKILLS[key][0],"%s\nУровень %d · опыт %d / %d\n%s"%[g.skills.SKILLS[key][1],g.skills.level(key),g.skills.xp[key],g.skills.next(key),g.skills.benefit(key)],key,["controls","pickup"])
 	for key: String in g.Data.Arsenal.WEAPONS:

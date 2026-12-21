@@ -4,6 +4,19 @@ const Mastery := preload("res://modules/game/mastery.gd")
 var guide := preload("res://modules/game/guide.gd").new()
 var observed: Array[String] = []
 var skills := Mastery.new()
+
+func apply_stats() -> void:
+	var r := skills.rpg
+	cargo.limit = Cargo.BASE_LIMIT + roundi(12000*r.stat("strength")) + 2000*r.rank("pack")
+
+func second_wind() -> bool:
+	var r := skills.rpg
+	if not r.rank("wind") or r.cooldown>0 or vitals.stamina>=100 or vitals.health<=0:
+		return false
+	vitals.stamina = minf(100,vitals.stamina+30)
+	r.cooldown = 90
+	return true
+
 const Angling := preload("res://modules/game/angling.gd")
 var line := Angling.new()
 var meals := 0
@@ -96,7 +109,7 @@ func walk(axis: Vector2, delta: float) -> void:
 	skills.explore(position)
 
 func nearest() -> String:
-	var distance := REACH + skills.effect("explore") * 0.7
+	var distance := REACH + skills.effect("explore") * 0.7 + skills.rpg.stat("sense")*0.5
 	var radius := distance
 	var result := ""
 	var preferred := false
@@ -384,6 +397,39 @@ func station_ready(id: String) -> bool:
 		return by_fire()
 	return id in Data.STATIONS and site.closest(position,[id])>=0
 
+# No input is consumed until completion. Orders are cancelled on exit or reload.
+var order := ""
+var remaining_work := 0.0
+
+func work_time(key: String) -> float:
+	if key not in workshop.recipes or workshop.recipes[key][1]!="forge" or key=="club":
+		return 0
+	return 4.0-skills.rpg.stat("mind")*1.5
+
+func work_label(key: String) -> String:
+	return "%.1f с · топор · ремесло 6 опыта"%work_time(key) if work_time(key)>0 else "мгновенно"
+
+func begin_order(key: String) -> bool:
+	if order or not work_time(key) or craft_problem(key):
+		return false
+	order = key
+	remaining_work = work_time(key)
+	return true
+
+func cancel_order() -> void:
+	order = ""
+	remaining_work = 0
+
+func step_order(seconds: float) -> String:
+	if not order or seconds<=0 or not is_finite(seconds):
+		return "Нет работы"
+	remaining_work = maxf(0,remaining_work-seconds)
+	if remaining_work>0:
+		return "В работе"
+	var result := craft(order)
+	cancel_order()
+	return result
+
 func craft_problem(key: String) -> String:
 	if key not in workshop.recipes:
 		return "Рецепт неизвестен"
@@ -393,6 +439,11 @@ func craft_problem(key: String) -> String:
 	var problem := workshop.problem(key,inventory,recipe[1] if station_ready(recipe[1]) else "")
 	if problem:
 		return problem
+	if work_time(key):
+		if skills.xp.craft<6:
+			return "Нужно 6 опыта ремесла"
+		if workshop.grade("axe")<0:
+			return "Нужен исправный топор"
 	var result: String = recipe[2]
 	if (result in Cargo.BAGS or result in Cargo.ARMOR) and inventory.get(result,0)>0:
 		return "Уже есть"
@@ -410,9 +461,11 @@ func craft(key: String) -> String:
 	var reason := craft_problem(key)
 	if reason:
 		return reason
+	if work_time(key) and (order!=key or remaining_work>0):
+		return "Завершите работу в кузнице"
 	workshop.apply_recipe(key,inventory)
 	offer_slot(workshop.recipes[key][2])
-	skills.award("craft", 3)
+	skills.award("craft", 3,{"forge":"smith","fire":"cook","furnace":"smith"}.get(workshop.recipes[key][1],"engineer"))
 	return ""
 
 func plot_action() -> String:
@@ -468,7 +521,7 @@ func cast(bait: bool) -> String:
 	if not line.cast(island,position,clock,workshop.grade("rod"),bait):
 		return "Подойдите к воде"
 	tool_use("rod")
-	line.margin += skills.effect("fish") * 0.08
+	line.margin += skills.effect("fish") * 0.08 + skills.rpg.stat("aim")*0.06 + skills.rpg.rank("line")*0.02
 	if bait:
 		inventory.bait -= 1
 	return ""
@@ -508,7 +561,7 @@ func tool_use(tool: String) -> int:
 	return bonus
 
 func build_range() -> float:
-	return 4.5 + skills.effect("building") * 1.8
+	return 4.5 + skills.effect("building") * 1.8 + skills.rpg.rank("survey")
 
 func construct(kind: String, p: Vector2, turn: int) -> String:
 	if garden.conflict(kind,p,turn):
@@ -530,6 +583,7 @@ func eat(item: String) -> bool:
 	if cooked:
 		meals += 3
 	vitals.eat(cooked)
+	vitals.health = minf(100,vitals.health+8*skills.rpg.stat("vitality"))
 	return true
 
 func drink() -> bool:
@@ -541,6 +595,9 @@ func drink() -> bool:
 	return false
 
 func advance_time(delta: float, moving: bool) -> void:
+	skills.rpg.cooldown = maxf(0,skills.rpg.cooldown-delta)
+	if not moving and vitals.health>0:
+		vitals.stamina = minf(100,vitals.stamina+delta*skills.rpg.stat("endurance")*3)
 	encounter.loot.advance(delta)
 	for part in site.parts:
 		if part.lit:
@@ -552,6 +609,6 @@ func advance_time(delta: float, moving: bool) -> void:
 	clock = fposmod(clock+delta/480.0,1.0)
 	ecology.aggression = 0 if guide.active else encounter.mode
 	ecology.advance(delta,clock,position,site)
-	garden.advance(delta*(1+skills.effect("farm")*0.4),clock,island)
+	garden.advance(delta*(1+skills.effect("farm")*0.4+skills.rpg.rank("soil")*0.1),clock,island)
 	if not guide.active:
 		vitals.advance(delta,moving)

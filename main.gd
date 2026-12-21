@@ -133,6 +133,7 @@ func observe_wildlife() -> void:
 			var kind := game.ecology.animals[id].kind
 			if kind not in game.observed and observable(id):
 				game.observed.append(kind)
+				game.skills.rpg.earn("nature",5)
 
 func refresh_hud() -> void:
 	ui.refresh(game)
@@ -190,7 +191,10 @@ func back() -> void:
 		"rest":
 			scene.traveler.stop()
 			resume()
-		"break","fire","cargo","loot","working": resume()
+		"working":
+			game.cancel_order()
+			resume()
+		"break","fire","cargo","loot": resume()
 		"look":
 			scene.replace_hero(game.look)
 			resume()
@@ -377,7 +381,7 @@ func loot_action(op: String, key: String) -> void:
 		"skin":
 			if not game.cut_problem(id):
 				work_recipe = ""
-				work_duration = 3.0*(1.0-0.5*game.skills.effect("skinning"))
+				work_duration = 3.0*(1.0-0.5*game.skills.effect("skinning")-0.2*game.skills.rpg.stat("agility"))
 				work_left = work_duration
 				screen = "working"
 				ui.working("Разделка")
@@ -448,6 +452,28 @@ func cargo_action(action: String) -> void:
 	ui.cargo_view(game,note)
 
 func execute(action: String) -> void:
+	if screen=="break" and (action.begins_with("rpg/") or action.begins_with("invest/") or action in ["wind","refund"]):
+		var r := game.skills.rpg
+		var key := action.get_slice("/",1)
+		var tab := "stats" if key in r.STATS else "tree"
+		var note := ""
+		if action.begins_with("rpg/"):
+			tab = key
+		elif action=="wind":
+			if game.second_wind():
+				note = persist("Силы восстановлены")
+		elif action=="refund":
+			if game.cargo.mass(game.inventory,game.workshop.tools)>game.cargo.limit-2000*r.rank("pack"):
+				note = "Сначала разгрузите сумки"
+			else:
+				r.ranks.clear()
+				game.apply_stats()
+				note = persist("Очки талантов возвращены")
+		elif r.invest(key):
+			game.apply_stats()
+			note = persist("Выбор сохранён")
+		ui.progression(game,tab,note)
+		return
 	if action=="cargo" and screen=="pack":
 		screen = "cargo"
 		ui.from_slot = ""
@@ -1188,6 +1214,18 @@ func _physics_process(delta: float) -> void:
 			measured = guard.snapshot(settings,"play",scene)
 			sample_in = 4
 	if screen=="working":
+		if work_recipe:
+			var key := work_recipe
+			var note := game.step_order(delta)
+			ui.work_bar.value = 100*(1-game.remaining_work/work_duration)
+			if not game.order:
+				work_recipe = ""
+				if not note:
+					learn(game.workshop.recipes[key][2])
+					learn("recipe")
+					note = persist("Изготовлено")
+				book("craft",key,note)
+			return
 		work_left = maxf(0,work_left-delta)
 		ui.work_bar.value = 100*(1-work_left/work_duration)
 		if not work_left:
@@ -1267,6 +1305,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if result:
 		if combat.landed:
+			if combat.killed:
+				game.skills.rpg.earn("hunt",6)
 			learn("strike")
 		toast(result)
 		if slot.write(game)!=OK:
@@ -1425,6 +1465,13 @@ func book_action(action: String) -> void:
 			note = game.farm(key, ui.selected)
 		"craft":
 			clip = &"build" if ui.station in ["bench","forge","furnace"] else &"interact"
+			if game.begin_order(ui.selected):
+				work_recipe = ui.selected
+				work_duration = game.remaining_work
+				screen = "working"
+				ui.working("Кузница")
+				scene.traveler.act(clip)
+				return
 			note = game.craft(ui.selected)
 		"salvage":
 			clip = &"build"

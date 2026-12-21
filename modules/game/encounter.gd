@@ -22,6 +22,7 @@ var landed := false
 var mode := 0
 var target := -1
 var delay := 0.0
+var killed := false
 var damage := 0
 var recovery := 0.0
 var evade := 0.0
@@ -145,6 +146,7 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	if a.health>0:
 		return "Попадание   ·   %d / 3" % a.health
 	a.health = 3
+	killed = true
 	a.absent = 145
 	if warning == a.id:
 		warning = -1
@@ -153,6 +155,7 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 
 func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:
 	landed = false
+	killed = false
 	broken = ""
 	if mode==0 or v.health<=0:
 		return ""

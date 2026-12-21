@@ -218,6 +218,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if d.has("skills") and not game.skills.restore(d.skills):
 		return null
+	game.apply_stats()
 	game.skills.record = maxi(game.skills.record, game.camps.size() + game.site.parts.size())
 	var uses: Variant = d.get("uses",0)
 	if not number(uses) or uses != floorf(uses) or uses < 0 or uses > 1e15:
