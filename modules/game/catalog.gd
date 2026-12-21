@@ -11,6 +11,17 @@ const ITEMS := {
 	"quartz":"Кварц", "resin":"Смола", "shell":"Ракушка",
 	"bait":"Наживка","meat":"Дичь"
 }
+const GEAR := {"tools":"Инструменты","weapons":"Оружие","armor":"Броня","shields":"Щиты","bags":"Сумки"}
+
+static func gear_group(id: String) -> String:
+	if id in TOOLS:
+		return "tools"
+	if id=="shield":
+		return "shields"
+	if id in Arsenal.LIFE:
+		return "weapons"
+	return ""
+
 const TOOLS := {"axe":"Топор", "pick":"Кирка", "spade":"Лопата", "hoe":"Мотыга", "rod":"Удочка"}
 # Material determines lifetime and yield bonus.
 const Balance := preload("res://modules/game/balance.gd")

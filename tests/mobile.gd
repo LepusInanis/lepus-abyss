@@ -45,7 +45,7 @@ func run() -> void:
 	app.book("pack")
 	await process_frame
 	await process_frame
-	check(ui.list is GridContainer and ui.list.get_child_count()>=7,"cells")
+	check(ui.list is GridContainer and ui.list.get_child_count()>=6,"cells")
 	tap("pick/stone")
 	check(ui.selected=="stone","tap item")
 	await process_frame
@@ -59,8 +59,21 @@ func run() -> void:
 	check(ui.list.get_child(0).get_meta("item")=="stone","sort stacks")
 	tap("filter")
 	check(ui.list.get_child_count()==0,"empty category")
-	tap("filter")
-	check(ui.category==3 and ui.list.get_child_count()==3,"equipment")
+	tap("tab/gear")
+	check(ui.page=="gear" and ui.list.get_child_count()==1 and ui.selected=="axe","tools only")
+	tap("gear/weapons")
+	check(ui.selected=="club" and ui.list.get_child_count()==1,"weapons only")
+	tap("equip/club")
+	check(g.hand=="club","equip from gear")
+	app.scene.update_view(0,false)
+	var prop := app.scene.traveler.attachment
+	check(prop and prop.get_bone_idx()>=0 and prop.is_visible_in_tree() and prop.get_child_count()==1,"visible weapon on hand bone")
+	tap("equip/fists",true)
+	check(g.hand=="fists","put away")
+	for group_id in ["bags","armor","shields"]:
+		tap("gear/"+group_id)
+		check(ui.selected=="" and ui.list.get_child_count()==0,"empty "+group_id)
+	tap("gear/weapons")
 	tap("help")
 	check(app.screen=="help" and ui.library.entries.has("observe") and ui.library.entries.has("combat"),"open library")
 	var fresh := Main.Journey.new("Без наблюдений")

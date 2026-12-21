@@ -1,3 +1,7 @@
+# После dev.2 · PR №10
+
+Ветка codex/world-rework-0.4.2. Сначала сверить git status и log. В main.gd, game/{catalog,guide,encyclopedia} и ui/{handbook,living,world_menu,compendium} выделены снаряжение и вкладки героя. Проверены tests/{book,field42,guide42,mobile,survival} в Godot 4.7.2 Linux. Следом разделить рабочие места и обновить подсказки. Не добавлять фиктивные вещи. История предыдущей сборки ниже.
+
 # Передача 0.4.2-dev.2 · TASK-012
 
 PR №10, codex/world-rework-0.4.2. Сверить git status и git log -1.

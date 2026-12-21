@@ -24,7 +24,9 @@ func help_key(where: String, kind: String) -> String:
 				"farm": return "plant/"+selected
 				"fish": return "cast" if selected=="cast" else "fish/"+selected
 				"skills": return "skill/"+selected
-				"pack":
+				"gear","pack":
+					if page=="gear" and not selected:
+						return "equipment"
 					if selected in Journey.Data.Arsenal.WEAPONS:
 						return "arms/"+selected
 					if selected in Journey.Data.TOOLS:

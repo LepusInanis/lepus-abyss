@@ -19,14 +19,41 @@ func profile(look: Array) -> void:
 	button(card,"Сохранить","look/apply",Rect2(24,372,204,68),true)
 	button(card,"Отмена","back",Rect2(240,372,184,68))
 
-func break_menu(game: Journey, note: String) -> void:
+func break_menu(game: Journey, note: String, section: String="stats") -> void:
+	page = section
+	selected = ""
+	book_shell()
 	var v := game.vitals
-	var card := dialog("Герой",574)
-	button(card,"Навыки","char_skills",Rect2(22,14,164,56))
-	card.position.x -= 196
-	card.size.x = 856
-	card.get_child(0).position.x += 196
-	button(card,"?","help",Rect2(766,11,62,56))
+	var card := Control.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(panel,card,Vector2.ZERO,Rect2(90,12,856,550))
+	match page:
+		"talents":
+			text(card,"Таланты профессий",Rect2(20,175,816,64),28,GOLD)
+			text(card,"Деревья талантов ещё в разработке. Практический опыт виден в навыках.",Rect2(20,248,816,56),19)
+			button(card,"Посмотреть навыки","hero/skills",Rect2(250,326,356,62),true)
+			return
+		"statistics":
+			var counts := {"Работа инструментом":game.uses,"Забросы":game.line.casts,"Посещённые участки":game.skills.visited.size(),"Изученные виды":game.observed.size(),"Рекорд числа построек":game.skills.record}
+			var y := 120
+			for name_id: String in counts:
+				text(card,name_id,Rect2(70,y,490,60),22)
+				text(card,str(counts[name_id]),Rect2(590,y,174,60),24,GOLD)
+				y += 72
+			return
+		"effects":
+			var effects := PackedStringArray()
+			if game.meals:
+				effects.append("Сытость  ·  +1 к добыче ещё %d раз"%game.meals)
+			if game.encounter.grace>0:
+				effects.append("Защита  ·  %d с"%ceili(game.encounter.grace))
+			if game.sheltered():
+				effects.append("Укрытие  ·  доступен сон")
+			if game.by_fire():
+				effects.append("Тепло костра")
+			text(card,"Действующие эффекты",Rect2(20,110,816,72),26,GOLD)
+			text(card,"\n\n".join(effects) if effects else "Сейчас эффектов нет",Rect2(20,182,816,308),21)
+			return
 	var labels := ["Здоровье","Выносливость","Сытость","Запас воды","Бодрость"]
 	var values := [v.health,v.stamina,v.food,v.water,100-v.fatigue]
 	for i in 5:
@@ -46,18 +73,7 @@ func break_menu(game: Journey, note: String) -> void:
 	button(card,"Перекусить","break/eat",Rect2(432,228,396,62))
 	button(card,"Отдохнуть","break/rest",Rect2(432,301,396,62))
 	button(card,"Поспать" if game.sheltered() else "Сон · лагерь или огонь","break/sleep",Rect2(432,374,396,62))
-	var effects := PackedStringArray()
-	if game.meals:
-		effects.append("Сытость ×%d"%game.meals)
-	if game.encounter.grace>2:
-		effects.append("Защита %d с"%ceili(game.encounter.grace))
-	if game.sheltered():
-		effects.append("Укрытие")
-	if game.by_fire():
-		effects.append("Тепло")
-	var status := " · ".join(effects) if effects else "нет"
-	text(card,"Работа инструментом ×%d · Забросы %d"%[game.uses,game.line.casts],Rect2(12,482,410,40),16)
-	text(card,"Эффекты · "+status,Rect2(12,520,410,44),15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text(card,"Экипировано · "+game.hand_name(),Rect2(16,483,410,52),18)
 	var hint := "Потребности отключены" if v.mode==0 else "Холод усиливает голод. Костёр и крыша согревают."
 	text(card,note if note else hint,Rect2(16,440,824,40),18,GOLD)
 	button(card,"Вернуться","resume",Rect2(432,480,396,56),true)

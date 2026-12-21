@@ -88,8 +88,8 @@ func run() -> void:
 	check(app.screen == "fish" and line != null and line.visible and angler.line_target.is_finite(), "cast in journal")
 	app.back()
 	check(app.screen == "play" and g.line.fish == "", "stop fishing")
-	app.command("pack")
-	app.command("tab/skills")
+	app.command("break/open")
+	app.command("hero/skills")
 	check(app.ui.selected == "logging", "skills tab")
 	app.command("resume")
 	await process_frame

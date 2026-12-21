@@ -171,7 +171,7 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
-		"slots": book("pack",ui.selected)
+		"slots": book(ui.page,ui.selected)
 		"help":
 			ui.close_help()
 			screen = previous_screen
@@ -272,12 +272,14 @@ func permitted(action: String) -> bool:
 	if g.explaining:
 		return false
 	var op := action.get_slice("/",0)
-	if op=="char_skills":
-		return g.section()=="skills"
+	if op=="hero":
+		return g.section()=="skills" or (g.section()=="survival" and action=="hero/stats")
+	if op in ["gear","recipe"]:
+		return true
 	if op in ["pin","assign","unpin","swap","pause","back","help","resume","cancel","more","pack","filter","sort","all","pick","stop_fishing","repair"]:
 		return true
 	if op=="tab":
-		return action in ["tab/pack","tab/craft"] or action=="tab/"+g.section() or (action=="tab/build" and g.step in ["placed_camp","switch","placed_fire","fuel","light"])
+		return action in ["tab/pack","tab/craft","tab/gear"] or action=="tab/"+g.section() or (action=="tab/build" and g.step in ["placed_camp","switch","placed_fire","fuel","light"])
 	if op in ["hand","equip"]:
 		var item := action.get_slice("/",1)
 		return item=="fists" or g.section()!="intro" or item in ["axe","pick"]
@@ -308,6 +310,8 @@ func permitted(action: String) -> bool:
 			return g.section()=="fish"
 		return game.hand in ["axe","pick","fists"] or g.step=="strike"
 	if op=="break":
+		if g.section()=="skills" and action=="break/open":
+			return true
 		return g.section()=="survival" and action in ["break/open","break/"+("water" if g.step=="drink" else "rest")]
 	if op=="farm":
 		return g.section()=="farm" and action=="farm/"+g.step and g.step in ["till","sow","water","harvest"]
@@ -339,10 +343,15 @@ func execute(action: String) -> void:
 			var key := ui.selected
 			var i := game.hotbar.find(key) if action=="unpin" else int(action.get_slice("/",1))
 			if game.assign_slot(i,"" if action=="unpin" else key):
-				book("pack",key,persist("Панель сохранена · перетащите значок для обмена"))
+				book(ui.page,key,persist("Панель сохранена · перетащите значок для обмена"))
 		return
-	if action=="char_skills" and screen=="break":
-		book("skills")
+	if action.begins_with("hero/") and (screen=="break" or (screen=="pack" and ui.page=="skills")):
+		var section := action.get_slice("/",1)
+		if section=="skills":
+			book("skills")
+		elif section in ui.HERO:
+			screen = "break"
+			ui.break_menu(game,"",section)
 		return
 	if selecting_file or screen=="applying":
 		return
@@ -1127,6 +1136,15 @@ func book_action(action: String) -> void:
 	var clip := &"interact"
 	var site := game.site
 	match op:
+		"gear":
+			if key in Journey.Data.GEAR:
+				ui.gear_group = key
+				book("gear")
+			return
+		"recipe":
+			if game.workshop.recipes.has(key):
+				book("craft",key)
+			return
 		"pin":
 			if ui.selected in game.equipment():
 				screen = "slots"
@@ -1168,7 +1186,7 @@ func book_action(action: String) -> void:
 			book(key)
 			return
 		"pick":
-			if ui.page=="pack" and key in game.workshop.tools:
+			if ui.page in ["pack","gear"] and key in game.workshop.tools:
 				if key in ["pick","axe"] and game.guide.step==key:
 					learn(key)
 				if key=="pick":

@@ -123,7 +123,7 @@ func guide_book(game: Journey) -> void:
 		if step=="repair" and selected in game.workshop.tools:
 			action = "repair/"+selected
 	elif step=="skills":
-		action = "tab/skills" if page!="skills" else "pick/logging"
+		action = "hero/skills" if page!="skills" else "pick/logging"
 	elif step in ["cast","catch"] and page=="fish":
 		action = "cast/plain" if selected=="cast" else "pick/cast"
 	elif step=="recipe":

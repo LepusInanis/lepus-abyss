@@ -58,7 +58,9 @@ func run() -> void:
 	assert(g.hotbar[1]=="axe")
 	app.command("resume")
 	tap("break/open")
-	tap("char_skills")
+	for section in ["effects","statistics","talents","stats","skills"]:
+		tap("hero/"+section)
+		assert(app.ui.page==section)
 	assert(app.ui.page=="skills")
 	app.command("resume")
 	tap("hand/rod")
