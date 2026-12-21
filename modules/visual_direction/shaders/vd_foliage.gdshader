@@ -19,9 +19,13 @@ uniform float fade_start = 0.0;          // grass: fade out between fade_start a
 uniform float fade_end = 0.0;
 uniform vec3 push_center = vec3(0.0, -100.0, 0.0);   // the hero bends the grass around him
 uniform float push_radius = 0.7;
-uniform float vd_fade = 0.0;   // see vd_lit: per-object material copies
+uniform float vd_fade = 0.0;   // occlusion amount of this object (per-object material copy; no
+                               // per-instance shader uniforms: Compatibility has 4096 slots, 16 per instance)
+uniform float vd_full = 0.0;   // hide everywhere (roof while the hero is inside)
+uniform vec4 vd_hole = vec4(0.5, 0.5, 0.0, 0.0);   // set every frame by VDOcclusion
 
 varying float v_fade;
+varying float v_dist;   // distance fade of small plants (grass)
 
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -40,17 +44,19 @@ void vertex() {
 		VERTEX += (inverse(MODEL_MATRIX) * vec4(off, 0.0)).xyz;
 	}
 	v_fade = vd_fade;
+	v_dist = 0.0;
 	if (use_custom_fade) {
 		v_fade = max(v_fade, INSTANCE_CUSTOM.x);
 	}
 	if (fade_end > 0.0) {
 		float cd = length((INV_VIEW_MATRIX[3].xyz) - wp);
-		v_fade = max(v_fade, smoothstep(fade_start, fade_end, cd));
+		v_dist = smoothstep(fade_start, fade_end, cd);
 	}
 }
 
 void fragment() {
-	if (v_fade > 0.001 && v_fade >= vd_bayer(FRAGCOORD.xy)) {
+	float cut = max(vd_cut(v_fade, vd_full, vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z), v_dist);
+	if (cut > 0.001 && cut >= vd_bayer(FRAGCOORD.xy)) {
 		discard;
 	}
 	vec3 c = vd_albedo(vd_grade(COLOR.rgb, saturation, tint.rgb));

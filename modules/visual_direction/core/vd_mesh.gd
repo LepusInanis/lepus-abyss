@@ -345,6 +345,7 @@ func commit(mesh: ArrayMesh = null, material: Material = null) -> ArrayMesh:
 		mesh = ArrayMesh.new()
 	if pos.is_empty():
 		return mesh
+	dedupe()
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pos
@@ -356,6 +357,32 @@ func commit(mesh: ArrayMesh = null, material: Material = null) -> ArrayMesh:
 	if material:
 		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 	return mesh
+
+
+## Removes triangles that exactly repeat an earlier one (same three corners, any order, same
+## facing): two parts generated on the same spot would otherwise z-fight. Returns the count.
+func dedupe() -> int:
+	var seen := {}
+	var out := PackedInt32Array()
+	var removed := 0
+	for i in range(0, idx.size(), 3):
+		var k := [pos[idx[i]].snapped(Vector3.ONE * 0.001), pos[idx[i + 1]].snapped(Vector3.ONE * 0.001), pos[idx[i + 2]].snapped(Vector3.ONE * 0.001)]
+		# rotate so the smallest corner comes first (keeps the winding = facing)
+		var m := 0
+		for j in [1, 2]:
+			if str(k[j]) < str(k[m]):
+				m = j
+		var key := "%s%s%s" % [k[m], k[(m + 1) % 3], k[(m + 2) % 3]]
+		if seen.has(key):
+			removed += 1
+			continue
+		seen[key] = true
+		out.append(idx[i])
+		out.append(idx[i + 1])
+		out.append(idx[i + 2])
+	if removed > 0:
+		idx = out
+	return removed
 
 
 func tri_count() -> int:

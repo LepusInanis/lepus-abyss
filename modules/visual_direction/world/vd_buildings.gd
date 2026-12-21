@@ -193,7 +193,8 @@ static func _house(p: Dictionary, style: StringName, lod: int) -> void:
 	_stone_band(m, style, Vector3(-hw - 0.1, 0, -hd - 0.1), Vector3(hw + 0.1, 0, -hd - 0.1), base, 0.5, lod)
 	_stone_band(m, style, Vector3(-hw - 0.1, 0, -hd), Vector3(-hw - 0.1, 0, hd), base, 0.5, lod)
 	_stone_band(m, style, Vector3(hw + 0.1, 0, -hd), Vector3(hw + 0.1, 0, hd), base, 0.5, lod)
-	m.box(Transform3D(Basis.IDENTITY, Vector3(0, base * 0.5, 0)), Vector3(W, base, D), VDStyle.c(style, "stone_dark"), 0.3)
+	# core of the foundation, a little lower than the stone bands (no coplanar top faces)
+	m.box(Transform3D(Basis.IDENTITY, Vector3(0, (base - 0.03) * 0.5, 0)), Vector3(W - 0.04, base - 0.03, D - 0.04), VDStyle.c(style, "stone_dark"), 0.3)
 	var y0 := base
 	var y1 := base + H
 	# door and windows (front +Z): [x0, x1, y0, y1] in wall coordinates (0..W)
@@ -265,6 +266,9 @@ static func _house(p: Dictionary, style: StringName, lod: int) -> void:
 	_woodpile(m, style, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-hw - 0.55, 0, 0.4)), lod)
 	_barrel(m, style, Vector3(hw + 0.45, 0, hd + 0.2), true)
 	p.lights.append([Vector3(-hw + 3.85, y0 + 1.4, hd + 0.6), "window", 0.6, 4.0, true])
+	# occlusion: walls + roof (no props), interior footprint
+	p.shape = [Vector3(0, (ridge + 0.3) * 0.5, 0), Vector3(hw + over, (ridge + 0.3) * 0.5, hd + over)]
+	p.footprint = [Vector3(0, 0, 0), Vector3(hw - 0.1, 2.0, hd - 0.1)]
 
 
 static func _window(p: Dictionary, style: StringName, center: Vector3, b: Basis, lod: int, flower_box: bool) -> void:
@@ -320,6 +324,8 @@ static func _forge(p: Dictionary, style: StringName, lod: int) -> void:
 	_beam(m, Vector3(-hw - 0.2, H + 0.8, -hd), Vector3(hw + 0.2, H + 0.8, -hd), 0.2, 0.22, c_post)
 	# back wall (lower half planks) for the tool rack
 	_plank_wall(m, Vector3(hw, 0.12, -hd + 0.05), Vector3.LEFT, Vector3.BACK, W, 0.12, 1.5, VDStyle.c(style, "plank"), VDStyle.c(style, "plank_dark"))
+	p.shape = [Vector3(0, (H + 1.0) * 0.5, 0), Vector3(hw + 0.4, (H + 1.0) * 0.5, hd + 0.45)]
+	p.footprint = [Vector3(0, 0, 0), Vector3(hw - 0.1, 2.0, hd - 0.1)]
 	var r: VDMesh = p.roof
 	_shingles(r, Vector3(-hw - 0.4, H - 0.1, hd + 0.45), Vector3(hw + 0.4, H - 0.1, hd + 0.45), Vector3.FORWARD, D + 0.9, 1.0, VDStyle.c(style, "roof"), VDStyle.c(style, "roof_dark"), lod)
 	# hearth: stone block with a glowing coal bed, chimney through the roof

@@ -51,8 +51,9 @@ var slime: VDCreature
 var content: Node3D
 var stats := {}
 
-var _trees := []        ## [{mms: [MultiMesh], index, center: Vector3 (world), radius, fade}]
-var _fadeables := []    ## [{mats: [ShaderMaterial] (private copies), aabb: AABB, fade}]
+var _trees := []        ## [{id (VDOcclusion object), center}]
+var _fadeables := []    ## [{kind, id (VDOcclusion object)}]
+var occlusion: VDOcclusion
 var _lights: Array[OmniLight3D] = []
 var _light_defs := []   ## [[pos, colour, energy, range, night_only, priority]]
 var _fires: Array[Node3D] = []
@@ -178,6 +179,13 @@ func _clear() -> void:
 	add_child(content)
 	_trees.clear()
 	_fadeables.clear()
+	if occlusion == null:
+		occlusion = VDOcclusion.new()
+		occlusion.name = "Occlusion"
+		add_child(occlusion)
+	occlusion.clear()
+	var ms := VDMaterials.get_set(style)
+	occlusion.add_materials([ms.lit, ms.foliage, ms.trees, ms.trunks, ms.glow, ms.window, ms.ember])
 	VDMaterials.drop_copies()
 	_lights.clear()
 	_light_defs.clear()
@@ -422,7 +430,9 @@ func _build_trees(trees: Array) -> void:
 				mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - center))
 				mm.set_instance_color(i, col)
 				mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
-			_trees.append({"mms": mms, "index": i, "center": xf * (cano[0] as Vector3), "radius": float(cano[1]) * s, "fade": 0.0})
+			var crown: Vector3 = xf * (cano[0] as Vector3)
+			var id := occlusion.add_tree(mms, i, crown, float(cano[1]) * s, xf.origin, 0.22 * s)
+			_trees.append({"id": id, "center": crown})
 
 
 # ------------------------------------------------------------------ scatter
@@ -595,19 +605,14 @@ func _build_buildings() -> void:
 			roof.transform = xf
 			content.add_child(roof)
 			nodes.append(roof)
-		if kind in [&"house", &"forge"]:
-			var aabb: AABB = xf * (ms.mesh as ArrayMesh).get_aabb()
-			if ms.roof:
-				aabb = aabb.merge(xf * (ms.roof as ArrayMesh).get_aabb())
-			var mats := []
-			for n: MeshInstance3D in nodes:
-				for i in n.mesh.get_surface_count():
-					var sm := n.mesh.surface_get_material(i) as ShaderMaterial
-					if sm and sm.shader.resource_path.get_file() in ["vd_lit.gdshader", "vd_foliage.gdshader"]:
-						var cp := VDMaterials.copy_of(sm)
-						n.set_surface_override_material(i, cp)
-						mats.append(cp)
-			_fadeables.append({"mats": mats, "aabb": aabb, "fade": 0.0})
+		if parts.has("shape"):
+			var body_mats := _private_materials(body)
+			var roof_mats := _private_materials(nodes[1]) if nodes.size() > 1 else []
+			var sh: Array = parts.shape
+			var fp: Array = parts.get("footprint", [Vector3.ZERO, Vector3.ZERO])
+			var id := occlusion.add_building(body_mats, roof_mats, xf * Transform3D(Basis.IDENTITY, sh[0]), sh[1],
+				xf * Transform3D(Basis.IDENTITY, fp[0]), fp[1])
+			_fadeables.append({"kind": kind, "id": id})
 		for l in parts.lights:
 			var prio := 0 if l[1] == "ember" else (1 if not l[4] else 3)
 			_light_defs.append([xf * (l[0] as Vector3), VDStyle.c(style, l[1]), l[2], l[3], l[4], prio])
@@ -803,44 +808,35 @@ func _apply_lights() -> void:
 	stats.lights = _lights.size()
 
 
-# ------------------------------------------------------------------ see-through fade
+## Gives a mesh instance private copies of its occlusion-aware materials (vd_lit / vd_foliage).
+func _private_materials(n: MeshInstance3D) -> Array:
+	var mats := []
+	for i in n.mesh.get_surface_count():
+		var sm := n.mesh.surface_get_material(i) as ShaderMaterial
+		if sm and sm.shader.resource_path.get_file() in ["vd_lit.gdshader", "vd_foliage.gdshader"]:
+			var cp := VDMaterials.copy_of(sm, [&"vd_fade", &"vd_full", &"vd_hole"])
+			n.set_surface_override_material(i, cp)
+			mats.append(cp)
+	return mats
 
-func _process(delta: float) -> void:
+
+# ------------------------------------------------------------------ see-through (VDOcclusion)
+
+func _process(_delta: float) -> void:
 	if hero == null or not is_inside_tree():
 		return
 	VDMaterials.set_push(style, hero.global_position)
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	var a := cam.global_position
-	var b := hero.global_position + Vector3(0, 0.9, 0)
-	var k := clampf(delta * 6.0, 0.0, 1.0)
-	for t in _trees:
-		var c: Vector3 = t.center
-		var target := 0.0
-		var seg := b - a
-		var u := clampf((c - a).dot(seg) / seg.length_squared(), 0.0, 1.0)
-		if u < 0.97 and (a + seg * u).distance_to(c) < float(t.radius) * 0.95:
-			target = 0.72
-		var f: float = t.fade
-		if absf(f - target) > 0.005:
-			f = lerpf(f, target, k)
-			if absf(f - target) < 0.01:
-				f = target
-			t.fade = f
-			for mm: MultiMesh in t.mms:
-				mm.set_instance_custom_data(t.index, Color(f, 0, 0, 0))
-	for fd in _fadeables:
-		var box: AABB = fd.aabb
-		var inside := box.has_point(hero.global_position + Vector3(0, 0.2, 0))
-		var hit: bool = box.grow(0.2).intersects_segment(a, b) != null
-		var target := 0.7 if hit and not inside else 0.0
-		var f: float = fd.fade
-		if absf(f - target) > 0.005:
-			f = lerpf(f, target, k)
-			fd.fade = f
-			for m: ShaderMaterial in fd.mats:
-				m.set_shader_parameter(&"vd_fade", f)
+	occlusion.camera = get_viewport().get_camera_3d()
+	occlusion.target = hero
+
+
+## Occlusion of the first building (the house), for tests: {occluding, fade, roof}.
+func occlusion_state(kind: StringName = &"house") -> Dictionary:
+	for f in _fadeables:
+		if f.kind == kind:
+			var o: Dictionary = occlusion.objects[f.id]
+			return {"occluding": o.on, "fade": o.amount, "roof": o.roof}
+	return {"occluding": false, "fade": 0.0, "roof": 0.0}
 
 
 ## Counts for the diagnostics overlay.
@@ -850,4 +846,6 @@ func describe() -> Dictionary:
 	d.night = night
 	d.preset = VDQuality.NAMES[quality]
 	d.lights = _lights.size()
+	if occlusion:
+		d.occluding = occlusion.stats.occluding
 	return d

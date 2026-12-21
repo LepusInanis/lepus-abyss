@@ -1,4 +1,54 @@
-# PROGRESS — modules/visual_direction (TASK-ART-008 Grand RPG Visual Direction)
+# PROGRESS — modules/visual_direction
+
+## TASK-ART-009 — Approved Visual Overhaul (branch `claude/visual-overhaul-0.4.3`, from `claude/visual-direction-0.4.2`)
+
+Owner's decision: B (Detailed Fantasy) is the main style, C (Abyss Fantasy) a selectable style, A archived.
+Priority if limits run short: house flicker → see-through → trees → B/C styles → talent filter.
+
+| Stage | Status | Notes |
+|---|---|---|
+| 009C occlusion / flicker | **done** (sandbox-verified, not yet on device) | see below |
+| 009B tree overhaul | next | |
+| 009A B/C independent of quality, Auto C at night, smooth transitions | pending | |
+| 009D talent filter + 12 tracks + large-graph performance | pending | |
+| 009E/F/G rework stage 1, perf, Visual Preview v2 APK, docs, PR | pending | |
+
+### 009C — what was found (evidence, sandbox; not a proof of the device cause)
+
+`tests/vd_flicker_probe.gd` (headless) replays hero routes around the house and the forge and lists
+coplanar front faces in the building meshes.
+
+* Old 0.4.2 logic (axis-aligned box of the whole building incl. lantern, step stone, barrel,
+  woodpile and eaves, grown by 0.2 m): with the hero **in front of** the house (fully visible) the
+  whole house dithered to 70 % (91/91 frames on "along the wall"); walking back and forth at the
+  front switched it on/off **20 times in 91 frames** — matches "the house blinks on approach".
+  The dither then covered the entire house, not the part over the hero.
+* Coplanar overlapping faces (z-fighting candidates): house 216 pairs / 0.64 m² (foundation top vs
+  stone bands), forge 34, garden 41, dock 32. After the fix the house has 204 (exact duplicates
+  removed, foundation core lowered); the rest are small overlaps between separate parts.
+* The earlier note "the forge never fades" was a probe error (the probe always read the house).
+
+### 009C — fix
+
+* `core/vd_occlusion.gd` (VDOcclusion): rays camera → hero chest and head against a tight oriented
+  box (walls + roof only) per building, sphere + capsule per tree; hysteresis (on after 0.12 s, off
+  after 0.35 s); amount eases at 3.2/s. Roof hides smoothly while the hero is inside the footprint.
+  Nothing is ever scaled; small things are never registered. Orthogonal cameras supported.
+* Shaders (`vd_cut` in `vd_common.gdshaderinc`): only a soft screen circle around the hero is cut,
+  and only fragments nearer to the camera than the hero; everything else stays opaque.
+* `VDMesh.dedupe()` drops exact duplicate triangles when a mesh is committed.
+* New probe results (fixed 60 Hz steps): house approach front / walk past / along the wall / zigzag
+  at the front: **0 occluding frames, 0 toggles**; behind / close behind: 1 toggle, smooth fade to
+  1.0 with no jump > 0.2 per frame; forge far / close behind: 1 toggle each.
+* Screenshot: `docs/screenshots/occlusion_before_after.jpg` (left off, right on: house behind,
+  inside, forge behind).
+* Tests: `vd_test_runner.gd` 264 checks, 0 failed (8 new occlusion checks).
+* Not verified on a device: dither shimmer at render scale < 1 (4×4 Bayer) is still possible on
+  the phone; to check in Visual Preview v2.
+
+---
+
+# TASK-ART-008 Grand RPG Visual Direction (previous stage)
 
 Branch: `claude/visual-direction-0.4.2` (from `claude/interface-weapon-library`, which contains all
 earlier libraries: visual, character, underground, ocean, benchmark, interface, weapon WIP).

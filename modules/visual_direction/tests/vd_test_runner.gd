@@ -81,7 +81,54 @@ func _location_checks() -> void:
 	loc.configure(&"A", false, VDQuality.MEDIUM)
 	var b := loc.describe()
 	check(a.trees == b.trees and a.grass == b.grass and a.terrain_tris == b.terrain_tris, "deterministic rebuild")
+	await _occlusion_checks(loc)
 	loc.queue_free()
+	await process_frame
+
+
+## TASK-ART-009C: buildings fade only when they cover the hero, with hysteresis, never scaled.
+func _occlusion_checks(loc: VDLocation) -> void:
+	var cam := VDCamera.new()
+	cam.target = loc.hero
+	cam.distance = 21.0
+	root.add_child(cam)
+	var occ := loc.occlusion
+	occ.enabled = false
+	cam.current = true
+	occ.camera = cam
+	occ.target = loc.hero
+	var h: Vector2 = VDLocation.PLACES[&"house"][0]
+	var house: MeshInstance3D = loc.content.get_node("house")
+	var scale0 := house.global_transform.basis.get_scale()
+	var place := func(off: Vector2) -> void:
+		var p: Vector2 = h + off
+		loc.hero.position = Vector3(p.x, VDLocation.height(p.x, p.y), p.y)
+		cam.snap()
+	place.call(Vector2(0.5, 4.0))   # in front of the door
+	for i in 60:
+		occ.update(1.0 / 60.0)
+	check(not loc.occlusion_state().occluding and float(loc.occlusion_state().fade) == 0.0, "house opaque with hero in front")
+	place.call(Vector2(0.5, -3.4))   # behind
+	occ.update(1.0 / 60.0)
+	check(not loc.occlusion_state().occluding, "hysteresis: not switched on in one frame")
+	for i in 60:
+		occ.update(1.0 / 60.0)
+	check(loc.occlusion_state().occluding and float(loc.occlusion_state().fade) > 0.9, "house fades with hero behind")
+	check(float(occ.hole.z) > 0.0, "screen hole radius set")
+	place.call(Vector2(0.5, 4.0))
+	for i in 10:
+		occ.update(1.0 / 60.0)
+	check(loc.occlusion_state().occluding, "hysteresis: stays on briefly after leaving")
+	for i in 90:
+		occ.update(1.0 / 60.0)
+	check(not loc.occlusion_state().occluding and float(loc.occlusion_state().fade) == 0.0, "house opaque again")
+	place.call(Vector2(0.8, 0.4))   # inside
+	for i in 60:
+		occ.update(1.0 / 60.0)
+	check(float(loc.occlusion_state().roof) > 0.99, "roof hidden while inside")
+	check(house.global_transform.basis.get_scale().is_equal_approx(scale0), "house never scaled")
+	occ.enabled = true
+	cam.queue_free()
 	await process_frame
 
 
