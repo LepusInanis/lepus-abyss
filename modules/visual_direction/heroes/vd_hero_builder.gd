@@ -168,7 +168,6 @@ class _Build:
 		var binds := [[&"hips", &"hips", 0.0], [&"hips", &"hips", 0.0], [&"hips", &"spine", 0.5], [&"spine", &"chest", 0.2],
 			[&"spine", &"chest", 0.75], [&"chest", &"chest", 0.0], [&"chest", &"chest", 0.0], [&"chest", &"neck", 0.3], [&"chest", &"neck", 0.7]]
 		var lepus := id == &"lepus"
-		var drac := id == &"draconid"
 		var belt_t: float = (sy + 0.03 - float(ys[0])) / (float(ys[8]) - float(ys[0]))
 		var collar_t: float = (ny + 0.006 - float(ys[0])) / (float(ys[8]) - float(ys[0]))
 		var cols := func(t: float, a: float) -> Color:
@@ -181,8 +180,6 @@ class _Build:
 			var c := tunic
 			if lepus and t > 0.55 and front > 0.8 - 0.4 * (t - 0.55):
 				return cover(p, 1.0)                     # vest opening: chest fur
-			if drac and t > 0.55 and front > 0.85:
-				return cover(p, 0.9)
 			if front > 0.985 and t > belt_t + 0.03 and t < collar_t - 0.06:
 				c = trim                                 # placket / lacing
 			if absf(t - collar_t) < 0.022:

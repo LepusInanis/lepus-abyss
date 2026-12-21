@@ -546,6 +546,29 @@ func _app_checks() -> void:
 			check(app._panel != null, "panel " + id)
 			app.close_panel()
 			await process_frame
+	# character creator: race switch, option change, apply to the location hero, saved
+	check(app.location.hero is VDHero, "location hero is a VDHero")
+	app.open_panel(&"creator")
+	await process_frame
+	var cr := app._panel as VDCreator
+	check(cr != null and cr.hero != null, "creator opened with a preview hero")
+	if cr:
+		cr.set_race(&"draconid")
+		cr.look.horns = 2
+		cr._rebuild_hero()
+		await process_frame
+		check(cr.hero.race() == &"draconid" and cr.hero.skeleton != null, "creator preview rebuilt as draconid")
+		cr.play_anim(&"chop")
+		check(cr.hero.action == &"chop", "creator animation preview")
+		cr.apply()
+		await process_frame
+		var hh := app.location.hero as VDHero
+		check(hh != null and hh.race() == &"draconid" and int(hh.look.horns) == 2, "creator look applied to the hero")
+		var cf2 := ConfigFile.new()
+		check(cf2.load(VDPreview.SETTINGS) == OK and String((cf2.get_value("hero", "look", {}) as Dictionary).get("race", "")) == "draconid", "hero look saved")
+		check(hh.tool != &"", "hero keeps the tool after the look change")
+		app.close_panel()
+		await process_frame
 	# hotbar: second tap on the active slot puts the item away
 	var s0: VDSlot = app.hud.slots[0]
 	app.hud.active_slot = 0

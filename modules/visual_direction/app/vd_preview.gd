@@ -21,11 +21,13 @@ const PANELS := {
 	&"talents": "res://modules/visual_direction/menus/vd_talents.gd",
 	&"creatures": "res://modules/visual_direction/menus/vd_creature_gallery.gd",
 	&"tutorial": "res://modules/visual_direction/menus/vd_tutorial.gd",
+	&"creator": "res://modules/visual_direction/menus/vd_creator.gd",
 	&"night_test": "res://modules/visual_direction/app/vd_night_test.gd",
 }
 const PANEL_NAMES := {
 	&"inventory": "Инвентарь", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
 	&"talents": "Дерево талантов", &"creatures": "Галерея существ", &"tutorial": "Обучение",
+	&"creator": "Создание персонажа",
 	&"night_test": "Ночной тест",
 }
 ## Context action of the interact button: nearest place within its radius -> [icon, radius].
@@ -43,6 +45,7 @@ var camera: VDCamera
 var hud: VDHud
 var diag: VDDiagnostics
 var session: VDSessionLog   ## crash-surviving log (app/vd_session_log.gd)
+var hero_look: Dictionary = {}   ## hero appearance (VDRaces draft), set in the creator, saved
 var night_results: Array = []   ## last "Ночной тест" run, part of the export
 var style: StringName = &"B"
 var night := false
@@ -98,6 +101,7 @@ func _ready() -> void:
 	location.night = night
 	location.time_of_day = time_of_day
 	location.quality = quality
+	location.hero_look = hero_look
 	diag.mark_pending(_pending_info())
 	_pending_time = 0.0
 	add_child(location)
@@ -127,6 +131,9 @@ func _load_settings() -> void:
 		night = bool(cf.get_value("preview", "night", false))
 		time_of_day = StringName(cf.get_value("preview", "time", "night" if night else "day"))
 		quality = clampi(int(cf.get_value("preview", "quality", quality)), 0, 3)
+		var hl: Variant = cf.get_value("hero", "look", {})
+		if hl is Dictionary and StringName((hl as Dictionary).get("race", "")) in VDRaces.IDS:
+			hero_look = hl
 	if style not in VDStyle.LOOKS and not (archive and style == &"A"):
 		style = &"B"   # 0.1.0 settings may hold A: the owner approved B
 	if not VDLocation.DUSK.has(time_of_day):
@@ -140,6 +147,8 @@ func _save_settings() -> void:
 	cf.set_value("preview", "night", night)
 	cf.set_value("preview", "time", String(time_of_day))
 	cf.set_value("preview", "quality", quality)
+	if not hero_look.is_empty():
+		cf.set_value("hero", "look", hero_look)
 	cf.save(SETTINGS)
 
 
@@ -441,6 +450,17 @@ func _on_open_menu(id: StringName) -> void:
 
 
 # ------------------------------------------------------------------ hero
+
+## From the character creator: new race / appearance on the location's hero, remembered.
+func apply_hero_look(look: Dictionary) -> void:
+	hero_look = look.duplicate()
+	location.set_hero_look(hero_look)
+	location.hero.auto_locomotion = true
+	_save_settings()
+	if session:
+		session.event("hero_look", {"race": String(hero_look.get("race", ""))})
+	if hud:
+		hud.toast("Внешность применена: %s" % VDRaces.get_def(StringName(hero_look.get("race", "lepus"))).name)
 
 func _equip_active() -> void:
 	var hero := location.hero

@@ -10,7 +10,7 @@ Visual Preview v3.
 |---|---|---|
 | 010-0 night performance + crash diagnostics | **done in the sandbox**, device confirmation pending (v3) | `docs/NIGHT_PERFORMANCE.md` |
 | 010-1 nature + buildings | flora stage 1 **done** (bushes, stumps, logs, rocks, boulders, flowers, mushrooms); buildings / ground / water detail open | commit 6679d53 |
-| 010-2 races Lepus / Human / Draconid + creator | models **done (first pass)**: `heroes/vd_races.gd` (race defs, rigs, options, sockets), `heroes/vd_hero_builder.gd` (3 LODs, LOD0 5.2–6.5k tris), `heroes/vd_hero_anims.gd` (all 18 character-library clips retargeted), `heroes/vd_hero.gd` (CLCharacter-based node, sockets); creator UI open | `heroes_races_*.jpg` |
+| 010-2 races Lepus / Human / Draconid + creator | models **done (first pass)**: `heroes/vd_races.gd` (race defs, rigs, options, sockets), `heroes/vd_hero_builder.gd` (3 LODs, LOD0 5.2–6.5k tris), `heroes/vd_hero_anims.gd` (all 18 character-library clips retargeted), `heroes/vd_hero.gd` (CLCharacter-based node, sockets); creator **done**: `menus/vd_creator.gd` | `heroes_races_*.jpg`, `creator_*.jpg` |
 | 010-3 bags and gear on all races | open | |
 | 010-4 physical inventory + loot UI (TASK-013 shapes) | open | |
 | 010-5 character menu (8 tabs) + profession stations | open | |
@@ -71,13 +71,30 @@ safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text re
   lids / irises / brows, fingers at LOD0) but still a procedural first pass: no textures, simple
   cloth. Needs the owner's look on the phone before more detail.
 
+### 010-2 — character creator (results)
+
+* `menus/vd_creator.gd` (VDCreator, a VDMenu): studio SubViewport with a rotatable VDHero
+  (drag), animation chips (stance, walk, run, chop, build, wave, sit) and a face close-up; race
+  cards; height / build sliders; colour swatches (covering, eyes, hair colour) and chips for the
+  other `VDRaces.OPTIONS` rows; demo outfits; Random / Reset / Apply. Build changes rebuild
+  after 0.12 s (debounce); height only scales the node.
+* Apply -> `VDPreview.apply_hero_look(look)` -> `VDLocation.set_hero_look(look)`: the hero of the
+  demo location is rebuilt in place (keeps tool, position, camera target); saved in
+  `user://preview.cfg` [hero] look and restored at start. The location hero is now a `VDHero`
+  (default Lepus) instead of the character-library traveller.
+* Menu entry "Создание персонажа" (`PANELS.creator`). No racial bonuses shown (not approved).
+* Fixed on the way: the Draconid chest opening read as a purple stain with dark coverings
+  (vertex-colour resolution) — removed; creator rim light neutral.
+* Tests: 1434 checks, 0 failed (+ creator: opens, race switch, option rebuild, animation preview,
+  apply to the location hero, saved, tool kept). Screenshots: `docs/screenshots/creator_races.jpg`,
+  `creator_lepus.jpg` (`tests/vd_creator_shot.gd`).
+
 ### Next subtask and how to continue (Claude or Codex)
 
-1. 010-2 creator: `menus/vd_creator.gd` (SubViewport with a rotating VDHero, race cards,
-   appearance options from `VDRaces.OPTIONS`, height / build sliders, randomise, animation
-   preview), add it to the Visual Preview menu.
-2. Then 010-3 … 010-7 in order; finally add `claude/rpg-foundation-0.4.4` to the push branches
-   of `.github/workflows/visual-preview.yml`, bump version to 0.3.0 / code 3 (same package
+1. 010-3 bags and equipment: backpack, belt pouches, extra and profession bags, armour pieces
+   and weapons as models on `VDRaces.SOCKETS` for all three races (`VDHero.attach`).
+2. Then 010-4 … 010-7 in order; the workflow already builds `claude/rpg-foundation-0.4.4`;
+   bump version to 0.3.0 / code 4 (same package
    `org.lepusinanis.abyss.preview`), build v3 through Actions, open the PR against
    `claude/visual-overhaul-0.4.3`.
 3. Sandbox: `vdcheck.sh` for parsing, `tests/vd_test_runner.gd` headless, `tests/vd_night_probe.gd`

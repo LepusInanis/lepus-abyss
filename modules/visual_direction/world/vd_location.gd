@@ -67,6 +67,9 @@ var sun: DirectionalLight3D
 var env: Environment
 var world_env: WorldEnvironment
 var hero: CLCharacter
+## Appearance of the hero (VDRaces appearance draft). Empty: the default Lepus. Set before
+## configure() or change it live with set_hero_look().
+var hero_look: Dictionary = {}
 var deer: CLAnimal
 var slime: VDCreature
 var content: Node3D
@@ -770,8 +773,17 @@ func _add_smoke(at: Vector3, thin: bool) -> void:
 	_motes_mat = mat
 
 
+## Changes the hero's race / appearance in place (no location rebuild); keeps tool and pose.
+func set_hero_look(look: Dictionary) -> void:
+	hero_look = look.duplicate()
+	if hero is VDHero:
+		(hero as VDHero).look = hero_look
+
+
 func _build_actors() -> void:
-	hero = CharacterLibrary.create_character(&"traveler")
+	var vh := VDHero.new()
+	vh.look = hero_look if not hero_look.is_empty() else VDRaces.default_appearance(&"lepus")
+	hero = vh
 	hero.name = "Hero"
 	content.add_child(hero)
 	hero.position = Vector3(HERO_POS.x, height(HERO_POS.x, HERO_POS.z), HERO_POS.z)
