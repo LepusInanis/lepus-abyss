@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Mastery := preload("res://modules/game/mastery.gd")
+var guide := preload("res://modules/game/guide.gd").new()
 var skills := Mastery.new()
 const Angling := preload("res://modules/game/angling.gd")
 var line := Angling.new()
@@ -14,7 +15,11 @@ const Crafting := preload("res://modules/game/crafting.gd")
 const Data := Crafting.Data
 const ITEMS := Data.ITEMS
 var workshop := Crafting.new()
-const COST := {"wood": 2, "stone": 1}
+const Balance := Data.Balance
+const COST := Balance.CAMP
+var work := {}
+var recovery := 0.0
+var hit := false
 const RADIUS := 0.29
 const REACH := 2.25
 const Ecology := preload("res://modules/game/ecology.gd")
@@ -63,24 +68,50 @@ func nearest() -> String:
 			distance = d
 	return result
 
+func size_of(id: String) -> int:
+	return Balance.size_of(id,island.objects[id].style)
+
+func power(id: String) -> int:
+	var tree: bool = island.objects[id].kind=="tree"
+	var grade := workshop.grade("axe" if tree else "pick")
+	var skill := skills.effect("logging" if tree else "mining")
+	return Balance.POWER[grade+1] + floori(skill*3)
+
 func gather() -> String:
+	hit = false
 	var id := nearest()
-	if not id.is_empty():
-		var tree: bool = island.objects[id].kind == "tree"
-		var item := "wood" if tree else "stone"
-		inventory[item] += (2 if tree else 1) + tool_use("axe" if tree else "pick")
-		if meals > 0:
+	if not id or recovery>0:
+		return ""
+	var tree: bool = island.objects[id].kind=="tree"
+	var item := "wood" if tree else "stone"
+	var skill := "logging" if tree else "mining"
+	var tool := "axe" if tree else "pick"
+	var size := size_of(id)
+	hit = true
+	var grade := workshop.grade(tool)
+	if size>0:
+		work[id] = work.get(id,0)+power(id)
+		recovery = Balance.RECOVERY[grade+1]
+		if grade>=0:
+			tool_use(tool)
+		if work[id]<Balance.WORK[size]:
+			return ""
+		work.erase(id)
+		skills.award(skill,Balance.XP[size])
+		if island.sample(removed.size(),0,152)<skills.effect(skill)*Balance.BONUS_CHANCE:
+			inventory[item] += 1
+		if meals>0:
 			meals -= 1
 			inventory[item] += 1
-		var skill := "logging" if tree else "mining"
-		if island.sample(removed.size(),0,152) < skills.effect(skill) * 0.5:
-			inventory[item] += 1
-		skills.award(skill, 4)
 		var loot := island.find_at(island.objects[id].at)
-		if loot != "":
-			inventory[loot] = inventory.get(loot,0) + 1
-		removed.append(id)
-		island.erase(id)
+		if loot!="":
+			inventory[loot] = inventory.get(loot,0)+1
+	var amount: int = Balance.YIELD[size]
+	if size and grade<0:
+		amount = 1
+	inventory[item] += 2 if id=="-2,-2" else amount
+	removed.append(id)
+	island.erase(id)
 	return id
 
 func add_camp(p: Vector2) -> String:
@@ -227,6 +258,7 @@ func drink() -> bool:
 	return false
 
 func advance_time(delta: float, moving: bool) -> void:
+	recovery = maxf(0,recovery-delta)
 	clock = fposmod(clock+delta/480.0,1.0)
 	ecology.aggression = encounter.mode
 	ecology.advance(delta,clock,position,site)

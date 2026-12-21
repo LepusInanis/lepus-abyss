@@ -1,0 +1,131 @@
+extends SceneTree
+
+const Main := preload("res://main.gd")
+const Save := Main.SaveSlot
+const Journey := Main.Journey
+var checks := 0
+var errors := 0
+var app := Main.new()
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		push_error(what)
+		errors += 1
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func touch(pos: Vector2, down: bool, index: int=0) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = pos
+	event.pressed = down
+	root.push_input(event,true)
+
+func drag(pos: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.position = pos
+	root.push_input(event,true)
+
+func run() -> void:
+	var g := Journey.new("Гранит")
+	var save := Save.new("user://quality-%08x.json"%randi())
+	g.vitals.mode = 2
+	g.encounter.mode = 1
+	var old: Dictionary = JSON.parse_string(Save.serialize(g))
+	old.version = 3
+	for key in ["guide","work","weapon"]:
+		old.erase(key)
+	var migrated := save.decode_text(JSON.stringify(old))
+	check(migrated!=null and migrated.encounter.mode==1 and migrated.vitals.mode==2 and not migrated.guide.active,"v3 fixed rules")
+	app.slot = save
+	root.add_child(app)
+	app.set_physics_process(false)
+	app.command("new")
+	app.command("rule/normal")
+	app.command("rule/aggression")
+	check(app.ui.needs==1 and app.ui.hunting==2,"custom normal")
+	app.command("rule/calm")
+	check(app.ui.needs==0 and app.ui.hunting==0,"calm preset")
+	g.guide.configure(true)
+	app.start(g)
+	app.command("rule/calm")
+	app.command("break/mode")
+	app.command("break/hunt")
+	check(g.vitals.mode==2 and g.encounter.mode==1,"immutable")
+	app.back()
+	app.command("zoom_in")
+	check(g.guide.step=="move","sequence")
+	Input.action_press("south")
+	for i in 10:
+		app._physics_process(0.05)
+	Input.action_release("south")
+	check(g.guide.step=="zoom","walk")
+	app.command("zoom_in")
+	check(g.guide.step=="pickup","zoom")
+	app.command("lesson/start")
+	app.command("lesson/end")
+	check(not g.guide.active and save.read_game().guide.step=="pickup","pause persists")
+	app.command("lesson/start")
+	app.command("lesson/continue")
+	g.position = Vector2.ZERO
+	app.command("collect")
+	check(g.inventory.wood==2 and g.guide.step=="pack","pickup")
+	app.command("pack")
+	app.command("tab/craft")
+	await process_frame
+	await process_frame
+	var scroll := app.ui.list.get_parent() as ScrollContainer
+	var p := scroll.get_global_rect().position + Vector2(90,260)
+	var pick := app.ui.selected
+	touch(p,true)
+	touch(p,true,1)
+	touch(p,false,1)
+	drag(p-Vector2(0,118))
+	touch(p-Vector2(0,118),false)
+	var y := scroll.scroll_vertical
+	check(y>=110 and app.ui.selected==pick,"swipe over buttons, second finger does not select")
+	await create_timer(0.12).timeout
+	check(scroll.scroll_vertical>y and app.ui.selected==pick,"inertia")
+	Input.action_press("south")
+	app._physics_process(0.05)
+	Input.action_release("south")
+	check(g.position==Vector2.ZERO,"modal blocks movement")
+	app.command("pick/axe0")
+	app.command("craft")
+	check(g.guide.step=="extract" and save.read_game().guide.step=="extract","real craft")
+	app.command("resume")
+	app.command("collect")
+	check(g.guide.step=="extract","wrong resource")
+	var tree := ""
+	for id in g.island.objects:
+		var obj := g.island.objects[id]
+		var point: Vector2 = obj.at+Vector2(0.8,0)
+		if obj.kind=="tree" and g.size_of(id)==1 and g.island.clear_at(point,0.29):
+			g.position = point
+			if g.nearest()==id:
+				tree = id
+				break
+	check(tree!="","tree available")
+	app.command("collect")
+	check(g.work.get(tree)==3 and g.skills.xp.logging==0,"partial work")
+	app.command("collect")
+	check(g.work[tree]==3 and g.workshop.tools.axe.left==7,"cooldown")
+	var copy := save.decode_text(Save.serialize(g))
+	check(copy!=null and copy.work==g.work,"partial work persists")
+	for i in 3:
+		g.advance_time(1,false)
+		app.command("collect")
+	check(g.inventory.wood==3 and g.guide.step=="build" and g.skills.xp.logging==3,"yield once")
+	g.guide.step = "animal"
+	g.guide.event("animal",0,0)
+	check(not g.guide.active and g.guide.step=="","optional lessons skipped")
+	app.command("lesson/replay")
+	check(g.guide.active and g.guide.step=="move" and g.guide.distance==0,"replay")
+	app.command("lesson/skip")
+	check(g.guide.step=="zoom","skip")
+	for suffix in ["",".bak"]:
+		DirAccess.remove_absolute(save.path+suffix)
+	print("%d quality checks, %d failures"%[checks,errors])
+	quit(int(errors>0))

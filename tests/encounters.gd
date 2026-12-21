@@ -34,9 +34,8 @@ func run() -> void:
 	check(boar.kind=="boar" and not e.hostile(boar,g.position,c.mode),"peaceful default")
 	app.command("strike")
 	check(c.target==-1 and not app.ui.attack.visible,"no accidental attack")
-	app.command("break/open")
-	app.command("break/hunt")
-	app.command("resume")
+	g.encounter.mode = 1
+	app.refresh_hud()
 	g.workshop.tools.axe = {"grade":1,"left":10}
 	await process_frame
 	tap(app.ui.attack)
@@ -75,7 +74,7 @@ func run() -> void:
 	app.command("break/hunt")
 	app.command("break/hunt")
 	app.command("resume")
-	check(c.mode==0 and c.warning==-1 and not app.ui.dodge.visible,"return to calm")
+	check(c.mode==1 and app.ui.dodge.visible,"hunt locked")
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+suffix)
 	print("%d encounter checks, %d failures" % [checks,failures])

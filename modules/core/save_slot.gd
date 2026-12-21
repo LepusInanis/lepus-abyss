@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 3
+const VERSION := 4
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -18,7 +18,7 @@ static func serialize(game: Journey) -> String:
 		locations.append([p.x, p.y])
 	var record := {
 		"version": VERSION, "generator": game.island.version, "seed": game.island.key,
-		"look": game.look, "wildlife": game.ecology.encode(),
+		"work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
@@ -94,7 +94,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != VERSION) or (d.generator != 1 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != VERSION) or (d.generator != 1 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -110,6 +110,12 @@ func decode_text(data: String) -> Journey:
 	if d.version >= 2 and not d.has_all(["parts","tools","garden","casts","meals","skills","uses"]):
 		return null
 	var game := Journey.new(d.seed,int(d.generator))
+	if d.version >= 4:
+		if not game.guide.restore(d.get("guide")):
+			return null
+	else:
+		# Existing players can start lessons explicitly. Keep v3 needs and hunting.
+		game.guide.enabled = true
 	if d.version >= 3:
 		if not d.has_all(["vitals","wildlife","encounters"]):
 			return null
@@ -149,6 +155,16 @@ func decode_text(data: String) -> Journey:
 		if not id is String or not game.island.erase(id):
 			return null
 		game.removed.append(id)
+	if d.version>=4:
+		if not d.get("work") is Dictionary or d.work.size()>4096:
+			return null
+		for id: String in d.work:
+			var value: Variant = d.work[id]
+			if not game.island.objects.has(id) or not number(value) or value!=floorf(value):
+				return null
+			if value<1 or value>=Journey.Balance.WORK[game.size_of(id)]:
+				return null
+			game.work[id] = int(value)
 	for p: Variant in d.camps:
 		if not coords(p) or game.add_camp(Vector2(p[0], p[1])).is_empty():
 			return null

@@ -77,7 +77,7 @@ func crafting() -> void:
 	check(g.craft("axe2") == "" and g.craft("axe1") != "", "upgrade only")
 	var start: int = g.inventory.wood
 	g.gather()
-	check(g.inventory.wood == start + 5 and g.workshop.tools.axe.left == 35, "quality and wear")
+	check(g.inventory.wood == start + 2 and g.workshop.tools.axe.left == 36, "pickup saves wear")
 	for tool: String in ["rod", "hoe", "pick", "spade"]:
 		check(g.craft(tool + "0") == "", tool)
 	var loaded := roundtrip(g)
@@ -144,7 +144,7 @@ func skills() -> void:
 	var g := Journey.new("Рубеж")
 	g.gather()
 	g.gather()
-	check(g.skills.xp.logging == 4 and g.skills.xp.mining == 4, "gather XP")
+	check(g.skills.xp.logging == 0 and g.skills.xp.mining == 0, "no pickup XP")
 	g.inventory.wood = 20
 	g.construct("wall",Vector2.DOWN,0)
 	g.site.dismantle(0,g.inventory)
@@ -183,6 +183,10 @@ func expansion() -> void:
 				if g.nearest() != "": break
 		if g.position.x > 24 and g.nearest() != "": break
 	var id := g.gather()
+	for i in 18:
+		if id: break
+		g.advance_time(1.2,false)
+		id = g.gather()
 	check(g.position.x > 24 and id != "", "explore beyond old limits")
 	var loaded := roundtrip(g)
 	if loaded:

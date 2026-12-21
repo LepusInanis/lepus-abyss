@@ -43,6 +43,7 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	list = VBoxContainer.new()
 	list.add_theme_constant_override("separation", 8)
 	scroll.add_child(list)
+	scroll.add_child(Swipe.new())
 	match page:
 		"pack": inventory_page(game)
 		"build": construction_page(game)
@@ -70,8 +71,10 @@ func choices(names: Dictionary) -> void:
 
 func describe(heading: String, info: String) -> void:
 	text(panel, heading, Rect2(385,96,558,52), 27, GOLD)
-	details = text(panel, info, Rect2(390,153,548,157), 20)
+	details = text(panel, "", Rect2(390,153,548,157), 19)
+	details.clip_text = true
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.text = info
 
 func act(title: String, action: String, row: int = 0, col: int = -1, enabled: bool = true) -> Button:
 	var box := Rect2(395,321+row*76,535,63) if col < 0 else Rect2(395+col*272,321+row*76,263,63)

@@ -33,8 +33,7 @@ func run() -> void:
 			if i % 37 == 0:
 				axis = Vector2.RIGHT.rotated(rng.randf_range(-PI,PI))
 			game.walk(axis,0.045)
-			game.clock = fposmod(game.clock + 0.0001,1.0)
-			game.garden.advance(0.045,game.clock,game.island)
+			game.advance_time(0.045,true)
 			if i % 12 == 0:
 				game.gather()
 			if i % 73 == 0:

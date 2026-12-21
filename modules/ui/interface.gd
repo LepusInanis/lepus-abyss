@@ -1,5 +1,6 @@
 extends Control
 
+const Swipe := preload("res://modules/ui/swipe.gd")
 const Glyph := preload("res://modules/ui/glyph.gd")
 const Settings := preload("res://modules/core/settings.gd")
 const Journey := preload("res://modules/game/journey.gd")
@@ -23,8 +24,13 @@ var phase: Glyph
 var nearest_action := "pack"
 var nearby: Button
 var stock: Button
+var progress: ProgressBar
 var hint: Label
 var message: Label
+var needs := 0
+var hunting := 0
+var lessons := true
+var rule_buttons: Dictionary = {}
 var first: Button
 var frame: Control
 
@@ -87,6 +93,7 @@ func text(parent: Control, content: String, box: Rect2, font_size: int = 21, col
 func button(parent: Control, title: String, action: String, box: Rect2, primary: bool = false, anchor: Vector2 = Vector2.ZERO, icon: String = "") -> Button:
 	var b := Button.new()
 	b.text = title
+	b.set_meta("action",action)
 	var color := GOLD if primary else GLASS
 	var radius := 16 if not title.is_empty() else int(box.size.x / 2)
 	for state: String in ["normal", "hover", "pressed", "focus"]:
@@ -152,29 +159,60 @@ func dialog(heading: String, height: int) -> Panel:
 	text(panel, heading, Rect2(0, 20, 464, 50), 30, GOLD)
 	return panel
 
-func new_world(has_save: bool) -> void:
-	var panel := dialog("Новый мир", 390)
-	text(panel, "Ключ мира  /  seed", Rect2(32, 85, 400, 32), 19)
+func new_world(_has_save: bool) -> void:
+	var card := dialog("Новый мир",566)
+	card.position.x -= 162
+	card.size.x = 788
+	card.get_child(0).position.x += 162
+	needs = 0
+	hunting = 0
+	lessons = true
 	field = LineEdit.new()
 	field.max_length = 48
-	field.placeholder_text = "Случайный"
+	field.placeholder_text = "Ключ мира   ·   случайный"
 	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	field.add_theme_font_size_override("font_size", 23)
+	field.add_theme_font_size_override("font_size", 22)
 	field.add_theme_stylebox_override("normal", style(Color("234754")))
-	place(panel, field, Vector2.ZERO, Rect2(32, 126, 400, 58))
-	if has_save:
-		text(panel, "Другие миры останутся в своих слотах", Rect2(24, 189, 416, 32), 18, GOLD)
-	button(panel, "Начать", "start", Rect2(32, 230, 400, 60), true)
-	button(panel, "Назад", "home", Rect2(32, 300, 400, 60))
+	place(card, field, Vector2.ZERO, Rect2(32,82,724,56))
+	button(card,"Начать", "start", Rect2(405,477,350,64),true)
+	button(card,"Назад", "home", Rect2(32,477,350,64))
+	rule_buttons.clear()
+	for i in 6:
+		var key: String = ["calm","normal","needs","lesson","hunt","aggression"][i]
+		var b := button(card,"…","rule/"+key,Rect2(32+373*(i%2),158+76*(i/2),350,62))
+		b.add_theme_font_size_override("font_size",18)
+		rule_buttons[key] = b
+	text(card,"Правила закрепятся за новым миром. Другие миры сохранятся.",Rect2(16,394,756,56),19,GOLD)
+	change_rule("")
+
+func change_rule(key: String) -> void:
+	match key:
+		"calm","normal":
+			needs = int(key=="normal")
+			hunting = needs
+		"needs": needs = (needs+1)%3
+		"lesson": lessons = not lessons
+		"hunt": hunting = 1 if not hunting else 0
+		"aggression":
+			if hunting:
+				hunting = 3-hunting
+	rule_buttons.calm.text = ("✓   " if not needs and not hunting else "")+"Спокойный"
+	rule_buttons.normal.text = ("✓   " if needs==1 and hunting==1 else "")+"Обычный"
+	rule_buttons.needs.text = "Потребности   ·   "+["нет","обычные","усиленные"][needs]
+	rule_buttons.lesson.text = "Обучение   ·   "+("да" if lessons else "нет")
+	rule_buttons.hunt.text = "Охота   ·   "+("да" if hunting else "нет")
+	rule_buttons.aggression.disabled = not hunting
+	rule_buttons.aggression.text = ["Мирные звери","Звери защищаются","Охраняют территорию"][hunting]
 
 func paused(note: String = "") -> void:
-	var panel := dialog("Пауза", 524)
+	var panel := dialog("Пауза", 586)
 	button(panel, "Вернуться", "resume", Rect2(32, 86, 400, 60), true)
 	button(panel, "Сохранить", "save", Rect2(32, 160, 400, 60))
 	button(panel, "Настройки", "settings", Rect2(32, 234, 400, 60))
 	button(panel, "Сохранить и выйти в меню", "leave", Rect2(32, 308, 400, 60))
 	button(panel, "Диагностика   ·   " + ("вкл" if diagnostics else "выкл"), "meter", Rect2(32, 382, 400, 60))
-	text(panel, note, Rect2(12, 458, 440, 44), 18, GOLD)
+	button(panel,"Обучение","lesson/start",Rect2(32,454,400,58))
+	text(panel, note, Rect2(12, 522, 440, 44), 18, GOLD)
 
 func options(settings: Settings) -> void:
 	var panel := dialog("Настройки", 548)
@@ -215,6 +253,11 @@ func play() -> void:
 	button(frame, "", "collect", Rect2(-154, -196, 118, 118), true, Vector2.ONE, "collect")
 	hint = text(frame, "", Rect2(-224, -72, 448, 46), 18, CREAM, Vector2(0.5, 1))
 	hint.add_theme_stylebox_override("normal", style(GLASS, 23))
+	progress = ProgressBar.new()
+	progress.show_percentage = false
+	progress.add_theme_stylebox_override("fill",style(GOLD,5))
+	progress.add_theme_stylebox_override("background",style(DARK,5))
+	place(frame,progress,Vector2(0.5,1),Rect2(-192,-88,384,10))
 	message = text(frame, "", Rect2(-238, 100, 476, 52), 20, GOLD, Vector2(0.5, 0))
 	message.add_theme_stylebox_override("normal", style(DARK, 24))
 	message.hide()
@@ -250,11 +293,22 @@ func refresh(game: Journey) -> void:
 		phase.queue_redraw()
 	stock.text = "       Дерево %s  ·  Камень %s" % [short_count(game.inventory.wood),short_count(game.inventory.stone)]
 	var id := game.nearest()
+	progress.hide()
 	if id.is_empty():
 		hint.text = "Лагерь   ·   2 дерева + 1 камень"
+		return
+	var tree: bool = game.island.objects[id].kind=="tree"
+	var size_id := game.size_of(id)
+	if not size_id:
+		hint.text = "Подобрать ветки" if tree else "Подобрать гальку"
 	else:
-		var action := "Срубить дерево" if game.island.objects[id].kind == "tree" else "Разбить камень"
-		hint.text = action + ("   ·   Топор" if OS.has_feature("mobile") else "   [E]     Лагерь   [C]")
+		var grade := game.workshop.grade("axe" if tree else "pick")
+		var label := "Руками" if grade<0 else ("Топор" if tree else "Кирка")+" "+str(grade+1)
+		var left := int(Journey.Balance.WORK[size_id])-int(game.work.get(id,0))
+		hint.text = "%s  ·  %s  ·  ещё %d уд." % ["Дерево" if tree else "Валун", label, ceili(float(left)/game.power(id))]
+		progress.max_value = Journey.Balance.WORK[size_id]
+		progress.value = game.work.get(id,0)
+		progress.show()
 
 func short_count(value: int) -> String:
 	return str(value) if value < 1000 else "%.1fк" % (value / 1000.0)
@@ -276,4 +330,5 @@ func licenses() -> void:
 		lines.append(name_id)
 		lines.append(licenses_by_name[name_id])
 	body.text = "\n\n".join(lines)
+	body.add_child(Swipe.new())
 	button(panel, "Назад", "back", Rect2(32, 452, 400, 60), true)
