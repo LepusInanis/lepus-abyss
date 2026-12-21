@@ -8,7 +8,10 @@ const WORK := [1,12,18]
 const POWER := [1,3,4,6] # hands, wood, stone, reinforced
 const RECOVERY := [1.15,0.94,0.85,0.77]
 const XP := [0,3,5]
-const YIELD := [1,2,3]
+const YIELD := [1,4,6]
+const CRITICAL := 0.2
+const REPAIR := [{"wood":1},{"wood":1,"stone":1},{"board":1,"stone":1}]
+const LEGACY_USES := [8,18,36]
 const BONUS_CHANCE := 0.4
 
 static func size_of(id: String, style: float) -> int:
@@ -17,20 +20,20 @@ static func size_of(id: String, style: float) -> int:
 	return 2 if style >= LARGE_FROM else 1
 
 const GRADES := [
-	{"name":"Деревянный", "uses":8, "bonus":1, "extra":{}},
-	{"name":"Каменный", "uses":18, "bonus":2, "extra":{"stone":1}},
-	{"name":"Усиленный", "uses":36, "bonus":3, "extra":{"board":1,"stone":1}}
+	{"name":"Деревянный", "uses":40, "bonus":1, "extra":{}},
+	{"name":"Каменный", "uses":84, "bonus":2, "extra":{"stone":1}},
+	{"name":"Усиленный", "uses":144, "bonus":3, "extra":{"board":1,"stone":1}}
 ]
 const PIECES := {
-	"base": ["Фундамент", {"stone": 2}],
+	"base": ["Фундамент", {"stone": 3}],
 	"wall": ["Стена", {"wood": 2}],
 	"floor": ["Пол", {"wood": 1}],
 	"roof": ["Крыша", {"wood": 2}],
 	"door": ["Дверь", {"wood": 2}],
 	"window": ["Окно", {"wood": 2}],
-	"fence": ["Забор", {"wood": 1}],
+	"fence": ["Забор", {"wood": 2}],
 	"chest": ["Сундук", {"wood": 2}],
-	"bench": ["Верстак", {"wood": 1, "stone": 1}],
+	"bench": ["Верстак", {"wood": 2, "stone": 1}],
 	"fire": ["Костёр", {"wood": 1, "stone": 1}]
 }
 const RECIPES := {

@@ -141,8 +141,7 @@ func inventory_page(game: Journey) -> void:
 		for item: String in game.workshop.tools:
 			var t: Dictionary = game.workshop.tools[item]
 			names[item] = "%s  %s\n%d / %d"%[Journey.Data.TOOLS[item],["I","II","III"][t.grade],t.left,Journey.Data.GRADES[t.grade].uses]
-		if game.encounter.mode:
-			names.fists = "Кулаки"
+		names.fists = "Пустые руки"
 	if sorting:
 		var keys := names.keys()
 		keys.sort_custom(func(a: String,b: String) -> bool:
@@ -161,11 +160,15 @@ func inventory_page(game: Journey) -> void:
 		act("Все предметы","all")
 		return
 	choices(names)
+	for cell: Button in list.get_children():
+		var id: String = cell.get_meta("item")
+		if id in game.workshop.tools:
+			wear_bar(cell,game.workshop.tools[id],Rect2(12,107,138,6))
 	if selected in Journey.Data.Arsenal.WEAPONS:
 		var w: Dictionary = Journey.Data.Arsenal.WEAPONS[selected]
 		describe(w.name,Journey.Data.Arsenal.describe(selected))
-		var equipped := game.encounter.weapon==selected
-		act("В руках" if equipped else "Экипировать","equip/"+selected,0,-1,not equipped and game.encounter.mode!=0)
+		var equipped := game.hand==selected
+		act("В руках" if equipped else "Экипировать","equip/"+selected,0,-1,not equipped and (selected=="fists" or game.encounter.mode!=0))
 	elif selected == "camp":
 		describe("Лагерь", "2 дерева  ·  1 камень\nПалатка и тёплый свет костра.\nМесто выбирается рядом с вами.")
 		act("Поставить лагерь", "camp")
@@ -189,8 +192,11 @@ func inventory_page(game: Journey) -> void:
 	elif selected in Journey.Data.TOOLS:
 		var tool: Dictionary = game.workshop.tools[selected]
 		var grade: Dictionary = Journey.Data.GRADES[tool.grade]
-		describe(Journey.Data.TOOLS[selected], "Класс %d  ·  %s\nПрочность %d/%d\nПрименяется автоматически." % [tool.grade+1, grade.name, tool.left, grade.uses])
-		act("К рецептам", "tab/craft")
+		var repair := costs(game.inventory,Journey.Balance.REPAIR[tool.grade])
+		describe(Journey.Data.TOOLS[selected], "%s · III уровень максимум\nПрочность %d/%d\nРемонт · %s"%[grade.name,tool.left,grade.uses,repair])
+		act("В руках" if game.hand==selected else "Экипировать","equip/"+selected,0,0,tool.left>0 and game.hand!=selected)
+		act("Починить","repair/"+selected,0,1,tool.left<grade.uses)
+		act("К рецептам","tab/craft",1)
 	elif selected == "storage":
 		var i := game.site.closest(game.position, ["chest"])
 		if i < 0:

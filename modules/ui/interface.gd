@@ -246,6 +246,16 @@ func options(settings: Settings, note: String="") -> void:
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice.text = note if note else ("Ultra на Android ограничен. При сбое следующий запуск вернёт Low." if settings.quality==3 else "После смены графики игра проверит стабильность запуска.")
 
+func wear_bar(cell: Button, tool: Dictionary, box: Rect2) -> void:
+	var bar := ProgressBar.new()
+	bar.mouse_filter = MOUSE_FILTER_IGNORE
+	bar.max_value = Journey.Data.GRADES[tool.grade].uses
+	bar.value = tool.left
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("background",style(Color("612f36"),3))
+	bar.add_theme_stylebox_override("fill",style(Color("fd664d") if bar.ratio<=Journey.Balance.CRITICAL else Color("66e4a5"),3))
+	place(cell,bar,Vector2.ZERO,box)
+
 func play() -> void:
 	clear()
 	button(frame,"?","help",Rect2(461,22,62,60))
@@ -330,6 +340,9 @@ func refresh(game: Journey) -> void:
 		hint.text = "Подобрать ветки" if tree else "Подобрать гальку"
 	else:
 		var grade := game.workshop.grade("axe" if tree else "pick")
+		if game.hand!=game.required(id):
+			hint.text = game.needs_tool(game.required(id))
+			return
 		var label := "Руками" if grade<0 else ("Топор" if tree else "Кирка")+" "+str(grade+1)
 		var left := int(Journey.Balance.WORK[size_id])-int(game.work.get(id,0))
 		hint.text = "%s  ·  %s  ·  ещё %d уд." % ["Дерево" if tree else "Валун", label, ceili(float(left)/game.power(id))]

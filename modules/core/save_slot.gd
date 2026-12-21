@@ -18,7 +18,7 @@ static func serialize(game: Journey) -> String:
 		locations.append([p.x, p.y])
 	var record := {
 		"version": VERSION, "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
-		"weapon":game.encounter.weapon, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
+		"weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
@@ -138,7 +138,7 @@ func decode_text(data: String) -> Journey:
 			return null
 		if not game.ecology.restore(d.wildlife):
 			return null
-	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {})):
+	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {}),d.version<5):
 		return null
 	for key: String in d.items:
 		if not Journey.ITEMS.has(key):

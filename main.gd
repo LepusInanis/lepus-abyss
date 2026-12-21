@@ -342,6 +342,9 @@ func fight(action: String) -> void:
 	var combat := game.encounter
 	if combat.mode==0:
 		return
+	if game.hand in Journey.Data.TOOLS and action!="evade":
+		toast("Уберите инструмент или возьмите оружие")
+		return
 	if action=="block":
 		if combat.block(game.vitals):
 			learn("guard")
@@ -577,20 +580,22 @@ func interact(action: String) -> void:
 		var aim: Vector2 = game.island.objects[target].at - game.position if target else Vector2.ZERO
 		var id := game.gather()
 		if not game.hit:
-			if not target:
+			if game.reason:
+				toast(game.reason)
+			elif not target:
 				toast("Подойдите к веткам, дереву или камню")
 			return
 		var clip := &"interact" if small or grade<0 else (&"chop" if tree else &"mine")
 		scene.traveler.act(clip,maxi(0,grade),aim)
 		if id.is_empty():
 			refresh_hud()
-			if grade<0:
-				toast("Сделайте топор в ремесле" if tree else "Сделайте кирку в ремесле")
+			if game.warning:
+				toast(game.warning)
 			return
 		learn("pickup" if small else "extract")
 		scene.remove_model(id)
 		var note := "Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone)
-		toast(note + ("   ·   " + str(Journey.ITEMS[bonus]) if bonus != "" else ""))
+		toast(game.warning if game.warning else note + ("   ·   " + str(Journey.ITEMS[bonus]) if bonus != "" else ""))
 	else:
 		var id := game.build()
 		if id.is_empty():
@@ -788,11 +793,17 @@ func book_action(action: String) -> void:
 				ui.category = (ui.category+1)%ui.FILTERS.size() if op=="filter" else 0
 			book("pack")
 			return
+		"repair":
+			note = game.workshop.repair(key,game.inventory)
+			if not note:
+				note = persist("Инструмент восстановлен")
 		"equip":
 			if game.equip(key):
+				journal_clip = &""
+				scene.traveler.stop()
 				if key!="fists":
 					learn("equip")
-				note = persist("В руках   ·   "+game.Data.Arsenal.WEAPONS[key].name)
+				note = persist("В руках   ·   "+game.hand_name())
 			else:
 				note = "Дождитесь завершения движения"
 		"uses":

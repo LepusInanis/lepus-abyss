@@ -28,7 +28,7 @@ func cost(data: Dictionary) -> String:
 
 func _init(g: Journey) -> void:
 	add("controls","Управление","Передвижение","Левый круг или WASD — движение. Мышью удерживайте левую кнопку. Масштаб меняют +, − и колесо. Рюкзак открывает I, привал — H. Проведите по списку для прокрутки.","explore",["pickup","combat"])
-	add("pickup","Управление","Добыча","Топор на экране, E или правая кнопка. Ветки и галька подбираются сразу. Шкала показывает работу над деревом или залежью. Обычный объект требует %d ед. работы, большой — %d. Инструменты применяются автоматически."%[g.Balance.WORK[1],g.Balance.WORK[2]],"axe",["tool/axe","tool/pick"])
+	add("pickup","Управление","Добыча","Топор на экране, E или правая кнопка. Ветки и галька подбираются сразу. Шкала показывает работу над деревом или залежью. Обычный объект требует %d ед. работы, большой — %d. Экипируйте топор для дерева и кирку для камня. Руками собирайте только мелкие находки."%[g.Balance.WORK[1],g.Balance.WORK[2]],"axe",["tool/axe","tool/pick"])
 	add("combat","Управление","Бой и защита","J — удар, K — блок, Shift — уклон. На экране доступны те же действия. Перед атакой зверя защититесь и ответьте в течение 3 с. Без этого волка и кабана не победить. Охота доступна только по правилам мира.","shield",["arms/shield","animal/boar"])
 	add("survival","Выживание","Привал","%s. Вода доступна у берега. Сон требует костра или лагеря. Отдых восстанавливает силы. Укрытие и огонь помогают согреться. Для перекуса нужны овощи, ягоды или готовое блюдо."%g.vitals.MODES[g.vitals.mode],"fire",["build/fire","recipe/stew"])
 	add("camp","Строительство","Лагерь","Кнопка палатки или C. Нужна ровная площадка. Материалы — "+cost(g.COST)+". Рядом можно готовить и спать.","camp",["survival","build/bench"])
@@ -38,7 +38,7 @@ func _init(g: Journey) -> void:
 		var tiers := PackedStringArray()
 		for grade: Dictionary in g.Data.GRADES:
 			tiers.append("%s — %d применений"%[grade.name,grade.uses])
-		add("tool/"+key,"Инструменты",g.Data.TOOLS[key],tip+" Надевается автоматически.\n"+"\n".join(tiers),key,["recipe/"+key+"0","recipe/"+key+"2"])
+		add("tool/"+key,"Инструменты",g.Data.TOOLS[key],tip+" Выберите в рюкзаке или на панели. Ремонт в рюкзаке стоит "+cost(g.Balance.REPAIR[g.workshop.tools.get(key,{"grade":0}).grade])+".\n"+"\n".join(tiers),key,["recipe/"+key+"0","recipe/"+key+"2"])
 	for key: String in g.workshop.recipes:
 		var r: Array = g.workshop.recipes[key]
 		var links := []

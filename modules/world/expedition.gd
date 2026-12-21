@@ -253,6 +253,7 @@ func update_view(delta: float, moving: bool) -> void:
 	var pos := game.island.point(game.position)
 	if hero is CLHeroRoot:
 		traveler.move(pos,game.direction,delta,moving)
+		traveler.hold(game.hand,game.workshop.grade(game.hand))
 	else:
 		if moving:
 			stride += delta * 14
