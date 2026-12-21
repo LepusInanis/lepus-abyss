@@ -70,6 +70,8 @@ func run() -> void:
 			app.command("collect")
 		go("take_wood" if key=="axe" else "take_stone")
 		app.command("nearby")
+		assert(app.screen=="loot")
+		app.command("take/all")
 	go("wear")
 	app.command("pack")
 	app.command("pick/pick")

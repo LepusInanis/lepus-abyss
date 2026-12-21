@@ -143,6 +143,8 @@ func run() -> void:
 	app._physics_process(2.5)
 	app.command("lesson/go")
 	app.command("nearby")
+	assert(app.screen=="loot")
+	app.command("take/all")
 	check(g.inventory.wood==5 and g.guide.step=="pick" and g.skills.xp.logging==3,"yield once")
 	g.guide.step = "animal"
 	g.guide.explaining = false

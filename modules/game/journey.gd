@@ -39,7 +39,9 @@ var look: Array[int] = [0,0,0]
 var position := Vector2.ZERO
 var direction := Vector2(0.707, 0.707)
 var clock: float = 0.36
-var inventory: Dictionary = {"wood": 0, "stone": 0}
+const Cargo := preload("res://modules/game/cargo.gd")
+var cargo := Cargo.new()
+var inventory: Dictionary = {"wood": 0, "stone": 0,"bag.field":1}
 var removed: Array[String] = []
 var camps: Array[Vector2] = []
 
@@ -152,8 +154,75 @@ func drop_near() -> String:
 	var required_item: String = {"take_wood":"wood","take_stone":"stone"}.get(guide.step,"") if guide.active else ""
 	return encounter.loot.nearest(position,REACH+skills.effect("explore")*0.7,required_item)
 
-func pickup(id: String) -> String:
-	return encounter.loot.take(id,position,inventory,REACH+skills.effect("explore")*0.7)
+func stock(id: String) -> Dictionary:
+	if id.begins_with("chest/"):
+		var i := id.get_slice("/",1).to_int()
+		if i>=0 and i==site.closest(position,["chest"]):
+			return site.parts[i].stock
+	elif id in encounter.loot.sources and position.distance_to(encounter.loot.sources[id].at)<=REACH+skills.effect("explore")*0.7:
+		return encounter.loot.sources[id].items
+	return {}
+
+func room(key: String, amount: int) -> String:
+	var plan := inventory.duplicate()
+	plan[key] = plan.get(key,0)+amount
+	return cargo.problem(plan,workshop.tools)
+
+func pickup(id: String, key: String="", amount: int=0) -> String:
+	var source := stock(id)
+	if source.is_empty() or (key and not key in source) or amount<0:
+		return "Предмет недоступен"
+	var moved := 0
+	var reason := ""
+	for item: String in source.keys():
+		if key and item!=key:
+			continue
+		var n := mini(source[item],amount) if amount else int(source[item])
+		var lo := 0
+		var hi := n
+		while lo<hi:
+			var mid := ceili((lo+hi)/2.0)
+			if room(item,mid):
+				hi = mid-1
+			else:
+				lo = mid
+		if lo<n:
+			reason = room(item,lo+1)
+		if lo:
+			inventory[item] = inventory.get(item,0)+lo
+			source[item] -= lo
+			moved += lo
+			if not source[item]:
+				source.erase(item)
+	if source.is_empty() and id in encounter.loot.sources and not encounter.loot.can_cut(id):
+		encounter.loot.sources.erase(id)
+	if reason:
+		return ("Взято %d · "%moved if moved else "")+reason
+	return ""
+
+func cut_problem(id: String) -> String:
+	var loot := encounter.loot
+	if not encounter.mode or not loot.can_cut(id) or loot.sources[id].at.distance_to(position)>REACH:
+		return "Разделка недоступна"
+	if hand!="dagger" or encounter.target>=0 or encounter.guard>0:
+		return "Возьмите кинжал"
+	return ""
+
+func cut(id: String) -> String:
+	var reason := cut_problem(id)
+	if reason:
+		return reason
+	var loot := encounter.loot
+	var source: Dictionary = loot.sources[id]
+	source.cut = true
+	for key: String in loot.CUTS[source.species]:
+		source.items[key] = source.items.get(key,0)+loot.CUTS[source.species][key]
+	encounter.wear(inventory)
+	if not inventory.dagger:
+		hand = "fists"
+		assign_slot(hotbar.find("dagger"),"")
+	skills.award("skinning",6)
+	return ""
 
 func gather() -> String:
 	hit = false
@@ -168,9 +237,10 @@ func gather() -> String:
 	var tool := "axe" if tree else "pick"
 	var size := size_of(id)
 	var amount: int = 2 if id in ["-2,-2","twig-a"] else Balance.YIELD[size]
-	if not size and inventory[item]+amount>encounter.loot.LIMIT:
-		reason = "Нет места в рюкзаке"
-		return ""
+	if not size:
+		reason = room(item,amount)
+		if reason:
+			return ""
 	if size>0:
 		reason = needs_tool(tool)
 		if reason:
@@ -319,7 +389,21 @@ func craft_problem(key: String) -> String:
 	var recipe: Array = workshop.recipes[key]
 	if recipe[2] in Data.Arsenal.LIFE and not encounter.mode:
 		return "В этом мире охота отключена"
-	return workshop.problem(key,inventory,recipe[1] if station_ready(recipe[1]) else "")
+	var problem := workshop.problem(key,inventory,recipe[1] if station_ready(recipe[1]) else "")
+	if problem:
+		return problem
+	var result: String = recipe[2]
+	if (result in Cargo.BAGS or result in Cargo.ARMOR) and inventory.get(result,0)>0:
+		return "Уже есть"
+	var plan := inventory.duplicate()
+	var tools := workshop.tools.duplicate()
+	for item: String in recipe[0]:
+		plan[item] -= recipe[0][item]
+	if recipe.size()==5:
+		tools[result] = true
+	else:
+		plan[result] = plan.get(result,0)+recipe[3]
+	return cargo.problem(plan,tools)
 
 func craft(key: String) -> String:
 	var reason := craft_problem(key)
@@ -356,6 +440,11 @@ func farm(action: String, crop: String) -> String:
 			if not garden.water(i):
 				return "Почва уже влажная"
 		"harvest":
+			if i>=0 and garden.plots[i].growth>=1:
+				var plot := garden.plots[i]
+				var problem := room(plot.crop,2+int(plot.traits.vigor>=3))
+				if problem:
+					return problem
 			if not garden.harvest(i,inventory):
 				return "Растение ещё растёт"
 			skills.award("farm", 6)
@@ -389,7 +478,11 @@ func reel(delta: float, active: bool) -> int:
 	var result := line.step(delta,active)
 	if result == 1:
 		skills.award("fish", 5 + Angling.SPECIES[line.fish][2])
-		inventory[line.fish] = inventory.get(line.fish,0) + 1
+		if room(line.fish,1):
+			encounter.loot.drop(position,{line.fish:1})
+			warning = "Нет места · улов на берегу"
+		else:
+			inventory[line.fish] = inventory.get(line.fish,0) + 1
 	if result != 0:
 		line.fish = ""
 	return result
@@ -447,6 +540,7 @@ func drink() -> bool:
 	return false
 
 func advance_time(delta: float, moving: bool) -> void:
+	encounter.loot.advance(delta)
 	for part in site.parts:
 		if part.lit:
 			part.fuel = maxf(0,part.fuel-delta)

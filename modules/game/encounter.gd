@@ -148,7 +148,7 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	a.absent = 145
 	if warning == a.id:
 		warning = -1
-	loot.drop(a.pos,{"meat":1})
+	loot.drop(a.pos,{"meat":1},"corpse",a.kind)
 	return "Дичь на земле · подойдите и подберите"
 
 func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:

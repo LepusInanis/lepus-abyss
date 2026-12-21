@@ -1,5 +1,7 @@
 # Прогресс разработки
 
+TASK-014 B · Слот 7, game/{cargo,journey,loot,mastery,catalog,settlement}, core/save_slot, ui/logistics и main. Проверены property, run 30, phase 94, encounters 68, mobile 68, quality 22, workshops, guide42, site42. 40 кг без замедления, излишки остаются у героя. Уникальные сумки, панель по виду, износ первого экземпляра. Далее профиль и модели.
+
 TASK-014 A · [Контракты v1](https://github.com/LepusInanis/lepus-abyss/blob/codex/rpg-foundation-0.5.0/docs/INTEGRATION.md). Сверены PR 10, 12, 14, C01, 10 интерфейсов и профиль сокетов. Отдельной ветки Studio при старте нет. Далее инвентарь и перенос v6.
 
 ## 0.4.2-dev.3 · снаряжение и рабочие места

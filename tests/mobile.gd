@@ -72,7 +72,9 @@ func run() -> void:
 	check(prop and prop.get_bone_idx()>=0 and prop.is_visible_in_tree() and prop.get_child_count()==1,"visible weapon on hand bone")
 	tap("equip/fists",true)
 	check(g.hand=="fists","put away")
-	for group_id in ["bags","armor","shields"]:
+	tap("gear/bags")
+	check(ui.selected=="bag.field","starter backpack")
+	for group_id in ["armor","shields"]:
 		tap("gear/"+group_id)
 		check(ui.selected=="" and ui.list.get_child_count()==0,"empty "+group_id)
 	tap("gear/weapons")

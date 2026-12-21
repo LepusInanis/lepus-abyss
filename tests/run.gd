@@ -33,7 +33,7 @@ func run() -> void:
 	var game := SaveSlot.Journey.new("Лагуна",2)
 	check(game.build().is_empty(), "no free camp")
 	check(game.gather() == "-2,-2" and game.gather() == "0,-2", "gather starter resources")
-	check(game.gather().is_empty() and game.inventory == {"wood": 2, "stone": 1}, "no duplicate drops")
+	check(game.gather().is_empty() and game.inventory == {"bag.field":1,"wood": 2, "stone": 1}, "no duplicate drops")
 	check(game.build() == "camp0" and game.inventory.wood == 0, "camp consumes resources")
 	game.walk(Vector2.UP, 0.05)
 	check(game.position.x < 0 and game.position.y < 0, "camera relative movement")
@@ -75,7 +75,7 @@ func check_legacy_world() -> void:
 	if not saved:
 		return
 	check(saved.position == Vector2(-0.5, -0.4) and saved.clock == 0.75, "v1 location and time")
-	check(saved.inventory == {"wood": 2, "stone": 0} and saved.island.objects.has("camp0"), "v1 items and camp")
+	check(saved.inventory == {"bag.field":1,"wood": 2, "stone": 0} and saved.island.objects.has("camp0"), "v1 items and camp")
 	check(saved.island.objects.size() == 146 and not saved.island.objects.has("-8,-2"), "v1 object delta")
 	var rock: Dictionary = saved.island.objects.get("-6,8", {})
 	check(rock.get("kind") == "stone" and rock.at.is_equal_approx(Vector2(-5.306595, 9.256124)), "v1 anchor rock")

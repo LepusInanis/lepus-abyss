@@ -1,0 +1,196 @@
+extends RefCounted
+
+# Project legacy counters into unique physical slots. Transfers plan on a copy.
+const Data := preload("res://modules/game/catalog.gd")
+const BAGS := {
+	"bag.field":["back",20,850,[]],"bag.frame":["back",28,1350,[]],
+	"bag.pouch":["belt_l",4,140,[]],"bag.satchel":["extra",8,420,[]],
+	"bag.creel":["profession",8,320,["perch","mullet","trout","moonfish","bait","scale"]]
+}
+const ARMOR := {
+	"armor.hood":["head",350],"armor.pauldrons_leather":["shoulders",800],
+	"armor.cuirass_leather":["chest",1800],"armor.bracers":["arms",400],
+	"armor.greaves_iron":["legs",2100],"armor.cloak":["cloak",700],"boots":["feet",550]
+}
+const MASS := {"wood":350,"stone":550,"board":250,"fiber":40,"quartz":160,"resin":70,
+	"shell":65,"bait":10,"meat":450,"hide":650,"bone":220,"fat":120,"horn":380,
+	"fang":50,"sinew":30,"feather":5,"scale":8,"perch":350,"mullet":520,"trout":630,
+	"moonfish":740,"radish":80,"wheat":65,"berry":20,"stew":250,"supper":280}
+const BASE_LIMIT := 40000
+var limit := BASE_LIMIT
+var worn := {"back":"bag.field"}
+var cells := {}
+var excess := {}
+
+static func grams(id: String) -> int:
+	if id in Data.Arsenal.LIFE:
+		return roundi(Data.Arsenal.WEAPONS[id].kg*1000)
+	if id in BAGS or id in ARMOR:
+		return BAGS[id][2] if id in BAGS else ARMOR[id][1]
+	return MASS.get(id,950)
+
+static func stack(id: String) -> int:
+	if id in Data.Arsenal.LIFE or id in Data.TOOLS or id in BAGS or id in ARMOR:
+		return 1
+	return 40 if id in ["bait","fiber","berry","feather","scale"] else 20
+
+static func label(id: String) -> String:
+	return Data.TOOLS.get(id,Data.ITEMS.get(id,id))
+
+static func properties(id: String, count: int) -> String:
+	var rare := id=="moonfish"
+	return "%s ×%d  ·  %.2f кг\n%s  ·  %s  ·  Цена неизвестна"%[label(id),count,grams(id)*count/1000.0,"Отборное" if rare else "Обычное качество","Редкое" if rare else "Обычное"]
+
+func slots() -> Array[String]:
+	var result: Array[String] = []
+	for bag: String in worn.values():
+		if bag in BAGS:
+			for i in BAGS[bag][1]:
+				result.append(bag+":"+str(i))
+	return result
+
+func accepts(address: String, id: String) -> bool:
+	var allowed: Array = BAGS[address.get_slice(":",0)][3]
+	return not allowed or id in allowed
+
+func mass(items: Dictionary, tools: Dictionary) -> int:
+	var total := 0
+	for id: String in items:
+		total += grams(id)*int(items[id])
+	for id: String in tools:
+		total += grams(id)
+	return total
+
+func free_items(items: Dictionary, tools: Dictionary) -> Dictionary:
+	var counts := items.duplicate()
+	for id: String in tools:
+		counts[id] = 1
+	for id: String in worn.values():
+		counts[id] = counts.get(id,0)-1
+	return counts
+
+func pack(items: Dictionary, tools: Dictionary, base: Dictionary) -> Dictionary:
+	var counts := free_items(items,tools)
+	var plan := {}
+	var free := slots()
+	for address: String in base:
+		var id: String = base[address][0]
+		var n := mini(counts.get(id,0),base[address][1])
+		if n>0 and address in free and accepts(address,id):
+			plan[address] = [id,n]
+			counts[id] -= n
+			free.erase(address)
+	for id: String in counts.keys():
+		if counts[id]>0:
+			for address: String in plan:
+				if plan[address][0]==id:
+					var amount := mini(stack(id)-plan[address][1],counts[id])
+					plan[address][1] += amount
+					counts[id] -= amount
+			for address: String in free.duplicate():
+				if not counts[id]:
+					break
+				if accepts(address,id):
+					var n := mini(stack(id),counts[id])
+					plan[address] = [id,n]
+					counts[id] -= n
+					free.erase(address)
+		if counts[id]==0:
+			counts.erase(id)
+	return {"cells":plan,"excess":counts}
+
+func sync(items: Dictionary, tools: Dictionary) -> void:
+	var plan := pack(items,tools,cells)
+	cells = plan.cells
+	excess = plan.excess
+
+func problem(items: Dictionary, tools: Dictionary) -> String:
+	if mass(items,tools)>limit:
+		return "Перегруз · предел %.1f кг"%(limit/1000.0)
+	return "Нет подходящих ячеек" if pack(items,tools,cells).excess else ""
+
+func move(src: String, dest: String, amount: int=0) -> String:
+	if not cells.has(src) or dest not in slots() or src==dest:
+		return "Выберите другую ячейку"
+	var row: Array = cells[src]
+	if not accepts(dest,row[0]):
+		return "Корзина принимает только рыбу, чешую и наживку"
+	var n := amount if amount>0 else int(row[1])
+	if n>row[1] or amount<0:
+		return "Недостаточно предметов"
+	if cells.has(dest):
+		var other: Array = cells[dest]
+		if other[0]!=row[0]:
+			if n!=row[1] or not accepts(src,other[0]):
+				return "Невозможен обмен"
+			cells[src] = other
+			cells[dest] = row
+			return ""
+		n = mini(n,stack(row[0])-other[1])
+		if n<=0:
+			return "Стопка заполнена"
+		other[1] += n
+	else:
+		cells[dest] = [row[0],n]
+	row[1] -= n
+	if not row[1]:
+		cells.erase(src)
+	return ""
+
+func dress(id: String, items: Dictionary, tools: Dictionary) -> String:
+	if items.get(id,0)<1 or (id not in BAGS and id not in ARMOR):
+		return "Нет предмета"
+	var slot: String = BAGS[id][0] if id in BAGS else ARMOR[id][0]
+	var old := worn.duplicate()
+	if worn.get(slot)==id:
+		if slot=="back":
+			return "Сначала выберите другой рюкзак"
+		worn.erase(slot)
+	else:
+		worn[slot] = id
+	var plan := pack(items,tools,cells)
+	if plan.excess:
+		worn = old
+		return "Нет места для содержимого"
+	cells = plan.cells
+	excess.clear()
+	return ""
+
+func encode(items: Dictionary, tools: Dictionary) -> Dictionary:
+	sync(items,tools)
+	return {"worn":worn,"cells":cells,"excess":excess}
+
+func restore(value: Variant, items: Dictionary, tools: Dictionary) -> bool:
+	if not value is Dictionary or not value.get("worn") is Dictionary or not value.get("cells") is Dictionary or not value.get("excess") is Dictionary:
+		return false
+	worn = value.worn.duplicate()
+	if not worn.has("back"):
+		return false
+	for slot: String in worn:
+		var id: Variant = worn[slot]
+		if not id is String or (id not in BAGS and id not in ARMOR) or items.get(id,0)!=1:
+			return false
+		if slot!=(BAGS[id][0] if id in BAGS else ARMOR[id][0]):
+			return false
+	var counts := free_items(items,tools)
+	var addresses := slots()
+	for address: String in value.cells:
+		var row: Variant = value.cells[address]
+		if address not in addresses or not row is Array or row.size()!=2 or not row[0] is String or not row[0] in counts:
+			return false
+		if not row[1] is float or row[1]!=floorf(row[1]) or row[1]<1 or row[1]>stack(row[0]) or not accepts(address,row[0]):
+			return false
+		counts[row[0]] -= int(row[1])
+		cells[address] = [row[0],int(row[1])]
+	for id: String in counts.keys():
+		if counts[id]<0:
+			return false
+		if not counts[id]:
+			counts.erase(id)
+	if counts.size()!=value.excess.size():
+		return false
+	for id: String in counts:
+		if not value.excess.get(id) is float or value.excess[id]!=counts[id]:
+			return false
+	excess = counts
+	return true

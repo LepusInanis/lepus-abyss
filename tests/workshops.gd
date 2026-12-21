@@ -29,7 +29,7 @@ func run() -> void:
 	var g := Main.Journey.new("Свет",3,true)
 	g.guide.configure(false)
 	g.encounter.mode = 2
-	g.inventory = {"wood":48,"stone":32,"fiber":8,"meat":2,"quartz":2,"resin":1}
+	g.inventory = {"bag.field":1,"wood":48,"stone":32,"fiber":8,"meat":2,"quartz":2,"resin":1}
 	for key: String in g.workshop.recipes:
 		var station: String = g.workshop.recipes[key][1]
 		assert(station in g.Data.STATIONS)

@@ -1,14 +1,35 @@
 extends RefCounted
 
-const LIMIT := 100000 # Current save format, per item. Physical bags come later.
+const LIMIT := 100000 # Per item in save
 const ITEMS := preload("res://modules/game/catalog.gd").ITEMS
-const TYPES := ["wood","stone","meat","shell","quartz","resin","fiber"]
+const TYPES := ["ground","corpse","monster","humanoid","cache"]
+const CUTS := {
+	"rabbit":{"hide":1,"bone":1},"fox":{"hide":1,"fang":1},"boar":{"hide":2,"fat":1,"fang":1},
+	"deer":{"hide":2,"horn":1,"sinew":1},"wolf":{"hide":1,"fang":2,"bone":1},
+	"robin":{"feather":2},"gull":{"feather":3},"fish":{"scale":3}
+}
+var until_tick := 1.0
 var sources := {}
 var serial := 0
 
-func drop(point: Vector2, items: Dictionary) -> void:
+func drop(point: Vector2, items: Dictionary, kind: String="ground", species: String="") -> void:
 	serial += 1
-	sources[str(serial)] = {"at":point,"items":items}
+	sources[str(serial)] = {"at":point,"items":items.duplicate(),"kind":kind,"species":species,
+		"cut":false,"ttl":600.0 if kind=="corpse" else 1800.0}
+
+func advance(dt: float) -> void:
+	until_tick -= dt
+	if until_tick>0:
+		return
+	var elapsed := 1.0-until_tick
+	until_tick = 1.0
+	for id: String in sources.keys():
+		sources[id].ttl -= elapsed
+		if sources[id].ttl<=0:
+			sources.erase(id)
+
+func can_cut(id: String) -> bool:
+	return id in sources and sources[id].kind=="corpse" and not sources[id].cut and sources[id].species in CUTS
 
 func nearest(pos: Vector2, reach: float, required: String="") -> String:
 	var result := ""
@@ -26,25 +47,14 @@ func label(id: String) -> String:
 	var parts := PackedStringArray()
 	for key: String in sources[id].items:
 		parts.append("%s ×%d"%[ITEMS[key],sources[id].items[key]])
-	return " · ".join(parts)
-
-func take(id: String, pos: Vector2, bag: Dictionary, reach: float) -> String:
-	if not sources.has(id) or pos.distance_to(sources[id].at)>reach:
-		return "Подойдите к добыче"
-	var stock: Dictionary = sources[id].items
-	for key: String in stock:
-		if bag.get(key,0)+stock[key]>LIMIT:
-			return "Нет места · "+ITEMS[key]
-	for key: String in stock:
-		bag[key] = bag.get(key,0)+stock[key]
-	sources.erase(id)
-	return ""
+	return "Туша · разделать" if parts.is_empty() else " · ".join(parts)
 
 func encode() -> Dictionary:
 	var rows := {}
 	for id: String in sources:
 		var p: Vector2 = sources[id].at
-		rows[id] = [p.x,p.y,sources[id].items]
+		var s: Dictionary = sources[id]
+		rows[id] = [p.x,p.y,s.items,s.kind,s.species,s.cut,s.ttl]
 	return {"serial":serial,"rows":rows}
 
 func restore(data: Variant) -> bool:
@@ -58,7 +68,7 @@ func restore(data: Variant) -> bool:
 		var row: Variant = data.rows[id]
 		if str(id.to_int())!=id or id.to_int()<1 or id.to_int()>serial:
 			return false
-		if not row is Array or row.size()!=3 or not row[2] is Dictionary or row[2].is_empty():
+		if not row is Array or row.size() not in [3,7] or not row[2] is Dictionary:
 			return false
 		for i in 2:
 			if not row[i] is float or not is_finite(row[i]) or absf(row[i])>48:
@@ -66,8 +76,18 @@ func restore(data: Variant) -> bool:
 		var items := {}
 		for key: String in row[2]:
 			var amount: Variant = row[2][key]
-			if key not in TYPES or not amount is float or amount!=floorf(amount) or amount<1 or amount>LIMIT:
+			if key not in ITEMS or key.begins_with("bag.") or key.begins_with("armor.") or key=="boots" or not amount is float or amount!=floorf(amount) or amount<1 or amount>LIMIT:
 				return false
 			items[key] = int(amount)
-		sources[id] = {"at":Vector2(row[0],row[1]),"items":items}
+		if row.size()==3:
+			row.append_array(["ground","",false,1800.0])
+		if not row[3] is String or row[3] not in TYPES or not row[4] is String or not row[5] is bool:
+			return false
+		if not row[6] is float or not is_finite(row[6]) or row[6]<=0 or row[6]>1800:
+			return false
+		if row[3]=="corpse" and row[4] not in CUTS:
+			return false
+		if items.is_empty() and (row[3]!="corpse" or row[5]):
+			return false
+		sources[id] = {"at":Vector2(row[0],row[1]),"items":items,"kind":row[3],"species":row[4],"cut":row[5],"ttl":row[6]}
 	return true

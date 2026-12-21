@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 6
+const VERSION := 7
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -17,7 +17,7 @@ static func serialize(game: Journey) -> String:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
-		"version": VERSION, "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
+		"version": VERSION, "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
 		"observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
@@ -94,7 +94,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -147,6 +147,11 @@ func decode_text(data: String) -> Journey:
 		if not number(count) or count < 0 or count > 100000 or floorf(count) != count:
 			return null
 		game.inventory[key] = int(count)
+	if d.version>=7:
+		if not d.items.has("bag.field") or not game.cargo.restore(d.get("cargo"),game.inventory,game.workshop.tools):
+			return null
+	else:
+		game.cargo.sync(game.inventory,game.workshop.tools)
 	if d.version>=6:
 		var species: Variant = d.get("observed",[])
 		if not species is Array or species.size()>Journey.Ecology.GROUPS.size():

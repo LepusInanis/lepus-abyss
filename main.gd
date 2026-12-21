@@ -5,7 +5,7 @@ const SaveSlot := preload("res://modules/core/save_slot.gd")
 const Controls := preload("res://modules/core/controls.gd")
 const Expedition := preload("res://modules/world/expedition.gd")
 const Journey := Expedition.Journey
-const Interface := preload("res://modules/ui/living.gd")
+const Interface := preload("res://modules/ui/logistics.gd")
 
 var build_kind := ""
 var turn := 0
@@ -183,7 +183,7 @@ func back() -> void:
 		"rest":
 			scene.traveler.stop()
 			resume()
-		"break","fire": resume()
+		"break","fire","cargo","loot","working": resume()
 		"look":
 			scene.replace_hero(game.look)
 			resume()
@@ -277,7 +277,9 @@ func permitted(action: String) -> bool:
 	if op=="hero":
 		return g.section()=="skills" or (g.section()=="survival" and action=="hero/stats")
 	var workshop_step := g.step in ["recipe","equip"]
-	if op in ["gear","recipe","gear_item","station"]:
+	if op in ["take","count"]:
+		return g.step in ["take_wood","take_stone"] or g.section()!="intro"
+	if op in ["gear","recipe","gear_item","station","cargo","cell","bag","drag","inspect","split","organize","dress"]:
 		return true
 	if workshop_step and (op in ["station_build","hearth","fire","group","build","preview","choose","rotate","snap","confirm"] or action=="tab/build"):
 		return true
@@ -340,7 +342,119 @@ func command(action: String) -> void:
 	execute(action)
 	prompt()
 
+var work_duration := 0.0
+var work_left := 0.0
+var work_recipe := ""
+
+func open_loot(id: String) -> void:
+	if not id or (id not in game.encounter.loot.sources and not id.begins_with("chest/")):
+		return
+	controls.reset()
+	ui.loot_id = id
+	ui.selected = ""
+	ui.quantity = 1
+	screen = "loot"
+	ui.loot_view(game)
+	if game.guide.active:
+		ui.highlight_action("take/all")
+
+func loot_action(op: String, key: String) -> void:
+	var id := ui.loot_id
+	var note := ""
+	var source := game.stock(id)
+	match op:
+		"pick":
+			ui.selected = key
+			ui.quantity = 1
+		"count": ui.quantity += 1 if key=="up" else -1
+		"skin":
+			if not game.cut_problem(id):
+				work_recipe = ""
+				work_duration = 3.0*(1.0-0.5*game.skills.effect("skinning"))
+				work_left = work_duration
+				screen = "working"
+				ui.working("Разделка")
+				scene.traveler.act(&"interact")
+				return
+		"deposit":
+			var index := game.site.closest(game.position,["chest"])
+			if index<0 or id!="chest/"+str(index) or not game.site.transfer(index,game.inventory,key,true):
+				note = "Нет запаса"
+			else:
+				note = persist("Предмет в сундуке")
+		"take":
+			var before := game.inventory.duplicate()
+			note = game.pickup(id,"" if key=="all" else ui.selected,0 if key=="all" else (ui.quantity if key=="part" else 1))
+			if before!=game.inventory:
+				for item in ["wood","stone"]:
+					if before[item]<game.inventory[item]:
+						learn("take_"+item)
+				note = persist(note if note else "Получено")
+				if game.guide.explaining or (not source and id not in game.encounter.loot.sources and not id.begins_with("chest/")):
+					resume()
+					toast(note)
+					return
+		_: return
+	ui.loot_view(game,note)
+
+func cargo_action(action: String) -> void:
+	var c := game.cargo
+	var op := action.get_slice("/",0)
+	var key := action.get_slice("/",1)
+	var note := ""
+	match op:
+		"bag": ui.bag_id = key
+		"organize":
+			c.cells.clear()
+			ui.from_slot = ""
+			c.sync(game.inventory,game.workshop.tools)
+			note = persist("Стопки объединены")
+		"inspect":
+			if ui.from_slot in c.cells:
+				var item: String = c.cells[ui.from_slot][0]
+				ui.category = 0
+				book("pack",item)
+				return
+		"split":
+			if ui.from_slot in c.cells:
+				var n: int = c.cells[ui.from_slot][1]
+				ui.carry_n = clampi(ceili(n/2.0) if key=="half" else ui.carry_n+(1 if key=="up" else -1),1,n)
+		"cell","drag":
+			if op=="drag":
+				if not key in c.cells:
+					return
+				if ui.from_slot!=key:
+					ui.carry_n = c.cells[key][1]
+				ui.from_slot = key
+				key = action.get_slice("/",2)
+			if key==ui.from_slot:
+				ui.from_slot = ""
+			elif ui.from_slot in c.cells:
+				note = c.move(ui.from_slot,key,ui.carry_n)
+				if not note:
+					note = persist("Перемещено")
+					ui.from_slot = ""
+			elif key in c.cells:
+				ui.from_slot = key
+				ui.carry_n = c.cells[key][1]
+		_: return
+	ui.cargo_view(game,note)
+
 func execute(action: String) -> void:
+	if action=="cargo" and screen=="pack":
+		screen = "cargo"
+		ui.from_slot = ""
+		ui.finger_id = -2
+		ui.cargo_view(game)
+		return
+	if screen in ["loot","cargo"] and action not in ["help","back","resume","pause"]:
+		if action.begins_with("tab/"):
+			book(action.get_slice("/",1))
+		elif screen=="loot":
+			loot_action(action.get_slice("/",0),action.get_slice("/",1))
+		else:
+			cargo_action(action)
+		return
 	if screen=="slots":
 		if action=="back":
 			back()
@@ -528,19 +642,9 @@ func execute(action: String) -> void:
 				book("pack")
 		"nearby":
 			match ui.nearest_action:
-				"loot":
-					var source := ui.source_id
-					var label := game.encounter.loot.label(source) if source in game.encounter.loot.sources else ""
-					var error := game.pickup(source)
-					if not error:
-						scene.traveler.act(&"interact",0)
-						if game.guide.step in ["take_wood","take_stone"]:
-							learn(game.guide.step)
-						scene.update_view(0,false)
-					refresh_hud()
-					toast(error if error else persist("Подобрано · "+label))
+				"loot": open_loot(ui.source_id)
 				"door": book("pack","gate")
-				"chest": book("pack","storage")
+				"chest": open_loot("chest/"+str(game.site.closest(game.position,["chest"])))
 				"farm": book("farm")
 				"bench","forge","furnace": open_station(ui.nearest_action)
 				"fire": hearth("open")
@@ -947,6 +1051,9 @@ func _notification(what: int) -> void:
 				pause_game("" if error == OK else "Ошибка сохранения")
 
 func _input(event: InputEvent) -> void:
+	if screen=="cargo" and ui.cargo_pointer(event):
+		get_viewport().set_input_as_handled()
+		return
 	if screen != "play" or game.guide.explaining:
 		return
 	if not ((event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index==controls.finger) and ui.quick_input(event):
@@ -1040,6 +1147,16 @@ func _physics_process(delta: float) -> void:
 		if sample_in<=0:
 			measured = guard.snapshot(settings,"play",scene)
 			sample_in = 4
+	if screen=="working":
+		work_left = maxf(0,work_left-delta)
+		ui.work_bar.value = 100*(1-work_left/work_duration)
+		if not work_left:
+			var reason := game.cut(ui.loot_id)
+			if not reason:
+				reason = persist("Туша разделана")
+			screen = "loot"
+			ui.loot_view(game,reason)
+		return
 	if screen == "rest":
 		rest_left -= delta
 		game.advance_time(delta*(12 if sleeping else 2),false)
@@ -1271,15 +1388,18 @@ func book_action(action: String) -> void:
 			note = game.craft(ui.selected)
 		"salvage":
 			clip = &"build"
-			note = site.dismantle(site.closest(game.position, [ui.selected]), game.inventory)
+			note = site.dismantle(site.closest(game.position, [ui.selected]), game.inventory,game.cargo.problem.bind(game.workshop.tools))
 		"toggle":
 			var i := site.closest(game.position, ["door"])
 			if i >= 0 and not site.toggle(i, game.position):
 				note = "Отойдите от двери"
-		"take", "put":
-			var i := site.closest(game.position, ["chest"])
-			if i < 0 or not site.transfer(i, game.inventory, key, op == "put"):
-				note = "Нет запаса"
+		"chest":
+			open_loot("chest/"+str(site.closest(game.position,["chest"])))
+			return
+		"dress":
+			note = game.cargo.dress(key,game.inventory,game.workshop.tools)
+			if not note:
+				scene.replace_hero(game.look)
 		_: return
 	if note == "":
 		if op=="farm":

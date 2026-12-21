@@ -16,6 +16,8 @@ func help_key(where: String, kind: String) -> String:
 		"break": return "survival" if page in ["stats","effects"] else "hero"
 		"rest": return "survival"
 		"fish": return "cast"
+		"cargo": return "equipment"
+		"loot": return "pickup"
 		"fire": return "build/fire"
 		"place": return "build/"+kind
 		"pack":

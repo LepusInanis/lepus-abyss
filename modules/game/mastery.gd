@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SKILLS := {
+	"skinning":["Разделка","Снимайте шкуры кинжалом. Опыт сокращает время разделки."],
 	"logging":["Лесное дело", "Добывайте древесину. Уровень увеличивает шанс дополнительной древесины."],
 	"mining":["Горное дело", "Разбивайте камни. Повышается шанс дополнительного камня."],
 	"building":["Строительство", "Расширяйте поселение. Новый рекорд числа модулей увеличивает опыт. Растёт радиус стройки."],
@@ -69,6 +70,7 @@ func benefit(key: String, advance: int=0) -> String:
 	var rank := level(key)-1+advance
 	var value := float(rank)/(rank+8)
 	match key:
+		"skinning": return "−%.1f%% времени разделки"%(value*50)
 		"mining","logging":
 			return "+%.1f%% к находке, +%d силы"%[100*value*preload("res://modules/game/balance.gd").BONUS_CHANCE,floori(value*3)]
 		"building": return "+%.2f м к радиусу"%[value*1.8]

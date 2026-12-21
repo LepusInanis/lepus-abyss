@@ -116,7 +116,7 @@ func place(island: Island, hero: Vector2, bag: Dictionary, kind: String, p: Vect
 	add(kind, p, turn)
 	return ""
 
-func dismantle(index: int, bag: Dictionary) -> String:
+func dismantle(index: int, bag: Dictionary, capacity: Callable=Callable()) -> String:
 	if index < 0 or index >= parts.size():
 		return "Выберите постройку"
 	var part := parts[index]
@@ -130,11 +130,17 @@ func dismantle(index: int, bag: Dictionary) -> String:
 		return "Сначала снимите крышу"
 	var cost: Dictionary = PIECES[part.kind][1]
 	var left := maxi(1, int((cost.get("wood", 0) + cost.get("stone", 0)) / 2.0))
+	var returned := bag.duplicate()
 	for key: String in cost:
 		var amount := mini(left, cost[key])
 		if cost.size() > 1 or cost[key] > 1:
-			bag[key] += amount
+			returned[key] += amount
 		left -= amount
+	if capacity.is_valid():
+		var reason: String = capacity.call(returned)
+		if reason:
+			return reason
+	bag.merge(returned,true)
 	parts.remove_at(index)
 	revision += 1
 	return ""

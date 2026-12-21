@@ -42,6 +42,17 @@ const PIECES := {
 	"fire": ["Костёр", {"wood": 1, "stone": 1}]
 }
 const RECIPES := {
+	"bag.pouch":[{"fiber":3},"hand","bag.pouch",1],
+	"bag.frame":[{"board":3,"fiber":4},"bench","bag.frame",1],
+	"bag.satchel":[{"fiber":5,"board":1},"bench","bag.satchel",1],
+	"bag.creel":[{"fiber":4,"wood":1},"bench","bag.creel",1],
+	"armor.hood":[{"fiber":4},"bench","armor.hood",1],
+	"armor.cloak":[{"fiber":6},"bench","armor.cloak",1],
+	"armor.bracers":[{"hide":1},"forge","armor.bracers",1],
+	"armor.pauldrons_leather":[{"hide":2},"forge","armor.pauldrons_leather",1],
+	"armor.cuirass_leather":[{"hide":3},"forge","armor.cuirass_leather",1],
+	"armor.greaves_iron":[{"board":2,"stone":3},"forge","armor.greaves_iron",1],
+	"boots":[{"hide":1,"fiber":1},"forge","boots",1],
 	"game_stew":[{"meat":1},"fire","stew",1],
 	"grain_bait":[{"wheat":1},"hand","bait",8],
 	"berry_bait":[{"berry":1},"hand","bait",6],

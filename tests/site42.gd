@@ -11,7 +11,7 @@ func run() -> void:
 	app.slot = Save.new("user://site42-%d.json"%randi())
 	root.add_child(app)
 	var g := Main.Journey.new("Свет",3,true)
-	g.inventory = {"wood":18,"stone":16}
+	g.inventory = {"bag.field":1,"wood":18,"stone":16}
 	app.start(g)
 	app.book("build","floor")
 	app.command("preview")

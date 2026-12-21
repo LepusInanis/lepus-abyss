@@ -112,6 +112,13 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	var status := text(panel,"",Rect2(390,501,620,62),17,GOLD)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.text = "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone]
+	if page=="pack":
+		game.cargo.sync(game.inventory,game.workshop.tools)
+		var c := game.cargo
+		button(panel,"Сумки · %d/%d · %.1f кг"%[c.cells.size(),c.slots().size(),c.mass(game.inventory,game.workshop.tools)/1000.0],"cargo",Rect2(390,505,300,55)).add_theme_font_size_override("font_size",17)
+		status.position.x = 700
+		status.size.x = 310
+		status.add_theme_font_size_override("font_size",15)
 	if page=="gear":
 		status.text = "В руках · "+game.hand_name()
 	elif page=="craft":
@@ -169,7 +176,7 @@ func inventory_page(game: Journey) -> void:
 		var group := 1
 		if item in ["meat","supper","stew"] or item in game.garden.CROPS or item in game.line.SPECIES:
 			group = 2
-		elif item in Journey.Data.Arsenal.WEAPONS:
+		elif Journey.Data.gear_group(item):
 			group = 3
 		if (page=="pack" and category in [0,group]) or (page=="gear" and Journey.Data.gear_group(item)==gear_group):
 			quantities[item] = game.inventory[item]
@@ -205,7 +212,8 @@ func inventory_page(game: Journey) -> void:
 					describe(title,"Соберите ветку и создайте первый инструмент.")
 					act("Создать инструмент","recipe/axe0")
 				_:
-					describe(title,"В этой версии предметов этой категории пока нет.")
+					describe(title,"Создайте первый предмет в мастерской.")
+					act("К рецепту","recipe/armor.hood")
 			return
 		describe("Здесь пока пусто","Смените категорию внизу слева или создайте первый предмет.")
 		act("Все предметы","all")
@@ -214,7 +222,20 @@ func inventory_page(game: Journey) -> void:
 	for cell: Button in list.get_children():
 		var id: String = cell.get_meta("item")
 		show_wear(game,cell,id,Rect2(12,107,138,6))
-	if selected in Journey.Data.Arsenal.WEAPONS:
+	if selected in Journey.Cargo.BAGS or selected in Journey.Cargo.ARMOR:
+		var worn := selected in game.cargo.worn.values()
+		var info := Journey.Cargo.properties(selected,1)
+		if selected in Journey.Cargo.BAGS:
+			info += "\nЯчеек · %d"%Journey.Cargo.BAGS[selected][1]
+			if selected=="bag.creel":
+				info += " · рыба, наживка и чешуя"
+		if worn:
+			info += "\nНадето"
+		describe(Journey.ITEMS[selected],info)
+		act("Снять" if worn else "Надеть","dress/"+selected,0,0)
+		act("Ячейки","cargo",0,1)
+		act("Изготовить сумку" if selected=="bag.field" else "К рецепту","recipe/"+("bag.pouch" if selected=="bag.field" else selected),1)
+	elif selected in Journey.Data.Arsenal.WEAPONS:
 		var w: Dictionary = Journey.Data.Arsenal.WEAPONS[selected]
 		var life := " · %d/%d"%[game.encounter.remaining(selected),Journey.Data.Arsenal.LIFE[selected]]
 		describe(w.name+life,Journey.Data.Arsenal.describe(selected))
@@ -257,12 +278,8 @@ func inventory_page(game: Journey) -> void:
 		if i < 0:
 			describe("Сундук", "Поставьте сундук и подойдите к нему.")
 			return
-		var stock: Dictionary = game.site.parts[i].stock
-		describe("Ближайший сундук", "Дерево   %d     Камень   %d" % [stock.get("wood",0), stock.get("stone",0)])
-		act("Положить дерево", "put/wood", 0, 0)
-		act("Положить камень", "put/stone", 0, 1)
-		act("Забрать дерево", "take/wood", 1, 0)
-		act("Забрать камень", "take/stone", 1, 1)
+		describe("Сундук","Содержимое сохраняется без таймера.")
+		act("Открыть","chest")
 	else:
 		var i := game.site.closest(game.position, ["door"])
 		describe("Дверь", "Выберите действие рядом с дверью." if i >= 0 else "Подойдите к двери.")
