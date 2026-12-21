@@ -1,0 +1,115 @@
+profiles={
+ 'lepus_m':('serious','light'), 'lepus_f':('cute','traveler'),
+ 'human_m':('grim','smith'), 'human_f':('neutral','fisher'),
+ 'draconid_m':('intimidating','heavy'), 'draconid_f':('serious','medium')}
+def persona(label):
+    global race,sex,hand_axis
+    race,sex=label.split('_')
+    female=sex=='f'
+    hero(race)
+    # Pass small features independently through the shared UV2 zone field.
+    # Face builder emits the brows last in each eye strip.
+    
+    tailor(race)
+    if race=='human':
+        part('Windswept','head')
+        if female:
+            # Plaited side locks, braid rings and gathered ponytail.
+            for s,_ in sides:
+                for i in range(5):
+                    oval(20+i%2,s*(.117-.004*i+.005*(-1)**i),-.041+i*.004,1.577-i*.038,.021,.025,.031)
+                band(6,s*.105,-.026,1.421,.024,.028,.017)
+            band(6,0,.124,1.698,.049,.057,.023)
+            for k in range(5):
+                x=(k-2)*.019
+                path(20+k%2,[(x,.098,1.681,.028),(x,.178,1.745,.035),(x*1.33,.223,1.666,.034),(x,.226,1.515,.021),(x*1.8,.27,1.461+.013*k,.002)])
+        else:
+            part('Beard','head')
+            for k in range(-6,7):
+                t=k/6
+                path(20+k%2,[(.082*t,-.104+.045*t*t,1.49+.05*t*t,.014),(.063*t,-.102+.029*t*t,1.457+.058*t*t,.018),(.047*t,-.086+.025*t*t,1.402+.077*t*t,.001)],7)
+    if race=='lepus':
+        part('Ruff','head')
+        for k in range(7):
+            x=(k-3)*.017
+            path(34 if not female else 35,[(x,-.036,1.662,.021),(x-.011,-.027,1.706,.023),(x+.028,.034,1.759-.014*abs(k-3),.001)])
+    if race=='draconid':
+        part('Crest','head')
+        for s,_ in sides:
+            for k in range(3):
+                path(6 if female else 39,[(s*.085,.067,1.566+k*.031,.022),(s*.124,.156,1.548+k*.06,.015),(s*.13,.291,1.485+k*.098,.002)],6,True)
+        for k in range(6):
+            part('Brush','tail' if k<3 else 'tail_mid')
+            path(39,[(.004*k,.205+k*.075,.857-k*.067,.024),(.004*k,.299+k*.075,.935-k*.067,.001)],6,True)
+    options=dict(jaw=.91 if female else 1.057,girth=.95 if female else 1.04)
+    if female:
+        options.update(dict(lepus=dict(pigment=35,ear_length=.86),human=dict(hair_color=10),draconid=dict(horn_sweep=1.38,pigment=36))[race])
+    customize(race,options,data)
+    # Different shoulder spans, hip widths and foot-to-knee ratios.
+    w,leg,trunk,head={'lepus':(.87,.91,.81,1.05),'human':(1,1,1,1),'draconid':(1.23,1.105,1.18,1.06)}[race]
+    w*=.925 if female else 1.035
+    hip=(1.08 if female else 1)*{'lepus':1.035,'human':1,'draconid':1.14}[race]
+    def form(p):
+        x,y,z=p
+        ramp=min(1,max(0,(z-.92)/.36))
+        skull=min(1,max(0,(z-1.38)/.079))
+        scale=hip+(w-hip)*ramp
+        scale+=(head-scale)*skull
+        h=min(.88,z)*leg+max(0,min(z,1.42)-.88)*trunk+max(0,z-1.42)*head
+        return V((x*scale,y*(1+.48*(scale-1)),h))
+    for name,(verts,_,uv,_,_) in data.items():
+        if name=='Eyes':
+            # Adjust the neutral brow arc for the base portrait.
+            mood=profiles[label][0]
+            for k,p in enumerate(verts):
+                if p.z<1.57:continue
+                if race=='lepus' and female:p.z+=.002
+
+        for p in verts:
+            if name=='Portrait' and female and race=='human':
+                p.x*=.948
+            if name.startswith('Pinna') and female:
+                p.x+=math.copysign(.29*max(0,p.z-1.707),p.x)
+            if name.startswith('Breeches') and race=='lepus':
+                p.x+=math.copysign(.022*sin((p.z-.38)*5),p.x)
+            if name.startswith('Sole') and race=='lepus':p.y*=1.28
+            if name in ['Greaves','Boots'] or name.startswith(('Sole','Boot','Breeches')):
+                if race!='human':p.y+=.068*max(0,1-abs(p.z-.253)/.201)
+            if name=='Brush' and race=='draconid':p.x*=1.24 if female else 1.07
+            p[:]=form(p)
+    for g,(p,q,parent) in bones.items():
+        p=form(p)
+        bones[g]=(p,p+V((0,0,.055)),parent)
+    hand_axis=(bones['grip_l'][0]-bones['grip_r'][0]).normalized()
+    # Coarse body transform may shear the fingers. Restore a circular palm space.
+    D=V((.34,-.315,.19)).normalized()
+    align=D.rotation_difference(hand_axis)
+    for s,suf in sides:
+        original=V((-.32,-.16,.91) if s<0 else (.02,-.475,1.10))
+        for p in data['Gauntlet'+suf][0]:
+            # Keep knuckles slim at both extreme profiles.
+            h=bones['grip'+suf][0]
+            d=p-h
+            p[:]=h+d.lerp(align@d,.6)
+
+def finish_person(r):
+    mapping={'Body':[]}
+    # UV2 tags allow editor changes without adding draw calls for tiny features.
+    for ob in r.children:
+        if ob.name in gear:continue
+        mapping['Body'].append(ob)
+        tag=next((i for i,n in enumerate(['Eyes','Portrait','Windswept','Pinna','Brush','Crest','Beard','Jerkin','Ruff','Mantle','Sleeve','Breeches'],1) if ob.name.startswith(n)),0)
+        zones=[]
+        for poly in ob.data.polygons:
+            atlas=ob.data.uv_layers[0].data[poly.loop_start].uv
+            tile=int(atlas.x*8)+8*int(atlas.y*8)
+            zone=tag
+            if tag==1:
+                if tile in (32,20,39):zone=13
+                elif tile in (63,4):zone=14
+            if tag==2 and race=='draconid' and tile in (6,8):zone=15
+            zones.extend([zone/16,.5]*poly.loop_total)
+        ob.data.uv_layers.new(name='Zones').data.foreach_set('uv',zones)
+    batch(mapping)
+    for ob in r.children:
+        if ob.name in gear:ob.hide_render=True
