@@ -1,0 +1,429 @@
+extends Node3D
+
+var created_frame := Engine.get_frames_drawn()
+
+const Climate := preload("res://modules/art/climate.gd")
+var climate: Climate
+var weather_mode := 0
+const Journey := preload("res://modules/game/journey.gd")
+const Landscape := preload("res://modules/world/landscape.gd")
+const Island := Journey.Island
+const CAMERA := Vector3(12, 14, 12)
+var preset := 1
+var terrain: Landscape
+var chunks: Dictionary[Vector2i, Node3D] = {}
+var moving_anchor := Vector2.INF
+var light_anchor := Vector2.INF
+var local_lights: Array[OmniLight3D] = []
+var anchor := Vector2.INF
+var coverage := Vector2.ZERO
+var pending: Array[Vector2i] = []
+var shrunk := {}
+var crops := Node3D.new()
+var seen_garden := -1
+var structures := Node3D.new()
+var seen_revision := -1
+var ghost: Node3D
+var ghost_type := ""
+var preview_mat := StandardMaterial3D.new()
+var kit := Landscape.Kit.new()
+var provider: Object
+var game: Journey
+var hero: Node3D
+var models: Dictionary[String, Node3D] = {}
+var camera := Camera3D.new()
+var sun: DirectionalLight3D
+var sky := Environment.new()
+var stride: float = 0
+var zoom: float = 10.5
+var last_cell := Vector2.INF
+var next_light := 0.0
+var target := MeshInstance3D.new()
+
+func visual(kind: String, style: float) -> Node3D:
+	if provider and provider.has_method("create_visual"):
+		var result: Node3D = provider.call("create_visual", kind, style)
+		if result:
+			return result
+	return kit.create_visual(kind, style)
+
+func setup(state: Journey, quality: int) -> void:
+	game = state
+	add_child(crops)
+	add_child(structures)
+	preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if provider is VLFieldProvider:
+		VLQuality.set_level(quality as VLQuality.Level)
+		VisualLibrary.lod_camera_offset = CAMERA.length()
+	terrain = Landscape.new(game.island, kit)
+	terrain.detailed = provider is VLFieldProvider
+	var ocean := PlaneMesh.new()
+	ocean.size = Vector2(150, 150)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("0a618a")
+	if terrain.detailed:
+		ocean.material = VLMaterials.get_material(&"water")
+		ocean.subdivide_width = 96
+		ocean.subdivide_depth = 96
+	else:
+		ocean.material = mat
+	var backdrop := MeshInstance3D.new()
+	backdrop.mesh = ocean
+	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	backdrop.position.y = 0.0 if terrain.detailed else -0.06
+	add_child(backdrop)
+	hero = visual("traveler", 0)
+	add_child(hero)
+	var outline := TorusMesh.new()
+	outline.inner_radius = 0.65
+	outline.outer_radius = 0.706
+	outline.rings = 24
+	outline.ring_segments = 6
+	var gold := StandardMaterial3D.new()
+	gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold.albedo_color = Color("ffe089")
+	outline.material = gold
+	target.mesh = outline
+	add_child(target)
+	if terrain.detailed:
+		climate = Climate.new()
+		climate.choice = weather_mode
+		add_child(climate)
+		climate.setup(hero,CAMERA.length(),game.clock)
+		sky = climate.atmosphere.environment
+		sun = climate.atmosphere.sun
+	else:
+		var world := WorldEnvironment.new()
+		sky.background_mode = Environment.BG_COLOR
+		sky.background_color = Color("83bdbf")
+		sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		world.environment = sky
+		add_child(world)
+		sun = DirectionalLight3D.new()
+		sun.directional_shadow_max_distance = 42
+		add_child(sun)
+	set_quality(quality)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.far = 80
+	add_child(camera)
+	camera.current = true
+	camera.position = game.island.point(game.position) + CAMERA
+	camera.look_at(camera.position - CAMERA)
+	update_view(0.0, false)
+
+func set_quality(level: int) -> void:
+	preset = level
+	kit.matte.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	kit.matte.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX if level == 0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	for chunk in chunks.values():
+		terrain_shadows(chunk)
+
+	sun.shadow_enabled = level > 0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if level < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+
+func terrain_shadows(chunk: Node3D) -> void:
+	# Keep contact shadows from actors and props. Skip terrain self shadows on mobile presets.
+	chunk.get_child(0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if preset >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func spawn(id: String) -> void:
+	var obj := game.island.objects[id]
+	var cell := game.island.chunk_at(obj.at)
+	if not chunks.has(cell):
+		return
+	if provider is VLFieldProvider:
+		provider.biome = &"forest" if game.island.biome(obj.at) == "Лес" else &"meadow"
+	var node := visual(obj.kind, obj.style)
+	if obj.kind == "stone" and game.island.find_at(obj.at) == "quartz":
+		node.add_child(visual("crystal",0))
+	node.position = game.island.point(obj.at)
+	if obj.kind != "camp":
+		node.rotation.y = obj.style * TAU
+		node.scale = Vector3.ONE * (0.85 + 0.3 * obj.style)
+	chunks[cell].add_child(node)
+	models[id] = node
+	if climate and obj.kind == "camp":
+		register_lights(node)
+
+func remove_model(id: String) -> void:
+	shrunk.erase(id)
+	if models.has(id):
+		models[id].queue_free()
+	models.erase(id)
+
+func register_lights(model: Node3D) -> void:
+	for lamp: OmniLight3D in model.find_children("*","OmniLight3D",true,false):
+		local_lights.append(lamp)
+	light_anchor = Vector2.INF
+
+func budget_lights() -> void:
+	light_anchor = anchor
+	var focus := game.island.point(anchor)
+	for i in range(local_lights.size()-1,-1,-1):
+		if not is_instance_valid(local_lights[i]) or not local_lights[i].is_inside_tree():
+			local_lights.remove_at(i)
+	local_lights.sort_custom(func(a: OmniLight3D,b: OmniLight3D) -> bool:
+		return a.global_position.distance_squared_to(focus) < b.global_position.distance_squared_to(focus))
+	var limit := int(VLQuality.get_setting("max_lights"))
+	for i in local_lights.size():
+		var lamp := local_lights[i]
+		var active := i < limit and lamp.global_position.distance_squared_to(focus) < 324
+		lamp.visible = active
+		lamp.set_process(active)
+		var fire := lamp.get_parent() as VLFireFX
+		if fire and fire.embers:
+			fire.embers.emitting = active
+
+func lighting() -> void:
+	if climate:
+		climate.sync(game.island,game.position,game.clock)
+		return
+	var phase := TAU * (game.clock - 0.25)
+	var light := smoothstep(-0.16, 0.28, sin(phase))
+	var noon := smoothstep(0.08, 0.75, sin(phase))
+	sun.rotation_degrees = Vector3(-24 - 32 * noon, -42 + cos(phase) * 60, 0)
+	sun.light_energy = lerpf(0.39, 0.48, light)
+	var day := Color("ffab73").lerp(Color("fff1d3"), noon)
+	sun.light_color = Color("879fea").lerp(day, light)
+	sky.ambient_light_color = Color("778bde").lerp(Color("d2eaff"), light)
+	sky.ambient_light_energy = lerpf(0.42, 0.49, light)
+
+func update_view(delta: float, moving: bool) -> void:
+	stream()
+	if climate and (seen_revision != game.site.revision or seen_garden != game.garden.revision):
+		clear_plants()
+	sync_site()
+	sync_garden()
+	if climate and light_anchor != anchor:
+		budget_lights()
+	next_light -= delta
+	if next_light <= 0.0 or delta == 0:
+		lighting()
+		next_light = 0.2
+	var pos := game.island.point(game.position)
+	if moving:
+		stride += delta * 14
+	hero.position = pos + Vector3.UP * (absf(sin(stride)) * 0.125 if moving else 0.0)
+	hero.rotation.y = atan2(game.direction.x, game.direction.y)
+	hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
+	camera.size = zoom
+	camera.position = pos + CAMERA + Vector3.UP * 0.55
+	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
+		return
+	last_cell = game.position
+	for node: Node3D in structures.get_children():
+		var offset := (Vector2(node.position.x,node.position.z) - game.position).rotated(PI/4)
+		var depth := offset.y - (node.position.y - pos.y) * 1.21
+		if node.has_meta("roof"):
+			node.visible = not (absf(offset.x) < 1.6 and depth > -1.5 and depth < 5.1)
+		elif node.has_meta("wall"):
+			node.scale.y = 0.24 if absf(offset.x) < 1.18 and offset.y > 0 and depth < 3.1 else 1.0
+	if climate:
+		VLMaterials.set_grass_interactor(pos,0.65)
+		var limit := float(VLQuality.get_setting("grass_distance"))
+		VLMaterials.set_grass_fade(pos,limit * 0.8,limit)
+	var id := game.nearest()
+	target.visible = models.has(id)
+	if target.visible:
+		target.position = models[id].position + Vector3.UP * 0.17
+	# Camera looks down the XZ diagonal. Project height into horizontal depth.
+	var next := {}
+	for key: String in game.island.nearby(game.position, 7.5):
+		if not models.has(key):
+			continue
+		var obj := game.island.objects[key]
+		var offset: Vector2 = (obj.at - game.position).rotated(PI / 4)
+		var depth := offset.y - (models[key].position.y - pos.y) * 1.21
+		var width := 1.65 if obj.kind == "tree" else (1.2 if obj.kind == "camp" else 0.75)
+		var reach := 5.35 if obj.kind == "tree" else (2.8 if obj.kind == "camp" else 1.25)
+		if absf(offset.x) < width and offset.y > 0.05 and depth < reach and depth > -1.0:
+			next[key] = shrunk.get(key,models[key].scale)
+			models[key].scale = Vector3.ONE * 0.25
+	for key: String in shrunk:
+		if models.has(key) and not next.has(key):
+			models[key].scale = shrunk[key]
+	shrunk = next
+
+func stream() -> void:
+	var rect := get_viewport().get_visible_rect().size
+	var view := Vector2(zoom * rect.x / maxf(1,rect.y),zoom)
+	var jump := anchor.distance_squared_to(game.position) > 36 or coverage != view
+	if jump or anchor.distance_squared_to(game.position) >= 1:
+		anchor = game.position
+		coverage = view
+		pending.clear()
+		var radius := view.x * 0.354 + view.y * 0.56 + 6.5
+		var origin := game.island.chunk_at(anchor - Vector2.ONE * radius)
+		var end := game.island.chunk_at(anchor + Vector2.ONE * radius)
+		var bound := game.island.extent
+		for x in range(maxi(-bound,origin.x),mini(bound,end.x + 1)):
+			for z in range(maxi(-bound,origin.y),mini(bound,end.y + 1)):
+				var cell := Vector2i(x,z)
+				if not chunks.has(cell):
+					pending.append(cell)
+		for cell: Vector2i in chunks.keys():
+			# A small unload margin prevents churn at the boundary.
+			var center := (Vector2(cell) + Vector2.ONE * 0.5) * Island.SIDE
+			var d := (anchor - center).abs()
+			if maxf(d.x,d.y) > radius + Island.SIDE / 2.0 + 2:
+				for id: String in game.island.regions.get(cell,{}):
+					models.erase(id)
+					shrunk.erase(id)
+				var old := chunks[cell]
+				remove_child(old)
+				old.queue_free()
+				chunks.erase(cell)
+				seen_revision = -1
+				seen_garden = -1
+	while not pending.is_empty():
+		var cell: Vector2i = pending.pop_front()
+		var chunk := terrain.chunk(cell)
+		terrain_shadows(chunk)
+		chunks[cell] = chunk
+		add_child(chunk)
+		for id: String in game.island.regions.get(cell,{}):
+			spawn(id)
+		seen_revision = -1
+		seen_garden = -1
+		last_cell = Vector2.INF
+		if not jump:
+			break
+	if climate and (jump or last_cell == Vector2.INF or moving_anchor != anchor):
+		# Skip shadow submissions from off-screen trees. Leave a canopy and shadow margin.
+		moving_anchor = anchor
+		for model in models.values():
+			var xy := (Vector2(model.position.x,model.position.z) - anchor).rotated(PI/4)
+			model.visible = absf(xy.x) < view.x * 0.5 + 4 and absf(xy.y) < view.y * 0.8 + 7
+
+func clear_plants() -> void:
+	# Regenerate only the batches whose footprints actually changed.
+	var footprints: Array[Rect2] = []
+	for part in game.site.parts:
+		if part.kind == "roof":
+			continue
+		var half := Journey.Settlement.half(part.kind,part.turn) + Vector2.ONE * 0.18
+		footprints.append(Rect2(part.at - half,half * 2))
+	for plot in game.garden.plots:
+		footprints.append(Rect2(plot.at - Vector2.ONE * 0.65,Vector2.ONE * 1.3))
+	for chunk in chunks.values():
+		var batch := chunk.get_child(1) as VLScatter
+		var region := Rect2(Vector2(batch.position.x,batch.position.z),batch.size)
+		var nearby: Array[Rect2] = []
+		for rect in footprints:
+			if rect.intersects(region):
+				nearby.append(rect)
+		var old: Array[Rect2] = batch.get_meta("clearings")
+		if old != nearby:
+			old.assign(nearby)
+			batch.build()
+
+func sync_site() -> void:
+	if seen_revision == game.site.revision:
+		return
+	seen_revision = game.site.revision
+	light_anchor = Vector2.INF
+	for old in structures.get_children():
+		structures.remove_child(old)
+		old.queue_free()
+	if provider is VLFieldProvider:
+		provider.biome = &"meadow"
+	for part in game.site.parts:
+		if not chunks.has(game.island.chunk_at(part.at)):
+			continue
+		var model := visual("door_open" if part.open else part.kind, 0)
+		model.position = game.island.point(part.at)
+		model.rotation.y = part.turn * PI/2
+		if part.kind == "roof":
+			model.set_meta("roof", true)
+		if part.kind in ["wall","window","door","fence","bench","chest"]:
+			model.set_meta("wall",true)
+		structures.add_child(model)
+		if climate and part.kind == "fire":
+			register_lights(model)
+	last_cell = Vector2.INF
+
+func aim(pixel: Vector2) -> Vector2:
+	var origin := camera.project_ray_origin(pixel)
+	var ray := camera.project_ray_normal(pixel)
+	var height := game.island.ground(game.position)
+	var p := Vector2.ZERO
+	for i in 4:
+		var hit := origin + ray * ((height - origin.y) / ray.y)
+		p = Vector2(hit.x, hit.z).limit_length(64)
+		height = clampf(game.island.ground(p), 0, 8)
+	return p
+
+func tint_preview(node: Node) -> void:
+	if node is MeshInstance3D:
+		node.material_override = preview_mat
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in node.get_children():
+		if child is VLFireFX or child is Light3D or child is GPUParticles3D:
+			child.free()
+		else:
+			tint_preview(child)
+
+func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:
+	if ghost_type != kind:
+		if ghost:
+			ghost.queue_free()
+		ghost_type = kind
+		if kind == "":
+			ghost = null
+			return
+		ghost = visual(kind, 0)
+		tint_preview(ghost)
+		add_child(ghost)
+	if ghost:
+		ghost.position = game.island.point(p) + Vector3.UP * 0.06
+		ghost.rotation.y = turn * PI / 2
+		preview_mat.albedo_color = Color("5cffe2bc") if valid else Color("ff6049c9")
+
+func sync_garden() -> void:
+	if seen_garden == game.garden.revision:
+		return
+	seen_garden = game.garden.revision
+	for old in crops.get_children():
+		crops.remove_child(old)
+		old.queue_free()
+	for plot in game.garden.plots:
+		if not chunks.has(game.island.chunk_at(plot.at)):
+			continue
+		var stage := game.garden.stage(plot)
+		var key := "plot_%s_%d_%s" % [plot.crop, stage, plot.water > 0.2]
+		if not kit.cache.has(key):
+			var m := Landscape.Facets.new()
+			for row in 3:
+				var z := row * 0.3 - 0.3
+				m.box(Vector3(0,0.02,z),Vector3(0.92,0.13,0.28),Color("674437" if plot.water > 0.2 else "ac7a48"))
+				for col in 3:
+					if stage == 0:
+						continue
+					var p := Vector3(col * 0.28 - 0.28,0.085,z)
+					var h := stage * (0.17 if plot.crop == "wheat" else 0.1)
+					m.taper(p,p + Vector3.UP * h,Vector2.ONE * 0.07,Vector2.ONE * 0.032,Color("619435"),5)
+					var tint := Color("9dd95a")
+					if stage == 4:
+						tint = Color({"wheat":"ffcc52","radish":"f84559","berry":"9555d2"}[plot.crop])
+					m.lump(p + Vector3.UP * h, Vector3(0.1,0.07,0.08),tint,5)
+			kit.cache[key] = m.mesh()
+		var plant := kit.instance(kit.cache[key])
+		plant.position = game.island.point(plot.at)
+		crops.add_child(plant)
+
+var fishing_line: MeshInstance3D
+
+func show_line() -> void:
+	var m := Landscape.Facets.new()
+	var bob := Vector3(game.line.spot.x,0.075,game.line.spot.y)
+	var hand := hero.position + Vector3.UP * 0.68
+	var tip := hand.lerp(bob,0.44) + Vector3.UP * 1.34
+	m.taper(hand,tip,Vector2.ONE * 0.035,Vector2.ONE * 0.022,Color("8f4929"),5)
+	m.taper(bob,tip,Vector2.ONE * 0.012,Vector2.ONE * 0.009,Color.WHITE,4)
+	m.lump(bob,Vector3(0.11,0.14,0.11),Color("ff4936"))
+	fishing_line = kit.instance(m.mesh())
+	add_child(fishing_line)
+
+func hide_line() -> void:
+	if fishing_line:
+		fishing_line.queue_free()

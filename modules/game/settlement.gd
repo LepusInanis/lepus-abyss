@@ -1,0 +1,182 @@
+extends RefCounted
+
+const Island := preload("res://modules/world/island.gd")
+const PIECES := {
+	"base": ["Фундамент", {"stone": 2}],
+	"wall": ["Стена", {"wood": 2}],
+	"floor": ["Пол", {"wood": 1}],
+	"roof": ["Крыша", {"wood": 2}],
+	"door": ["Дверь", {"wood": 2}],
+	"window": ["Окно", {"wood": 2}],
+	"fence": ["Забор", {"wood": 1}],
+	"chest": ["Сундук", {"wood": 2}],
+	"bench": ["Верстак", {"wood": 2, "stone": 1}],
+	"fire": ["Костёр", {"wood": 1, "stone": 1}]
+}
+const TILES := ["base", "floor", "roof"]
+const EDGES := ["wall", "door", "window", "fence"]
+const LOOSE := ["bench", "fire", "chest"]
+const LIMIT := 256
+var parts: Array[Dictionary] = []
+var revision := 0
+
+static func align(kind: String, p: Vector2, turn: int, free: bool) -> Vector2:
+	if kind in LOOSE:
+		return p if free else p.round()
+	var offset := Vector2.ZERO
+	if kind in EDGES:
+		offset = Vector2.DOWN if turn % 2 == 0 else Vector2.RIGHT
+	return (p - offset).snapped(Vector2(2, 2)) + offset
+
+static func half(kind: String, turn: int) -> Vector2:
+	var r := Vector2(0.96, 0.09) if kind in EDGES else Vector2(0.46, 0.34)
+	if kind == "bench":
+		r = Vector2(0.61, 0.39)
+	if kind in TILES:
+		r = Vector2.ONE * 0.97
+	return r if turn % 2 == 0 else Vector2(r.y, r.x)
+
+static func overlaps(p: Vector2, a: Vector2, q: Vector2, b: Vector2) -> bool:
+	var d := (p - q).abs() - a - b
+	return d.x < -0.001 and d.y < -0.001
+
+func blocked(p: Vector2, radius: float) -> bool:
+	for part in parts:
+		if part.kind in TILES or part.open:
+			continue
+		if overlaps(p, Vector2.ONE * radius, part.at, half(part.kind, part.turn)):
+			return true
+	return false
+
+func closest(p: Vector2, kinds: Array, distance: float = 2.45) -> int:
+	var index := -1
+	for i in parts.size():
+		var part := parts[i]
+		if not part.kind in kinds:
+			continue
+		var d := p.distance_to(part.at)
+		if d <= distance:
+			distance = d
+			index = i
+	return index
+
+func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int, loading: bool = false, reach: float = 4.5) -> String:
+	if parts.size() >= LIMIT:
+		return "Достигнут предел построек"
+	if not loading and hero.distance_to(p) > reach:
+		return "Подойдите ближе"
+	var r := half(kind, turn)
+	if not loading and not kind in TILES and overlaps(p, r, hero, Vector2.ONE * 0.3):
+		return "Отойдите от места строительства"
+	if kind == "roof" and (closest(p, ["base", "floor"], 0.01) < 0 or closest(p, ["wall", "door", "window"], 1.01) < 0):
+		return "Нужны основание и стена рядом"
+	for axis: Vector2 in [Vector2.ONE, -Vector2.ONE, Vector2(1,-1), Vector2(-1,1), Vector2.ZERO]:
+		var h := island.ground(p + axis * r)
+		if h < 0.13 or absf(h - island.ground(p)) > 0.19:
+			return "Нужна ровная сухая земля"
+	for id in island.nearby(p, 2.0):
+		var o := island.objects[id]
+		if overlaps(p, r, o.at, Vector2.ONE * Island.RADII[o.kind]):
+			return "Мешает объект мира"
+	for part in parts:
+		if not overlaps(p, r, part.at, half(part.kind, part.turn)):
+			continue
+		if kind in TILES or part.kind in TILES:
+			if kind != part.kind:
+				continue
+		elif kind in EDGES and part.kind in EDGES and turn % 2 != part.turn % 2:
+			continue
+		return "Здесь уже занято"
+	return ""
+
+func add(kind: String, p: Vector2, turn: int) -> void:
+	parts.append({"kind":kind, "at":p, "turn":turn, "open":false, "stock":{}})
+	revision += 1
+
+func place(island: Island, hero: Vector2, bag: Dictionary, kind: String, p: Vector2, turn: int, reach: float = 4.5) -> String:
+	if not PIECES.has(kind) or turn < 0 or turn > 3 or p != align(kind, p, turn, true):
+		return "Неверная привязка"
+	var reason := problem(island, hero, kind, p, turn, false, reach)
+	if reason != "":
+		return reason
+	var cost: Dictionary = PIECES[kind][1]
+	for key: String in cost:
+		if bag.get(key, 0) < cost[key]:
+			return "Не хватает материалов"
+	for key: String in cost:
+		bag[key] -= cost[key]
+	add(kind, p, turn)
+	return ""
+
+func dismantle(index: int, bag: Dictionary) -> String:
+	if index < 0 or index >= parts.size():
+		return "Выберите постройку"
+	var part := parts[index]
+	if not part.stock.is_empty():
+		return "Сначала освободите сундук"
+	if part.kind != "roof" and closest(part.at, ["roof"], 1.01) >= 0 and not part.kind in LOOSE:
+		return "Сначала снимите крышу"
+	var cost: Dictionary = PIECES[part.kind][1]
+	var left := maxi(1, int((cost.get("wood", 0) + cost.get("stone", 0)) / 2.0))
+	for key: String in cost:
+		var amount := mini(left, cost[key])
+		if cost.size() > 1 or cost[key] > 1:
+			bag[key] += amount
+		left -= amount
+	parts.remove_at(index)
+	revision += 1
+	return ""
+
+func toggle(index: int, hero: Vector2) -> bool:
+	var part := parts[index]
+	if part.kind != "door" or (part.open and overlaps(hero, Vector2.ONE * 0.3, part.at, half("door", part.turn))):
+		return false
+	part.open = not part.open
+	revision += 1
+	return true
+
+func transfer(index: int, bag: Dictionary, item: String, deposit: bool) -> bool:
+	var part := parts[index]
+	if part.kind != "chest" or not item in ["wood", "stone"]:
+		return false
+	var source: Dictionary = bag if deposit else part.stock
+	var dest: Dictionary = part.stock if deposit else bag
+	if source.get(item, 0) <= 0:
+		return false
+	dest[item] = dest.get(item, 0) + 1
+	source[item] -= 1
+	if not deposit and source[item] == 0:
+		source.erase(item)
+	return true
+
+func encode() -> Array:
+	var data := []
+	for part in parts:
+		data.append([part.kind, part.at.x, part.at.y, part.turn, part.open, part.stock])
+	return data
+
+func restore(data: Variant, island: Island, hero: Vector2) -> bool:
+	if not data is Array or data.size() > LIMIT:
+		return false
+	for row: Variant in data:
+		if not row is Array or row.size() != 6 or not row[0] is String or not PIECES.has(row[0]):
+			return false
+		for i in [1, 2, 3]:
+			if not row[i] is float or not is_finite(row[i]) or absf(row[i]) > 48:
+				return false
+		var p := Vector2(row[1], row[2])
+		var turn := int(row[3])
+		if turn < 0 or turn > 3 or turn != row[3] or p != align(row[0], p, turn, true):
+			return false
+		if not row[4] is bool or (row[4] and row[0] != "door") or not row[5] is Dictionary:
+			return false
+		if problem(island, hero, row[0], p, turn, true) != "":
+			return false
+		add(row[0], p, turn)
+		parts.back().open = row[4]
+		for key: String in row[5]:
+			var count: Variant = row[5][key]
+			if row[0] != "chest" or not key in ["wood","stone"] or not count is float or count < 1 or count > 100000 or count != floorf(count):
+				return false
+			parts.back().stock[key] = int(count)
+	return not blocked(hero, 0.29)

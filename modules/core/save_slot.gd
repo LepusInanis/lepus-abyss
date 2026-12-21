@@ -1,0 +1,148 @@
+extends RefCounted
+
+const Journey := preload("res://modules/game/journey.gd")
+const VERSION := 2
+var path: String
+var recovered: bool = false
+var unsupported: bool = false
+
+func _init(filename: String = "user://island.json") -> void:
+	path = ProjectSettings.globalize_path(filename)
+
+func exists() -> bool:
+	return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
+
+static func serialize(game: Journey) -> String:
+	var locations := []
+	for p in game.camps:
+		locations.append([p.x, p.y])
+	var record := {
+		"version": VERSION, "generator": game.island.version, "seed": game.island.key,
+		"position": [game.position.x, game.position.y], "time": game.clock,
+		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
+		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals,
+		"skills": game.skills.encode(), "uses": game.uses
+	}
+	return JSON.stringify(record, "", true, true)
+
+func write(game: Journey) -> Error:
+	if unsupported:
+		return ERR_UNAVAILABLE
+	var data := serialize(game)
+	if data.to_utf8_buffer().size() > 1048576:
+		return ERR_OUT_OF_MEMORY
+	if not recovered and FileAccess.file_exists(path + ".bak") and read_text(path) == data:
+		return OK
+	var tmp := path + ".tmp"
+	var file := FileAccess.open(tmp, FileAccess.WRITE)
+	if not file:
+		return FileAccess.get_open_error()
+	file.store_string(data)
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	if error != OK or FileAccess.get_file_as_string(tmp) != data:
+		return ERR_FILE_CANT_WRITE
+	if FileAccess.file_exists(path) and not recovered:
+		error = DirAccess.rename_absolute(path, path + ".bak")
+		if error != OK:
+			return error
+	error = DirAccess.rename_absolute(tmp, path)
+	if error == OK:
+		recovered = false
+	return error
+
+func read_game() -> Journey:
+	unsupported = false
+	recovered = false
+	var game := decode(path)
+	if not game and not unsupported:
+		game = decode(path + ".bak")
+		recovered = game != null
+	return game
+
+func number(v: Variant) -> bool:
+	return (v is float or v is int) and is_finite(v)
+
+func coords(v: Variant) -> bool:
+	return v is Array and v.size() == 2 and number(v[0]) and number(v[1]) \
+		and absf(v[0]) <= 48 and absf(v[1]) <= 48
+
+static func read_text(source: String, limit: int = 1048576) -> String:
+	var file := FileAccess.open(source, FileAccess.READ)
+	if not file or file.get_length() <= 0 or file.get_length() > limit:
+		return ""
+	var bytes := file.get_buffer(file.get_length())
+	if bytes.size() != file.get_length() or bytes.size() > limit or bytes.has(0):
+		return ""
+	var result := bytes.get_string_from_utf8()
+	return result if result.to_utf8_buffer() == bytes else ""
+
+func decode(source: String) -> Journey:
+	return decode_text(read_text(source))
+
+func decode_text(data: String) -> Journey:
+	if data.is_empty() or data.to_utf8_buffer().size() > 1048576:
+		return null
+	var json := JSON.new()
+	if json.parse(data) != OK or not json.data is Dictionary:
+		return null
+	var d: Dictionary = json.data
+	if not d.has_all(["version", "generator"]):
+		return null
+	if not number(d.version) or not number(d.generator):
+		return null
+	if (d.version != 1 and d.version != VERSION) or (d.generator != 1 and d.generator != Journey.Island.VERSION):
+		unsupported = true
+		return null
+	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
+		return null
+	if not d.seed is String or d.seed.length() > 48 or d.seed.is_empty() or not coords(d.position):
+		return null
+	if not number(d.time) or d.time < 0 or d.time >= 1 or not d.items is Dictionary:
+		return null
+	if not d.removed is Array or not d.camps is Array or d.camps.size() > 576:
+		return null
+	if d.removed.size() > 4096 or d.seed.contains("\n") or d.seed.contains("\r"):
+		return null
+	if d.version == 2 and not d.has_all(["parts","tools","garden","casts","meals","skills","uses"]):
+		return null
+	var game := Journey.new(d.seed,int(d.generator))
+	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {})):
+		return null
+	for key: String in d.items:
+		if not Journey.ITEMS.has(key):
+			return null
+		var count: Variant = d.items.get(key)
+		if not number(count) or count < 0 or count > 100000 or floorf(count) != count:
+			return null
+		game.inventory[key] = int(count)
+	for key: String in ["casts","meals"]:
+		var n: Variant = d.get(key,0)
+		if not number(n) or n < 0 or n > 2147483647 or n != floorf(n):
+			return null
+	game.line.casts = int(d.get("casts",0))
+	game.meals = int(d.get("meals",0))
+	game.position = Vector2(d.position[0], d.position[1])
+	game.clock = d.time
+	for id: Variant in d.removed:
+		if not id is String or not game.island.erase(id):
+			return null
+		game.removed.append(id)
+	for p: Variant in d.camps:
+		if not coords(p) or game.add_camp(Vector2(p[0], p[1])).is_empty():
+			return null
+	if d.version >= 2 and not game.site.restore(d.get("parts"), game.island, game.position):
+		return null
+	if d.has("garden") and not game.garden.restore(d.garden, game.island, game.site):
+		return null
+	if d.has("skills") and not game.skills.restore(d.skills):
+		return null
+	game.skills.record = maxi(game.skills.record, game.camps.size() + game.site.parts.size())
+	var uses: Variant = d.get("uses",0)
+	if not number(uses) or uses != floorf(uses) or uses < 0 or uses > 1e15:
+		return null
+	game.uses = int(uses)
+	if not game.island.clear_at(game.position, Journey.RADIUS):
+		return null
+	return game
