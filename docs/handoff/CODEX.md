@@ -1,6 +1,8 @@
 # После dev.2 · PR №10
 
-Ветка codex/world-rework-0.4.2. Сначала сверить git status и log. В main.gd, game/{catalog,guide,encyclopedia} и ui/{handbook,living,world_menu,compendium} выделены снаряжение и вкладки героя. Проверены tests/{book,field42,guide42,mobile,survival} в Godot 4.7.2 Linux. Следом разделить рабочие места и обновить подсказки. Не добавлять фиктивные вещи. История предыдущей сборки ниже.
+Ветка codex/world-rework-0.4.2. Сначала сверить git status и log. В main.gd, game/{catalog,guide,encyclopedia} и ui/{handbook,living,world_menu,compendium} выделены снаряжение и вкладки героя. Проверены tests/{book,field42,guide42,mobile,survival} в Godot 4.7.2 Linux. Коммит 47200f7.
+
+Далее реализованы рабочие места, модели и проверка доступа. Сверить git show --stat по коммиту «Gate existing recipes». Ключевые файлы main.gd, modules/game/{balance,catalog,crafting,journey,settlement,encyclopedia,guide}, ui/{emblem,handbook,interface,world_menu,compendium}, art/{arms,workshop}, world/expedition, tests/workshops.gd и scripts/test.sh. Изменены также project.godot, export_presets.cfg и scripts/export-android.sh. Номер слота 6 прежний. Старые сборки не знают типов forge/furnace. До проверки на устройстве и согласования не добавлять рецепты и профессии. См. [результаты и проверки](../TESTING.md). История предыдущей сборки ниже.
 
 # Передача 0.4.2-dev.2 · TASK-012
 

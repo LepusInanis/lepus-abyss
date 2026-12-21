@@ -124,12 +124,14 @@ func observable(id: int) -> bool:
 		return false
 	return scene.camera.is_position_in_frustum(actor.global_position+Vector3.UP*0.3) and game.encounter.clear_path(game.ecology,game.site,game.position,a.pos)
 
-func refresh_hud() -> void:
+func observe_wildlife() -> void:
 	if screen=="play" and not game.guide.explaining:
 		for id: int in scene.wildlife.actors:
 			var kind := game.ecology.animals[id].kind
 			if kind not in game.observed and observable(id):
 				game.observed.append(kind)
+
+func refresh_hud() -> void:
 	ui.refresh(game)
 	ui.pickup_label.hide()
 	if ui.nearest_action=="loot":
@@ -274,7 +276,10 @@ func permitted(action: String) -> bool:
 	var op := action.get_slice("/",0)
 	if op=="hero":
 		return g.section()=="skills" or (g.section()=="survival" and action=="hero/stats")
-	if op in ["gear","recipe"]:
+	var workshop_step := g.step in ["recipe","equip"]
+	if op in ["gear","recipe","gear_item","station"]:
+		return true
+	if workshop_step and (op in ["station_build","hearth","fire","group","build","preview","choose","rotate","snap","confirm"] or action=="tab/build"):
 		return true
 	if op in ["pin","assign","unpin","swap","pause","back","help","resume","cancel","more","pack","filter","sort","all","pick","stop_fishing","repair"]:
 		return true
@@ -537,7 +542,7 @@ func execute(action: String) -> void:
 				"door": book("pack","gate")
 				"chest": book("pack","storage")
 				"farm": book("farm")
-				"bench": book("craft")
+				"bench","forge","furnace": open_station(ui.nearest_action)
 				"fire": hearth("open")
 				_: book("pack")
 		"build":
@@ -553,6 +558,19 @@ func execute(action: String) -> void:
 			if screen == "pack":
 				book_action(action)
 
+func open_station(id: String) -> void:
+	var first := ""
+	for key: String in game.workshop.recipes:
+		if game.workshop.recipes[key][1]!=id:
+			continue
+		if not first:
+			first = key
+		if not game.craft_problem(key):
+			first = key
+			break
+	if first:
+		book("craft",first)
+
 func hearth(key: String) -> void:
 	controls.reset()
 	var index := game.site.closest(game.position,["fire"])
@@ -560,12 +578,7 @@ func hearth(key: String) -> void:
 		resume()
 		return
 	if key=="cook":
-		var recipe := "stew"
-		for id: String in game.workshop.recipes:
-			if game.workshop.recipes[id][1]=="fire" and not game.workshop.problem(id,game.inventory,game.by_bench(),game.by_fire()):
-				recipe = id
-				break
-		book("craft",recipe)
+		open_station("fire")
 		return
 	screen = "fire"
 	var note := ""
@@ -681,6 +694,9 @@ func teach(action: String) -> void:
 			ui.frame.remove_child(cover)
 			cover.queue_free()
 		game.guide.explaining = false
+		# A lesson can start on the equip action itself. Never demand a second copy.
+		if game.guide.step=="equip" and game.hand in Journey.Data.Arsenal.LIFE:
+			learn("equip")
 		if screen=="play":
 			refresh_hud()
 		if screen=="fish":
@@ -1101,6 +1117,7 @@ func _physics_process(delta: float) -> void:
 	scene.update_view(delta, previous != game.position)
 	refresh_time -= delta
 	if refresh_time <= 0:
+		observe_wildlife()
 		refresh_hud()
 		refresh_time = 0.15
 	if toast_time > 0:
@@ -1136,6 +1153,21 @@ func book_action(action: String) -> void:
 	var clip := &"interact"
 	var site := game.site
 	match op:
+		"station":
+			open_station(key)
+			return
+		"station_build":
+			if key in Journey.Data.STATIONS and key in site.PIECES:
+				book("build",key)
+			return
+		"hearth":
+			hearth("open")
+			return
+		"gear_item":
+			if key in game.equipment():
+				ui.gear_group = Journey.Data.gear_group(key)
+				book("gear",key)
+			return
 		"gear":
 			if key in Journey.Data.GEAR:
 				ui.gear_group = key
@@ -1235,7 +1267,7 @@ func book_action(action: String) -> void:
 				grade = game.workshop.grade("hoe" if key=="till" else "spade")
 			note = game.farm(key, ui.selected)
 		"craft":
-			clip = &"build" if game.by_bench() else &"interact"
+			clip = &"build" if ui.station in ["bench","forge","furnace"] else &"interact"
 			note = game.craft(ui.selected)
 		"salvage":
 			clip = &"build"

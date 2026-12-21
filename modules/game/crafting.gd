@@ -36,14 +36,14 @@ func label(key: String) -> String:
 		return "%s  ·  %s" % [Data.TOOLS[r[2]], ["I","II","III"][r[4]]]
 	return "%s  ×%d" % [Data.ITEMS[r[2]], r[3]]
 
-func problem(key: String, bag: Dictionary, bench: bool, fire: bool) -> String:
+func problem(key: String, bag: Dictionary, station: String) -> String:
 	if not recipes.has(key):
 		return "Рецепт неизвестен"
 	var r: Array = recipes[key]
-	if r[1] == "bench" and not bench:
-		return "Подойдите к верстаку"
-	if r[1] == "fire" and not fire:
-		return "Подойдите к огню"
+	if not Data.STATIONS.has(r[1]):
+		return "Неизвестное рабочее место"
+	if r[1]!=station:
+		return Data.STATIONS[r[1]].missing
 	if r.size()==5 and tools.has(r[2]) and tools[r[2]].grade>=r[4]:
 		return "Уже есть такой или лучше"
 	for item: String in r[0]:
@@ -51,10 +51,8 @@ func problem(key: String, bag: Dictionary, bench: bool, fire: bool) -> String:
 			return "Недостаточно материалов"
 	return ""
 
-func craft(key: String, bag: Dictionary, bench: bool, fire: bool) -> String:
-	var reason := problem(key, bag, bench, fire)
-	if reason != "":
-		return reason
+# Journey.craft validates the live station, rules and ingredients before this commit.
+func apply_recipe(key: String, bag: Dictionary) -> void:
 	var r: Array = recipes[key]
 	for item: String in r[0]:
 		bag[item] -= r[0][item]
@@ -62,7 +60,6 @@ func craft(key: String, bag: Dictionary, bench: bool, fire: bool) -> String:
 		tools[r[2]] = {"grade":r[4], "left":Data.GRADES[r[4]].uses}
 	else:
 		bag[r[2]] = bag.get(r[2], 0) + r[3]
-	return ""
 
 func restore(data: Variant, legacy: bool=false) -> bool:
 	if not data is Dictionary:

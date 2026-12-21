@@ -19,7 +19,7 @@ godot --headless --quit-after 5 2>&1 | tee -a "$log"
 timeout 90 godot --headless --script tests/quality.gd 2>&1 | tee -a "$log"
 timeout 90 godot --headless --script tests/mobile.gd 2>&1 | tee -a "$log"
 timeout 60 godot --headless --script tests/balance.gd 2>&1 | tee -a "$log"
-for suite in graphics42 regions42 economy42 site42 field42 guide42; do
+for suite in graphics42 regions42 economy42 site42 field42 guide42 workshops; do
   timeout 120 godot --headless --script "tests/$suite.gd" 2>&1 | tee -a "$log"
 done
 if grep -Eq 'SCRIPT ERROR|ERROR:|Failed to load' "$log"; then exit 1; fi

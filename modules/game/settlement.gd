@@ -4,7 +4,8 @@ const Island := preload("res://modules/world/island.gd")
 const PIECES := preload("res://modules/game/balance.gd").PIECES
 const TILES := ["base", "floor", "roof"]
 const EDGES := ["wall", "door", "window", "fence"]
-const LOOSE := ["camp", "bench", "fire", "chest"]
+const LOOSE := ["camp", "bench", "fire", "chest", "forge", "furnace"]
+const INTERACTION_RANGE := 2.45
 const LIMIT := 256
 var parts: Array[Dictionary] = []
 var revision := 0
@@ -21,7 +22,7 @@ static func half(kind: String, turn: int) -> Vector2:
 	var r := Vector2(0.96, 0.09) if kind in EDGES else Vector2(0.46, 0.34)
 	if kind == "camp":
 		r = Vector2.ONE*0.98
-	if kind == "bench":
+	if kind in ["bench","forge"]:
 		r = Vector2(0.61, 0.39)
 	if kind in TILES:
 		r = Vector2.ONE * 0.97
@@ -39,7 +40,7 @@ func blocked(p: Vector2, radius: float) -> bool:
 			return true
 	return false
 
-func closest(p: Vector2, kinds: Array, distance: float = 2.45) -> int:
+func closest(p: Vector2, kinds: Array, distance: float = INTERACTION_RANGE) -> int:
 	var index := -1
 	for i in parts.size():
 		var part := parts[i]

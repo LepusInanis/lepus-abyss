@@ -111,7 +111,21 @@ func guide_book(game: Journey) -> void:
 	elif step.begins_with("hand_") and not game.workshop.tools.has(step.trim_prefix("hand_")):
 		need = step.trim_prefix("hand_")+"0"
 	if need:
-		action = "tab/craft" if page!="craft" else ("craft" if selected==need else "pick/"+need)
+		var station_id: String = game.workshop.recipes[need][1]
+		if step=="equip" and page=="build":
+			action = "preview" if selected=="forge" else "pick/forge"
+		elif step=="equip" and page=="gear" and selected in game.equipment() and selected in Journey.Data.Arsenal.LIFE:
+			action = "equip/"+selected
+		elif page!="craft":
+			action = "tab/craft"
+		elif station!=station_id:
+			action = "station/"+station_id
+		elif step=="equip" and selected in game.equipment() and selected in Journey.Data.Arsenal.LIFE:
+			action = "gear_item/"+selected
+		elif not game.station_ready(station_id):
+			action = "station_build/"+station_id
+		else:
+			action = "craft" if selected==need else "pick/"+need
 	elif step.begins_with("hand_") and step.trim_prefix("hand_") not in game.hotbar:
 		var tool := step.trim_prefix("hand_")
 		action = "equip/"+tool if selected==tool else "pick/"+tool
@@ -128,6 +142,10 @@ func guide_book(game: Journey) -> void:
 		action = "cast/plain" if selected=="cast" else "pick/cast"
 	elif step=="recipe":
 		action = "tab/craft" if page!="craft" else "craft"
+		if page=="craft" and not game.station_ready(station):
+			action = "hearth" if station=="fire" and game.site.closest(game.position,["fire"])>=0 else "station_build/"+station
+		elif page=="build":
+			action = "preview"
 	highlight_action(action)
 	if is_instance_valid(marked) and marked.get_parent()==list:
 		list.get_parent().call_deferred("ensure_control_visible",marked)

@@ -74,6 +74,8 @@ func crafting() -> void:
 	g.site.add("bench", Vector2(-1,1), 0)
 	check(g.craft("board") == "" and g.inventory.board == 2, "saw boards")
 	check(g.craft("axe0") == "" and g.craft("axe0") != "", "prevent waste")
+	check(g.craft("axe2") != "" and g.inventory.board==2,"forge required even beside bench")
+	g.site.add("forge", Vector2(1,1), 0)
 	check(g.craft("axe2") == "" and g.craft("axe1") != "", "upgrade only")
 	var start: int = g.inventory.wood
 	g.gather()

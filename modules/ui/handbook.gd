@@ -18,9 +18,10 @@ var details: Label
 var primary: Button
 var mode: Button
 const HERO := {"stats":"Статы","skills":"Навыки","talents":"Таланты","effects":"Эффекты","statistics":"Статистика"}
+var station := "hand"
 var gear_group := "tools"
 var inset := 0
-var tabs := {"pack":"Рюкзак","gear":"Снаряжение", "build":"Стройка", "craft":"Ремесло", "farm":"Огород", "fish":"Рыбалка"}
+var tabs := {"pack":"Рюкзак","gear":"Снаряжение", "build":"Стройка", "craft":"Мастерские", "farm":"Огород", "fish":"Рыбалка"}
 
 func book_shell() -> void:
 	clear()
@@ -39,6 +40,8 @@ func book_shell() -> void:
 	for key: String in menu:
 		var action := ("hero/" if hero else "tab/")+key
 		var tab_button := button(panel,menu[key],action,Rect2(x,18,stride-7,62),page==key)
+		if page==key:
+			tab_button.grab_focus()
 		tab_button.add_theme_font_size_override("font_size",17 if not hero else 19)
 		x += stride
 	button(panel,"?","help",Rect2(866,18,66,62))
@@ -53,7 +56,8 @@ func subtabs(groups: Dictionary, active: String, prefix: String) -> void:
 		x += stride
 
 func open_book(game: Journey, tab: String, pick: String = "", note: String = "") -> void:
-	if page != tab or pick == "":
+	var switch_job: bool = tab=="craft" and pick in game.workshop.recipes and station!=game.workshop.recipes[pick][1]
+	if page != tab or pick == "" or switch_job:
 		scroll_y = 0
 	elif is_instance_valid(list):
 		scroll_y = list.get_parent().scroll_vertical
@@ -63,12 +67,18 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	icons.clear()
 	selected = pick
 	book_shell()
-	inset = 66 if page=="gear" else 0
+	inset = 66 if page in ["gear","craft"] else 0
+	if page=="craft":
+		station = game.workshop.recipes[pick][1] if pick in game.workshop.recipes else "hand"
+		var jobs := {}
+		for id: String in Journey.Data.STATIONS:
+			jobs[id] = Journey.Data.STATIONS[id].title
+		subtabs(jobs,station,"station/")
 	if page=="gear":
 		subtabs(Journey.Data.GEAR,gear_group,"gear/")
 	var paper := Panel.new()
 	paper.add_theme_stylebox_override("panel",style(Color("193f4d"),20))
-	place(panel,paper,Vector2.ZERO,Rect2(394,93+inset,618,403-inset))
+	place(panel,paper,Vector2.ZERO,Rect2(394,93+inset,618,403-inset+min(inset,14)))
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -104,6 +114,8 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	status.text = "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone]
 	if page=="gear":
 		status.text = "В руках · "+game.hand_name()
+	elif page=="craft":
+		status.text = Journey.Data.STATIONS[station].purpose
 	elif page=="skills":
 		status.text = "Навыки растут по мере практики"
 	if game.guide.active and not game.guide.explaining:
@@ -186,7 +198,7 @@ func inventory_page(game: Journey) -> void:
 				"weapons","shields":
 					if game.encounter.mode:
 						describe(title,"Пока пусто. Создайте предмет и вернитесь сюда для экипировки.")
-						act("К рецептам","recipe/"+("shield" if gear_group=="shields" else "club"))
+						act("К кузнечному делу","recipe/"+("shield" if gear_group=="shields" else "club"))
 					else:
 						describe(title,"В этом мире охота отключена. Оружие и щиты недоступны.")
 				"tools":
@@ -223,6 +235,11 @@ func inventory_page(game: Journey) -> void:
 		if recipes:
 			usage += "\nМожно сделать — " + ", ".join(recipes.slice(0,3))
 		describe(Journey.ITEMS[selected], usage)
+		if selected in game.line.SPECIES:
+			act("Кулинария · уха","recipe/soup_"+selected)
+			if selected=="perch":
+				act("Наживка · ручное создание","recipe/roe",1)
+			return
 		if selected in ["supper","stew"]:
 			act("Съесть   ·   +1 к трём добычам", "eat", 1)
 		act("К рецептам", "uses/" + selected if recipes else "tab/craft")
@@ -261,9 +278,9 @@ func costs(bag: Dictionary, cost: Dictionary) -> String:
 var GROUPS := {
 	"Все":Site.PIECES.keys(), "Лагерь":["camp","fire","chest"], "Основания":["base","floor"],
 	"Стены":["wall","fence"], "Двери и окна":["door","window"], "Крыши":["roof"],
-	"Станции":["bench"], "Огород":["hoe"]
+	"Станции":["bench","forge","furnace","fire"], "Огород":["hoe"]
 }
-const PURPOSE := {"camp":"Место для сна. Костёр ставится отдельно.","fire":"Обогрев и готовка. Добавьте дрова и разожгите.","base":"Основа для стен и крыши.","floor":"Настил для дома.","wall":"Закрывает проход.","door":"Открывайте у входа.","window":"Стена с проёмом.","fence":"Ограда участка.","roof":"Защита от непогоды.","bench":"Ремесло и усиленные инструменты.","chest":"Хранение дерева и камня."}
+const PURPOSE := {"camp":"Место для сна. Костёр ставится отдельно.","base":"Основа для стен и крыши.","floor":"Настил для дома.","wall":"Закрывает проход.","door":"Открывайте у входа.","window":"Стена с проёмом.","fence":"Ограда участка.","roof":"Защита от непогоды.","chest":"Хранение дерева и камня."}
 var build_group := 0
 
 func construction_page(game: Journey) -> void:
@@ -276,7 +293,7 @@ func construction_page(game: Journey) -> void:
 	choices(names)
 	if selected=="hoe":
 		describe("Грядка","Возьмите мотыгу и вскопайте землю под ногами.")
-		act("Взять мотыгу" if game.workshop.grade("hoe")>=0 else "Создать мотыгу","equip/hoe" if game.workshop.grade("hoe")>=0 else "tab/craft")
+		act("Взять мотыгу" if game.workshop.grade("hoe")>=0 else "Создать мотыгу","equip/hoe" if game.workshop.grade("hoe")>=0 else "recipe/hoe0")
 		return
 	var extra := "Ровная земля. Сетка 2 м."
 	if selected in Site.LOOSE:
@@ -285,7 +302,8 @@ func construction_page(game: Journey) -> void:
 		extra = "Край фундамента. Поворот меняет сторону."
 	elif selected=="roof":
 		extra = "Нужны основание и стена."
-	describe(names[selected], costs(game.inventory, Site.PIECES[selected][1]) + "\n"+PURPOSE[selected]+"\n"+extra+"\nРазбор вернёт половину вниз, сначала дерево.")
+	var purpose: String = Journey.Data.STATIONS[selected].purpose if selected in Journey.Data.STATIONS else PURPOSE[selected]
+	describe(names[selected], costs(game.inventory, Site.PIECES[selected][1]) + "\n"+purpose+"\n"+extra+"\nРазбор вернёт половину вниз, сначала дерево.")
 	act("Выбрать место", "preview")
 	var index := game.site.closest(game.position, [selected])
 	act("Разобрать ближайший модуль" if index >= 0 else "Нет рядом", "salvage", 1, -1, index >= 0)
@@ -317,33 +335,47 @@ func place_mode(kind: String) -> void:
 func craft_page(game: Journey) -> void:
 	var shop := game.workshop
 	var names := {}
+	var job: Dictionary = Journey.Data.STATIONS[station]
 	for key: String in shop.recipes:
-		icons[key] = shop.recipes[key][2]
-		if shop.recipes[key].size() == 5:
-			names[key] = shop.label(key)
-	for key: String in shop.recipes:
-		if key in Journey.Data.Arsenal.WEAPONS and not game.encounter.mode:
+		var r: Array = shop.recipes[key]
+		if r[1]!=station:
 			continue
-		if not names.has(key):
-			names[key] = shop.label(key) + "  ·  " + str(Journey.ITEMS[shop.recipes[key][0].keys()[0]])
+		icons[key] = r[2]
+		names[key] = shop.label(key)
+		if r.size()!=5 and r[2] not in Journey.Data.Arsenal.LIFE:
+			names[key] += " · "+str(Journey.ITEMS[r[0].keys()[0]])
+	if names.is_empty():
+		selected = ""
+		describe(job.title,"В этом разделе ещё нет рецептов.")
+		return
 	choices(names)
 	var recipe: Array = shop.recipes[selected]
-	var info := costs(game.inventory, recipe[0]) + "\n" + str(Journey.Data.STATIONS[recipe[1]])+"  ·  мгновенно  ·  без инструмента"
+	var result: String = recipe[2]
+	var info: String = job.at+"  ·  мгновенно\n"+costs(game.inventory,recipe[0])
 	var offset := 0
 	for ingredient: String in recipe[0]:
-		place(panel,Emblem.new(ingredient),Vector2.ZERO,Rect2(422+offset,173,32,32))
-		offset += 34
-	if recipe.size() == 5:
+		place(panel,Emblem.new(ingredient),Vector2.ZERO,Rect2(945-offset,179,37,37))
+		offset += 42
+	if recipe.size()==5:
 		var grade: Dictionary = Journey.Data.GRADES[recipe[4]]
 		info += "\n%s  ·  Прочность %d" % [grade.name,grade.uses]
-		if shop.tools.has(recipe[2]) and shop.grade(recipe[2]) < recipe[4]:
-			info += "\nЗаменит старый инструмент"
-	describe(names[selected], info)
-	details.position.y += 10
-	details.size.y -= 10
-	var reason := shop.problem(selected,game.inventory,game.by_bench(),game.by_fire())
-	act("Создать" if reason == "" else reason, "craft", 0, -1, reason == "")
-	act("Рюкзак", "tab/pack", 1)
+		if shop.tools.has(result) and shop.tools[result].grade<recipe[4]:
+			info += "  ·  заменит прежний"
+	elif result in Journey.Data.Arsenal.LIFE:
+		var weapon: Dictionary = Journey.Data.Arsenal.WEAPONS[result]
+		info += "\nУрон %d  ·  %.2f м  ·  Прочность %d"%[weapon.damage,weapon.reach,Journey.Data.Arsenal.LIFE[result]]
+	describe(shop.label(selected),info)
+	var reason := game.craft_problem(selected)
+	act(job.verb if reason=="" else reason,"craft",0,-1,reason=="")
+	if not game.station_ready(station):
+		if station=="fire" and game.site.closest(game.position,["fire"])>=0:
+			act("К костру","hearth",1)
+		else:
+			act("Стройка · "+str(Site.PIECES[station][0]),"station_build/"+station,1)
+	elif result in game.equipment():
+		act("Снаряжение · "+str(Journey.Data.TOOLS.get(result,Journey.ITEMS.get(result,""))),"gear_item/"+result,1)
+	else:
+		act("Рюкзак","tab/pack",1)
 
 func farm_page(game: Journey) -> void:
 	var garden := game.garden
@@ -359,7 +391,7 @@ func farm_page(game: Journey) -> void:
 			act("Вернуться на участок","resume")
 		else:
 			act("Вскопать","farm/till")
-		act("Ремесло", "tab/craft", 1)
+		act("Рецепт мотыги", "recipe/hoe0", 1)
 		return
 	var plot := garden.plots[i]
 	var label: String = "Грядка" if plot.crop == "" else Journey.ITEMS[plot.crop]
@@ -385,7 +417,7 @@ func fish_page(game: Journey) -> void:
 	if selected != "cast":
 		var fish: Array = line.SPECIES[selected]
 		describe(fish[0], "%s  ·  %s\nУдочка, наживка по желанию\nДля ухи подойдите к костру." % [fish[1],line.HABITATS[selected]])
-		act("К рецептам", "tab/craft")
+		act("Кулинария · уха", "recipe/soup_"+selected)
 		return
 	var water := "Подойдите к воде"
 	if line.near_water(game.island, game.position):

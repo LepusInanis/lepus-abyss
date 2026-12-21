@@ -36,6 +36,8 @@ const PIECES := {
 	"window": ["Окно", {"wood": 2}],
 	"fence": ["Забор", {"wood": 2}],
 	"chest": ["Сундук", {"wood": 2}],
+	"forge": ["Кузница", {"wood": 2, "stone": 4}],
+	"furnace": ["Печь", {"wood": 1, "stone": 3}],
 	"bench": ["Верстак", {"wood": 2, "stone": 1}],
 	"fire": ["Костёр", {"wood": 1, "stone": 1}]
 }
@@ -45,8 +47,8 @@ const RECIPES := {
 	"berry_bait":[{"berry":1},"hand","bait",6],
 	"stew":[{"radish":1,"wheat":1},"fire","stew",2],
 	"roe":[{"perch":1},"hand","bait",7],
-	"crystal_hook":[{"quartz":1},"bench","bait",12],
-	"glue":[{"resin":1,"wood":1},"hand","board",3],
+	"crystal_hook":[{"quartz":1},"furnace","bait",12],
+	"glue":[{"resin":1,"wood":1},"bench","board",3],
 	"shell_bait":[{"shell":1},"hand","bait",5],
 	"board":[{"wood":1},"bench","board",2],
 	"fiber":[{"wood":1},"hand","fiber",3],

@@ -230,12 +230,9 @@ func build() -> String:
 			return id
 	return ""
 
-func by_bench() -> bool:
-	return site.closest(position, ["bench"]) >= 0
-
 func by_fire() -> bool:
 	for part in site.parts:
-		if part.lit and position.distance_to(part.at)<=2.45:
+		if part.kind=="fire" and part.lit and part.fuel>0 and position.distance_to(part.at)<=Settlement.INTERACTION_RANGE:
 			return true
 	return false
 
@@ -309,14 +306,29 @@ func equip(key: String) -> bool:
 	encounter.weapon = "fists" if key in Data.TOOLS else key
 	return true
 
-func craft(key: String) -> String:
-	if Data.Arsenal.WEAPONS.has(key) and not encounter.mode:
+func station_ready(id: String) -> bool:
+	if id=="hand":
+		return true
+	if id=="fire":
+		return by_fire()
+	return id in Data.STATIONS and site.closest(position,[id])>=0
+
+func craft_problem(key: String) -> String:
+	if key not in workshop.recipes:
+		return "Рецепт неизвестен"
+	var recipe: Array = workshop.recipes[key]
+	if recipe[2] in Data.Arsenal.LIFE and not encounter.mode:
 		return "В этом мире охота отключена"
-	var reason := workshop.craft(key, inventory, by_bench(), by_fire())
-	if reason == "":
-		offer_slot(workshop.recipes[key][2])
-		skills.award("craft", 3)
-	return reason
+	return workshop.problem(key,inventory,recipe[1] if station_ready(recipe[1]) else "")
+
+func craft(key: String) -> String:
+	var reason := craft_problem(key)
+	if reason:
+		return reason
+	workshop.apply_recipe(key,inventory)
+	offer_slot(workshop.recipes[key][2])
+	skills.award("craft", 3)
+	return ""
 
 func plot_action() -> String:
 	var i := garden.index(position)

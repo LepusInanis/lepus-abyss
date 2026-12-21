@@ -455,7 +455,7 @@ func refresh(game: Journey) -> void:
 	condition.text = "Здоровье %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
-	var i := game.site.closest(game.position,["door","chest","bench","fire"])
+	var i := game.site.closest(game.position,["door","chest","bench","fire","forge","furnace"])
 	nearest_action = game.site.parts[i].kind if i >= 0 else "pack"
 	if i<0 and game.garden.index(game.position) >= 0:
 		nearest_action = "farm"

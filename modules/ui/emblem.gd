@@ -81,11 +81,17 @@ func _draw() -> void:
 			else:
 				disk(Vector2(-8,10),4,CORAL)
 		"axe","pick","hoe","spade","battleaxe","spear","dagger","sword","maul","club","craft":
-			line(Vector2(-11,13),Vector2(9,-12),OAK,5)
-			if key in ["sword","dagger","spear"]:
+			line(Vector2(-11,13),Vector2(2,-2) if key=="dagger" else Vector2(9,-12),OAK,5)
+			if key=="spear":
+				poly([Vector2(15,-18),Vector2(11,-4),Vector2(3,-3),Vector2(1,-11)],STEEL)
+				line(Vector2(-1,-5),Vector2(6,1),SAND)
+			elif key=="dagger":
+				line(Vector2(-11,0),Vector2(1,11),SAND,4)
+				poly([Vector2(-8,2),Vector2(11,-11),Vector2(4,1),Vector2(-2,8)],WHITE)
+			elif key=="sword":
 				line(Vector2(-4,4),Vector2(-12,-2),SAND)
 				line(Vector2(-4,4),Vector2(4,10),SAND)
-				line(Vector2(-4,4),Vector2(12,-14),STEEL,6 if key=="sword" else 4)
+				line(Vector2(-4,4),Vector2(12,-14),STEEL,6)
 			elif key=="pick":
 				draw_arc(Vector2(-5,6),17,-1.58,-0.05,15,STEEL,5,true)
 			elif key=="club":
@@ -98,6 +104,9 @@ func _draw() -> void:
 				poly([Vector2(9,-8),Vector2(15,-5),Vector2(12,6),Vector2(4,3)],MINT)
 			elif key in ["maul","craft"]:
 				line(Vector2(-1,-13),Vector2(14,-2),STEEL,9)
+			elif key=="battleaxe":
+				poly([Vector2(-11,-10),Vector2(-3,-18),Vector2(6,-12),Vector2(15,-8),Vector2(15,5),Vector2(4,-2),Vector2(2,-8)],CORAL)
+				line(Vector2(15,-8),Vector2(15,5),WHITE)
 			else:
 				poly([Vector2(4,-14),Vector2(16,-6),Vector2(9,2),Vector2(1,-6)],STEEL)
 				line(Vector2(16,-6),Vector2(9,2),WHITE)
@@ -109,6 +118,15 @@ func _draw() -> void:
 			line(Vector2(-12,12),Vector2(12,8),OAK,5)
 			poly([Vector2(0,-16),Vector2(11,3),Vector2(5,10),Vector2(-7,10),Vector2(-10,1)],CORAL)
 			disk(Vector2(0,5),5,SAND)
+		"forge":
+			poly([Vector2(-17,-8),Vector2(16,-8),Vector2(9,0),Vector2(4,1),Vector2(6,9),Vector2(-7,9),Vector2(-5,0),Vector2(-11,-1)],STEEL)
+			line(Vector2(-11,11),Vector2(10,11),SAND,5)
+		"furnace":
+			draw_rect(Rect2(-6,-16,12,12),STEEL)
+			draw_rect(Rect2(-14,-8,28,22),OAK)
+			draw_rect(Rect2(-9,-3,18,14),SEA)
+			disk(Vector2(0,5),6,CORAL)
+			disk(Vector2(0,7),3,SAND)
 		"base","wall","floor","roof","door","window","fence","chest","bench","storage","gate","building":
 			for i in 3:
 				line(Vector2(-11,-7+8*i),Vector2(11,-7+8*i),STEEL if key=="base" else OAK,7)

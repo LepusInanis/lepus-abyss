@@ -45,7 +45,7 @@ var next_light := 0.0
 var target := MeshInstance3D.new()
 
 func visual(kind: String, style: float) -> Node3D:
-	if kind in ["camp","cold_fire"]:
+	if kind in ["camp","cold_fire","forge","furnace"]:
 		return kit.create_visual(kind,style)
 	if provider and provider.has_method("create_visual"):
 		var result: Node3D = provider.call("create_visual", kind, style)
@@ -405,7 +405,7 @@ func sync_site() -> void:
 		var model := visual(shape, 0)
 		model.position = game.island.point(part.at)
 		model.rotation.y = part.turn * PI/2
-		if part.kind in ["roof","wall","window","door","fence","bench","chest"]:
+		if part.kind in ["roof","wall","window","door","fence","bench","chest","forge","furnace"]:
 			occlusion.bind(model,part.kind=="roof")
 		structures.add_child(model)
 		if climate and part.kind == "fire":

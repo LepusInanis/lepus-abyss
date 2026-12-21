@@ -103,6 +103,10 @@ func run() -> void:
 	app.command("break/hunt")
 	app.command("resume")
 	check(c.mode==1 and app.ui.dodge.visible,"hunt locked")
+	g.inventory.wood = 20
+	check(g.craft("club")!="" and g.inventory.wood==20,"weapons need a forge")
+	g.inventory.stone = 8
+	check(g.site.place(g.island,g.position,g.inventory,"forge",Vector2(0,-1),0)=="","place forge")
 	for key: String in g.Data.Arsenal.WEAPONS:
 		g.inventory.wood = 20
 		g.inventory.stone = 20

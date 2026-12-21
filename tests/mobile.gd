@@ -40,6 +40,8 @@ func run() -> void:
 	var ui := app.ui
 	g.inventory.wood = 7
 	g.inventory.stone = 13
+	g.site.add("bench",g.position+Vector2(1,1),0)
+	g.site.add("forge",g.position+Vector2(-1,1),0)
 	g.craft("axe1")
 	g.craft("club")
 	app.book("pack")

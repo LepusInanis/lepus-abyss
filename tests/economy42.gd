@@ -6,8 +6,8 @@ func _initialize() -> void:
 		assert(g.gather()=="twig-a" and g.inventory.wood==2)
 		g.gather()
 		g.position = Vector2(-3,1)
-		if grade==2:
-			g.site.add("bench",Vector2(-2,-1),0)
+		if grade>0:
+			g.site.add("forge" if grade==2 else "bench",Vector2(-2,-1),0)
 			g.inventory.board = 2
 		var recipe := "axe"+str(grade)
 		assert(g.craft(recipe)=="" and g.hand=="fists")

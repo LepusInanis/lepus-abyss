@@ -11,7 +11,7 @@ func render() -> void:
 	g.inventory.wood = 40
 	g.inventory.stone = 40
 	g.clock = 0.41
-	g.craft("hoe1")
+	g.craft("hoe0")
 	g.farm("till","radish")
 	g.farm("sow","radish")
 	g.farm("water","radish")
