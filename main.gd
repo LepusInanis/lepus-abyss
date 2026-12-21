@@ -31,6 +31,7 @@ var kit := Expedition.Landscape.Kit.new()
 var scene: Expedition
 var game: Journey
 var screen := "home"
+var previous_screen := ""
 var toast_time := 0.0
 var auto_time := 0.0
 var refresh_time := 0.0
@@ -120,6 +121,12 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
+		"help":
+			ui.close_help()
+			screen = previous_screen
+			if screen=="play":
+				ui.stick.offset = Vector2.ZERO
+				ui.stick.queue_redraw()
 		"rest":
 			scene.traveler.stop()
 			resume()
@@ -168,6 +175,19 @@ func back() -> void:
 
 func command(action: String) -> void:
 	if selecting_file:
+		return
+	if screen=="help":
+		if action=="back":
+			back()
+		else:
+			ui.navigate(action)
+		return
+	if action=="help" and game:
+		controls.reset()
+		ui.reeling = false
+		previous_screen = screen
+		screen = "help"
+		ui.show_help(game,previous_screen,build_kind)
 		return
 	if action.begins_with("rule/") and screen=="new":
 		ui.change_rule(action.get_slice("/",1))
@@ -552,6 +572,8 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if game:
+			if screen=="help":
+				back()
 			if screen == "rest":
 				scene.traveler.stop()
 				pause_game()
@@ -706,6 +728,13 @@ func book_action(action: String) -> void:
 	var clip := &"interact"
 	var site := game.site
 	match op:
+		"filter","sort","all":
+			if op=="sort":
+				ui.sorting = (ui.sorting+1)%3
+			else:
+				ui.category = (ui.category+1)%ui.FILTERS.size() if op=="filter" else 0
+			book("pack")
+			return
 		"equip":
 			if game.equip(key):
 				if key!="fists":

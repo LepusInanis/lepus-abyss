@@ -212,7 +212,8 @@ func paused(note: String = "") -> void:
 	button(panel, "Настройки", "settings", Rect2(32, 234, 400, 60))
 	button(panel, "Сохранить и выйти в меню", "leave", Rect2(32, 308, 400, 60))
 	button(panel, "Диагностика   ·   " + ("вкл" if diagnostics else "выкл"), "meter", Rect2(32, 382, 400, 60))
-	button(panel,"Обучение","lesson/start",Rect2(32,454,400,58))
+	button(panel,"Обучение","lesson/start",Rect2(32,454,304,58))
+	button(panel,"?","help",Rect2(346,454,86,58))
 	text(panel, note, Rect2(12, 522, 440, 44), 18, GOLD)
 
 func options(settings: Settings) -> void:
@@ -228,6 +229,7 @@ func options(settings: Settings) -> void:
 
 func play() -> void:
 	clear()
+	button(frame,"?","help",Rect2(461,22,62,60))
 	button(frame, "Стройка", "build", Rect2(-184,100,160,64), false, Vector2.RIGHT)
 	nearby = button(frame, "Рюкзак", "nearby", Rect2(-184,176,160,64), false, Vector2.RIGHT)
 	button(frame, "Герой", "look/open", Rect2(174,22,128,60))

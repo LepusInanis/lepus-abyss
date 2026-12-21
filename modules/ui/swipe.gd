@@ -31,6 +31,9 @@ func hit(p: Vector2) -> Button:
 	return null
 
 func _input(e: InputEvent) -> void:
+	if not area.is_visible_in_tree():
+		finger = -2
+		return
 	var mouse := e is InputEventMouseButton or e is InputEventMouseMotion
 	if not mouse and not (e is InputEventScreenTouch or e is InputEventScreenDrag):
 		return
