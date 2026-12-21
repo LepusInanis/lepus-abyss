@@ -18,6 +18,8 @@ var slot := SaveSlot.new()
 var worlds: Worlds
 var selection := 0
 var draft: Array[int] = []
+var journal_clip: StringName = &""
+var journal_grade := 0
 var lesson_index := 0
 var selecting_file := false
 var controls := Controls.new()
@@ -78,6 +80,11 @@ func start(state: Journey) -> void:
 	resume()
 
 func resume() -> void:
+	if screen == "pack" and journal_clip != &"":
+		scene.traveler.act(journal_clip,journal_grade)
+	journal_clip = &""
+	scene.camera.near = 0.05
+	scene.camera.look_at(scene.camera.position-Expedition.CAMERA)
 	screen = "play"
 	Engine.max_fps = settings.cap
 	ui.play()
@@ -88,7 +95,7 @@ func resume() -> void:
 func refresh_hud() -> void:
 	ui.refresh(game)
 	if ui.diagnostics:
-		ui.meter.active = scene.models.size() + scene.crops.get_child_count() + scene.structures.get_child_count() + 1
+		ui.meter.active = scene.models.size() + scene.wildlife.actors.size() + scene.crops.get_child_count() + scene.structures.get_child_count() + 1
 		ui.meter.chunks = scene.chunks.size()
 
 func toast(note: String) -> void:
@@ -262,8 +269,11 @@ func customize(key: String) -> void:
 	scene.replace_hero(draft)
 	scene.hero.rotation.y = PI/4
 	scene.target.hide()
-	scene.camera.size = 3.8
-	scene.camera.position = scene.hero.position + Expedition.CAMERA + Vector3.UP * 0.85 + scene.camera.basis.x * 1.28
+	scene.camera.size = 2.8
+	scene.camera.near = 1.35
+	var focus := scene.hero.position + Vector3.UP * 0.84 + scene.camera.basis.x * 0.94
+	scene.camera.position = focus + Vector3(1.5,0.56,1.5)
+	scene.camera.look_at(focus)
 	ui.profile(draft)
 
 func teach(action: String) -> void:
@@ -503,6 +513,7 @@ func book_action(action: String) -> void:
 			book(ui.page, key)
 			return
 		"preview":
+			journal_clip = &""
 			screen = "place"
 			build_kind = ui.selected
 			turn = 0
@@ -515,13 +526,15 @@ func book_action(action: String) -> void:
 			if ui.selected in ["supper","stew"] and game.inventory.get(ui.selected,0) > 0:
 				game.inventory[ui.selected] -= 1
 				game.meals += 3
-				scene.traveler.act(&"interact")
+				journal_clip = &"interact"
+				journal_grade = 0
 				note = persist("Бонус к добыче   × %d" % game.meals)
 		"cast":
 			grade = game.workshop.grade("rod")
 			note = game.cast(key == "bait")
 			if note == "":
 				screen = "fish"
+				journal_clip = &""
 				Engine.max_fps = settings.cap
 				ui.fishing(game.line)
 				scene.show_line(grade)
@@ -549,7 +562,8 @@ func book_action(action: String) -> void:
 				note = "Нет запаса"
 		_: return
 	if note == "":
-		scene.traveler.act(clip,grade)
+		journal_clip = clip
+		journal_grade = grade
 		note = persist("Готово")
 	book(ui.page, ui.selected, note)
 

@@ -19,6 +19,8 @@ var anchor := Vector2.INF
 var coverage := Vector2.ZERO
 var pending: Array[Vector2i] = []
 var shrunk := {}
+const Wildlife := preload("res://modules/world/wildlife.gd")
+var wildlife := Wildlife.new()
 var crops := Node3D.new()
 var seen_garden := -1
 var structures := Node3D.new()
@@ -76,6 +78,9 @@ func setup(state: Journey, quality: int) -> void:
 	backdrop.position.y = 0.0 if terrain.detailed else -0.06
 	add_child(backdrop)
 	CLActor.lod_camera_offset = CAMERA.length()
+	wildlife.level = quality
+	wildlife.surface = quality==0 or not terrain.detailed
+	add_child(wildlife)
 	replace_hero(game.look)
 	var outline := TorusMesh.new()
 	outline.inner_radius = 0.65
@@ -216,6 +221,7 @@ func update_view(delta: float, moving: bool) -> void:
 		clear_plants()
 	sync_site()
 	sync_garden()
+	wildlife.sync(game.ecology,game.position,delta)
 	if climate and light_anchor != anchor:
 		budget_lights()
 	next_light -= delta

@@ -39,6 +39,7 @@ func run() -> void:
 		check(scene.sun.shadow_enabled == (level > 0),"preset shadows")
 		check(scene.models.keys()==ids and scene.structures.get_child_count()==3 and scene.crops.get_child_count()==1,"same actors")
 		check(scene.chunks[Vector2i.ZERO].get_child(1) is VLScatter and scene.hero is CLHeroRoot,"batched foliage and animated traveler")
+		check(scene.wildlife.actors.size()>0 and scene.wildlife.actors.size()<=scene.wildlife.CAPS[level],"skeletal budget")
 		check(Slot.serialize(game)==snapshot,"unchanged game")
 		await process_frame
 	var view := app.scene

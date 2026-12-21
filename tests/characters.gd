@@ -60,6 +60,13 @@ func run() -> void:
 	check(actor.action==&"fish_reel" and actor.line_target.y>0,"reel")
 	app.back()
 	check(not scene.traveler.fishing and actor.tool==&"","cancel fishing")
+	game.position = Vector2.ZERO
+	game.craft("hoe0")
+	app.command("pack")
+	app.command("tab/farm")
+	app.command("farm/till")
+	app.command("resume")
+	check(actor.action==&"hoe" and actor.tool==&"hoe","visible journal action")
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+suffix)
 	print("%d character checks, %d failures" % [checks,errors])
