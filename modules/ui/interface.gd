@@ -187,6 +187,7 @@ func play() -> void:
 	clear()
 	button(frame, "Стройка", "build", Rect2(-184,100,160,64), false, Vector2.RIGHT)
 	nearby = button(frame, "Рюкзак", "nearby", Rect2(-184,176,160,64), false, Vector2.RIGHT)
+	button(frame, "Герой", "look/open", Rect2(174,22,128,60))
 	clock = text(frame, "", Rect2(24, 22, 136, 56), 21)
 	clock.add_theme_stylebox_override("normal", style(GLASS, 28))
 	phase = Glyph.new("sun")

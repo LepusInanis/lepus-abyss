@@ -18,6 +18,7 @@ const COST := {"wood": 2, "stone": 1}
 const RADIUS := 0.29
 const REACH := 2.25
 var island: Island
+var look: Array[int] = [0,0,0]
 var position := Vector2.ZERO
 var direction := Vector2(0.707, 0.707)
 var clock: float = 0.36

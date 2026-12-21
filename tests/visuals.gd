@@ -22,7 +22,7 @@ func run() -> void:
 	root.add_child(app)
 	app.settings.detailed = false
 	app.start(game)
-	check(not app.scene.climate and app.scene.hero is MeshInstance3D,"simple presentation")
+	check(not app.scene.climate and app.scene.hero is CLHeroRoot and app.scene.provider is CLProvider,"simple presentation")
 	var ids := app.scene.models.keys()
 	var weather := [VLWeather.Kind.CLEAR,VLWeather.Kind.RAIN,VLWeather.Kind.SNOW,VLWeather.Kind.FOG]
 	app.settings.detailed = true
@@ -33,12 +33,12 @@ func run() -> void:
 		app.screen = "settings"
 		app.back()
 		var scene := app.scene
-		check(scene.provider is VLFieldProvider and VLQuality.level == level,"quality %d" % level)
+		check(scene.provider is CLFieldProvider and scene.provider is VLFieldProvider and VLQuality.level == level,"quality %d" % level)
 		check(scene.find_children("*","WorldEnvironment",true,false).size()==1 and scene.find_children("*","DirectionalLight3D",true,false).size()==1,"one sun and sky")
 		check(scene.climate.weather.kind == weather[level] and not scene.climate.atmosphere.advance_time and is_equal_approx(scene.climate.atmosphere.time_of_day,game.clock),"weather follows clock")
 		check(scene.sun.shadow_enabled == (level > 0),"preset shadows")
 		check(scene.models.keys()==ids and scene.structures.get_child_count()==3 and scene.crops.get_child_count()==1,"same actors")
-		check(scene.chunks[Vector2i.ZERO].get_child(1) is VLScatter and scene.hero is MeshInstance3D,"batched foliage and traveler fallback")
+		check(scene.chunks[Vector2i.ZERO].get_child(1) is VLScatter and scene.hero is CLHeroRoot,"batched foliage and animated traveler")
 		check(Slot.serialize(game)==snapshot,"unchanged game")
 		await process_frame
 	var view := app.scene

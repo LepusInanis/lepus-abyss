@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 2
+const VERSION := 3
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -17,7 +17,7 @@ static func serialize(game: Journey) -> String:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
-		"version": VERSION, "generator": game.island.version, "seed": game.island.key,
+		"version": VERSION, "look": game.look, "generator": game.island.version, "seed": game.island.key,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
 		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals,
@@ -92,7 +92,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != VERSION) or (d.generator != 1 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != VERSION) or (d.generator != 1 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -105,9 +105,17 @@ func decode_text(data: String) -> Journey:
 		return null
 	if d.removed.size() > 4096 or d.seed.contains("\n") or d.seed.contains("\r"):
 		return null
-	if d.version == 2 and not d.has_all(["parts","tools","garden","casts","meals","skills","uses"]):
+	if d.version >= 2 and not d.has_all(["parts","tools","garden","casts","meals","skills","uses"]):
 		return null
 	var game := Journey.new(d.seed,int(d.generator))
+	if d.version >= 3:
+		if not d.get("look") is Array or d.look.size() != 3:
+			return null
+		for i in 3:
+			var v: Variant = d.look[i]
+			if not number(v) or v != floorf(v) or v < 0 or v >= [5,7,3][i]:
+				return null
+			game.look[i] = int(v)
 	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {})):
 		return null
 	for key: String in d.items:

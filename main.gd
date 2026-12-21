@@ -5,7 +5,7 @@ const SaveSlot := preload("res://modules/core/save_slot.gd")
 const Controls := preload("res://modules/core/controls.gd")
 const Expedition := preload("res://modules/world/expedition.gd")
 const Journey := Expedition.Journey
-const Interface := preload("res://modules/ui/world_menu.gd")
+const Interface := preload("res://modules/ui/living.gd")
 
 var build_kind := ""
 var turn := 0
@@ -17,6 +17,7 @@ const Worlds := preload("res://modules/core/worlds.gd")
 var slot := SaveSlot.new()
 var worlds: Worlds
 var selection := 0
+var draft: Array[int] = []
 var lesson_index := 0
 var selecting_file := false
 var controls := Controls.new()
@@ -53,8 +54,10 @@ func show_world(state: Journey) -> void:
 	scene = Expedition.new()
 	scene.kit = kit
 	if settings.detailed:
-		scene.provider = VLFieldProvider.new()
+		scene.provider = CLFieldProvider.new()
 		scene.weather_mode = settings.weather
+	else:
+		scene.provider = CLProvider.new()
 	add_child(scene)
 	scene.setup(state, settings.quality)
 
@@ -104,6 +107,9 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
+		"look":
+			scene.replace_hero(game.look)
+			resume()
 		"worlds":
 			screen = "home"
 			slot = worlds.current()
@@ -145,6 +151,9 @@ func back() -> void:
 
 func command(action: String) -> void:
 	if selecting_file:
+		return
+	if action.begins_with("look/") and screen in ["play","look"]:
+		customize(action.get_slice("/",1))
 		return
 	if action.begins_with("world/") and not game:
 		world_action(action)
@@ -237,6 +246,26 @@ func command(action: String) -> void:
 			if screen == "pack":
 				book_action(action)
 
+func customize(key: String) -> void:
+	if key == "apply":
+		game.look.assign(draft)
+		resume()
+		toast(persist("Облик сохранён"))
+		return
+	if key == "open":
+		controls.reset()
+		screen = "look"
+		draft = game.look.duplicate()
+	else:
+		var i := int(key)
+		draft[i] = (draft[i]+1) % Interface.LOOK_NAMES[i].size()
+	scene.replace_hero(draft)
+	scene.hero.rotation.y = PI/4
+	scene.target.hide()
+	scene.camera.size = 3.8
+	scene.camera.position = scene.hero.position + Expedition.CAMERA + Vector3.UP * 0.85 + scene.camera.basis.x * 1.28
+	ui.profile(draft)
+
 func teach(action: String) -> void:
 	match action:
 		"end":
@@ -320,11 +349,15 @@ func interact(action: String) -> void:
 		var stone: int = game.inventory.stone
 		var target := game.nearest()
 		var bonus := game.island.find_at(game.island.objects[target].at) if target != "" else ""
+		var tree: bool = target != "" and game.island.objects[target].kind == "tree"
+		var grade := game.workshop.grade("axe" if tree else "pick")
+		var aim: Vector2 = game.island.objects[target].at - game.position if target else Vector2.ZERO
 		var id := game.gather()
 		if id.is_empty():
 			toast("Подойдите к дереву или валуну")
 			return
 		scene.remove_model(id)
+		scene.traveler.act(&"chop" if tree else &"mine",grade,aim)
 		var note := "Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone)
 		toast(note + ("   ·   " + str(Journey.ITEMS[bonus]) if bonus != "" else ""))
 	else:
@@ -333,6 +366,7 @@ func interact(action: String) -> void:
 			toast("Нужно 2 дерева и 1 камень" if game.inventory.wood < 2 or game.inventory.stone < 1 else "Найдите свободную ровную площадку")
 			return
 		scene.spawn(id)
+		scene.traveler.act(&"build",0,game.camps.back()-game.position)
 		toast("Лагерь готов")
 	scene.update_view(0, false)
 	refresh_hud()
@@ -452,6 +486,8 @@ func book_action(action: String) -> void:
 	var op := action.get_slice("/", 0)
 	var key := action.get_slice("/", 1)
 	var note := ""
+	var grade := 0
+	var clip := &"interact"
 	var site := game.site
 	match op:
 		"uses":
@@ -478,22 +514,29 @@ func book_action(action: String) -> void:
 			if ui.selected in ["supper","stew"] and game.inventory.get(ui.selected,0) > 0:
 				game.inventory[ui.selected] -= 1
 				game.meals += 3
+				scene.traveler.act(&"interact")
 				note = persist("Бонус к добыче   × %d" % game.meals)
 		"cast":
+			grade = game.workshop.grade("rod")
 			note = game.cast(key == "bait")
 			if note == "":
 				screen = "fish"
 				Engine.max_fps = settings.cap
 				ui.fishing(game.line)
-				scene.show_line()
+				scene.show_line(grade)
 				if slot.write(game) != OK:
 					finish_fishing("Ошибка сохранения")
 				return
 		"farm":
+			clip = {"sow":&"plant","till":&"hoe","water":&"water","dig":&"dig"}.get(key,&"interact")
+			if key in ["till","dig"]:
+				grade = game.workshop.grade("hoe" if key=="till" else "spade")
 			note = game.farm(key, ui.selected)
 		"craft":
+			clip = &"build" if game.by_bench() else &"interact"
 			note = game.craft(ui.selected)
 		"salvage":
+			clip = &"build"
 			note = site.dismantle(site.closest(game.position, [ui.selected]), game.inventory)
 		"toggle":
 			var i := site.closest(game.position, ["door"])
@@ -505,6 +548,7 @@ func book_action(action: String) -> void:
 				note = "Нет запаса"
 		_: return
 	if note == "":
+		scene.traveler.act(clip,grade)
 		note = persist("Готово")
 	book(ui.page, ui.selected, note)
 
@@ -544,6 +588,7 @@ func placement(action: String) -> void:
 			if reason == "":
 				scene.preview("", Vector2.ZERO, 0, false)
 				resume()
+				scene.traveler.act(&"build",0,point-game.position)
 				toast(persist("Построено"))
 				return
 	refresh_ghost()
