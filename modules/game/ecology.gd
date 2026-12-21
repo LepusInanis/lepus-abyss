@@ -1,0 +1,297 @@
+extends RefCounted
+
+const Island := preload("res://modules/world/island.gd")
+const Site := preload("res://modules/game/settlement.gd")
+const STEP := 0.2
+const NEAR := 18.0
+# Group order defines persistent IDs. Extend via a save migration.
+const GROUPS := [
+	["rabbit",3,Vector2(-3,2)],["deer",3,Vector2(-6,-4)],["robin",3,Vector2(2,3)],
+	["perch",4,Vector2(6,-5)],["gull",2,Vector2(3,-6)],["fox",1,Vector2(-11,4)],
+	["boar",3,Vector2(-4,12)],["wolf",2,Vector2(-19,-12)],["rabbit",3,Vector2(-17,14)],
+	["deer",3,Vector2(13,19)],["fox",1,Vector2(18,13)],["boar",2,Vector2(-22,-2)],
+	["trout",4,Vector2(13,-9)],["rabbit",3,Vector2(9,-19)],["wolf",2,Vector2(12,-24)]
+]
+const MODES := ["idle","walk","run","flee","hunt","sleep","eat","drink","forage","water","rest","flock"]
+const PREDATORS := ["fox","wolf"]
+const AQUATIC := ["trout","perch"]
+const BIRDS := ["gull","robin"]
+
+class Creature:
+	var id: int
+	var kind: String
+	var leader: int
+	var home: Vector2
+	var pos: Vector2
+	var dir := Vector2.DOWN
+	var speed := 0.0
+	var state := "idle"
+	var hunger := 0.0
+	var thirst := 0.0
+	var absent := 0.0
+	var alarm := 0.0
+	var flight := 0.0
+	var health := 3
+	var fish := false
+	var bird := false
+	var radius := 0.2
+
+	# Canonical precision keeps threshold decisions stable across JSON parsers.
+	func normalize() -> void:
+		hunger = snappedf(hunger,0.000001)
+		thirst = snappedf(thirst,0.000001)
+		alarm = snappedf(alarm,0.000001)
+		absent = snappedf(absent,0.000001)
+		flight = snappedf(flight,0.000001)
+		speed = snappedf(speed,0.000001)
+
+var world: Island
+var animals: Array[Creature] = []
+var shores: Array[Vector2] = []
+var ticks := 0
+var elapsed := 0.0
+var near_count := 0
+var far_count := 0
+
+func _init(source: Island) -> void:
+	world = source
+	for group in GROUPS:
+		var first := animals.size()
+		var center: Vector2 = group[2]
+		if world.version == 1 and center.length() > 15:
+			center *= 0.6
+		for i in group[1]:
+			var a := Creature.new()
+			a.kind = group[0]
+			a.id = animals.size()
+			a.leader = first
+			a.bird = a.kind in BIRDS
+			a.fish = a.kind in AQUATIC
+			if a.kind in ["deer","wolf","boar"]:
+				a.radius = 0.34
+			a.home = habitat(a,center)
+			if i == 0:
+				center = a.home
+			a.pos = a.home
+			a.hunger = world.sample(a.id,3,101)*0.72
+			a.thirst = world.sample(a.id,4,101)*0.75
+			a.dir = Vector2.RIGHT.rotated(world.sample(a.id,5,101)*TAU)
+			a.normalize()
+			animals.append(a)
+
+func allowed(a: Creature, p: Vector2, site: Site = null) -> bool:
+	if absf(p.x) >= world.extent*Island.SIDE:
+		return false
+	if absf(p.y) >= world.extent*Island.SIDE:
+		return false
+	if a.fish:
+		return world.ground(p) < -0.22
+	return world.clear_at(p,a.radius) and (site == null or not site.blocked(p,a.radius))
+
+func habitat(a: Creature, center: Vector2) -> Vector2:
+	var best := Vector2(12,-5) if a.fish else Vector2.ZERO
+	var score := INF
+	for i in 40:
+		var angle := world.sample(a.id,i,310)*TAU
+		var p := center + Vector2.RIGHT.rotated(angle)*(0.5+0.21*i)
+		if not allowed(a,p) or p.length() < 2.6:
+			continue
+		var value := p.distance_to(center)
+		for other in animals:
+			if p.distance_squared_to(other.home) < 1.2:
+				value += 6
+		if a.kind in ["boar","fox","wolf"] and world.biome(p) != "Лес":
+			value += 4
+		if a.kind == "gull" and world.ground(p)>0.5:
+			value += 4
+		if value < score:
+			best = p
+			score = value
+			if score < 1.2:
+				break
+	return best
+
+func water_source(p: Vector2) -> Vector2:
+	if shores.is_empty():
+		# Sample the coast and the inland bay only on the first thirsty animal.
+		for i in 32:
+			var ray := Vector2.RIGHT.rotated(i*TAU/32)
+			var outer := (38 if world.version==2 else 18) + 6
+			for j in 18:
+				var q := ray*(outer-0.5*j)
+				if world.clear_at(q,0.35):
+					shores.append(q)
+					break
+			for j in 16:
+				var q := Vector2(12,-5)+ray*(6+0.4*j)
+				if world.clear_at(q,0.35):
+					shores.append(q)
+					break
+	var best := p
+	var distance := INF
+	for q in shores:
+		if q.distance_squared_to(p)<distance:
+			best = q
+			distance = q.distance_squared_to(p)
+	return best
+
+func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
+	elapsed += delta
+	while elapsed >= STEP:
+		elapsed -= STEP
+		ticks += 1
+		near_count = 0
+		far_count = 0
+		for a in animals:
+			if a.absent > 0:
+				a.absent = maxf(0,a.absent-STEP)
+				a.normalize()
+				if a.absent == 0:
+					a.pos = a.home
+					a.health = 3
+					a.thirst = 0.1
+					a.hunger = 0.1
+					a.alarm = 0
+					halt(a,"idle")
+				continue
+			var near := a.pos.distance_squared_to(hero) <= NEAR*NEAR
+			if near:
+				near_count += 1
+			elif (a.id+ticks)%10 == 0:
+				far_count += 1
+			else:
+				continue
+			think(a,STEP if near else STEP*10,clock,hero,site,near)
+			a.normalize()
+
+func halt(a: Creature, state: String) -> void:
+	a.state = state
+	a.speed = 0
+
+func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near: bool) -> void:
+	a.hunger = minf(1,a.hunger+dt/135)
+	a.thirst = minf(1,a.thirst+dt/165) if not a.fish else 0
+	a.alarm = maxf(0,a.alarm-dt)
+	var night := clock<0.23 or clock>0.79
+	var predator := a.kind in PREDATORS
+	var flight_distance := 1.6 if a.fish else (2.7 if predator else 3.4)
+	var danger := hero
+	var flee := a.alarm>0 or a.pos.distance_to(hero)<flight_distance
+	var prey: Creature
+	if near and not flee and not a.fish:
+		var closest := 6.0
+		for other in animals:
+			if other == a or other.absent>0:
+				continue
+			var d := a.pos.distance_to(other.pos)
+			if not predator and other.kind in PREDATORS and d < 4.0:
+				flee = true
+				danger = other.pos
+				break
+			if predator and a.hunger>0.54 and d < closest and (other.kind=="rabbit" or (a.kind=="wolf" and other.kind=="deer")):
+				prey = other
+				closest = d
+	var phase := ticks + a.id*37
+	if flee:
+		move_to(a,a.pos-danger,3.4 if a.bird else 2.65,"flee",dt,site)
+	elif prey:
+		if a.pos.distance_to(prey.pos)<0.85:
+			prey.absent = 110
+			a.hunger = 0
+			halt(a,"eat")
+		else:
+			move_to(a,prey.pos-a.pos,3.15,"hunt",dt,site)
+	elif night != predator and not a.fish and a.thirst<0.94 and a.hunger<0.94:
+		halt(a,"sleep")
+	elif a.thirst>0.65 or (a.state=="drink" and a.thirst>0.1):
+		if world.ground(a.pos)<0.48:
+			a.thirst = maxf(0,a.thirst-dt*0.3)
+			halt(a,"drink")
+		else:
+			move_to(a,water_source(a.pos)-a.pos,1.2,"water",dt,site)
+	elif a.hunger>0.68 or (a.state=="eat" and a.hunger>0.1):
+		# Meadow plants, insects and fish food. Carnivores scavenge if no prey is close.
+		var patch := a.home + Vector2.RIGHT.rotated(a.id*2.4)*1.4
+		if not allowed(a,patch,site):
+			patch = a.home
+		if a.pos.distance_to(patch)<1.0:
+			a.hunger = maxf(0,a.hunger-dt*0.21)
+			halt(a,"eat")
+		else:
+			move_to(a,patch-a.pos,1.1,"forage",dt,site)
+	elif a.leader != a.id and animals[a.leader].absent<=0 and a.pos.distance_to(animals[a.leader].pos)>3.2:
+		move_to(a,animals[a.leader].pos-a.pos,1.4,"flock",dt,site)
+	elif phase%60<14:
+		halt(a,"rest")
+	else:
+		var aim := Vector2.RIGHT.rotated(world.sample(a.id,phase/16,564)*TAU)
+		if a.pos.distance_to(a.home)>5.2:
+			aim = a.home-a.pos
+		if near:
+			for other in animals:
+				if other!=a and other.absent<=0 and a.pos.distance_squared_to(other.pos)<0.95:
+					aim += (a.pos-other.pos)*3.0
+		move_to(a,aim,0.58 if a.fish or a.bird else 0.85,"walk",dt,site)
+	a.flight = move_toward(a.flight,1.9 if a.bird and a.state=="flee" else 0.0,dt*2.3)
+
+func move_to(a: Creature, aim: Vector2, speed: float, state: String, dt: float, site: Site) -> void:
+	var step := minf(dt*speed,1.0)
+	var side := -1 if a.id%2 else 1
+	for angle: float in [0.0,0.85,-0.85,1.65,-1.65,PI]:
+		var dir := aim.normalized().rotated(angle*side) if not aim.is_zero_approx() else a.dir
+		var next := a.pos+dir*step
+		if not allowed(a,next,site):
+			continue
+		if step>0.3 and allowed(a,a.pos,site):
+			if not allowed(a,a.pos.lerp(next,0.5),site):
+				continue
+			if step>0.6 and (not allowed(a,a.pos.lerp(next,0.25),site) or not allowed(a,a.pos.lerp(next,0.75),site)):
+				continue
+		a.pos = next
+		a.dir = dir
+		a.speed = step/dt
+		a.state = state
+		return
+	halt(a,"idle")
+
+func encode() -> Dictionary:
+	var rows := []
+	for a in animals:
+		rows.append([a.kind,a.pos.x,a.pos.y,a.dir.x,a.dir.y,a.state,a.speed,a.hunger,a.thirst,a.absent,a.alarm,a.flight,a.health])
+	return {"ticks":ticks,"elapsed":elapsed,"rows":rows}
+
+static func bounded(v: Variant, lo: float, hi: float) -> bool:
+	return (v is float or v is int) and is_finite(v) and v>=lo and v<=hi
+
+func restore(data: Variant) -> bool:
+	if not data is Dictionary or not data.get("rows") is Array or data.rows.size()!=animals.size():
+		return false
+	if not bounded(data.get("ticks"),0,1e12) or data.ticks!=floorf(data.ticks) or not bounded(data.get("elapsed"),0,STEP):
+		return false
+	ticks = int(data.ticks)
+	elapsed = data.elapsed
+	for a in animals:
+		var r: Variant = data.rows[a.id]
+		if not r is Array or r.size()!=13 or not r[0] is String or r[0]!=a.kind or not r[5] is String or not r[5] in MODES:
+			return false
+		for i in [1,2,3,4,6,7,8,9,10,11,12]:
+			if not bounded(r[i],-48 if i<=4 else 0,[0,48,48,1,1,0,4,1,1,180,10,2,3][i]):
+				return false
+		a.pos = Vector2(r[1],r[2])
+		a.dir = Vector2(r[3],r[4])
+		if not is_equal_approx(a.dir.length(),1.0) or r[12]!=floorf(r[12]) or r[12]<1:
+			return false
+		if maxf(absf(a.pos.x),absf(a.pos.y))>=world.extent*Island.SIDE:
+			return false
+		if (a.fish and world.ground(a.pos) >= -0.22) or (not a.fish and world.ground(a.pos)<Island.SHORE):
+			return false
+		a.state = r[5]
+		a.speed = r[6]
+		a.hunger = r[7]
+		a.thirst = r[8]
+		a.absent = r[9]
+		a.alarm = r[10]
+		a.flight = r[11]
+		a.health = int(r[12])
+		a.normalize()
+	return true

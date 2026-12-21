@@ -17,6 +17,8 @@ var workshop := Crafting.new()
 const COST := {"wood": 2, "stone": 1}
 const RADIUS := 0.29
 const REACH := 2.25
+const Ecology := preload("res://modules/game/ecology.gd")
+var ecology: Ecology
 var island: Island
 var look: Array[int] = [0,0,0]
 var position := Vector2.ZERO
@@ -29,6 +31,7 @@ var camps: Array[Vector2] = []
 func _init(world_key: String, version: int = Island.VERSION) -> void:
 	island = Island.new(world_key, version)
 	island.populate()
+	ecology = Ecology.new(island)
 
 func walk(axis: Vector2, delta: float) -> void:
 	# Camera right (+X, -Z) and down (+X, +Z). Bounded steps prevent tunneling.

@@ -460,6 +460,7 @@ func _physics_process(delta: float) -> void:
 	var previous := game.position
 	game.walk(axis, delta)
 	game.clock = fposmod(game.clock + delta / 480.0, 1.0)
+	game.ecology.advance(delta,game.clock,game.position,game.site)
 	game.garden.advance(delta * (1 + game.skills.effect("farm") * 0.4), game.clock, game.island)
 	scene.update_view(delta, previous != game.position)
 	refresh_time -= delta
