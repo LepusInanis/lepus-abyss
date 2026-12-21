@@ -64,3 +64,5 @@ PROGRESS.md.
 - TASK-012C/D · Editable touch hotbar and character overview · 012E/F, обучение и камера.
 
 - TASK-012E · Separate tutorial shade from safe controls and show action results · 012F, перекрытия.
+
+- TASK-012F · Keep model geometry intact with camera-space occlusion · 012G, регрессия и подписанная доставка.

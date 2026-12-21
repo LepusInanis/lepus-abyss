@@ -18,7 +18,7 @@ var local_lights: Array[OmniLight3D] = []
 var anchor := Vector2.INF
 var coverage := Vector2.ZERO
 var pending: Array[Vector2i] = []
-var shrunk := {}
+var occlusion := preload("res://modules/art/occlusion.gd").new()
 const Wildlife := preload("res://modules/world/wildlife.gd")
 var wildlife := Wildlife.new()
 var crops := Node3D.new()
@@ -189,13 +189,14 @@ func spawn(id: String) -> void:
 	if obj.kind != "camp":
 		node.rotation.y = obj.style * TAU
 		node.scale = Vector3.ONE * ((0.49 if obj.kind=="stone" else 1.0) if loose else (0.85 + 0.3 * obj.style))
+	if not loose and obj.kind in ["tree","camp","stone"]:
+		occlusion.bind(node)
 	chunks[cell].add_child(node)
 	models[id] = node
 	if climate and obj.kind == "camp":
 		register_lights(node)
 
 func remove_model(id: String) -> void:
-	shrunk.erase(id)
 	if models.has(id):
 		models[id].queue_free()
 	models.erase(id)
@@ -304,13 +305,6 @@ func update_view(delta: float, moving: bool) -> void:
 	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
 		return
 	last_cell = game.position
-	for node: Node3D in structures.get_children():
-		var offset := (Vector2(node.position.x,node.position.z) - game.position).rotated(PI/4)
-		var depth := offset.y - (node.position.y - pos.y) * 1.21
-		if node.has_meta("roof"):
-			node.visible = not (absf(offset.x) < 1.6 and depth > -1.5 and depth < 5.1)
-		elif node.has_meta("wall"):
-			node.scale.y = 0.24 if absf(offset.x) < 1.18 and offset.y > 0 and depth < 3.1 else 1.0
 	if climate:
 		VLMaterials.set_grass_interactor(pos,0.65)
 		var limit := float(VLQuality.get_setting("grass_distance"))
@@ -319,23 +313,6 @@ func update_view(delta: float, moving: bool) -> void:
 	target.visible = not ghost and models.has(id) and game.hand in ["axe","pick","fists"] and (not game.guide.active or game.guide.step in ["pickup","gravel","chop","mine"])
 	if target.visible:
 		target.position = models[id].position + Vector3.UP * 0.17
-	# Camera looks down the XZ diagonal. Project height into horizontal depth.
-	var next := {}
-	for key: String in game.island.nearby(game.position, 7.5):
-		if not models.has(key):
-			continue
-		var obj := game.island.objects[key]
-		var offset: Vector2 = (obj.at - game.position).rotated(PI / 4)
-		var depth := offset.y - (models[key].position.y - pos.y) * 1.21
-		var width := 1.65 if obj.kind == "tree" else (1.2 if obj.kind == "camp" else 0.75)
-		var reach := 5.35 if obj.kind == "tree" else (2.8 if obj.kind == "camp" else 1.25)
-		if absf(offset.x) < width and offset.y > 0.05 and depth < reach and depth > -1.0:
-			next[key] = shrunk.get(key,models[key].scale)
-			models[key].scale = Vector3.ONE * 0.25
-	for key: String in shrunk:
-		if models.has(key) and not next.has(key):
-			models[key].scale = shrunk[key]
-	shrunk = next
 
 func stream() -> void:
 	var rect := get_viewport().get_visible_rect().size
@@ -361,7 +338,6 @@ func stream() -> void:
 			if maxf(d.x,d.y) > radius + Island.SIDE / 2.0 + 2:
 				for id: String in game.island.regions.get(cell,{}):
 					models.erase(id)
-					shrunk.erase(id)
 				var old := chunks[cell]
 				remove_child(old)
 				old.queue_free()
@@ -429,10 +405,8 @@ func sync_site() -> void:
 		var model := visual(shape, 0)
 		model.position = game.island.point(part.at)
 		model.rotation.y = part.turn * PI/2
-		if part.kind == "roof":
-			model.set_meta("roof", true)
-		if part.kind in ["wall","window","door","fence","bench","chest"]:
-			model.set_meta("wall",true)
+		if part.kind in ["roof","wall","window","door","fence","bench","chest"]:
+			occlusion.bind(model,part.kind=="roof")
 		structures.add_child(model)
 		if climate and part.kind == "fire":
 			register_lights(model)

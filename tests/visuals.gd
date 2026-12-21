@@ -57,7 +57,15 @@ func run() -> void:
 		var initial: Vector3 = Vector3.ONE * (0.85+0.3*obj.style)
 		game.position = obj.at - Vector2.ONE
 		view.update_view(0,false)
-		check(view.models[key].scale.x < 0.4,"foreground tree")
+		check(view.models[key].scale.is_equal_approx(initial),"foreground tree stays full size")
+		var surface := false
+		for part: MeshInstance3D in view.models[key].find_children("*","MeshInstance3D",true,false):
+			for index in part.mesh.get_surface_count():
+				var variant := part.get_active_material(index)
+				if variant is ShaderMaterial and variant.shader.code.contains("visibility_cut"):
+					surface = true
+					check(variant!=part.mesh.surface_get_material(index),"provider material isolated")
+		check(surface,"foreground tree uses pixel coverage")
 		game.position = obj.at + Vector2.ONE
 		view.update_view(0,false)
 		check(view.models[key].scale.is_equal_approx(initial),"restore full scale")
