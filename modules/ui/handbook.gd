@@ -83,7 +83,7 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	var status := text(panel,"",Rect2(390,501,620,62),17,GOLD)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.text = "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone]
-	if game.guide.active:
+	if game.guide.active and not game.guide.explaining:
 		status.text = game.guide.STEPS[game.guide.step][0]
 	if note and (not game.guide.active or note!="Готово"):
 		status.text = note

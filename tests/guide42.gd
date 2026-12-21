@@ -9,9 +9,18 @@ func _initialize() -> void:
 func go(expected: String) -> void:
 	var g := app.game
 	var t := g.clock
+	if g.guide.result_left>0:
+		assert(not app.ui.frame.has_node("Explanation"))
+		app._physics_process(1.9)
+		assert(not app.ui.frame.has_node("Explanation"))
+		app.scene.traveler.tick(5,false)
 	app._physics_process(1)
 	assert(t==g.clock and g.guide.explaining and g.guide.step==expected,expected+" got "+g.guide.step)
 	assert(app.ui.frame.has_node("Explanation"))
+	var overlay := app.ui.frame.get_node("Explanation")
+	assert(overlay.get_child(0).get_global_rect()==app.ui.get_global_rect())
+	if app.screen=="play":
+		assert(not app.ui.task.visible and not overlay.get_child(1).get_global_rect().has_point(app.ui.size*0.5))
 	var copy := app.slot.read_game()
 	assert(copy and copy.guide.step==expected and copy.guide.explaining,expected)
 	app.command("lesson/go")

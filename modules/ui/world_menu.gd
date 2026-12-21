@@ -68,7 +68,13 @@ func highlight_action(key: String) -> void:
 
 func refresh_guide(game: Journey) -> void:
 	var g := game.guide
-	task.visible = g.active and not danger.visible
+	task.visible = g.active and not danger.visible and not g.explaining
+	if g.result_left>0:
+		last_step = "?"
+		marker.hide()
+		return
+	if g.active:
+		enemy.hide()
 	if last_step==g.step:
 		return
 	last_step = g.step
@@ -89,7 +95,7 @@ func refresh_guide(game: Journey) -> void:
 
 func guide_book(game: Journey) -> void:
 	var g := game.guide
-	if not g.active:
+	if not g.active or g.result_left>0:
 		return
 	marked = null
 	var step := g.step
@@ -128,22 +134,37 @@ func guide_book(game: Journey) -> void:
 
 func explain(game: Journey) -> void:
 	var guide := game.guide
-	var cover := ColorRect.new()
+	# Keep controls in the safe frame, but cover the entire canvas including cutouts.
+	var cover := Control.new()
 	cover.name = "Explanation"
-	cover.color = Color("03182880")
 	frame.add_child(cover)
 	cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color("03182862")
+	shade.mouse_filter = MOUSE_FILTER_IGNORE
+	cover.add_child(shade)
+	var align_shade := func() -> void:
+		shade.global_position = global_position
+		shade.size = size
+	align_shade.call()
+	cover.resized.connect(align_shade)
 	var card := Panel.new()
-	card.add_theme_stylebox_override("panel",style(DARK,24))
-	place(cover,card,Vector2(0.5,0.5),Rect2(-300,-116,600,232))
+	card.add_theme_stylebox_override("panel",style(DARK,20))
 	var steps: Array = guide.MODULES[guide.section()]
-	text(card,"Пауза   ·   Шаг %d / %d"%[steps.find(guide.step)+1,steps.size()],Rect2(18,10,564,40),19,GOLD)
-	var info := text(card,"",Rect2(20,50,560,92),21)
+	var tip := "%d/%d   %s"%[steps.find(guide.step)+1,steps.size(),guide.STEPS[guide.step][0]]
+	var low := false
+	var top := Rect2(frame.global_position+Vector2(frame.size.x/2-295,10),Vector2(590,160))
+	if is_instance_valid(marked) and top.intersects(marked.get_global_rect()):
+		low = true
+	if is_instance_valid(marker) and marker.is_visible_in_tree() and top.intersects(marker.get_global_rect()):
+		low = true
+	place(cover,card,Vector2(0.5,1 if low else 0),Rect2(-295,-170 if low else 10,590,160))
+	var info := text(card,"",Rect2(14,6,562,78),18,CREAM)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.text = guide.STEPS[guide.step][0]
-	button(card,"Пропустить","lesson/skip",Rect2(18,152,178,62))
-	button(card,"Скрыть","lesson/end",Rect2(206,152,142,62))
-	button(card,"Выполнить","lesson/go",Rect2(358,152,224,62),true)
+	info.text = tip
+	button(card,"Пропустить","lesson/skip",Rect2(12,88,176,60))
+	button(card,"Скрыть","lesson/end",Rect2(198,88,140,60))
+	button(card,"Выполнить","lesson/go",Rect2(348,88,230,60),true)
 
 func catalogue(worlds: Worlds, index: int, note: String) -> void:
 	var card := dialog("Мои миры",552)

@@ -233,11 +233,16 @@ func offer_lesson(section: String) -> bool:
 func prompt() -> void:
 	if not game or not game.guide.explaining or screen not in ["play","pack","place","fire","break","fish"]:
 		return
-	if ui.frame.has_node("Explanation"):
+	if game.guide.result_left>0 or ui.frame.has_node("Explanation"):
 		return
 	controls.reset()
 	if screen=="play":
-		ui.refresh_guide(game)
+		ui.message.hide()
+		toast_time = 0
+		ui.last_step = "?"
+		refresh_hud()
+	elif screen=="pack":
+		ui.guide_book(game)
 	if screen=="place":
 		ui.highlight_action("choose" if game.guide.step=="switch" else ("cancel" if game.guide.step=="fuel" else "confirm"))
 	if screen=="fire":
@@ -420,6 +425,7 @@ func execute(action: String) -> void:
 			var before := scene.zoom
 			scene.zoom = clampf(scene.zoom + (-1 if action=="zoom_in" else 1),7,16)
 			if before!=scene.zoom:
+				scene.update_view(0,false)
 				learn("zoom")
 		"new":
 			screen = "new"
@@ -645,6 +651,8 @@ func customize(key: String) -> void:
 
 func teach(action: String) -> void:
 	if action=="go" and game and game.guide.explaining:
+		if game.guide.result_left>0:
+			return
 		var cover := ui.frame.get_node_or_null("Explanation")
 		if cover:
 			ui.frame.remove_child(cover)
@@ -665,6 +673,7 @@ func teach(action: String) -> void:
 		return
 	var guide := game.guide
 	guide.explaining = false
+	guide.result_left = 0
 	match action:
 		"end": guide.active = false
 		"continue":
@@ -686,14 +695,17 @@ func teach(action: String) -> void:
 func learn(key: String) -> void:
 	if game.guide.event(key,game.vitals.mode,game.encounter.mode):
 		guide_dirty = true
-		prompt.call_deferred()
+		if game.guide.explaining:
+			game.guide.result_left = 2.4
+			controls.reset()
+			ui.highlight(null)
 		if screen=="play":
 			ui.refresh_guide(game)
-			toast("Шаг выполнен" if game.guide.active else "Обучение пройдено")
+			toast("Готово" if game.guide.active else "Урок завершён")
 
 func mark_destination() -> void:
 	ui.marker.hide()
-	if not game.guide.active:
+	if not game.guide.active or game.guide.result_left>0:
 		return
 	var step := game.guide.step
 	var point := Vector2.INF
@@ -970,6 +982,14 @@ func _physics_process(delta: float) -> void:
 		death()
 		return
 	if game and game.guide.explaining:
+		if game.guide.result_left>0:
+			if screen=="play":
+				scene.update_view(0,false)
+				ui.task.hide()
+				ui.marker.hide()
+			game.guide.result_left = maxf(0,game.guide.result_left-delta)
+			if not scene.traveler.fishing and scene.traveler.remaining>0:
+				game.guide.result_left = maxf(game.guide.result_left,0.05)
 		prompt()
 		return
 	if screen=="play":
