@@ -152,11 +152,15 @@ func run() -> void:
 	stations(g)
 	for race in VDRaces.IDS:
 		var profile := VDRaces.default_appearance(race)
+		profile.height = VDRaces.RACES[race].height[1]
+		profile.build = VDRaces.RACES[race].build[1]
 		assert(g.identity.restore({"race":String(race),"name":"Лира","look":profile}))
 		arrive("tavern")
 		go("tavern",2.99,2.5)
 		go("tavern",2.99,-2.43)
 		var previous := app.inn.spot
+		var mass := g.cargo.mass(g.inventory,g.workshop.tools)
+		var contents := g.cargo.encode(g.inventory,g.workshop.tools).duplicate(true)
 		app._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 		var saved := app.slot.read_game()
 		assert(saved and not app.slot.recovered and saved.visit.walk.level==1)
@@ -166,6 +170,14 @@ func run() -> void:
 		g = saved
 		assert(app.screen=="visit" and app.scene.indoor and app.inn.spot.is_equal_approx(previous))
 		assert(app.scene.traveler.attachment.get_bone_idx()>=0 and app.scene.traveler.actor.gear_meshes.size()>0)
+		assert(g.cargo.mass(g.inventory,g.workshop.tools)==mass)
+		assert(g.cargo.encode(g.inventory,g.workshop.tools)==contents)
+		for id: String in g.cargo.worn.values():
+			assert(id in app.scene.traveler.actor.gear,id)
+		for weapon: String in ["shield","sword","spear"]:
+			assert(g.equip(weapon))
+			app.visit_step(0)
+			assert(app.scene.traveler.held_weapon==weapon and app.scene.traveler.attachment.get_bone_idx()>=0)
 		assert(not g.station_ready("fire"))
 		go("tavern",2.99,0)
 		app._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
@@ -191,6 +203,10 @@ func run() -> void:
 	raw.version = 7
 	var old := app.slot.decode_text(JSON.stringify(raw))
 	assert(old and not old.visit and old.cargo.worn==g.cargo.worn)
+	app.slot.unsupported = true
+	app.back()
+	assert(app.screen=="visit" and app.visit_error and g.visit==app.inn.state)
+	app.slot.unsupported = false
 	app.back()
 	assert(app.screen=="play" and not g.visit and not app.slot.read_game().visit and g.position==Vector2.ZERO)
 	for ext in ["",".bak"]:
