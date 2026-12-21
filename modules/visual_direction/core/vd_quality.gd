@@ -1,0 +1,57 @@
+class_name VDQuality
+extends RefCounted
+## Four graphics presets with visible differences. Android values are capped to settings that
+## avoid the riskiest GPU load (see README "ULTRA on Android"): the shadow atlas never exceeds
+## 2048 and MSAA never exceeds 2x on mobile, and the 3D resolution scale stays <= 1.0.
+##
+##   VDQuality.apply(viewport, sun, VDQuality.HIGH)   # viewport + directional light
+##   VDQuality.get_preset(VDQuality.HIGH).grass         # vegetation density factor
+
+enum { LOW, MEDIUM, HIGH, ULTRA }
+const NAMES := ["LOW", "MEDIUM", "HIGH", "ULTRA"]
+
+## lod: geometry level of trees / buildings (0 = finest); grass / flowers: density factors;
+## shadow: atlas size (0 = no shadows); shadow_dist: metres; lights: dynamic OmniLight budget;
+## scale: 3D render scale; msaa: 0/2/4; glow: post glow allowed; detail: terrain detail texture;
+## water: wave detail; rim: rim light; motes: floating particles factor; fade_grass: metres.
+const PRESETS := [
+	{"lod": 2, "grass": 0.0, "flowers": 0.35, "shadow": 0, "shadow_dist": 0.0, "lights": 1, "scale": 0.75,
+		"msaa": 0, "glow": false, "detail": false, "water": 0.0, "rim": 0.0, "motes": 0.0, "fade_grass": 0.0,
+		"terrain_step": 1.0, "fire_cards": 2, "far": 70.0},
+	{"lod": 1, "grass": 0.45, "flowers": 0.7, "shadow": 1024, "shadow_dist": 28.0, "lights": 3, "scale": 0.85,
+		"msaa": 0, "glow": false, "detail": true, "water": 0.6, "rim": 0.0, "motes": 0.4, "fade_grass": 26.0,
+		"terrain_step": 0.75, "fire_cards": 3, "far": 90.0},
+	{"lod": 0, "grass": 1.0, "flowers": 1.0, "shadow": 2048, "shadow_dist": 40.0, "lights": 6, "scale": 1.0,
+		"msaa": 2, "glow": true, "detail": true, "water": 1.0, "rim": 0.15, "motes": 1.0, "fade_grass": 34.0,
+		"terrain_step": 0.5, "fire_cards": 4, "far": 120.0},
+	{"lod": 0, "grass": 1.7, "flowers": 1.5, "shadow": 4096, "shadow_dist": 55.0, "lights": 10, "scale": 1.0,
+		"msaa": 4, "glow": true, "detail": true, "water": 1.0, "rim": 0.25, "motes": 1.6, "fade_grass": 46.0,
+		"terrain_step": 0.4, "fire_cards": 5, "far": 160.0},
+]
+
+
+static func get_preset(level: int, mobile: bool = OS.has_feature("mobile")) -> Dictionary:
+	var p: Dictionary = (PRESETS[clampi(level, 0, 3)] as Dictionary).duplicate()
+	if mobile:
+		p.shadow = mini(p.shadow, 2048)
+		p.msaa = mini(p.msaa, 2)
+		p.lights = mini(p.lights, 8)
+	return p
+
+
+static func apply(view: Viewport, sun: DirectionalLight3D, level: int) -> Dictionary:
+	var p := get_preset(level)
+	if view:
+		view.scaling_3d_scale = p.scale
+		view.msaa_3d = {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X}[p.msaa]
+	if sun:
+		sun.shadow_enabled = p.shadow > 0
+		if p.shadow > 0:
+			RenderingServer.directional_shadow_atlas_set_size(p.shadow, true)
+			sun.directional_shadow_max_distance = p.shadow_dist
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if level < HIGH else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun.shadow_blur = 1.0 if level < ULTRA else 1.5
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][level])
+	return p

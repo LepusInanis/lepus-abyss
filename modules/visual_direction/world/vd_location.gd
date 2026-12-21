@@ -1,0 +1,843 @@
+class_name VDLocation
+extends Node3D
+## The prototype location: one composition shown in three art styles (A, B, C), day or night,
+## at four quality presets. Everything is procedural and deterministic.
+##
+##   var loc := VDLocation.new()
+##   add_child(loc)
+##   loc.configure(&"B", false, VDQuality.HIGH)     # style, night, preset (rebuilds what changed)
+##   loc.hero                                      # CLCharacter (character library)
+##
+## Layout (metres, +X east, +Z south towards the default camera): clearing with the hero and a
+## burning campfire at the centre, house (west), garden, small forge (north), lake with a fishing
+## dock and a rowing boat (east), an extinguished campfire on the shore, a standing stone, forest
+## around. One ordinary animal (deer) and one fantasy creature (dew slime).
+
+signal rebuilt
+
+const WATER_Y := -0.32
+const HALF := 36.0
+const LAKE_C := Vector2(13.0, -2.5)
+const LAKE_R := Vector2(8.2, 6.6)
+const HERO_POS := Vector3(0.9, 0.0, 2.3)
+## Buildings: kind -> [position xz, yaw degrees, pad radius]
+const PLACES := {
+	&"house": [Vector2(-8.6, -4.4), 0.0, 4.6],
+	&"garden": [Vector2(-8.4, 3.9), 0.0, 3.4],
+	&"forge": [Vector2(0.6, -8.6), 0.0, 3.2],
+	&"campfire": [Vector2(3.0, 0.4), 0.0, 1.9],
+	&"campfire_out": [Vector2(7.4, 6.4), 25.0, 1.6],
+	&"dock": [Vector2(4.4, -3.4), 0.0, 0.0],
+	&"boat": [Vector2(9.4, -1.6), 18.0, 0.0],
+}
+const PATHS := [
+	[Vector2(-7.0, -1.6), Vector2(-4.5, 0.2), Vector2(-1.0, 1.0), Vector2(1.6, 1.0)],
+	[Vector2(-1.2, 0.8), Vector2(-0.2, -3.0), Vector2(0.6, -6.6)],
+	[Vector2(3.8, 0.6), Vector2(4.6, -1.6), Vector2(5.0, -3.4)],
+	[Vector2(-5.2, -0.1), Vector2(-7.6, 1.6), Vector2(-8.0, 2.0)],
+]
+
+@export var style: StringName = &"A"
+@export var night := false
+@export var quality := VDQuality.HIGH
+
+var preset: Dictionary
+var sun: DirectionalLight3D
+var env: Environment
+var world_env: WorldEnvironment
+var hero: CLCharacter
+var deer: CLAnimal
+var slime: VDCreature
+var content: Node3D
+var stats := {}
+
+var _trees := []        ## [{mms: [MultiMesh], index, center: Vector3 (world), radius, fade}]
+var _fadeables := []    ## [{nodes: [MeshInstance3D], aabb: AABB, fade}]
+var _lights: Array[OmniLight3D] = []
+var _light_defs := []   ## [[pos, colour, energy, range, night_only, priority]]
+var _fires: Array[Node3D] = []
+var _ao := PackedFloat32Array()
+var _built_key := ""
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	if content == null:
+		configure(style, night, quality)
+
+
+## Applies a style / time / preset. Geometry is rebuilt only when the style or the preset's
+## geometry level changes; day / night only updates lights and materials.
+func configure(p_style: StringName, p_night: bool, p_quality: int) -> void:
+	style = p_style
+	night = p_night
+	quality = p_quality
+	preset = VDQuality.get_preset(quality)
+	_ensure_env()
+	var key := "%s|%d" % [style, quality]
+	if key != _built_key:
+		_build()
+		_built_key = key
+	_apply_light()
+	VDMaterials.configure(style, night, preset)
+	rebuilt.emit()
+
+
+# ------------------------------------------------------------------ terrain function
+
+static func _n(x: float, z: float, f: float) -> float:
+	return (sin(x * f + 1.3) * cos(z * f * 0.87 - 0.4) + 0.5 * sin((x + z) * f * 1.9 + 2.1) + 0.25 * cos((x - z) * f * 3.7)) / 1.75
+
+
+static func lake_u(x: float, z: float) -> float:
+	var d := Vector2((x - LAKE_C.x) / LAKE_R.x, (z - LAKE_C.y) / LAKE_R.y)
+	var a := atan2(d.y, d.x)
+	return d.length() * (1.0 + 0.08 * sin(a * 3.0 + 0.5) + 0.05 * sin(a * 5.0 - 1.0))
+
+
+static func path_dist(x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	var best := 99.0
+	for line in PATHS:
+		for i in (line as Array).size() - 1:
+			var a: Vector2 = line[i]
+			var b: Vector2 = line[i + 1]
+			var t := clampf((p - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+			best = minf(best, p.distance_to(a + (b - a) * t))
+	return best
+
+
+## Ground height at (x, z) in metres.
+static func height(x: float, z: float) -> float:
+	var land := 0.22 * _n(x, z, 0.16) + 0.1 * _n(x + 7.0, z - 3.0, 0.41)
+	land += 2.8 * smoothstep(11.0, 33.0, -z + 0.2 * x)
+	land += 1.4 * smoothstep(15.0, 34.0, -x)
+	land += 0.8 * smoothstep(14.0, 32.0, z)
+	# flat pads under buildings
+	var flat := 0.0
+	for k in PLACES:
+		var pl: Array = PLACES[k]
+		var r := float(pl[2])
+		if r <= 0.0:
+			continue
+		var d := Vector2(x, z).distance_to(pl[0])
+		flat = maxf(flat, 1.0 - smoothstep(r, r + 2.5, d))
+	var clear := 1.0 - smoothstep(9.0, 16.0, Vector2(x + 1.0, (z - 0.5) * 1.3).length())
+	land = lerpf(land, land * 0.35, clear)
+	land = lerpf(land, 0.05, flat)
+	land -= 0.05 * (1.0 - smoothstep(0.4, 0.95, path_dist(x, z)))
+	var u := lake_u(x, z)
+	if u < 1.45:
+		var bed := lerpf(-2.1, 0.02, smoothstep(0.0, 1.0, u * u))
+		land = lerpf(bed, land, smoothstep(0.95, 1.45, u))
+	return land
+
+
+func _splat(x: float, z: float, h: float, slope: float) -> Color:
+	var sh := VDStyle.shape(style)
+	var tn: float = sh.terrain_noise
+	var n1 := _n(x * 0.7, z * 0.7, 0.21) * 0.5 + 0.5
+	var n2 := _n(x * 2.3 + 11.0, z * 2.1, 0.45) * 0.5 + 0.5
+	var c := VDStyle.c(style, "grass").lerp(VDStyle.c(style, "grass2"), smoothstep(0.3, 0.8, n1))
+	c = c.lerp(VDStyle.c(style, "grass_dark"), smoothstep(0.55, 0.95, 1.0 - n1) * 0.55 * tn)
+	c = c.lerp(VDStyle.c(style, "grass_dry"), smoothstep(0.72, 0.95, n2) * 0.45 * tn)
+	# forest floor: darker grass with leaf litter
+	var forest := smoothstep(11.0, 17.0, Vector2(x + 1.0, (z - 0.5) * 1.3).length())
+	c = c.lerp(VDStyle.c(style, "grass_dark").lerp(VDStyle.c(style, "dirt"), 0.25 * tn), forest * 0.55)
+	# pads: packed earth around the forge and fires, trampled grass at the house and garden
+	for k in PLACES:
+		var pl: Array = PLACES[k]
+		var r := float(pl[2])
+		if r <= 0.0:
+			continue
+		var d := Vector2(x, z).distance_to(pl[0])
+		var amount := 0.85 if k in [&"forge", &"campfire", &"campfire_out"] else 0.35
+		var rr := r * (0.75 if k in [&"forge", &"campfire", &"campfire_out"] else 0.95)
+		c = c.lerp(VDStyle.c(style, "dirt"), (1.0 - smoothstep(rr * 0.6, rr + 0.4 * n2, d)) * amount)
+	var pd := path_dist(x, z)
+	var w := 0.62 + 0.22 * n2
+	c = c.lerp(VDStyle.c(style, "dirt"), 1.0 - smoothstep(w, w + 0.35, pd))
+	c = c.lerp(VDStyle.c(style, "path"), (1.0 - smoothstep(w * 0.45, w * 0.9, pd)) * 0.85)
+	var u := lake_u(x, z)
+	var sand := 1.0 - smoothstep(1.0, 1.2 + 0.08 * n2, u)
+	c = c.lerp(VDStyle.c(style, "sand"), sand)
+	if h < WATER_Y + 0.12:
+		c = VDStyle.c(style, "sand_wet").lerp(VDStyle.c(style, "lakebed"), smoothstep(WATER_Y, WATER_Y - 1.2, h))
+	c = c.lerp(VDStyle.c(style, "rock"), smoothstep(0.35, 0.6, slope) * 0.7)
+	return c
+
+
+# ------------------------------------------------------------------ build
+
+func _clear() -> void:
+	if content:
+		remove_child(content)
+		content.queue_free()
+	content = Node3D.new()
+	content.name = "Content"
+	add_child(content)
+	_trees.clear()
+	_fadeables.clear()
+	_lights.clear()
+	_light_defs.clear()
+	_fires.clear()
+
+
+func _build() -> void:
+	var t0 := Time.get_ticks_msec()
+	_clear()
+	_rng.seed = 20260421
+	var tree_list := _place_trees()
+	_stamp_ao(tree_list)
+	_build_terrain()
+	_build_water()
+	_build_trees(tree_list)
+	_build_scatter()
+	_build_buildings()
+	_build_actors()
+	_build_effects()
+	stats.build_ms = Time.get_ticks_msec() - t0
+	stats.trees = tree_list.size()
+
+
+func _build_terrain() -> void:
+	var step: float = preset.terrain_step
+	var n := int(HALF * 2.0 / step)
+	var b := VDMesh.new(1)
+	var hs := PackedFloat32Array()
+	hs.resize((n + 1) * (n + 1))
+	for j in n + 1:
+		for i in n + 1:
+			hs[j * (n + 1) + i] = height(-HALF + i * step, -HALF + j * step)
+	for j in n + 1:
+		for i in n + 1:
+			var x := -HALF + i * step
+			var z := -HALF + j * step
+			var h := hs[j * (n + 1) + i]
+			var hx := hs[j * (n + 1) + mini(i + 1, n)] - hs[j * (n + 1) + maxi(i - 1, 0)]
+			var hz := hs[mini(j + 1, n) * (n + 1) + i] - hs[maxi(j - 1, 0) * (n + 1) + i]
+			var nrm := Vector3(-hx, 2.0 * step, -hz).normalized()
+			var c := _splat(x, z, h, 1.0 - nrm.y + absf(hx + hz) * 0.0)
+			c.a = _ao_at(x, z)
+			b.pos.append(Vector3(x, h, z))
+			b.nrm.append(nrm)
+			b.col.append(c)
+			b.uv.append(Vector2.ZERO)
+	for j in n:
+		for i in n:
+			var a := j * (n + 1) + i
+			b.tri(a, a + 1, a + n + 1)
+			b.tri(a + 1, a + n + 2, a + n + 1)
+	var mi := MeshInstance3D.new()
+	mi.name = "Terrain"
+	mi.mesh = b.commit(null, VDMaterials.get_set(style).terrain)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	content.add_child(mi)
+	stats.terrain_tris = b.tri_count()
+
+
+func _build_water() -> void:
+	var step := 0.6 if preset.water > 0.0 else 1.2
+	var x0 := LAKE_C.x - LAKE_R.x * 1.35
+	var z0 := LAKE_C.y - LAKE_R.y * 1.35
+	var nx := int(LAKE_R.x * 2.7 / step)
+	var nz := int(LAKE_R.y * 2.7 / step)
+	var b := VDMesh.new(2)
+	var ids := {}
+	for j in nz + 1:
+		for i in nx + 1:
+			var x := x0 + i * step
+			var z := z0 + j * step
+			var h := height(x, z)
+			var d := WATER_Y - h
+			if d < -0.35:
+				continue
+			ids[Vector2i(i, j)] = b.vcount()
+			b.pos.append(Vector3(x, WATER_Y, z))
+			b.nrm.append(Vector3.UP)
+			b.col.append(Color.WHITE)
+			b.uv.append(Vector2(clampf(d / 1.6, 0.0, 1.0), maxf(d, 0.0) * 2.2))
+	for j in nz:
+		for i in nx:
+			var k := [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i, j + 1), Vector2i(i + 1, j + 1)]
+			if ids.has(k[0]) and ids.has(k[1]) and ids.has(k[2]) and ids.has(k[3]):
+				b.tri(ids[k[0]], ids[k[1]], ids[k[2]])
+				b.tri(ids[k[1]], ids[k[3]], ids[k[2]])
+	var mi := MeshInstance3D.new()
+	mi.name = "Lake"
+	mi.mesh = b.commit(null, VDMaterials.get_set(style).water)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	content.add_child(mi)
+
+
+# ------------------------------------------------------------------ trees
+
+func _tree_ok(p: Vector2) -> bool:
+	if Vector2(p.x + 1.0, (p.y - 0.5) * 1.3).length() < 12.0 + 2.0 * _n(p.x, p.y, 0.3):
+		return false
+	if lake_u(p.x, p.y) < 1.3:
+		return false
+	for k in PLACES:
+		var pl: Array = PLACES[k]
+		if p.distance_to(pl[0]) < float(pl[2]) + (2.2 if k != &"dock" else 4.0):
+			return false
+	if p.y > 5.0 and p.y < 16.0 and absf(p.x - 1.0) < 9.0:
+		return false
+	return absf(p.x) < HALF - 1.0 and absf(p.y) < HALF - 1.0
+
+
+func _place_trees() -> Array:
+	var r := RandomNumberGenerator.new()
+	r.seed = 777
+	var pts: Array[Vector2] = []
+	var cell := 3.6
+	var grid := {}
+	var tries := 2400
+	for i in tries:
+		var p := Vector2(r.randf_range(-HALF + 1.0, HALF - 1.0), r.randf_range(-HALF + 1.0, HALF - 1.0))
+		if not _tree_ok(p):
+			continue
+		var gk := Vector2i(floori(p.x / cell), floori(p.y / cell))
+		var ok := true
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				for q: Vector2 in grid.get(gk + Vector2i(dx, dz), []):
+					if q.distance_to(p) < cell * (0.85 + 0.25 * (_n(p.x, p.y, 0.5) * 0.5 + 0.5)):
+						ok = false
+		if not ok:
+			continue
+		pts.append(p)
+		if not grid.has(gk):
+			grid[gk] = []
+		grid[gk].append(p)
+	# hand-placed trees that frame the clearing (one in the foreground for the see-through fade)
+	pts.append(Vector2(-1.5, 17.5))
+	var out := []
+	for p in pts:
+		var u := lake_u(p.x, p.y)
+		var roll := r.randf()
+		var kind := &"oak"
+		if p.y < -13.0 or p.x < -22.0:
+			kind = &"pine" if roll < 0.62 else (&"oak" if roll < 0.88 else &"birch")
+		elif u < 1.9:
+			kind = &"birch" if roll < 0.55 else &"oak"
+		else:
+			kind = &"oak" if roll < 0.62 else (&"birch" if roll < 0.82 else &"pine")
+		out.append({"kind": kind, "variant": r.randi() % 4, "pos": Vector3(p.x, height(p.x, p.y) - 0.05, p.y),
+			"yaw": r.randf() * TAU, "scale": r.randf_range(0.85, 1.15), "tint": r.randf_range(-1.0, 1.0)})
+	return out
+
+
+func _stamp_ao(trees: Array) -> void:
+	var n := int(HALF * 2.0)
+	_ao.resize((n + 1) * (n + 1))
+	_ao.fill(1.0)
+	for t in trees:
+		var p: Vector3 = t.pos
+		var rad := 2.6 * float(t.scale)
+		for dz in range(-3, 4):
+			for dx in range(-3, 4):
+				var i := int(p.x + HALF) + dx
+				var j := int(p.z + HALF) + dz
+				if i < 0 or j < 0 or i > n or j > n:
+					continue
+				var d := Vector2(i - HALF - p.x, j - HALF - p.z).length()
+				var k := j * (n + 1) + i
+				_ao[k] = minf(_ao[k], lerpf(0.62, 1.0, smoothstep(0.4, rad, d)))
+	for k in PLACES:
+		var pl: Array = PLACES[k]
+		if k in [&"house", &"forge"]:
+			var c: Vector2 = pl[0]
+			for dz in range(-5, 6):
+				for dx in range(-5, 6):
+					var i := int(c.x + HALF) + dx
+					var j := int(c.y + HALF) + dz
+					var d := Vector2(dx, dz).length()
+					var idx := j * (n + 1) + i
+					if idx >= 0 and idx < _ao.size():
+						_ao[idx] = minf(_ao[idx], lerpf(0.75, 1.0, smoothstep(2.5, 4.5, d)))
+
+
+func _ao_at(x: float, z: float) -> float:
+	var n := int(HALF * 2.0)
+	var fx := clampf(x + HALF, 0.0, n - 0.001)
+	var fz := clampf(z + HALF, 0.0, n - 0.001)
+	var i := int(fx)
+	var j := int(fz)
+	var tx := fx - i
+	var tz := fz - j
+	var a := lerpf(_ao[j * (n + 1) + i], _ao[j * (n + 1) + i + 1], tx)
+	var b := lerpf(_ao[(j + 1) * (n + 1) + i], _ao[(j + 1) * (n + 1) + i + 1], tx)
+	return lerpf(a, b, tz)
+
+
+## Trees are grouped by kind / variant and by 12 m chunks (frustum culling per chunk); each chunk
+## has a fine and a coarse MultiMesh switched by visibility range (distance to the camera).
+const TREE_CHUNK := 12.0
+const TREE_LOD_SWITCH := 38.0
+
+
+func _build_trees(trees: Array) -> void:
+	var groups := {}
+	for t in trees:
+		var p: Vector3 = t.pos
+		var ck := Vector2i(floori(p.x / TREE_CHUNK), floori(p.z / TREE_CHUNK))
+		var key := "%s|%d|%d|%d" % [t.kind, t.variant, ck.x, ck.y]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(t)
+	var lod0: int = preset.lod
+	var lod1: int = mini(lod0 + 1, 2)
+	for key: String in groups:
+		var list: Array = groups[key]
+		var kind := StringName(key.get_slice("|", 0))
+		var variant := int(key.get_slice("|", 1))
+		var center := Vector3((int(key.get_slice("|", 2)) + 0.5) * TREE_CHUNK, 0.0, (int(key.get_slice("|", 3)) + 0.5) * TREE_CHUNK)
+		var cano: Array = VDNature.canopy(kind, variant)
+		var mms := []
+		for li in (2 if lod1 != lod0 else 1):
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.use_custom_data = true
+			mm.mesh = VDNature.get_mesh(kind, style, variant, lod0 if li == 0 else lod1)
+			mm.instance_count = list.size()
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Trees_%s_L%d" % [key.replace("|", "_"), li]
+			mmi.multimesh = mm
+			mmi.position = center
+			if lod1 != lod0:
+				mmi.visibility_range_begin = 0.0 if li == 0 else TREE_LOD_SWITCH
+				mmi.visibility_range_end = TREE_LOD_SWITCH if li == 0 else 0.0
+			content.add_child(mmi)
+			mms.append(mm)
+		for i in list.size():
+			var t: Dictionary = list[i]
+			var s: float = t.scale
+			var xf := Transform3D(Basis(Vector3.UP, t.yaw).scaled(Vector3.ONE * s), t.pos)
+			var tint: float = t.tint
+			var col := Color(1.0 + 0.05 * tint, 1.0 + 0.03 * tint, 1.0 - 0.04 * tint)
+			for mm: MultiMesh in mms:
+				mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - center))
+				mm.set_instance_color(i, col)
+				mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
+			_trees.append({"mms": mms, "index": i, "center": xf * (cano[0] as Vector3), "radius": float(cano[1]) * s, "fade": 0.0})
+
+
+# ------------------------------------------------------------------ scatter
+
+func _mm(kind: StringName, variant: int, xfs: Array, mat_custom := false, shadow := true) -> void:
+	if xfs.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = mat_custom
+	mm.mesh = VDNature.get_mesh(kind, style, variant, mini(preset.lod, 1))
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		var e: Array = xfs[i]
+		mm.set_instance_transform(i, e[0])
+		if mat_custom:
+			mm.set_instance_color(i, e[1])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "MM_%s_%d" % [kind, variant]
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	content.add_child(mmi)
+
+
+func _ground_xf(x: float, z: float, yaw: float, s: float, sink := 0.0) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Vector3(x, height(x, z) - sink, z))
+
+
+func _grass_ok(x: float, z: float) -> float:
+	if lake_u(x, z) < 1.12:
+		return 0.0
+	var pd := path_dist(x, z)
+	if pd < 0.75:
+		return 0.0
+	for k in PLACES:
+		var pl: Array = PLACES[k]
+		var d := Vector2(x, z).distance_to(pl[0])
+		var r := float(pl[2])
+		if k == &"dock" and absf(z + 3.4) < 1.2 and x > 4.0 and x < 10.5:
+			return 0.0
+		if r > 0.0 and d < r * (1.05 if k != &"garden" else 1.25):
+			return 0.0
+	return 1.0 - 0.6 * smoothstep(13.0, 20.0, Vector2(x + 1.0, (z - 0.5) * 1.3).length())
+
+
+func _build_scatter() -> void:
+	var sh := VDStyle.shape(style)
+	var r := RandomNumberGenerator.new()
+	r.seed = 4321
+	# grass: jittered grid in chunks of 12 m around the clearing
+	var density: float = float(sh.grass) * float(preset.grass) * 2.2
+	var grass_count := 0
+	if density > 0.01:
+		var spacing := 1.0 / sqrt(density)
+		var chunk := 12.0
+		var chunks := {}
+		var x := -26.0
+		while x < 26.0:
+			var z := -24.0
+			while z < 24.0:
+				var px := x + r.randf_range(0.0, spacing)
+				var pz := z + r.randf_range(0.0, spacing)
+				var ok := _grass_ok(px, pz)
+				if ok > 0.0 and r.randf() < ok and Vector2(px, pz).length() < 27.0:
+					var ck := Vector2i(floori(px / chunk), floori(pz / chunk))
+					if not chunks.has(ck):
+						chunks[ck] = [[], [], []]
+					var v := r.randi() % 3
+					var dry := smoothstep(0.7, 0.95, _n(px * 2.3 + 11.0, pz * 2.1, 0.45) * 0.5 + 0.5)
+					var tint := Color(1.0 + r.randf_range(-0.08, 0.08) + dry * 0.1, 1.0 + r.randf_range(-0.08, 0.08), 1.0 - dry * 0.1)
+					chunks[ck][v].append([_ground_xf(px, pz, r.randf() * TAU, r.randf_range(0.8, 1.3) * (1.25 if VDStyle.shape(style).grass > 1.2 else 1.0), 0.02), tint])
+					grass_count += 1
+				z += spacing
+			x += spacing
+		for ck in chunks:
+			for v in 3:
+				_mm(&"grass", v, chunks[ck][v], true, false)
+	stats.grass = grass_count
+	# flowers in patches
+	var flowers := [[], [], []]
+	var patches := int(14 * float(sh.flowers) * float(preset.flowers))
+	for i in patches:
+		var c := Vector2(r.randf_range(-16, 16), r.randf_range(-11, 14))
+		if _grass_ok(c.x, c.y) <= 0.0:
+			continue
+		var v := r.randi() % 3
+		for k in 6:
+			var p := c + Vector2(r.randf_range(-1.2, 1.2), r.randf_range(-1.2, 1.2))
+			if _grass_ok(p.x, p.y) > 0.0:
+				flowers[v].append([_ground_xf(p.x, p.y, r.randf() * TAU, r.randf_range(0.9, 1.3)), Color.WHITE])
+	for v in 3:
+		_mm(&"flowers", v, flowers[v], true, false)
+	# rocks, bushes, mushrooms, reeds
+	var rocks := [[], [], []]
+	var spots := [Vector2(-4.5, -2.2), Vector2(-3.8, -2.9), Vector2(6.0, 3.6), Vector2(-12.5, 0.5), Vector2(3.2, -11.5),
+		Vector2(-10.6, 7.6), Vector2(15.0, 6.4), Vector2(4.5, 8.6), Vector2(-6.0, 10.5), Vector2(10.2, -9.8),
+		Vector2(-2.0, -10.6), Vector2(18.0, -8.0), Vector2(7.0, -6.0), Vector2(-16.0, -6.5)]
+	for i in spots.size():
+		var p: Vector2 = spots[i]
+		rocks[i % 3].append([_ground_xf(p.x, p.y, r.randf() * TAU, r.randf_range(0.7, 1.4), 0.05)])
+	for v in 3:
+		_mm(&"rock", v, rocks[v])
+	var bushes := [[], [], []]
+	var bspots := [Vector2(-12.8, -1.5), Vector2(-13.5, 2.3), Vector2(-5.2, -8.0), Vector2(6.4, -9.5), Vector2(-11.2, 9.0),
+		Vector2(1.5, 10.3), Vector2(9.0, 9.5), Vector2(-4.5, 11.0), Vector2(4.2, -12.6), Vector2(-14.0, -8.0),
+		Vector2(17.5, 4.0), Vector2(20.0, -6.0), Vector2(-1.5, -13.0), Vector2(11.5, 11.0)]
+	for i in bspots.size():
+		var p: Vector2 = bspots[i]
+		bushes[i % 3].append([_ground_xf(p.x, p.y, r.randf() * TAU, r.randf_range(0.9, 1.4), 0.1)])
+	for v in 3:
+		_mm(&"bush", v, bushes[v])
+	var shrooms := []
+	for p in [Vector2(-13.6, -2.4), Vector2(-5.6, 8.6), Vector2(5.4, -10.4), Vector2(14.8, 7.4), Vector2(-3.6, -11.6)]:
+		shrooms.append([_ground_xf(p.x, p.y, r.randf() * TAU, r.randf_range(1.0, 1.4))])
+	_mm(&"mushrooms", 0, shrooms)
+	var reeds := []
+	for i in 16:
+		var a := r.randf_range(-2.4, 2.6)
+		var u := r.randf_range(0.97, 1.08)
+		var p := LAKE_C + Vector2(cos(a) * LAKE_R.x, sin(a) * LAKE_R.y) * u
+		if absf(p.y + 3.4) < 1.6 and p.x < 10.0:
+			continue
+		reeds.append([_ground_xf(p.x, p.y, r.randf() * TAU, r.randf_range(0.8, 1.2), 0.05)])
+	_mm(&"reeds", 0, reeds, false, false)
+	# single large pieces
+	for e in [[&"boulder", 0, Vector2(-13.4, 6.6), 20.0], [&"boulder", 1, Vector2(11.6, 9.4), 80.0], [&"boulder", 2, Vector2(-3.4, -13.0), 140.0],
+			[&"boulder", 0, Vector2(16.4, -10.5), 200.0], [&"stump", 0, Vector2(-4.6, -8.2), 0.0], [&"stump", 1, Vector2(5.6, -9.2), 60.0],
+			[&"log", 0, Vector2(-14.2, -2.0), 70.0], [&"menhir", 0, Vector2(-4.6, 8.6), 15.0]]:
+		var p: Vector2 = e[2]
+		var mi := MeshInstance3D.new()
+		mi.mesh = VDNature.get_mesh(e[0], style, e[1], mini(preset.lod, 1))
+		mi.transform = _ground_xf(p.x, p.y, deg_to_rad(e[3]), 1.0, 0.08)
+		mi.name = String(e[0])
+		content.add_child(mi)
+	if VDStyle.shape(style).abyss:
+		for e in [[Vector2(-3.4, 9.6), 0], [Vector2(-5.8, 7.9), 1], [Vector2(17.6, -4.6), 2], [Vector2(12.2, 8.6), 0]]:
+			var p: Vector2 = e[0]
+			var mi := MeshInstance3D.new()
+			mi.mesh = VDNature.get_mesh(&"crystals", style, e[1], 0)
+			mi.transform = _ground_xf(p.x, p.y, float(e[1]), 1.0, 0.05)
+			content.add_child(mi)
+		_light_defs.append([Vector3(-4.6, height(-4.6, 8.6) + 1.6, 9.4), VDStyle.c(style, "abyss_glow"), 1.2, 5.0, false, 2])
+
+
+# ------------------------------------------------------------------ buildings, actors, effects
+
+func _build_buildings() -> void:
+	for kind: StringName in PLACES:
+		var pl: Array = PLACES[kind]
+		var p: Vector2 = pl[0]
+		var y := height(p.x, p.y)
+		if kind == &"dock":
+			y = WATER_Y + 0.12
+		elif kind == &"boat":
+			y = WATER_Y - 0.28
+		var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(pl[1])), Vector3(p.x, y, p.y))
+		var parts := VDBuildings.get_parts(kind, style, preset.lod)
+		var ms := VDBuildings.meshes(parts, style)
+		var nodes := []
+		var body := MeshInstance3D.new()
+		body.name = String(kind)
+		body.mesh = ms.mesh
+		body.transform = xf
+		content.add_child(body)
+		nodes.append(body)
+		if ms.roof:
+			var roof := MeshInstance3D.new()
+			roof.name = String(kind) + "_roof"
+			roof.mesh = ms.roof
+			roof.transform = xf
+			content.add_child(roof)
+			nodes.append(roof)
+		if kind in [&"house", &"forge"]:
+			var aabb: AABB = xf * (ms.mesh as ArrayMesh).get_aabb()
+			if ms.roof:
+				aabb = aabb.merge(xf * (ms.roof as ArrayMesh).get_aabb())
+			_fadeables.append({"nodes": nodes, "aabb": aabb, "fade": 0.0})
+		for l in parts.lights:
+			var prio := 0 if l[1] == "ember" else (1 if not l[4] else 3)
+			_light_defs.append([xf * (l[0] as Vector3), VDStyle.c(style, l[1]), l[2], l[3], l[4], prio])
+		for f in parts.fires:
+			_add_fire(xf * (f[0] as Vector3), float(f[1]))
+		if float(preset.motes) >= 1.0:
+			for s in parts.smoke:
+				_add_smoke(xf * (s as Vector3), kind == &"campfire_out")
+
+
+func _add_fire(at: Vector3, s: float) -> void:
+	var root := Node3D.new()
+	root.name = "Fire"
+	root.position = at
+	content.add_child(root)
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.62, 0.95)
+	qm.center_offset = Vector3(0, 0.47, 0)
+	qm.material = VDMaterials.get_set(style).fire
+	var n: int = preset.fire_cards
+	for i in n:
+		var mi := MeshInstance3D.new()
+		mi.mesh = qm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var a := TAU * i / n
+		var k := 1.0 if i == 0 else 0.62
+		mi.position = Vector3(cos(a), 0, sin(a)) * (0.0 if i == 0 else 0.14 * s)
+		mi.scale = Vector3.ONE * s * k
+		mi.set_instance_shader_parameter(&"flame", 1.0 if i == 0 else 0.7)
+		root.add_child(mi)
+	_fires.append(root)
+
+
+func _add_smoke(at: Vector3, thin: bool) -> void:
+	var p := CPUParticles3D.new()
+	p.name = "Smoke"
+	p.position = at
+	p.amount = 6 if thin else 10
+	p.lifetime = 4.0
+	p.preprocess = 4.0
+	p.direction = Vector3(0.2, 1, 0)
+	p.spread = 12.0
+	p.initial_velocity_min = 0.35
+	p.initial_velocity_max = 0.55
+	p.gravity = Vector3(0.12, 0.05, 0.0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 0.8
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.4))
+	curve.add_point(Vector2(1, 1.6))
+	p.scale_amount_curve = curve
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.85, 0.85, 0.88, 0.0))
+	grad.set_color(1, Color(0.85, 0.85, 0.88, 0.0))
+	grad.add_point(0.2, Color(0.82, 0.82, 0.85, 0.28 if not thin else 0.16))
+	p.color_ramp = grad
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.8, 0.8)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var img := Image.create(32, 32, false, Image.FORMAT_LA8)
+	for y in 32:
+		for x in 32:
+			var d := Vector2(x - 15.5, y - 15.5).length() / 16.0
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - d, 0.0, 1.0) ** 1.6))
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	qm.material = mat
+	p.mesh = qm
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	content.add_child(p)
+
+
+func _build_actors() -> void:
+	hero = CharacterLibrary.create_character(&"traveler")
+	hero.name = "Hero"
+	content.add_child(hero)
+	hero.position = Vector3(HERO_POS.x, height(HERO_POS.x, HERO_POS.z), HERO_POS.z)
+	hero.rotation.y = deg_to_rad(-20.0)
+	hero.equip(&"axe", 2)
+	deer = CharacterLibrary.create_animal(&"deer", 1)
+	content.add_child(deer)
+	deer.position = Vector3(9.8, height(9.8, 6.6), 6.6)
+	deer.rotation.y = deg_to_rad(-120.0)
+	deer.play_state(&"eat")
+	slime = VDCreatures.create(&"slime", style) as VDCreature
+	content.add_child(slime)
+	slime.position = Vector3(-3.6, height(-3.6, 5.6), 5.6)
+	slime.rotation.y = deg_to_rad(30.0)
+
+
+func _build_effects() -> void:
+	var count := int(float(VDStyle.shape(style).motes) * float(preset.motes))
+	if count <= 0:
+		return
+	var p := CPUParticles3D.new()
+	p.name = "AbyssMotes"
+	p.position = Vector3(-4.6, height(-4.6, 8.6) + 1.2, 8.6)
+	p.amount = count
+	p.lifetime = 6.0
+	p.preprocess = 6.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 5.0
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 0.05
+	p.initial_velocity_max = 0.2
+	p.gravity = Vector3(0, 0.03, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.035
+	sm.height = 0.07
+	sm.radial_segments = 4
+	sm.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = VDStyle.c(style, "abyss_glow")
+	mat.emission_enabled = true
+	mat.emission = VDStyle.c(style, "abyss_glow")
+	mat.emission_energy_multiplier = 2.0
+	sm.material = mat
+	p.mesh = sm
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	content.add_child(p)
+
+
+# ------------------------------------------------------------------ light and environment
+
+func _ensure_env() -> void:
+	if sun == null:
+		sun = DirectionalLight3D.new()
+		sun.name = "Sun"
+		add_child(sun)
+	if world_env == null:
+		env = Environment.new()
+		world_env = WorldEnvironment.new()
+		world_env.environment = env
+		add_child(world_env)
+
+
+func _apply_light() -> void:
+	var l := VDStyle.light(style, night)
+	sun.light_color = Color.html(l.sun)
+	sun.light_energy = l.sun_energy
+	var ang: Vector2 = l.sun_angle
+	sun.rotation_degrees = Vector3(ang.x, ang.y, 0)
+	sun.shadow_opacity = l.shadow_opacity
+	VDQuality.apply(get_viewport(), sun, quality)
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.html(l.bg)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.html(l.ambient)
+	env.ambient_light_energy = l.ambient_energy
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = l.exposure
+	env.tonemap_white = 6.0
+	var fog_d: float = l.fog_density
+	env.fog_enabled = fog_d > 0.0 and quality >= VDQuality.MEDIUM
+	env.fog_light_color = Color.html(l.fog)
+	env.fog_density = fog_d
+	env.fog_sky_affect = 0.0
+	var glow: float = l.glow
+	env.glow_enabled = preset.glow and glow > 0.0
+	env.glow_intensity = glow
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	_apply_lights()
+
+
+func _apply_lights() -> void:
+	for l in _lights:
+		l.queue_free()
+	_lights.clear()
+	var defs := _light_defs.filter(func(d: Array) -> bool: return night or not d[4])
+	defs.sort_custom(func(a: Array, b: Array) -> bool: return int(a[5]) < int(b[5]))
+	var budget: int = preset.lights
+	for d in defs:
+		if _lights.size() >= budget:
+			break
+		var o := OmniLight3D.new()
+		o.position = d[0]
+		o.light_color = d[1]
+		o.light_energy = float(d[2]) * (1.6 if night else 0.8)
+		o.omni_range = float(d[3]) * (1.3 if night else 0.8)
+		o.omni_attenuation = 1.4
+		o.shadow_enabled = false
+		content.add_child(o)
+		_lights.append(o)
+	stats.lights = _lights.size()
+
+
+# ------------------------------------------------------------------ see-through fade
+
+func _process(delta: float) -> void:
+	if hero == null or not is_inside_tree():
+		return
+	VDMaterials.set_push(style, hero.global_position)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var a := cam.global_position
+	var b := hero.global_position + Vector3(0, 0.9, 0)
+	var k := clampf(delta * 6.0, 0.0, 1.0)
+	for t in _trees:
+		var c: Vector3 = t.center
+		var target := 0.0
+		var seg := b - a
+		var u := clampf((c - a).dot(seg) / seg.length_squared(), 0.0, 1.0)
+		if u < 0.97 and (a + seg * u).distance_to(c) < float(t.radius) * 0.95:
+			target = 0.72
+		var f: float = t.fade
+		if absf(f - target) > 0.005:
+			f = lerpf(f, target, k)
+			if absf(f - target) < 0.01:
+				f = target
+			t.fade = f
+			for mm: MultiMesh in t.mms:
+				mm.set_instance_custom_data(t.index, Color(f, 0, 0, 0))
+	for fd in _fadeables:
+		var box: AABB = fd.aabb
+		var inside := box.has_point(hero.global_position + Vector3(0, 0.2, 0))
+		var hit: bool = box.grow(0.2).intersects_segment(a, b) != null
+		var target := 0.7 if hit and not inside else 0.0
+		var f: float = fd.fade
+		if absf(f - target) > 0.005:
+			f = lerpf(f, target, k)
+			fd.fade = f
+			for n: MeshInstance3D in fd.nodes:
+				n.set_instance_shader_parameter(&"vd_fade", f)
+
+
+## Counts for the diagnostics overlay.
+func describe() -> Dictionary:
+	var d := stats.duplicate()
+	d.style = style
+	d.night = night
+	d.preset = VDQuality.NAMES[quality]
+	d.lights = _lights.size()
+	return d
