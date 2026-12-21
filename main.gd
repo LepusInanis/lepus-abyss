@@ -115,7 +115,21 @@ func resume() -> void:
 	toast_time = 0
 	prompt()
 
+func observable(id: int) -> bool:
+	if not scene.wildlife.actors.has(id):
+		return false
+	var actor := scene.wildlife.actors[id]
+	var a := game.ecology.animals[id]
+	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>4:
+		return false
+	return scene.camera.is_position_in_frustum(actor.global_position+Vector3.UP*0.3) and game.encounter.clear_path(game.ecology,game.site,game.position,a.pos)
+
 func refresh_hud() -> void:
+	if screen=="play" and not game.guide.explaining:
+		for id: int in scene.wildlife.actors:
+			var kind := game.ecology.animals[id].kind
+			if kind not in game.observed and observable(id):
+				game.observed.append(kind)
 	ui.refresh(game)
 	ui.pickup_label.hide()
 	if ui.nearest_action=="loot":
@@ -735,8 +749,11 @@ func mark_destination() -> void:
 			if d<best:
 				point = a.pos
 				best = d
-		if step=="animal" and best<=4:
-			learn("animal")
+		if step=="animal" and best<=4 and not game.guide.explaining and not game.observed.is_empty():
+			for id: int in scene.wildlife.actors:
+				if observable(id):
+					learn("animal")
+					return
 			return
 	elif step in ["seed","sow","water","harvest"]:
 		for plot in game.garden.plots:

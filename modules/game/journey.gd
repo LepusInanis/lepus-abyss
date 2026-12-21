@@ -2,6 +2,7 @@ extends RefCounted
 
 const Mastery := preload("res://modules/game/mastery.gd")
 var guide := preload("res://modules/game/guide.gd").new()
+var observed: Array[String] = []
 var skills := Mastery.new()
 const Angling := preload("res://modules/game/angling.gd")
 var line := Angling.new()

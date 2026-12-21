@@ -1,4 +1,17 @@
-# Передача 0.4.2-dev · World & Visual Rework
+# Передача 0.4.2-dev.2 · TASK-012
+
+PR №10, codex/world-rework-0.4.2. Сверить git status и git log -1.
+Игровые коммиты 34dc72b, 8b7248b, 2c05b81, 60ffc74, 07a878e.
+В 012G изменены main.gd, game/journey, game/encyclopedia, core/save_slot,
+tests/mobile и версия в project.godot, export_presets.cfg, scripts/export-android.sh.
+Слот 6 читает 1–5. Наземные животные и птицы в журнале появляются после
+наблюдения в пределах четырёх метров, видимости камеры и свободной линии.
+Полный бестиарий и физические сумки пока в проекте PR №12.
+Регрессия scripts/test.sh пройдена. Подробности в [TESTING](../TESTING.md).
+Следующий шаг — подтвердить файл Actions, затем пройти сценарии на Pixel.
+Не снимать ограничение Ultra. Ветка Claude и main не затрагиваются.
+
+# Архив 0.4.2-dev · World & Visual Rework
 
 - Ветка codex/world-rework-0.4.2 от 898557d (PR №9). Проверенный код APK — 041644d,
   сборка с versionCode 6. Ветка доставки codex/android-artifacts на c6438c7.

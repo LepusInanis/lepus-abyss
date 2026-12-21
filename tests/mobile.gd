@@ -62,7 +62,13 @@ func run() -> void:
 	tap("filter")
 	check(ui.category==3 and ui.list.get_child_count()==3,"equipment")
 	tap("help")
-	check(app.screen=="help" and ui.library.entries.size()>90,"open library")
+	check(app.screen=="help" and ui.library.entries.has("observe") and ui.library.entries.has("combat"),"open library")
+	var fresh := Main.Journey.new("Без наблюдений")
+	var notes := ui.Encyclopedia.new(fresh)
+	check(not notes.entries.has("animal/wolf"),"no complete animal gallery")
+	fresh.observed.append("wolf")
+	var restored := Main.SaveSlot.new().decode_text(Main.SaveSlot.serialize(fresh))
+	check(restored!=null and ui.Encyclopedia.new(restored).entries.has("animal/wolf"),"persist observation")
 	if app.screen=="help":
 		var valid := true
 		for key: String in ui.library.entries:
