@@ -1,0 +1,5 @@
+{
+  "lepus": {"girth": 1.03, "jaw": 1.06, "ear_length": 0.76, "pigment": 35, "iris": 4, "tail_width": 1.15},
+  "human": {"girth": 0.96, "jaw": 1.08, "hair": 1.17, "pigment": 17, "iris": 63, "hair_color": 10},
+  "draconid": {"girth": 1.06, "jaw": 1.08, "horn_sweep": 1.38, "pigment": 36, "iris": 52, "tail_width": 1.2}
+}

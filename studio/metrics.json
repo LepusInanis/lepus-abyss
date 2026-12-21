@@ -142,7 +142,7 @@
   ],
   "deer": [
     {
-      "triangles": 4428,
+      "triangles": 4972,
       "bones": 22,
       "meshes": 1,
       "clips": [
@@ -153,10 +153,10 @@
         "run",
         "walk"
       ],
-      "bytes": 693236
+      "bytes": 720004
     },
     {
-      "triangles": 2390,
+      "triangles": 2684,
       "bones": 22,
       "meshes": 1,
       "clips": [
@@ -167,10 +167,10 @@
         "run",
         "walk"
       ],
-      "bytes": 593544
+      "bytes": 607112
     },
     {
-      "triangles": 1238,
+      "triangles": 1392,
       "bones": 22,
       "meshes": 1,
       "clips": [
@@ -181,7 +181,7 @@
         "run",
         "walk"
       ],
-      "bytes": 542064
+      "bytes": 550268
     }
   ],
   "sentinel": [

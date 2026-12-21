@@ -34,3 +34,33 @@ static func mount_spear(model: Node3D, weapon: Node3D) -> BoneAttachment3D:
 	weapon.transform = Transform3D(Basis(Quaternion(Vector3.UP, offset.normalized())), Vector3.ZERO)
 	model.find_child("Spear", true, false).hide()
 	return attachment
+
+## Optional Arms.provider method, other IDs fall back to the host.
+static func create_weapon(id: StringName) -> Node3D:
+	if id != &"spear":
+		return null
+	var packed := load("res://studio/glb/spear.glb") as PackedScene
+	return packed.instantiate() as Node3D
+
+## TASK-013 creation.view / gear.view. The host resolves gear, body and
+## appearance to an approved visual preset. Never infer slots or mutate saves.
+static func from_view(view: Dictionary, lod: int, resolve_visual: Callable) -> Node3D:
+	var race := str(view.get("race_id", ""))
+	if race not in ["lepus", "human", "draconid"] or not resolve_visual.is_valid():
+		return null
+	for field in ["body", "appearance", "gear", "clip_id", "phase"]:
+		if not view.has(field):
+			return null
+	var preset: Dictionary = resolve_visual.call(race, view.body, view.appearance, view.gear)
+	if preset.get("asset") != "traveler_spear_satchel":
+		return null
+	var model := instance(race, lod, float(preset.get("height", 1.0)))
+	if not model:
+		return null
+	var player := model.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	if not player.has_animation(view.clip_id):
+		model.free()
+		return null
+	player.play(view.clip_id)
+	player.seek(clampf(float(view.phase), 0.0, 1.0) * player.current_animation_length, true)
+	return model

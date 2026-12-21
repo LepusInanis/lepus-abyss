@@ -1,0 +1,22 @@
+{
+  "revision": 1,
+  "units": "m",
+  "front": "+Z",
+  "up": "+Y",
+  "race_def": [
+    {"id":"lepus","revision":1,"profile":"traveler","height":[0.94,1.06],"options":["girth","jaw","iris","pigment","ear_length","tail_width"]},
+    {"id":"human","revision":1,"profile":"traveler","height":[0.94,1.06],"options":["girth","jaw","iris","pigment","hair","hair_color"]},
+    {"id":"draconid","revision":1,"profile":"traveler","height":[0.94,1.06],"options":["girth","jaw","iris","pigment","horn_sweep","tail_width"]}
+  ],
+  "profiles": {
+    "traveler": {
+      "rest":"stance_spear",
+      "sockets":{"hand_r":"grip_r","hand_l":"grip_l","back":"back","belt_r":"belt","belt_l":"sheath","backpack":"backpack","head":"head"},
+      "outfit":"traveler",
+      "visual":"traveler_spear_satchel"
+    },
+    "cervid":{"rest":"idle","species":["deer"]},
+    "prism":{"rest":"idle","species":["sentinel"]}
+  },
+  "weapon":{"id":"spear","axis":"+Y","grip":"origin","file":"glb/spear.glb"}
+}
