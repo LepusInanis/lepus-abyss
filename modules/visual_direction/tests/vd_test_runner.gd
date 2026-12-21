@@ -1,0 +1,128 @@
+extends SceneTree
+## Headless checks of the visual-direction module and the Visual Preview app.
+##   godot --headless --path <sandbox or assembled build> --script res://modules/visual_direction/tests/vd_test_runner.gd
+## Exit code = number of failed checks. Rendering is not measured here (dummy renderer).
+
+const DIR := "res://modules/visual_direction/"
+
+var _fails := 0
+var _checks := 0
+
+
+func check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_fails += 1
+		printerr("FAIL: ", what)
+
+
+func _initialize() -> void:
+	_static_checks()
+	await _location_checks()
+	await _app_checks()
+	print("vd tests: %d checks, %d failed" % [_checks, _fails])
+	quit(_fails)
+
+
+func _static_checks() -> void:
+	# palettes: every style has every key of style A
+	var keys: Array = (VDStyle.PAL[&"A"] as Dictionary).keys()
+	for s in VDStyle.IDS:
+		for k in keys:
+			check((VDStyle.PAL[s] as Dictionary).has(k), "palette %s.%s" % [s, k])
+		check(not VDStyle.display_name(s).is_empty(), "name of style %s" % s)
+		for n in [false, true]:
+			check(VDStyle.light(s, n).has("sun"), "light %s night=%s" % [s, n])
+	# presets: four levels, mobile caps
+	check(VDQuality.PRESETS.size() == 4, "4 presets")
+	for q in 4:
+		var p := VDQuality.get_preset(q, true)
+		check(int(p.shadow) <= 2048 and int(p.msaa) <= 2 and int(p.lights) <= 8, "mobile caps %d" % q)
+	check(int(VDQuality.get_preset(0).grass * 100) < int(VDQuality.get_preset(3).grass * 100), "LOW has less grass than ULTRA")
+	# no instance uniforms: on Compatibility each instance would reserve 16 of 4096 slots
+	for f in DirAccess.get_files_at(DIR + "shaders"):
+		if f.ends_with(".gdshader") or f.ends_with(".gdshaderinc"):
+			check(not FileAccess.get_file_as_string(DIR + "shaders/" + f).contains("instance uniform"), "no instance uniform in " + f)
+	# HUD demo icons exist
+	for it in VDHud.demo_items():
+		if not (it as Dictionary).is_empty():
+			check(VDUI.icon(StringName(it.id)) != null, "icon " + str(it.id))
+	for id in [&"outfit_traveler", &"action_take", &"action_evade", &"action_block", &"action_sit", &"action_bag", &"action_build", &"action_recipes", &"action_settings", &"station_hand"]:
+		check(VDUI.icon(id) != null, "icon " + id)
+	# creatures
+	for id in VDCreatures.IDS:
+		check(VDCreatures.INFO.has(id), "creature info " + id)
+	# the preview app has its own package id and user folder
+	var ep := DIR + "export/export_presets.cfg.in"
+	if FileAccess.file_exists(ep):
+		var t := FileAccess.get_file_as_string(ep)
+		check(t.contains('package/unique_name="org.lepusinanis.abyss.preview"'), "preview package id")
+		check(t.contains('keystore/debug=""') and t.contains('keystore/debug_password=""') and t.contains('keystore/release_password=""'), "no stored keystore")
+		check(FileAccess.get_file_as_string(DIR + "export/project.godot.in").contains('custom_user_dir_name="LepusAbyssVisualPreview"'), "own user dir")
+
+
+func _location_checks() -> void:
+	var loc := VDLocation.new()
+	loc.quality = VDQuality.LOW
+	root.add_child(loc)
+	await process_frame
+	for s in VDStyle.IDS:
+		for q in [VDQuality.LOW, VDQuality.ULTRA]:
+			loc.configure(s, s == &"C", q)
+			await process_frame
+			var d := loc.describe()
+			check(loc.hero != null and loc.deer != null and loc.slime != null, "actors %s %d" % [s, q])
+			check(int(d.get("trees", 0)) > 50, "trees %s %d (%s)" % [s, q, d.get("trees")])
+			check(int(d.lights) <= int(VDQuality.get_preset(q).lights), "light budget %s %d" % [s, q])
+	# deterministic layout: same style twice gives the same counts
+	loc.configure(&"A", false, VDQuality.MEDIUM)
+	var a := loc.describe()
+	loc.configure(&"B", false, VDQuality.MEDIUM)
+	loc.configure(&"A", false, VDQuality.MEDIUM)
+	var b := loc.describe()
+	check(a.trees == b.trees and a.grass == b.grass and a.terrain_tris == b.terrain_tris, "deterministic rebuild")
+	loc.queue_free()
+	await process_frame
+
+
+func _app_checks() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(VDPreview.SETTINGS))
+	var app := VDPreview.new()
+	root.add_child(app)
+	await process_frame
+	check(app.hud != null and app.location != null and app.camera != null, "app parts")
+	check(app._walkable(VDLocation.HERO_POS.x, VDLocation.HERO_POS.z), "hero start walkable")
+	check(not app._walkable(VDLocation.LAKE_C.x, VDLocation.LAKE_C.y), "lake blocked")
+	check(not app._walkable(-8.6, -4.4), "house blocked")
+	app.set_look(&"B", true, VDQuality.LOW)
+	await process_frame
+	check(app.location.style == &"B" and app.location.night, "set_look")
+	var cf := ConfigFile.new()
+	check(cf.load(VDPreview.SETTINGS) == OK and cf.get_value("preview", "style") == "B", "settings saved")
+	check(FileAccess.file_exists(VDDiagnostics.PENDING), "crash sentinel written on preset change")
+	app.diag.clear_pending()
+	for id in VDPreview.PANELS:
+		if ResourceLoader.exists(VDPreview.PANELS[id]):
+			app.open_panel(id)
+			await process_frame
+			check(app._panel != null, "panel " + id)
+			app.close_panel()
+			await process_frame
+	# hotbar: second tap on the active slot puts the item away
+	var s0: VDSlot = app.hud.slots[0]
+	app.hud.active_slot = 0
+	app.hud._on_slot(s0)
+	check(app.hud.active_slot == -1, "re-tap puts the item away")
+	app.hud._on_slot(s0)
+	check(app.hud.active_slot == 0, "tap selects again")
+	for i in 5:
+		await process_frame
+	var r := app.diag.report()
+	for k in ["renderer", "fps_avg", "frame_ms_p99", "draw_calls", "memory_static_mb", "not_available"]:
+		check(r.has(k), "report has " + k)
+	var paths := app.diag.export()
+	check(not paths.is_empty(), "diagnostics export")
+	for p in paths:
+		check(FileAccess.file_exists(p), "exported " + p)
+	app.queue_free()
+	await process_frame

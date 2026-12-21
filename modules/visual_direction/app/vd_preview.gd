@@ -1,0 +1,559 @@
+class_name VDPreview
+extends Node
+## "Lepus: Abyss - Visual Preview": the owner's on-device viewer for the TASK-ART-008 prototypes.
+## One location in three art styles (A / B / C), day / night, four presets, the mobile HUD with a
+## movable hero, menu prototypes (inventory, building, farming, character, talents, creatures,
+## tutorial), live FPS and an exportable diagnostics report.
+##
+## Desktop keys: WASD / arrows move, 1 2 3 style, N day/night, Q preset, H hide UI, F1 diagnostics,
+## mouse wheel zoom. Android: joystick, pinch to zoom, the top pill for the preview controls.
+
+## Menu prototypes: loaded only if their script exists, so the app works with any subset.
+## Panel contract: extends Control, emits `closed`, optional `setup(app: VDPreview)`.
+const PANELS := {
+	&"inventory": "res://modules/visual_direction/menus/vd_inventory.gd",
+	&"build": "res://modules/visual_direction/menus/vd_build.gd",
+	&"farm": "res://modules/visual_direction/menus/vd_farm.gd",
+	&"character": "res://modules/visual_direction/menus/vd_character.gd",
+	&"talents": "res://modules/visual_direction/menus/vd_talents.gd",
+	&"creatures": "res://modules/visual_direction/menus/vd_creature_gallery.gd",
+	&"tutorial": "res://modules/visual_direction/menus/vd_tutorial.gd",
+}
+const PANEL_NAMES := {
+	&"inventory": "Инвентарь", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
+	&"talents": "Дерево талантов", &"creatures": "Галерея существ", &"tutorial": "Обучение",
+}
+## Context action of the interact button: nearest place within its radius -> [icon, radius].
+const CONTEXT := {
+	&"garden": [&"action_harvest", 5.2], &"campfire": [&"action_sit", 2.8], &"dock": [&"action_fish", 3.2],
+	&"forge": [&"action_craft", 4.6], &"house": [&"action_door", 5.6],
+}
+const SETTINGS := "user://preview.cfg"
+const STABLE_SECONDS := 6.0
+const WALK := 1.5
+const RUN := 4.6
+
+var location: VDLocation
+var camera: VDCamera
+var hud: VDHud
+var diag: VDDiagnostics
+var style: StringName = &"A"
+var night := false
+var quality := VDQuality.MEDIUM
+
+var _ui_layer: CanvasLayer
+var _panel_layer: CanvasLayer
+var _top_layer: CanvasLayer
+var _pill: PanelContainer
+var _style_chips: Array[Button] = []
+var _night_chip: Button
+var _preset_chip: Button
+var _fps_label: Label
+var _sheet: Control
+var _diag_box: PanelContainer
+var _diag_label: Label
+var _panel: Control
+var _pending_time := -1.0
+var _dash := Vector3.ZERO
+var _dash_t := 0.0
+var _blocking := false
+var _ui_hidden := false
+var _context: StringName = &"?"   ## "?" forces a refresh
+
+
+func _ready() -> void:
+	diag = VDDiagnostics.new()
+	add_child(diag)
+	_load_settings()
+	var note := ""
+	if not diag.crashed_before.is_empty() and not diag.crashed_before.get("old", false):
+		var bad := int(diag.crashed_before.get("level", quality))
+		if quality >= bad:
+			quality = maxi(VDQuality.LOW, bad - 1)
+		note = "Прошлый запуск не завершился на %s. Выбран %s." % [diag.crashed_before.get("preset", "?"), VDQuality.NAMES[quality]]
+	location = VDLocation.new()
+	location.style = style
+	location.night = night
+	location.quality = quality
+	diag.mark_pending(_pending_info())
+	_pending_time = 0.0
+	add_child(location)
+	camera = VDCamera.new()
+	camera.target = location.hero
+	camera.distance = 21.0
+	add_child(camera)
+	camera.snap()
+	location.rebuilt.connect(_on_rebuilt)
+	location.hero.auto_locomotion = true
+	_build_ui()
+	_refresh_toolbar()
+	if note != "":
+		hud.toast(note)
+
+
+# ------------------------------------------------------------------ settings
+
+func _load_settings() -> void:
+	quality = VDQuality.MEDIUM if OS.has_feature("mobile") else VDQuality.HIGH
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS) == OK:
+		style = StringName(cf.get_value("preview", "style", "A"))
+		night = bool(cf.get_value("preview", "night", false))
+		quality = clampi(int(cf.get_value("preview", "quality", quality)), 0, 3)
+	if style not in VDStyle.IDS:
+		style = &"A"
+
+
+func _save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("preview", "style", String(style))
+	cf.set_value("preview", "night", night)
+	cf.set_value("preview", "quality", quality)
+	cf.save(SETTINGS)
+
+
+func _pending_info() -> Dictionary:
+	return {"preset": VDQuality.NAMES[quality], "level": quality, "style": String(style),
+		"time": Time.get_datetime_string_from_system()}
+
+
+## Changes the look. A new preset is recorded first (crash sentinel) and confirmed after a few
+## seconds of rendering, so a driver crash on the owner's phone is reported on the next start.
+func set_look(p_style: StringName, p_night: bool, p_quality: int) -> void:
+	var preset_changed := p_quality != quality
+	style = p_style
+	night = p_night
+	quality = p_quality
+	if preset_changed:
+		diag.mark_pending(_pending_info())
+		_pending_time = 0.0
+	location.configure(style, night, quality)
+	_save_settings()
+	_refresh_toolbar()
+	diag.reset()
+
+
+func _on_rebuilt() -> void:
+	camera.target = location.hero
+	location.hero.auto_locomotion = true
+	if _blocking:
+		_blocking = false
+	if hud:
+		_equip_active()
+
+
+# ------------------------------------------------------------------ UI
+
+func _build_ui() -> void:
+	_ui_layer = CanvasLayer.new()
+	_ui_layer.layer = 1
+	add_child(_ui_layer)
+	hud = VDHud.new()
+	_ui_layer.add_child(hud)
+	hud.open_menu.connect(_on_open_menu)
+	hud.use_item.connect(_on_use)
+	hud.pick_up.connect(_on_pick_up)
+	hud.interact.connect(_on_interact)
+	hud.dodge.connect(_on_dodge)
+	hud.block.connect(_on_block)
+	hud.slot_changed.connect(func(_s: int) -> void: _equip_active())
+	_equip_active()
+
+	_panel_layer = CanvasLayer.new()
+	_panel_layer.layer = 2
+	add_child(_panel_layer)
+	_top_layer = CanvasLayer.new()
+	_top_layer.layer = 3
+	add_child(_top_layer)
+
+	# compact preview pill (top centre): style, time of day, preset, FPS, menu
+	_pill = PanelContainer.new()
+	_pill.add_theme_stylebox_override(&"panel", VDUI.box(VDUI.GLASS, 22, VDUI.RIM))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 4)
+	_pill.add_child(row)
+	for s in VDStyle.IDS:
+		var b := VDUI.chip(String(s))
+		b.tooltip_text = VDStyle.display_name(s)
+		var sid: StringName = s
+		b.pressed.connect(func() -> void: set_look(sid, night, quality))
+		row.add_child(b)
+		_style_chips.append(b)
+	_night_chip = VDUI.chip("День")
+	_night_chip.pressed.connect(func() -> void: set_look(style, not night, quality))
+	row.add_child(_night_chip)
+	_preset_chip = VDUI.chip("MEDIUM")
+	_preset_chip.pressed.connect(func() -> void: set_look(style, night, (quality + 1) % 4))
+	row.add_child(_preset_chip)
+	_fps_label = VDUI.label("-- FPS", 14, VDUI.TEXT_DIM)
+	_fps_label.custom_minimum_size = Vector2(62, 0)
+	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fps_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fps_label.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed:
+			_toggle_diag())
+	row.add_child(_fps_label)
+	var menu := VDUI.chip("Меню", false)
+	menu.pressed.connect(_toggle_sheet)
+	row.add_child(menu)
+	_top_layer.add_child(_pill)
+
+	_diag_box = PanelContainer.new()
+	_diag_box.add_theme_stylebox_override(&"panel", VDUI.box(VDUI.GLASS_HI, 12, VDUI.RIM))
+	_diag_label = VDUI.label("", 13, VDUI.TEXT)
+	_diag_box.add_child(_diag_label)
+	_diag_box.visible = false
+	_diag_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_layer.add_child(_diag_box)
+
+	_build_sheet()
+	get_viewport().size_changed.connect(_layout_top)
+	_layout_top()
+
+
+func _build_sheet() -> void:
+	_sheet = PanelContainer.new()
+	_sheet.add_theme_stylebox_override(&"panel", VDUI.box(VDUI.PANEL, 18, VDUI.RIM))
+	_sheet.visible = false
+	var m := MarginContainer.new()
+	for k in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
+		m.add_theme_constant_override(k, 14)
+	_sheet.add_child(m)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override(&"separation", 8)
+	m.add_child(col)
+	col.add_child(VDUI.label("Lepus: Abyss — Visual Preview", 18, VDUI.TEXT, true))
+	col.add_child(VDUI.label("Прототипы интерфейса", 14, VDUI.TEXT_MUTE))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override(&"h_separation", 8)
+	grid.add_theme_constant_override(&"v_separation", 8)
+	col.add_child(grid)
+	for id in PANELS:
+		var b := VDUI.button(PANEL_NAMES[id])
+		b.custom_minimum_size = Vector2(190, 48)
+		b.disabled = not ResourceLoader.exists(PANELS[id])
+		var pid: StringName = id
+		b.pressed.connect(func() -> void:
+			_sheet.visible = false
+			open_panel(pid))
+		grid.add_child(b)
+	col.add_child(VDUI.label("Камера и диагностика", 14, VDUI.TEXT_MUTE))
+	var r2 := HBoxContainer.new()
+	r2.add_theme_constant_override(&"separation", 8)
+	col.add_child(r2)
+	var zi := VDUI.button("Ближе")
+	zi.pressed.connect(func() -> void: camera.zoom_by(0.8))
+	var zo := VDUI.button("Дальше")
+	zo.pressed.connect(func() -> void: camera.zoom_by(1.25))
+	var dg := VDUI.button("FPS подробно")
+	dg.pressed.connect(_toggle_diag)
+	var ex := VDUI.button("Экспорт", true)
+	ex.pressed.connect(_export)
+	var hide_ui := VDUI.button("Скрыть UI")
+	hide_ui.pressed.connect(func() -> void:
+		_sheet.visible = false
+		set_ui_hidden(true))
+	for b in [zi, zo, dg, ex, hide_ui]:
+		b.custom_minimum_size.y = 48
+		r2.add_child(b)
+	col.add_child(VDUI.label("Цифры FPS этого приложения — замер на вашем устройстве; скрытый UI возвращается касанием сверху.", 12, VDUI.TEXT_MUTE))
+	_top_layer.add_child(_sheet)
+
+
+func _layout_top() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var mg := VDUI.safe_margins(get_viewport())
+	_pill.size = _pill.get_combined_minimum_size()
+	# between the heart block (left) and the menu buttons (right)
+	_pill.position = Vector2((vs.x - _pill.size.x) * 0.5, mg.position.y)
+	_diag_box.position = Vector2(_pill.position.x, _pill.position.y + _pill.size.y + 6)
+	_sheet.size = _sheet.get_combined_minimum_size()
+	_sheet.position = Vector2((vs.x - _sheet.size.x) * 0.5, _pill.position.y + _pill.size.y + 8)
+
+
+func _refresh_toolbar() -> void:
+	for i in _style_chips.size():
+		_style_chips[i].button_pressed = VDStyle.IDS[i] == style
+	_night_chip.text = "Ночь" if night else "День"
+	_preset_chip.text = VDQuality.NAMES[quality]
+	diag.extra = {"style": "%s %s" % [style, VDStyle.display_name(style)], "time_of_day": "night" if night else "day",
+		"preset": VDQuality.NAMES[quality]}
+	_layout_top.call_deferred()
+
+
+func _toggle_sheet() -> void:
+	_sheet.visible = not _sheet.visible
+	_layout_top()
+
+
+func _toggle_diag() -> void:
+	_diag_box.visible = not _diag_box.visible
+
+
+func set_ui_hidden(on: bool) -> void:
+	_ui_hidden = on
+	hud.visible = not on and _panel == null
+	_pill.modulate.a = 0.0 if on else 1.0
+	_diag_box.visible = _diag_box.visible and not on
+
+
+func _export() -> void:
+	diag.extra.merge(location.describe(), true)
+	var paths := diag.export()
+	hud.toast("Отчёт скопирован в буфер" + ("" if paths.is_empty() else "; сохранено: %d" % paths.size()), &"action_confirm")
+	for p in paths:
+		print("diagnostics: ", p)
+
+
+# ------------------------------------------------------------------ panels
+
+func open_panel(id: StringName) -> void:
+	close_panel()
+	var path: String = PANELS.get(id, "")
+	if path == "" or not ResourceLoader.exists(path):
+		hud.toast("Прототип «%s» пока не входит в сборку" % PANEL_NAMES.get(id, id))
+		return
+	var p: Control = (load(path) as GDScript).new()
+	if p.has_method(&"setup"):
+		p.call(&"setup", self)
+	p.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panel_layer.add_child(p)
+	if p.has_signal(&"closed"):
+		p.connect(&"closed", close_panel)
+	_panel = p
+	var keeps_world: bool = p.get(&"allows_movement") == true
+	hud.visible = keeps_world and not _ui_hidden
+	hud.set_compact(keeps_world and p.get(&"full_hud") != true)
+	_pill.visible = keeps_world
+
+
+func close_panel() -> void:
+	if _panel and is_instance_valid(_panel):
+		_panel.queue_free()
+	_panel = null
+	if hud:
+		hud.visible = not _ui_hidden
+		hud.set_compact(false)
+		_pill.visible = true
+		_context = &"?"
+
+
+func _on_open_menu(id: StringName) -> void:
+	match id:
+		&"settings":
+			_toggle_sheet()
+		&"book":
+			hud.toast("Энциклопедия: в прототип не входит", &"action_recipes")
+		_:
+			open_panel(id)
+
+
+# ------------------------------------------------------------------ hero
+
+func _equip_active() -> void:
+	var hero := location.hero
+	var it: Dictionary = hud.items[hud.active_slot] if hud.active_slot >= 0 else {}
+	var tool_id: StringName = {"chop": &"axe", "mine": &"pickaxe", "hoe": &"hoe", "water": &"watering_can",
+		"plant": &"seed_pouch", "fish_cast": &"fishing_rod"}.get(it.get("action", ""), &"")
+	if tool_id == &"":
+		hero.unequip()
+	else:
+		hero.equip(tool_id, clampi(int(it.get("quality", 1)), 0, 2))
+
+
+func _on_use(_slot: int, item: Dictionary) -> void:
+	var hero := location.hero
+	var act := String(item.get("action", ""))
+	if act == "eat":
+		hero.do_action(&"interact")
+		hud.toast("Сытость +30", &"need_food")
+		hud.health_bar.set_value(minf(hud.health_bar.value + 8, 100))
+	elif act != "":
+		hero.do_action(StringName(act))
+		hud.stamina_bar.set_value(maxf(hud.stamina_bar.value - 4, 0))
+	else:
+		hero.do_action(&"interact")
+
+
+func _on_pick_up() -> void:
+	location.hero.do_action(&"interact")
+	hud.toast("Ветка ×2", &"action_collect")
+	hud.pickup_button.badge = ""
+	hud.pickup_button.queue_redraw()
+
+
+func _on_interact() -> void:
+	var hero := location.hero
+	match _context:
+		&"garden":
+			open_panel(&"farm")
+		&"campfire":
+			hero.do_action(&"sit")
+		&"dock":
+			hero.do_action(&"fish_cast")
+		&"forge":
+			hero.do_action(&"build")
+			hud.toast("Кузница: ремесло в прототип не входит", &"action_craft")
+		&"house":
+			hero.do_action(&"interact")
+			hud.toast("Дверь открыта", &"action_door")
+
+
+## Shows the interact button only near something to interact with, with that thing's icon.
+func _update_context() -> void:
+	var hp := Vector2(location.hero.position.x, location.hero.position.z)
+	var best: StringName = &""
+	var best_d := INF
+	for k in CONTEXT:
+		var d := hp.distance_to(VDLocation.PLACES[k][0]) - float(CONTEXT[k][1])
+		if d < 0.0 and d < best_d:
+			best = k
+			best_d = d
+	if best == _context:
+		return
+	_context = best
+	hud.interact_button.visible = best != &""
+	if best != &"":
+		hud.interact_button.icon = VDUI.icon(CONTEXT[best][0])
+		hud.interact_button.queue_redraw()
+
+
+func _on_dodge() -> void:
+	if hud.stamina_bar.value < 10:
+		return
+	var f := Vector3(sin(location.hero.rotation.y), 0, cos(location.hero.rotation.y))
+	_dash = f * 9.0
+	_dash_t = 0.22
+	hud.stamina_bar.set_value(hud.stamina_bar.value - 12)
+
+
+func _on_block(active: bool) -> void:
+	_blocking = active
+	hud.block_button.active = active
+	hud.block_button.queue_redraw()
+
+
+func _move_input() -> Vector2:
+	var v := hud.joystick.value
+	var k := Vector2(
+		Input.get_axis(&"ui_left", &"ui_right") + float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+		Input.get_axis(&"ui_up", &"ui_down") + float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+	if k.length() > 0.1:
+		v = k.limit_length(1.0)
+	return v
+
+
+func _walkable(x: float, z: float) -> bool:
+	if absf(x) > VDLocation.HALF - 3.0 or absf(z) > VDLocation.HALF - 3.0:
+		return false
+	if VDLocation.lake_u(x, z) < 1.02:
+		return false
+	for k in [&"house", &"forge"]:
+		var pl: Array = VDLocation.PLACES[k]
+		if Vector2(x, z).distance_to(pl[0]) < float(pl[2]) * 0.62:
+			return false
+	return true
+
+
+func _process(delta: float) -> void:
+	if _pending_time >= 0.0:
+		_pending_time += delta
+		if _pending_time > STABLE_SECONDS:
+			diag.clear_pending()
+			_pending_time = -1.0
+	_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	if _diag_box.visible:
+		_update_diag()
+	var hero := location.hero
+	if hero == null or _panel_blocks_move():
+		return
+	if _panel == null or _panel.get(&"full_hud") == true:
+		_update_context()
+	var v := _move_input()
+	var y := deg_to_rad(camera.yaw_deg)
+	var fwd := Vector3(-sin(y), 0, -cos(y))
+	var right := Vector3(cos(y), 0, -sin(y))
+	var dir := right * v.x - fwd * v.y
+	var speed := 0.0
+	if v.length() > 0.12:
+		speed = lerpf(WALK, RUN, smoothstep(0.35, 0.9, v.length())) * (0.45 if _blocking else 1.0)
+		hero.rotation.y = lerp_angle(hero.rotation.y, atan2(dir.x, dir.z), clampf(delta * 12.0, 0.0, 1.0))
+	var step := dir.normalized() * speed * delta
+	if _dash_t > 0.0:
+		_dash_t -= delta
+		step += _dash * delta
+	if step.length() > 0.0:
+		var p := hero.position
+		var nx := p.x + step.x
+		var nz := p.z + step.z
+		if _walkable(nx, nz):
+			p.x = nx
+			p.z = nz
+		elif _walkable(nx, p.z):
+			p.x = nx
+		elif _walkable(p.x, nz):
+			p.z = nz
+		p.y = VDLocation.height(p.x, p.z)
+		hero.position = p
+
+
+func _panel_blocks_move() -> bool:
+	return _panel != null and _panel.get(&"allows_movement") != true
+
+
+func _update_diag() -> void:
+	var s := diag.stats()
+	var d := location.describe()
+	var lines := PackedStringArray()
+	if s.get("frames", 0) > 0:
+		lines.append("FPS %d · ср %.1f · мин %.1f · 1%% %.1f" % [s.fps_now, s.fps_avg, s.fps_min, s.fps_1_low])
+		lines.append("Кадр %.1f мс · P95 %.1f · P99 %.1f" % [s.frame_ms_avg, s.frame_ms_p95, s.frame_ms_p99])
+	lines.append("Draw %d · tris %dk · объекты %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
+		Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)])
+	lines.append("Память %.0f МБ · видео %.0f МБ · огни %d" % [OS.get_static_memory_usage() / 1048576.0,
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, d.get("lights", 0)])
+	lines.append("%s · %s · %dx%d ×%.2f" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name(),
+		DisplayServer.window_get_size().x, DisplayServer.window_get_size().y, get_viewport().scaling_3d_scale])
+	if VDDiagnostics.is_software():
+		lines.append("Программный рендер: не замер устройства")
+	_diag_label.text = "\n".join(lines)
+	_diag_box.size = _diag_box.get_combined_minimum_size()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if _ui_hidden and (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
+		var pos: Vector2 = e.position
+		if pos.y < 90:
+			set_ui_hidden(false)
+			get_viewport().set_input_as_handled()
+			return
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.physical_keycode:
+			KEY_1, KEY_2, KEY_3:
+				set_look(VDStyle.IDS[e.physical_keycode - KEY_1], night, quality)
+			KEY_N:
+				set_look(style, not night, quality)
+			KEY_Q:
+				set_look(style, night, (quality + 1) % 4)
+			KEY_H:
+				set_ui_hidden(not _ui_hidden)
+			KEY_F1:
+				_toggle_diag()
+			KEY_ESCAPE:
+				_back()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()
+
+
+func _back() -> void:
+	if _panel:
+		close_panel()
+	elif _sheet.visible:
+		_sheet.visible = false
+	elif _ui_hidden:
+		set_ui_hidden(false)

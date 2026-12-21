@@ -1,0 +1,115 @@
+# Lepus: Abyss - Visual Preview: builds the standalone art-direction preview app
+# (modules/visual_direction, TASK-ART-008). Runs on push to its branch (Android APK) and on demand.
+# Output: a workflow artifact (APK + certificate fingerprint + SHA-256), kept 14 days. No release.
+#
+# Signing: with the optional repository secrets PREVIEW_DEBUG_KEYSTORE_BASE64,
+# PREVIEW_DEBUG_KEYSTORE_USER and PREVIEW_DEBUG_KEYSTORE_PASSWORD every build has the same debug
+# signature, so a new APK installs over the old one. Without them Godot creates a disposable key
+# on the runner: uninstall the previous preview before installing a new build. Keys are never
+# stored in the repository or in the artifact.
+name: Visual Preview
+on:
+  push:
+    branches: [claude/visual-direction-0.4.2]
+    paths:
+      - .github/workflows/visual-preview.yml
+      - modules/visual_direction/**
+      - modules/interface_library/**
+      - modules/character_library/**
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to build
+        required: true
+        type: choice
+        default: Android
+        options: [Android, Windows]
+permissions:
+  contents: read
+concurrency:
+  group: visual-preview-${{ github.ref }}-${{ inputs.target || 'Android' }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ inputs.target || 'Android' }}
+      BUILD: ${{ github.workspace }}/vd-build
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install verified Godot 4.7.2
+        run: |
+          file=Godot_v4.7.2-stable_linux.x86_64.zip
+          sums="$PWD/modules/visual_direction/export/godot.sha512"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$file" -o "$file"
+          grep -F "  $file" "$sums" | sha512sum -c -
+          unzip -q "$file"
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Assemble the standalone preview project
+        run: |
+          modules/visual_direction/tools/vd_assemble.sh "$BUILD"
+          godot --headless --path "$BUILD" --import
+      - name: Smoke test (scripts load, location builds)
+        run: godot --headless --path "$BUILD" --script res://modules/visual_direction/tests/vd_test_runner.gd
+      - name: Verify and install export templates
+        run: |
+          sums="$PWD/modules/visual_direction/export/godot.sha512"
+          cd "$RUNNER_TEMP"
+          file=Godot_v4.7.2-stable_export_templates.tpz
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$file" -o "$file"
+          grep -F "  $file" "$sums" | sha512sum -c -
+          pattern='templates/android_*.apk'
+          if [[ "$TARGET" == Windows ]]; then pattern='templates/windows_*x86_64*.exe'; fi
+          unzip -qj "$file" "$pattern" -d "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+      - name: Android SDK build-tools (verified)
+        if: env.TARGET == 'Android'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/build-tools_r36_linux.zip -o tools.zip
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/platform-tools_r35.0.2-linux.zip -o adb.zip
+          echo "5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b  tools.zip" | sha256sum -c -
+          echo "acfdcccb123a8718c46c46c059b2f621140194e5ec1ac9d81715be3d6ab6cd0a  adb.zip" | sha256sum -c -
+          mkdir -p sdk/build-tools
+          unzip -q tools.zip -d sdk/build-tools
+          mv sdk/build-tools/android-16 sdk/build-tools/36.0.0
+          unzip -q adb.zip -d sdk
+      - name: Android debug APK
+        if: env.TARGET == 'Android'
+        env:
+          KEYSTORE_B64: ${{ secrets.PREVIEW_DEBUG_KEYSTORE_BASE64 }}
+          KEYSTORE_USER: ${{ secrets.PREVIEW_DEBUG_KEYSTORE_USER }}
+          KEYSTORE_PASSWORD: ${{ secrets.PREVIEW_DEBUG_KEYSTORE_PASSWORD }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" ANDROID_HOME="$RUNNER_TEMP/sdk" GODOT=godot
+          if [[ -n "$KEYSTORE_B64" && -n "$KEYSTORE_USER" && -n "$KEYSTORE_PASSWORD" ]]; then
+            key="$RUNNER_TEMP/preview-debug.keystore"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$key"
+            export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$key" GODOT_ANDROID_KEYSTORE_DEBUG_USER="$KEYSTORE_USER" GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::No PREVIEW_DEBUG_KEYSTORE_* secrets: signed with a disposable key. Uninstall the previous preview APK before installing this one."
+          fi
+          modules/visual_direction/tools/vd_export_android.sh "$BUILD"
+          rm -f "$RUNNER_TEMP/preview-debug.keystore"
+          cat "$BUILD/build/signing.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Windows build
+        if: env.TARGET == 'Windows'
+        run: |
+          godot --headless --path "$BUILD" --export-debug "Windows Preview" "$BUILD/build/LepusAbyssVisualPreview.exe"
+          (cd "$BUILD/build" && sha256sum LepusAbyssVisualPreview.exe | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: lepus-abyss-visual-preview-${{ env.TARGET }}-${{ github.run_number }}
+          path: |
+            vd-build/build/*.apk
+            vd-build/build/*.exe
+            vd-build/build/signing.txt
+            vd-build/build/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
