@@ -159,6 +159,14 @@ Screenshots: `ui_talents.jpg`, `talents_filters_path.jpg`, `talents_structures.j
   Signing: no secret was created (not authorised); README «Persistent signing» has the owner's
   one-time procedure. Until then each CI APK has a disposable key → uninstall v1 before v2.
 
+**Delivery (CI, real):** PR #13 https://github.com/LepusInanis/lepus-abyss/pull/13 ·
+run 50887139276 (commit f4fedfe) **success** · artifact `lepus-abyss-visual-preview-Android-8`
+https://github.com/LepusInanis/lepus-abyss/actions/runs/50887139276/artifacts/17474984041
+(30.6 MB, kept until 2027-01-04). CI smoke test 1333 checks, 0 failed; `aapt` shows
+`org.lepusinanis.abyss.preview` versionCode 2 / 0.2.0; apksigner v2 + v3 verified; disposable key
+(certificate SHA-256 b62da40c…1428) → uninstall the 0.1.0 preview first. The first run of this
+branch (50886791675) failed on a culling test that depended on the window size; fixed in f4fedfe.
+
 **Fixed bugs (0.4.2 → 0.4.3):**
 1. Houses flickered on approach: the whole house dithered whenever a loose box around it touched
    the camera ray, toggling every few frames at its edges (20 toggles on a zigzag walk; now 0).
