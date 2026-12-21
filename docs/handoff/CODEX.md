@@ -8,7 +8,8 @@ tests/mobile и версия в project.godot, export_presets.cfg, scripts/expor
 наблюдения в пределах четырёх метров, видимости камеры и свободной линии.
 Полный бестиарий и физические сумки пока в проекте PR №12.
 Регрессия scripts/test.sh пройдена. Подробности в [TESTING](../TESTING.md).
-Следующий шаг — подтвердить файл Actions, затем пройти сценарии на Pixel.
+Сборка `471f06f`, доставка `b06279d`, [ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50883579422/artifacts/17474296405). Второй runner подтвердил SHA-256 и сертификат. Повторное локальное скачивание через gh получило 403.
+Следующий шаг — пройти сценарии на Pixel и проверить новые материалы Claude.
 Не снимать ограничение Ultra. Ветка Claude и main не затрагиваются.
 
 # Архив 0.4.2-dev · World & Visual Rework
