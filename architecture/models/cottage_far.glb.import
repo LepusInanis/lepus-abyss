@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://2j8jmol4qirm"
-path="res://.godot/imported/anvil_far.glb-dcdb91122b1c2b9fa62ca84844b7d965.scn"
+uid="uid://x165du6y4vps"
+path="res://.godot/imported/cottage_far.glb-f276151a21c29fd1145d3a20bac9e74f.scn"
 
 [deps]
 
-source_file="res://modules/art/c01/anvil_far.glb"
-dest_files=["res://.godot/imported/anvil_far.glb-dcdb91122b1c2b9fa62ca84844b7d965.scn"]
+source_file="res://architecture/models/cottage_far.glb"
+dest_files=["res://.godot/imported/cottage_far.glb-f276151a21c29fd1145d3a20bac9e74f.scn"]
 
 [params]
 

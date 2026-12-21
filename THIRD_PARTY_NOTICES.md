@@ -41,3 +41,5 @@ SOFTWARE.
 Модуль art/c01 использует anvil_far.glb, grain.png, paint.gdshader и pigments.gdshaderinc проекта Lepus, Architecture 7bae804. Изменён только путь включения шейдера и заново созданы параметры импорта Godot.
 
 Из Architecture C02 8e9fcf5 перенесены провайдер, контроллер ходьбы, три JSON, площадь и трактир с двумя этажами. Из Character Studio C03 ea86e02 перенесены studio_view.gd и spear.glb. Экспортируемая текстура копья извлечена импортёром Godot из GLB. Это ресурсы проекта. Приложения предпросмотра и демонстрационные наборы в игру не входят.
+
+Обновление C02 из codex/architectural-visual-library, ревизия 06b4ba9473835486fd8b7d6d12e69b1c55ff404f. Включены 76 GLB, три JSON, architecture.gd, walk.gd и foundation.gd. Тест контракта перенесён в tests/architecture_contract.gd. Наковальня из C01 теперь в общем каталоге architecture/models. Метаданные импорта созданы для корня Game Core. Контроллер, UI и проект стенда не переносились.

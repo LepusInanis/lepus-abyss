@@ -83,7 +83,7 @@ var target := MeshInstance3D.new()
 
 func visual(kind: String, style: float) -> Node3D:
 	if kind=="forge" and provider is VLFieldProvider:
-		var model: Node3D = preload("res://modules/art/c01/anvil_far.glb").instantiate()
+		var model: Node3D = preload("res://architecture/models/anvil_far.glb").instantiate()
 		model.scale = Vector3.ONE*0.88
 		if not pigments:
 			pigments = ShaderMaterial.new()
