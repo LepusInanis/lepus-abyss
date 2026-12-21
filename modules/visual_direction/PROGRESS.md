@@ -48,9 +48,9 @@ No other directory, `project.godot`, README.md or AGENTS.md was changed.
   keystore fields, location build for 3 styles × LOW/ULTRA, light budget, deterministic rebuild,
   app parts, walkability, settings save, crash sentinel, every menu panel opens, quick-bar re-tap,
   diagnostics report keys and export).
-* CI run of the APK build, commit 30a3c5a: success; tests in CI 250 checks, 0 failed; APK
+* CI run 50850273535 (commit 2e8d1bb): success; tests in CI 257 checks, 0 failed; APK
   verified with apksigner (v2 + v3), package `org.lepusinanis.abyss.preview` 0.1.0 (1), no
-  INTERNET permission, 30.5 MB artifact. The final commit's run is listed in the PR.
+  INTERNET permission, 30.5 MB artifact 17457099756. PR: #11 (base claude/interface-weapon-library).
 * Screenshots: rendered with llvmpipe (software) at 1496×672, see `docs/screenshots/`.
 * `tests/vd_perf.gd` on llvmpipe: table in README (relative only, not Android).
 * Not tested: install and run on a phone; Windows export (preset exists, not built).
