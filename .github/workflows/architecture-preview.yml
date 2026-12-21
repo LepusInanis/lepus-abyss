@@ -1,0 +1,69 @@
+name: Architecture Preview
+on:
+  push:
+    branches: [codex/architectural-visual-library]
+    paths:
+      - 'architecture/*.gd'
+      - 'architecture/*.gdshader*'
+      - 'architecture/*.tscn'
+      - 'architecture/project.godot'
+      - 'architecture/models/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: architecture-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    if: github.ref == 'refs/heads/codex/architectural-visual-library'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Install verified Godot 4.7.2 and Android template
+        run: |
+          cd "$RUNNER_TEMP"
+          url=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl -fsSL --retry 3 "$url/Godot_v4.7.2-stable_linux.x86_64.zip" -o editor.zip
+          echo '9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65  editor.zip' | sha512sum -c -
+          unzip -q editor.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          curl -fsSL --retry 3 "$url/Godot_v4.7.2-stable_export_templates.tpz" -o templates.zip
+          echo 'ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079  templates.zip' | sha512sum -c -
+          unzip -qj templates.zip 'templates/android_*.apk' -d "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+      - name: Import and exercise preview
+        working-directory: architecture
+        run: |
+          set -o pipefail
+          python3 source/check.py
+          godot --headless --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          timeout 120 godot --headless -- preview-check 2>&1 | tee "$RUNNER_TEMP/check.log"
+          grep -F 'Architecture Preview checks passed' "$RUNNER_TEMP/check.log"
+          if grep 'ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
+      - name: Build, align, sign and inspect private test APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
+          fi
+          bash architecture/android/build.sh "$RUNNER_TEMP/output"
+          cat "$RUNNER_TEMP/output/SHA256SUMS.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Direct APK download
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/output/Lepus-Architecture-Preview.apk
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+      - name: Checksums and signature
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Architecture-verification
+          path: ${{ runner.temp }}/output/*.txt
+          retention-days: 14
+          if-no-files-found: error
