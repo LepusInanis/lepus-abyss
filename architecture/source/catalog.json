@@ -1,0 +1,272 @@
+{
+  "cottage": {
+    "near": {
+      "triangles": 19076,
+      "surfaces": 4
+    },
+    "far": {
+      "triangles": 3508,
+      "surfaces": 3
+    }
+  },
+  "townhouse": {
+    "near": {
+      "triangles": 26236,
+      "surfaces": 4
+    },
+    "far": {
+      "triangles": 6132,
+      "surfaces": 3
+    }
+  },
+  "tavern": {
+    "near": {
+      "triangles": 33630,
+      "surfaces": 4
+    },
+    "far": {
+      "triangles": 6524,
+      "surfaces": 3
+    }
+  },
+  "guild": {
+    "near": {
+      "triangles": 37694,
+      "surfaces": 4
+    },
+    "far": {
+      "triangles": 5856,
+      "surfaces": 3
+    }
+  },
+  "forge": {
+    "near": {
+      "triangles": 21922,
+      "surfaces": 4
+    },
+    "far": {
+      "triangles": 4228,
+      "surfaces": 3
+    }
+  },
+  "workshop": {
+    "near": {
+      "triangles": 19982,
+      "surfaces": 4
+    },
+    "far": {
+      "triangles": 3720,
+      "surfaces": 3
+    }
+  },
+  "warehouse": {
+    "near": {
+      "triangles": 34872,
+      "surfaces": 4
+    },
+    "far": {
+      "triangles": 4340,
+      "surfaces": 3
+    }
+  },
+  "fishery": {
+    "near": {
+      "triangles": 22234,
+      "surfaces": 4
+    },
+    "far": {
+      "triangles": 4354,
+      "surfaces": 3
+    }
+  },
+  "lamp_post": {
+    "near": {
+      "triangles": 524,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 284,
+      "surfaces": 1
+    }
+  },
+  "barrel": {
+    "near": {
+      "triangles": 752,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 66,
+      "surfaces": 1
+    }
+  },
+  "crate": {
+    "near": {
+      "triangles": 264,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 12,
+      "surfaces": 1
+    }
+  },
+  "anvil": {
+    "near": {
+      "triangles": 408,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 264,
+      "surfaces": 1
+    }
+  },
+  "table": {
+    "near": {
+      "triangles": 324,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 132,
+      "surfaces": 1
+    }
+  },
+  "hammer": {
+    "near": {
+      "triangles": 144,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 48,
+      "surfaces": 1
+    }
+  },
+  "lantern": {
+    "near": {
+      "triangles": 252,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 12,
+      "surfaces": 1
+    }
+  },
+  "sign": {
+    "near": {
+      "triangles": 448,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 104,
+      "surfaces": 1
+    }
+  },
+  "watchtower": {
+    "near": {
+      "triangles": 6064,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 1684,
+      "surfaces": 1
+    }
+  },
+  "gate": {
+    "near": {
+      "triangles": 10652,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 3080,
+      "surfaces": 1
+    }
+  },
+  "bridge": {
+    "near": {
+      "triangles": 7464,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 2520,
+      "surfaces": 1
+    }
+  },
+  "ruins": {
+    "near": {
+      "triangles": 7158,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 4598,
+      "surfaces": 1
+    }
+  },
+  "dungeon": {
+    "near": {
+      "triangles": 3016,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 2056,
+      "surfaces": 1
+    }
+  },
+  "produce": {
+    "near": {
+      "triangles": 3616,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 1156,
+      "surfaces": 1
+    }
+  },
+  "apothecary": {
+    "near": {
+      "triangles": 3240,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 1156,
+      "surfaces": 1
+    }
+  },
+  "fountain": {
+    "near": {
+      "triangles": 2608,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 1232,
+      "surfaces": 1
+    }
+  },
+  "plaza": {
+    "near": {
+      "triangles": 41454,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 1876,
+      "surfaces": 1
+    }
+  },
+  "grove": {
+    "near": {
+      "triangles": 7610,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 2010,
+      "surfaces": 1
+    }
+  },
+  "bunting": {
+    "near": {
+      "triangles": 1008,
+      "surfaces": 1
+    },
+    "far": {
+      "triangles": 528,
+      "surfaces": 1
+    }
+  }
+}
