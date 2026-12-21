@@ -65,8 +65,10 @@ func height_at(x: float, z: float) -> float:
 	var land := 1.0 - smoothstep(0.62, 1.02, d)
 	var h := land * 2.4 - 1.4
 	h += noise.get_noise_2d(x, z) * 1.1 * land
-	# mountain (north-west): snowy peak with ore outcrops
-	h += _bump(x, z, Vector2(-24, -22), 11.0) * 6.5
+	# mountain (north-west): snowy peak with rocky ridges and ore outcrops
+	var m := _bump(x, z, Vector2(-24, -22), 11.0)
+	var ridge := 1.0 - absf(noise.get_noise_2d(x * 2.2 + 100.0, z * 2.2))
+	h += m * (6.5 + ridge * ridge * 4.0)
 	h += _bump(x, z, Vector2(-14, -30), 6.0) * 2.0
 	# pond south-east of the camp
 	h -= _bump(x, z, Vector2(15, 14), 5.0) * 2.4
@@ -91,8 +93,8 @@ func region(x: float, z: float) -> Dictionary:
 	var h := height_at(x, z)
 	var forest := clampf(smoothstep(4.0, -10.0, x + z * 0.6) * smoothstep(-2.0, -12.0, z + x * 0.2), 0.0, 1.0)
 	var abyss := smoothstep(14.0, 24.0, x - z * 0.35) * (1.0 - smoothstep(0.6, 1.0, Vector2(x, z).length() / ISLAND_R))
-	var beach := 1.0 - smoothstep(0.08, 0.38, h)
-	var snow := smoothstep(3.8, 4.8, h)
+	var beach := 1.0 - smoothstep(0.1, 0.5, h)
+	var snow := smoothstep(4.6, 6.0, h)
 	var camp := _bump(x, z, Vector2(0, 0), 9.0)
 	var meadow := clampf(1.0 - forest - abyss - beach - snow, 0.0, 1.0)
 	return {"h": h, "forest": forest * (1.0 - beach) * (1.0 - snow), "abyss": abyss * (1.0 - beach), "beach": beach, "snow": snow, "camp": camp, "meadow": meadow}
@@ -105,7 +107,11 @@ func splat_at(x: float, z: float, y: float) -> Color:
 	var soil := maxf(path * 0.9, r.camp * 0.55)
 	soil = maxf(soil, r.forest * clampf(noise.get_noise_2d(x * 2.5, z * 2.5) + 0.2, 0.0, 0.6))
 	var sand := maxf(r.beach, 0.0)
-	return Color(soil * (1.0 - sand), sand, 0.0, r.snow)
+	# rocky band below the snow line, broken up by ridged noise
+	var rocky := smoothstep(2.6, 3.8, r.h) * clampf(0.55 + noise.get_noise_2d(x * 3.0 + 40.0, z * 3.0) * 1.2, 0.0, 1.0)
+	var snow: float = r.snow * clampf(0.75 + noise.get_noise_2d(x * 2.0, z * 2.0 + 70.0) * 1.0, 0.0, 1.0)
+	rocky *= 1.0 - snow * 0.8
+	return Color(soil * (1.0 - sand) * (1.0 - rocky), sand, rocky, snow)
 
 
 func abyss_at(x: float, z: float) -> float:
@@ -190,7 +196,9 @@ func _scatter_chunk(c: Vector2i, origin: Vector3) -> void:
 				w *= not_camp.call(x, z)
 			return w
 		for rule in sets[biome]:
-			s.add_rule(rule[0], rule[1])
+			var id: StringName = rule[0]
+			var deco := id.begins_with("flower_") or id in [&"seashell", &"branch_pile", &"bones", &"mushroom_brown", &"grass_tall"]
+			s.add_rule(id, rule[1], {"min_quality": VLQuality.Level.MEDIUM} if deco else {})
 		island.add_child(s)
 		s.build()
 	# pond edge plants (reeds, lily pads) - placed by height instead of region

@@ -10,6 +10,7 @@ const SHOTS := {
 	"overview": {"focus": Vector3(-2, 0, 0), "size": 62.0, "time": 0.40, "weather": 0, "yaw": 45.0},
 	"camp": {"focus": Vector3(-1, 0.6, 0.5), "size": 20.0, "time": 0.38, "weather": 0, "yaw": 35.0},
 	"forest_ores": {"focus": Vector3(-15, 1.5, -15), "size": 24.0, "time": 0.42, "weather": 0, "yaw": 50.0},
+	"ores_close": {"focus": Vector3(-14, 1.5, -15), "size": 11.0, "time": 0.42, "weather": 0, "yaw": 50.0},
 	"abyss": {"focus": Vector3(27, 0.5, 2), "size": 22.0, "time": 0.80, "weather": 0, "yaw": 30.0},
 	"beach": {"focus": Vector3(10, 0, 33), "size": 22.0, "time": 0.45, "weather": 0, "yaw": 20.0},
 	"camp_night": {"focus": Vector3(1, 0.6, 1), "size": 18.0, "time": 0.03, "weather": 0, "yaw": 45.0},

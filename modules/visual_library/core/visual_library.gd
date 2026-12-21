@@ -209,7 +209,9 @@ static func build(id: StringName, variant := 0, lod := 0, biome: Variant = &"mea
 	rng.seed = seed_for(id, variant, int(opts.get("seed", 0)))
 	(def.gen as Callable).call(b, rng, palette_of(biome), lod, opts)
 	if def.category == "building" or def.category == "prop":
-		b.scale_cover(0.5)
+		b.scale_cover(0.5)  # snow only, no moss on man-made objects
+	elif def.category == "ore":
+		b.scale_cover(0.5)  # keep nuggets readable: snow yes, moss no
 	return b
 
 

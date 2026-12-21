@@ -7,6 +7,7 @@ enum Level { LOW, MEDIUM, HIGH, ULTRA }
 
 const PRESETS := {
 	Level.LOW: {
+		"max_variants": 2,           # distinct meshes per scattered asset (draw calls!)
 		"name": "low",
 		"density_scale": 0.45,        # scatter density multiplier
 		"lod_distance_scale": 0.6,    # multiplies every visibility range
@@ -25,6 +26,7 @@ const PRESETS := {
 		"max_lights": 2,
 	},
 	Level.MEDIUM: {
+		"max_variants": 3,           # distinct meshes per scattered asset (draw calls!)
 		"name": "medium",
 		"density_scale": 0.7,
 		"lod_distance_scale": 0.8,
@@ -43,6 +45,7 @@ const PRESETS := {
 		"max_lights": 4,
 	},
 	Level.HIGH: {
+		"max_variants": 4,           # distinct meshes per scattered asset (draw calls!)
 		"name": "high",
 		"density_scale": 1.0,
 		"lod_distance_scale": 1.0,
@@ -61,6 +64,7 @@ const PRESETS := {
 		"max_lights": 8,
 	},
 	Level.ULTRA: {
+		"max_variants": 6,           # distinct meshes per scattered asset (draw calls!)
 		"name": "ultra",
 		"density_scale": 1.3,
 		"lod_distance_scale": 1.5,

@@ -37,9 +37,10 @@ var _instances: Array[Node] = []
 
 
 ## density: instances per 100 m². opts:
-##   scale_min/scale_max (0.85/1.15), max_variants (4), align_to_normal (0..1, default 0 for
-##   trees, 0.6 for small plants), min_slope_normal_y (0.6), random_tilt (degrees), y_offset,
-##   gameplay (true = not affected by quality density scaling).
+##   scale_min/scale_max (0.85/1.15), max_variants (4, also capped by VLQuality.max_variants),
+##   align_to_normal (0..1, default 0 for trees, 0.6 for small plants), min_slope_normal_y (0.6),
+##   random_tilt (degrees), y_offset, gameplay (true = not affected by quality density scaling),
+##   min_quality (VLQuality.Level; the rule is skipped below it, e.g. pure decoration on LOW).
 func add_rule(id: StringName, density: float, opts: Dictionary = {}) -> void:
 	if not VisualLibrary.has_asset(id):
 		push_error("VLScatter: unknown asset '%s'" % id)
@@ -80,13 +81,15 @@ func build() -> void:
 		var id: StringName = r.id
 		var info := VisualLibrary.get_info(id)
 		var gameplay: bool = r.get("gameplay", false)
+		if int(r.get("min_quality", 0)) > int(VLQuality.level):
+			continue
 		var density: float = float(r.density) * (1.0 if gameplay else q_density)
 		if density <= 0.0:
 			continue
 		var cell := sqrt(100.0 / density)
 		var nx := maxi(1, int(ceil(size.x / cell)))
 		var nz := maxi(1, int(ceil(size.y / cell)))
-		var max_variants: int = mini(int(r.get("max_variants", 4)), int(info.variants))
+		var max_variants: int = mini(mini(int(r.get("max_variants", 4)), int(VLQuality.get_setting("max_variants"))), int(info.variants))
 		var small: bool = info.category in ["grass", "flower", "mushroom", "plant"]
 		var align: float = r.get("align_to_normal", 0.6 if small else 0.0)
 		var min_ny: float = r.get("min_slope_normal_y", 0.6)

@@ -37,8 +37,9 @@ void fragment() {
 	vec4 n = texture(noise_tex, vl_planar_uv(v_wpos, v_wnormal) * 0.55);
 	base *= 1.0 + (n.a - 0.5) * 2.0 * detail_strength;
 	float up = v_wnormal.y + (n.r - 0.5) * 0.4;
-	float threshold = 1.0 - cover_amount * 1.3;
+	float threshold = 1.0 - cover_amount * 1.05;
 	float cover = smoothstep(threshold - 0.1, threshold + 0.1, up) * step(0.001, cover_amount) * COLOR.a;
+	cover *= smoothstep(0.25, 0.5, n.g + cover_amount * 0.35); // patchy: some needles / leaves stay visible
 	base = mix(base, cover_color.rgb, cover);
 	ALBEDO = base;
 	ROUGHNESS = roughness;

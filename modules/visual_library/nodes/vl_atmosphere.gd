@@ -101,9 +101,9 @@ func apply_to(env: Environment, light: DirectionalLight3D) -> void:
 		sky_material.sky_curve = 0.12
 		sky_material.sky_energy_multiplier = lerpf(0.4, 1.0, day)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	var amb := Color(0.16, 0.17, 0.30).lerp(pal.ambient_color, day).lerp(grey, overcast * 0.4)
+	var amb := Color(0.24, 0.25, 0.42).lerp(pal.ambient_color, day).lerp(grey, overcast * 0.4)
 	env.ambient_light_color = amb
-	env.ambient_light_energy = lerpf(0.55, 0.75, day)
+	env.ambient_light_energy = lerpf(0.75, 0.75, day)
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.tonemap_white = 6.0
@@ -158,7 +158,7 @@ func apply_to(env: Environment, light: DirectionalLight3D) -> void:
 	var sun_col := pal.sun_color.lerp(Color(1.0, 0.62, 0.38), dusk)
 	var moon_col := Color(0.62, 0.66, 0.95).lerp(VLPalette.LEPUS_VIOLET_GLOW, 0.2)
 	light.light_color = moon_col if is_night else sun_col
-	light.light_energy = (0.22 if is_night else lerpf(0.25, 1.15, day)) * lerpf(1.0, 0.45, overcast)
+	light.light_energy = (0.32 if is_night else lerpf(0.3, 1.15, day)) * lerpf(1.0, 0.45, overcast)
 	light.shadow_enabled = bool(VLQuality.get_setting("tree_shadows"))
 	light.shadow_opacity = lerpf(0.85, 0.5, overcast)
 	light.directional_shadow_max_distance = shadow_distance
