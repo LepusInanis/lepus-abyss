@@ -35,7 +35,10 @@
 и проверять конфликты трёхсторонним сравнением без слияния.
 
 1. TASK-012 восстановлена владельцем. Использовать [PR №10](https://github.com/LepusInanis/lepus-abyss/pull/10),
-   `codex/world-rework-0.4.2`, код 471f06f, передача ba466de.
+   `codex/world-rework-0.4.2`, актуальный код 5552722 для dev.3. [Сборка dev.3](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876) и [ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876/artifacts/17478386690). Сверить [маршруты](../GAME_DESIGN.md#путь-к-рабочему-месту)
+   и [контракт](../ARCHITECTURE.md#занятия-и-станции) с тестом workshops в игровой ветке.
+   Изменены GAME_DESIGN, ARCHITECTURE, TASKS, PROGRESS и эта передача. Сначала
+   проверить удобство на телефоне. Архив dev.2 — код 471f06f, передача ba466de.
    [Сборка dev.2](https://github.com/LepusInanis/lepus-abyss/actions/runs/50883579422) и [ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50883579422/artifacts/17474296405).
    Запускать на телефоне после сохранения экспорта старых миров. См. TESTING.md
    игровой ветки. Следующий шаг — приёмка Pixel 10 Pro XL, затем проверка
