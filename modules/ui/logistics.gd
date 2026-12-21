@@ -114,7 +114,10 @@ func loot_view(g: Journey, note: String="") -> void:
 	if names:
 		choices(names)
 		quantity = clampi(quantity,1,source[selected])
-		describe(Cargo.label(selected),Cargo.properties(selected,source[selected])+"\n"+capacity(g))
+		var details := Cargo.properties(selected,source[selected])
+		if selected in Journey.Data.Arsenal.LIFE:
+			details += " · Прочность %d/%d"%[Journey.Data.Arsenal.LIFE[selected],Journey.Data.Arsenal.LIFE[selected]]
+		describe(Cargo.label(selected),details+"\n"+capacity(g))
 		button(panel,"−","count/down",Rect2(418,286,70,58))
 		button(panel,"Взять "+str(quantity),"take/part",Rect2(498,286,300,58),true)
 		button(panel,"+","count/up",Rect2(807,286,70,58))
@@ -136,3 +139,37 @@ func working(title: String) -> void:
 	work_bar = ProgressBar.new()
 	place(card,work_bar,Vector2.ZERO,Rect2(34,105,395,52))
 	button(card,"Отмена","back",Rect2(34,200,395,70))
+
+var inn_hint: Label
+var oven: Button
+
+func visit_hud(settings: Settings) -> void:
+	clear()
+	stick = Glyph.new("stick")
+	place(frame,stick,Vector2.ONE if settings.lefty else Vector2.DOWN,Rect2(-222 if settings.lefty else 36,-222,186,186))
+	button(frame,"К лагерю","back",Rect2(24,22,173,64))
+	button(frame,"?","help",Rect2(210,22,66,64))
+	inn_hint = text(frame,"",Rect2(-296,26,592,56),17,CREAM,Vector2(0.5,0))
+	inn_hint.add_theme_stylebox_override("normal",style(GLASS,18))
+	for i in 4:
+		button(frame,["↶","↷","−","+"][i],["ccw","cw","down","up"][i],Rect2(-172+76*(i%2),24+76*(i/2),68,66),false,Vector2.RIGHT)
+	oven = button(frame,"Приготовить","oven",Rect2(-254 if not settings.lefty else 30,-128,222,80),true,Vector2.ONE if not settings.lefty else Vector2.DOWN)
+
+func kitchen(game: Journey, note: String) -> void:
+	var card := dialog("Кухня трактира",564)
+	var area := ScrollContainer.new()
+	place(card,area,Vector2.ZERO,Rect2(22,88,420,306))
+	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var stack := VBoxContainer.new()
+	area.add_child(stack)
+	area.add_child(Swipe.new())
+	for key: String in game.workshop.recipes:
+		var r: Array = game.workshop.recipes[key]
+		if r[1]!="fire":
+			continue
+		var dish := button(stack,game.workshop.label(key)+"  ·  "+costs(game.inventory,r[0]),"cook/"+key,Rect2())
+		dish.custom_minimum_size = Vector2(394,68)
+		dish.add_theme_font_size_override("font_size",16)
+		dish.disabled = game.craft_problem(key)!=""
+	text(card,note if note else "Нужны продукты и место в сумке",Rect2(14,401,436,58),17,GOLD)
+	button(card,"К залу","back",Rect2(30,472,404,62))

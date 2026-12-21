@@ -2,7 +2,17 @@ extends RefCounted
 
 const Mastery := preload("res://modules/game/mastery.gd")
 var guide := preload("res://modules/game/guide.gd").new()
+var regions := preload("res://modules/game/regions.gd").new()
 var observed: Array[String] = []
+
+func discover(kind: String, source: String, at: Vector2) -> void:
+	if not kind in preload("res://modules/game/encyclopedia.gd").NAMES or not regions.SOURCES.has(source):
+		return
+	if kind not in observed:
+		observed.append(kind)
+		skills.rpg.earn("nature",5)
+	regions.discover(kind,source,at)
+
 var skills := Mastery.new()
 
 func apply_stats() -> void:
@@ -208,6 +218,9 @@ func pickup(id: String, key: String="", amount: int=0) -> String:
 			moved += lo
 			if not source[item]:
 				source.erase(item)
+	if moved and id in encounter.loot.sources:
+		var record: Dictionary = encounter.loot.sources[id]
+		discover(record.species,"loot",record.at)
 	if source.is_empty() and id in encounter.loot.sources and not encounter.loot.can_cut(id):
 		encounter.loot.sources.erase(id)
 	if reason:
@@ -240,11 +253,17 @@ func cut(id: String) -> String:
 
 func gather() -> String:
 	hit = false
+	if visit_station.is_valid():
+		reason = "Город находится под охраной"
+		return ""
 	reason = ""
 	var id := nearest()
 	if not id or recovery>0:
 		return ""
 	warning = ""
+	if not regions.allowed("gather",island.objects[id].at):
+		reason = "В охраняемой зоне добыча запрещена"
+		return ""
 	var tree: bool = island.objects[id].kind=="tree"
 	var item := "wood" if tree else "stone"
 	var skill := "logging" if tree else "mining"
@@ -390,12 +409,16 @@ func equip(key: String) -> bool:
 	encounter.weapon = "fists" if key in Data.TOOLS else key
 	return true
 
+var visit_station: Callable
+
 func station_ready(id: String) -> bool:
+	if visit_station.is_valid():
+		return visit_station.call(id)
 	if id=="hand":
 		return true
 	if id=="fire":
 		return by_fire()
-	return id in Data.STATIONS and site.closest(position,[id])>=0
+	return id in Data.STATIONS and (site.closest(position,[id])>=0 or regions.at_station(id,position))
 
 # No input is consumed until completion. Orders are cancelled on exit or reload.
 var order := ""
@@ -518,6 +541,8 @@ func cast(bait: bool) -> String:
 		return "Создайте наживку"
 	if needs_tool("rod"):
 		return needs_tool("rod")
+	if not regions.allowed("fish",position):
+		return "В городе ловите рыбу с разрешённого причала"
 	if not line.cast(island,position,clock,workshop.grade("rod"),bait):
 		return "Подойдите к воде"
 	tool_use("rod")
@@ -531,6 +556,7 @@ func reel(delta: float, active: bool) -> int:
 		return 0
 	var result := line.step(delta,active)
 	if result == 1:
+		discover(line.fish,"study",line.spot)
 		skills.award("fish", 5 + Angling.SPECIES[line.fish][2])
 		if room(line.fish,1):
 			encounter.loot.drop(position,{line.fish:1})

@@ -3,6 +3,8 @@ extends RefCounted
 const LEVELS := ["Low", "Medium", "High", "Ultra"]
 const CAPS := [30, 45, 60, 90, 120]
 const PATH := "user://graphics.cfg"
+var style_mode := 0
+var views := [Vector3(0,39.5212,10.5),Vector3(0,39.5212,9)]
 var sensitivity := 1
 var volume := 4
 var hud_size := 1
@@ -16,6 +18,12 @@ var cap: int = 30
 func read(path: String = PATH) -> void:
 	var file := ConfigFile.new()
 	if file.load(path) == OK:
+		var art: Variant = file.get_value("video","style",0)
+		style_mode = clampi(art,0,2) if art is int else 0
+		for index in 2:
+			var view: Variant = file.get_value("camera",str(index),views[index])
+			if view is Vector3 and view.is_finite() and absf(view.x)<=180 and view.y>=26 and view.y<=58 and view.z>=7 and view.z<=16:
+				views[index] = view
 		var gain: Variant = file.get_value("input","stick",1)
 		sensitivity = clampi(gain,0,2) if gain is int else 1
 		var audio: Variant = file.get_value("audio","volume",4)
@@ -51,6 +59,9 @@ func apply(view: Viewport) -> void:
 
 func write(path: String = PATH) -> Error:
 	var file := ConfigFile.new()
+	file.set_value("video","style",style_mode)
+	for index in 2:
+		file.set_value("camera",str(index),views[index])
 	file.set_value("input","stick",sensitivity)
 	file.set_value("audio","volume",volume)
 	file.set_value("ui","size",hud_size)

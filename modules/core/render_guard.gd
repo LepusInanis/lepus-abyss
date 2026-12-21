@@ -24,7 +24,9 @@ func snapshot(settings: Settings, phase: String, world: Node=null) -> Dictionary
 		"resources":Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
 		"triangles":Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)}
 	if world:
-		info.merge({"chunks":world.chunks.size(),"models_loaded":world.models.size(),"lights":world.local_lights.size(),
+		info.merge({"style":world.active_style(),"light_budget":world.light_budget(),"indoor":world.indoor,
+			"active_lights":world.local_lights.filter(func(lamp: Variant) -> bool: return is_instance_valid(lamp) and lamp.visible).size(),
+			"chunks":world.chunks.size(),"models_loaded":world.models.size(),"lights":world.local_lights.size(),
 			"actors":world.wildlife.actors.size(),"viewport":str(world.get_viewport().get_visible_rect().size),
 			"msaa":world.get_viewport().msaa_3d,"scale":world.get_viewport().scaling_3d_scale,
 			"shadows":world.sun.shadow_enabled,"materials_cached":VLMaterials._cache.size()})

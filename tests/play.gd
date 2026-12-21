@@ -56,6 +56,7 @@ func run() -> void:
 	check(app.screen=="creator","create hero")
 	app.creator.nickname.text = "Лира"
 	app.creator.set_race(&"human")
+	check(app.creator._height_label.visible,"appearance controls after changing race")
 	app.creator.apply()
 	check(app.game.identity.race=="human","chosen race")
 	check(app.screen == "play" and app.game.guide.active,"nonblocking tutorial")

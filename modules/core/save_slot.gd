@@ -18,7 +18,7 @@ static func serialize(game: Journey) -> String:
 		locations.append([p.x, p.y])
 	var record := {
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
-		"observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
+		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
@@ -156,12 +156,14 @@ func decode_text(data: String) -> Journey:
 		game.cargo.sync(game.inventory,game.workshop.tools)
 	if d.version>=6:
 		var species: Variant = d.get("observed",[])
-		if not species is Array or species.size()>Journey.Ecology.GROUPS.size():
+		if not species is Array or species.size()>preload("res://modules/game/encyclopedia.gd").NAMES.size():
 			return null
 		for kind: Variant in species:
 			if not kind is String or kind in game.observed or kind not in preload("res://modules/game/encyclopedia.gd").NAMES:
 				return null
 			game.observed.append(kind)
+		if d.has("regions") and not game.regions.restore(d.regions,game.observed):
+			return null
 		if not game.encounter.loot.restore(d.get("loot",{"serial":0.0,"rows":{}})):
 			return null
 		if not d.get("durability") is Dictionary:

@@ -29,6 +29,8 @@ func _fill_options() -> void:
 	super._fill_options()
 	var demo := false
 	for node in _opts.get_children():
+		if node.is_queued_for_deletion():
+			continue
 		if node is Label and node.text.begins_with("Снаряжение"):
 			demo = true
 		if demo:

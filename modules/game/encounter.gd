@@ -22,6 +22,8 @@ var landed := false
 var mode := 0
 var target := -1
 var delay := 0.0
+var last_species := ""
+var last_spot := Vector2.ZERO
 var killed := false
 var damage := 0
 var recovery := 0.0
@@ -141,6 +143,8 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 		if damage>1 and a.health>1:
 			damage = mini(damage,a.health-1)
 	landed = true
+	last_species = a.kind
+	last_spot = a.pos
 	wear(bag)
 	a.health -= damage
 	if a.health>0:

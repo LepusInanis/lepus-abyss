@@ -39,12 +39,59 @@ var camera := Camera3D.new()
 var sun: DirectionalLight3D
 var sky := Environment.new()
 var stride: float = 0
-var zoom: float = 10.5
+var views := [Vector3(0,39.5212,10.5),Vector3(0,39.5212,9)]
+var roofs := {}
+var indoor := false
+var floor_height := 0.0
+var style_mode := 0
+var pigments: ShaderMaterial
+var profile: Vector3:
+	get: return views[int(indoor)]
+var yaw: float:
+	get: return deg_to_rad(profile.x)
+var zoom: float:
+	get: return profile.z
+	set(value): views[int(indoor)].z = value
+var focus := Vector3.INF
+var camera_offset := CAMERA
+
+func follow(pos: Vector3, dt: float, region_inside: int=-1) -> void:
+	var inside := roofs.has((game.position/2).round()*2) if region_inside<0 else bool(region_inside)
+	if indoor!=inside:
+		indoor = inside
+		occlusion.set_inside(indoor)
+	var goal := pos+Vector3.UP*(0.55+floor_height)
+	var t := 1.0 if dt<=0 or focus.distance_squared_to(goal)>9 else 1.0-exp(-18*dt)
+	focus = goal if t>=1 else focus.lerp(goal,t)
+	var pitch := deg_to_rad(profile.y)
+	var target_offset := Vector3(sin(PI/4+yaw)*cos(pitch),sin(pitch),cos(PI/4+yaw)*cos(pitch))*22
+	camera_offset = camera_offset.slerp(target_offset,t)
+	camera.position = focus+camera_offset
+	camera.look_at(focus)
+	camera.size = lerpf(camera.size,zoom,t)
+
+func light_budget() -> int:
+	var limit := int(VLQuality.get_setting("max_lights"))
+	return mini(4,limit) if OS.has_feature("android") else limit
+
+func active_style() -> String:
+	return "C" if style_mode==1 or (style_mode==2 and (game.clock<0.25 or game.clock>=0.75)) else "B"
+
 var last_cell := Vector2.INF
 var next_light := 0.0
 var target := MeshInstance3D.new()
 
 func visual(kind: String, style: float) -> Node3D:
+	if kind=="forge" and provider is VLFieldProvider:
+		var model: Node3D = preload("res://modules/art/c01/anvil_far.glb").instantiate()
+		model.scale = Vector3.ONE*0.88
+		if not pigments:
+			pigments = ShaderMaterial.new()
+			pigments.shader = preload("res://modules/art/c01/paint.gdshader")
+			pigments.set_shader_parameter("grain",preload("res://modules/art/c01/grain.png"))
+		for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+			part.material_override = pigments
+		return model
 	if kind in ["camp","cold_fire","forge","furnace"]:
 		return kit.create_visual(kind,style)
 	if provider and provider.has_method("create_visual"):
@@ -81,6 +128,7 @@ func setup(state: Journey, quality: int) -> void:
 	backdrop.position.y = 0.0 if terrain.detailed else -0.06
 	add_child(backdrop)
 	CLActor.lod_camera_offset = CAMERA.length()
+	WLWeapon.lod_camera_offset = CAMERA.length()
 	wildlife.level = quality
 	wildlife.surface = quality==0 or not terrain.detailed
 	add_child(wildlife)
@@ -224,9 +272,7 @@ func budget_lights() -> void:
 			local_lights.remove_at(i)
 	local_lights.sort_custom(func(a: OmniLight3D,b: OmniLight3D) -> bool:
 		return a.global_position.distance_squared_to(focus) < b.global_position.distance_squared_to(focus))
-	var limit := int(VLQuality.get_setting("max_lights"))
-	if OS.has_feature("android"):
-		limit = mini(4,limit)
+	var limit := light_budget()
 	for i in local_lights.size():
 		var lamp := local_lights[i]
 		var active := i < limit and lamp.global_position.distance_squared_to(focus) < 324
@@ -237,6 +283,17 @@ func budget_lights() -> void:
 			fire.embers.emitting = active
 
 func lighting() -> void:
+	base_lighting()
+	if pigments:
+		pigments.set_shader_parameter("dusk",smoothstep(0.22,0.31,absf(game.clock-0.5)))
+		pigments.set_shader_parameter("abyss",1.0 if active_style()=="C" else 0.0)
+	# Palette only. No second environment, light, clock or particle emitter.
+	sky.adjustment_enabled = active_style()=="C"
+	if sky.adjustment_enabled:
+		sky.adjustment_contrast = 1.08
+		sky.adjustment_saturation = 1.22
+
+func base_lighting() -> void:
 	if climate:
 		climate.sync(game.island,game.position,game.clock)
 		return
@@ -310,8 +367,7 @@ func update_view(delta: float, moving: bool) -> void:
 		hero.position = pos + Vector3.UP * (absf(sin(stride)) * 0.125 if moving else 0.0)
 		hero.rotation.y = atan2(game.direction.x, game.direction.y)
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
-	camera.size = zoom
-	camera.position = pos + CAMERA + Vector3.UP * 0.55
+	follow(pos,delta)
 	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
 		return
 	last_cell = game.position
@@ -401,6 +457,7 @@ func sync_site() -> void:
 		return
 	seen_revision = game.site.revision
 	light_anchor = Vector2.INF
+	roofs.clear()
 	for old in structures.get_children():
 		structures.remove_child(old)
 		old.queue_free()
@@ -409,6 +466,8 @@ func sync_site() -> void:
 	for part in game.site.parts:
 		if not chunks.has(game.island.chunk_at(part.at)):
 			continue
+		if part.kind=="roof":
+			roofs[part.at] = true
 		var shape: String = "door_open" if part.open else part.kind
 		if shape=="fire" and not part.lit:
 			shape = "cold_fire"
@@ -416,7 +475,7 @@ func sync_site() -> void:
 		model.position = game.island.point(part.at)
 		model.rotation.y = part.turn * PI/2
 		if part.kind in ["roof","wall","window","door","fence","bench","chest","forge","furnace"]:
-			occlusion.bind(model,part.kind=="roof")
+			occlusion.bind(model,part.kind=="roof",true)
 		structures.add_child(model)
 		if climate and part.kind == "fire":
 			register_lights(model)

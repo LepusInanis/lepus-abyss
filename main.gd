@@ -35,6 +35,8 @@ var controls := Controls.new()
 var ui := Interface.new()
 var kit := Expedition.Landscape.Kit.new()
 var scene: Expedition
+const Inn := preload("res://modules/world/inn.gd")
+var inn: Inn
 var game: Journey
 var screen := "home"
 var previous_screen := ""
@@ -74,6 +76,8 @@ func show_world(state: Journey) -> void:
 			scene.queue_free()
 	scene = Expedition.new()
 	scene.kit = kit
+	scene.style_mode = settings.style_mode
+	scene.views = settings.views
 	if settings.detailed:
 		scene.provider = CLFieldProvider.new()
 		scene.weather_mode = settings.weather
@@ -107,7 +111,7 @@ func resume() -> void:
 		scene.traveler.act(journal_clip,journal_grade)
 	journal_clip = &""
 	scene.camera.near = 0.05
-	scene.camera.look_at(scene.camera.position-Expedition.CAMERA)
+	scene.camera.look_at(scene.camera.position-scene.camera_offset)
 	screen = "play"
 	Engine.max_fps = settings.cap
 	ui.in_world = true
@@ -131,9 +135,10 @@ func observe_wildlife() -> void:
 	if screen=="play" and not game.guide.explaining:
 		for id: int in scene.wildlife.actors:
 			var kind := game.ecology.animals[id].kind
-			if kind not in game.observed and observable(id):
-				game.observed.append(kind)
-				game.skills.rpg.earn("nature",5)
+			var at := game.ecology.animals[id].pos
+			var seen: int = game.regions.sightings.get(kind,{}).get("seen",0)
+			if not (seen & (1<<game.regions.sector(at))) and observable(id):
+				game.discover(kind,"seen",at)
 
 func refresh_hud() -> void:
 	ui.refresh(game)
@@ -181,6 +186,18 @@ func back() -> void:
 			creator.queue_free()
 			screen = "settings" if game else "new"
 			ui.frame.show()
+		"kitchen":
+			screen = "visit"
+			ui.visit_hud(settings)
+			visit_step(0)
+		"visit":
+			game.visit_station = Callable()
+			controls.reset()
+			inn.hide()
+			inn.queue_free()
+			inn = null
+			settings.write()
+			resume()
 		"slots": book(ui.page,ui.selected)
 		"help":
 			ui.close_help()
@@ -193,6 +210,9 @@ func back() -> void:
 			resume()
 		"working":
 			game.cancel_order()
+			resume()
+		"view":
+			settings.write()
 			resume()
 		"break","fire","cargo","loot": resume()
 		"look":
@@ -220,7 +240,6 @@ func back() -> void:
 					settings.read()
 					ui.options(settings,"Не удалось записать защиту. Настройки не применены.")
 					return
-				var zoom := scene.zoom
 				if OS.has_feature("android"):
 					screen = "applying"
 					ui.dialog("Применяем графику",105)
@@ -232,7 +251,6 @@ func back() -> void:
 				settings.write()
 				if game:
 					show_world(game)
-					scene.zoom = zoom
 					scene.update_view(0,false)
 				else:
 					show_home()
@@ -346,6 +364,8 @@ func command(action: String) -> void:
 			else:
 				ui.death_screen("Нет безопасной точки")
 		return
+	if screen=="view" and action=="resume":
+		settings.write()
 	if not permitted(action):
 		if screen=="play" and not game.guide.explaining:
 			toast("Следуйте подсказке или коснитесь её для паузы")
@@ -520,6 +540,40 @@ func execute(action: String) -> void:
 		screen = "help"
 		ui.show_help(game,previous_screen,build_kind)
 		return
+	if action=="visit" and screen=="break" and game.sheltered() and not game.guide.active:
+		inn = preload("res://modules/world/inn.gd").new()
+		scene.add_child(inn)
+		inn.setup(settings.budget(),scene.active_style()=="C",game.clock)
+		game.visit_station = inn.station
+		scene.traveler.stop()
+		controls.reset()
+		screen = "visit"
+		ui.visit_hud(settings)
+		visit_step(0)
+		return
+	if screen in ["visit","kitchen"]:
+		if action=="back":
+			back()
+		elif action=="oven" and inn.station("fire"):
+			screen = "kitchen"
+			controls.reset()
+			ui.kitchen(game,"")
+		elif screen=="kitchen" and action.begins_with("cook/"):
+			var key := action.get_slice("/",1)
+			if key in game.workshop.recipes and game.workshop.recipes[key][1]=="fire":
+				var result := game.craft(key)
+				if not result:
+					result = "Готово" if slot.write(game)==OK else "Ошибка сохранения"
+				ui.kitchen(game,result)
+		elif action in ["ccw","cw","down","up"]:
+			var v := scene.profile
+			if action in ["ccw","cw"]:
+				v.x = wrapf(v.x+(30 if action=="cw" else -30),-180,180)
+			else:
+				v.z = clampf(v.z+(1 if action=="down" else -1),7,16)
+			settings.views[int(scene.indoor)] = v
+			visit_step(0)
+		return
 	if action.begins_with("fire/") and screen=="fire":
 		hearth(action.get_slice("/",1))
 		return
@@ -596,6 +650,21 @@ func execute(action: String) -> void:
 			ui.diagnostics = not ui.diagnostics
 			resume()
 		"resume": resume()
+		"view","turn_left","turn_right","lower","higher","reset_view":
+			if screen not in ["play","view"]:
+				return
+			screen = "view"
+			controls.reset()
+			var p := scene.profile
+			match action:
+				"turn_left": p.x = wrapf(p.x-30,-180,180)
+				"turn_right": p.x = wrapf(p.x+30,-180,180)
+				"lower": p.y = maxf(26,p.y-5)
+				"higher": p.y = minf(58,p.y+5)
+				"reset_view": p = Vector3(0,39.5212,10.5)
+			settings.views[int(scene.indoor)] = p
+			scene.update_view(0,false)
+			ui.view_controls(scene.indoor,p)
 		"zoom_in","zoom_out":
 			var before := scene.zoom
 			scene.zoom = clampf(scene.zoom + (-1 if action=="zoom_in" else 1),7,16)
@@ -635,10 +704,14 @@ func execute(action: String) -> void:
 		"licenses":
 			screen = action
 			ui.licenses()
-		"hud_size","layout","quality", "fps", "models", "weather", "stick", "volume", "contrast":
+		"style_mode","hud_size","layout","quality", "fps", "models", "weather", "stick", "volume", "contrast":
 			if action in ["quality","models","weather"]:
 				graphics_dirty = true
-			if action=="hud_size":
+			if action=="style_mode":
+				settings.style_mode = (settings.style_mode+1)%3
+				scene.style_mode = settings.style_mode
+				scene.lighting()
+			elif action=="hud_size":
 				settings.hud_size = (settings.hud_size+1)%3
 			elif action=="layout":
 				settings.lefty = not settings.lefty
@@ -740,7 +813,7 @@ func fight(action: String) -> void:
 		else:
 			toast("Для блока нужны силы и передышка")
 	elif action=="evade":
-		if combat.dodge(Input.get_vector("west","east","north","south"),game.direction,game.vitals):
+		if combat.dodge(Input.get_vector("west","east","north","south").rotated(-scene.yaw),game.direction,game.vitals):
 			learn("dodge")
 			scene.traveler.stop()
 		else:
@@ -1120,9 +1193,9 @@ func _input(event: InputEvent) -> void:
 	if screen=="cargo" and ui.cargo_pointer(event):
 		get_viewport().set_input_as_handled()
 		return
-	if screen != "play" or game.guide.explaining:
+	if screen not in ["play","visit"] or game.guide.explaining:
 		return
-	if not ((event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index==controls.finger) and ui.quick_input(event):
+	if screen=="play" and not ((event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index==controls.finger) and ui.quick_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if controls.touch(event, ui.stick.get_global_rect().get_center()):
@@ -1136,6 +1209,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if game and game.guide.explaining:
 		return
 	if screen=="play" and event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode==KEY_V:
+			command("view")
+			return
 		var index: int = event.physical_keycode-KEY_1
 		if index>=0 and index<ui.slots.size():
 			command("hand/"+ui.slots[index] if ui.slots[index] else "pack")
@@ -1152,6 +1228,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
 		back()
+	elif screen=="visit":
+		if event.is_action_pressed("nearby"):
+			command("oven")
+		elif event.is_action_pressed("approach") and controls.finger<0:
+			controls.pointer = true
 	elif screen == "fish":
 		return
 	elif screen == "place":
@@ -1188,7 +1269,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				command("zoom_out")
 
+func visit_step(delta: float) -> void:
+	var view := get_viewport()
+	var axis := controls.movement(view.get_mouse_position()-view.get_visible_rect().size/2)
+	var old: Vector3 = inn.walk.position
+	inn.step(axis.rotated(-PI/4-scene.yaw),delta)
+	scene.traveler.move(inn.spot,inn.facing,delta,old!=inn.walk.position)
+	scene.traveler.hold(game.hand,game.workshop.grade(game.hand))
+	scene.follow(inn.spot,delta,int(inn.loaded>=0))
+	ui.oven.visible = inn.station("fire")
+	ui.inn_hint.text = inn.hint()
+
 func _physics_process(delta: float) -> void:
+	if screen=="visit":
+		visit_step(delta)
+		return
 	if game and guide_dirty:
 		guide_dirty = false
 		if slot.write(game)!=OK:
@@ -1252,7 +1347,7 @@ func _physics_process(delta: float) -> void:
 	if screen == "place":
 		var axis := Input.get_vector("west","east","north","south")
 		if not axis.is_zero_approx():
-			cursor = game.position + (cursor - game.position + axis.rotated(-PI/4) * delta * 4).limit_length(game.build_range())
+			cursor = game.position + (cursor - game.position + axis.rotated(-PI/4-scene.yaw) * delta * 4).limit_length(game.build_range())
 			refresh_ghost()
 		return
 	if screen == "fish":
@@ -1275,7 +1370,7 @@ func _physics_process(delta: float) -> void:
 		for i in 2:
 			game.walk(combat.dash,delta)
 	elif combat.target<0:
-		game.walk(axis,delta)
+		game.walk(axis.rotated(-scene.yaw),delta)
 	if not game.guide.step and "intro" in game.guide.seen and "wild" not in game.guide.seen:
 		for animal in game.ecology.animals:
 			if not animal.fish and animal.absent<=0 and game.position.distance_to(animal.pos)<6:
@@ -1305,6 +1400,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if result:
 		if combat.landed:
+			game.discover(combat.last_species,"combat",combat.last_spot)
 			if combat.killed:
 				game.skills.rpg.earn("hunt",6)
 			learn("strike")

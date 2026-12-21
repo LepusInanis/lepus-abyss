@@ -42,7 +42,10 @@ func move(pos: Vector3, direction: Vector2, delta: float, moving: bool) -> void:
 	root.position = pos
 	if remaining <= 0 and not fishing:
 		root.rotation.y = atan2(direction.x,direction.y)
-		actor.set_locomotion(speed)
+		if not moving and is_instance_valid(attachment):
+			armed("stance_"+str(POSE.get(held_weapon,"1h")))
+		else:
+			actor.set_locomotion(speed)
 
 func act(clip: StringName, grade: int = 0, direction: Vector2 = Vector2.ZERO, duration: float = 0) -> void:
 	if not actor:
@@ -73,6 +76,17 @@ func tick(delta: float, reel: bool) -> void:
 		if remaining <= 0:
 			stop()
 
+const POSE := {"spear":"spear","bow":"bow","maul":"2h","battleaxe":"2h"}
+const STRIKE := {"spear":"thrust_spear","bow":"bow_release","maul":"smash_2h","battleaxe":"swing_2h",
+	"club":"chop_1h","dagger":"stab","sword":"slash_1h","shield":"block_hit","fists":"punch_1"}
+
+func armed(clip: String, duration: float=0) -> void:
+	if not actor.player.has_animation_library(&"combat"):
+		actor.player.add_animation_library(&"combat",WLCombatAnims.library())
+	var id := StringName("combat/"+clip)
+	var speed := actor.player.get_animation(id).length/duration if duration>0 else 1.0
+	actor.play(id,0.1,speed)
+
 const WEAPON_SKINS := {"sword":"weapon.sword_iron","dagger":"weapon.dagger_copper","club":"weapon.club_wood",
 	"battleaxe":"weapon.axe_iron","maul":"weapon.hammer_stone","spear":"weapon.spear_iron",
 	"bow":"weapon.bow_wood","shield":"weapon.shield_wood"}
@@ -86,19 +100,25 @@ func fit_legacy(ids: Array) -> void:
 		actor.skeleton.add_child(piece)
 		piece.skeleton = NodePath("..")
 
+var held_weapon := ""
+
 func attach_weapon(id: String) -> void:
+	held_weapon = id
 	var skin := StringName(WEAPON_SKINS[id])
 	var spec: Array = VDGear.WEAPONS[skin]
-	var grip := VDGear.hold(skin)
-	var socket: Array = VDRaces.SOCKETS[grip[0]]
+	var anchor := "forearm_l" if id=="shield" else ("hand_l" if id=="bow" else "hand_r")
+	var socket: Array = WLCombat.SOCKETS[anchor]
 	attachment = BoneAttachment3D.new()
 	attachment.bone_name = socket[0]
 	actor.skeleton.add_child(attachment)
 	var holder := Node3D.new()
-	holder.position = socket[1]
+	holder.transform = socket[1]
 	attachment.add_child(holder)
-	var prop := WeaponLibrary.create(spec[0],spec[1],spec[2])
-	prop.transform = grip[1]
+	var prop: Node3D
+	if id=="spear":
+		prop = preload("res://studio/studio_view.gd").create_weapon(&"spear")
+	if not prop:
+		prop = WeaponLibrary.create(spec[0],spec[1],spec[2])
 	holder.add_child(prop)
 
 func hold(item: String, grade: int) -> void:
@@ -158,10 +178,7 @@ func combat_clip(id: String, motion: String, aim: Vector2, duration: float) -> v
 	if Arms.provider and Arms.provider.has_method("play_weapon"):
 		if Arms.provider.call("play_weapon",actor,StringName(id),StringName(motion),duration)==true:
 			return
-	var clip := &"interact" if motion=="block" or id in ["fists","spear","bow"] else &"chop"
-	actor.do_action(clip,0.07)
-	actor.player.speed_scale = maxf(1,actor.player.current_animation_length/duration)
-	actor.player.seek(0,true)
+	armed("block" if motion=="block" else STRIKE[id],duration)
 
 func attack(id: String, aim: Vector2, delay: float) -> void:
 	combat_clip(id,"strike",aim,delay*2.0)

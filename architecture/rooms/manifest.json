@@ -1,0 +1,1331 @@
+{
+  "version": 1,
+  "homes": {
+    "guild": {
+      "width": 8.4,
+      "depth": 7.55,
+      "door": 2.38,
+      "lintel": 2.53,
+      "base": 0.216,
+      "floors": [
+        {
+          "asset": "guild_0",
+          "use": "reception",
+          "offset": 0.0,
+          "ceiling": 3.44,
+          "solids": [
+            {
+              "id": "registry",
+              "rect": [
+                -0.53,
+                -1.61,
+                3.12,
+                0.9
+              ]
+            },
+            {
+              "id": "orders",
+              "rect": [
+                -3.72,
+                -0.22,
+                0.37,
+                2.78
+              ]
+            },
+            {
+              "id": "lounge",
+              "rect": [
+                -2.5,
+                2.24,
+                2.16,
+                1.83
+              ]
+            },
+            {
+              "id": "standard",
+              "rect": [
+                1.74,
+                -2.68,
+                0.79,
+                0.87
+              ]
+            },
+            {
+              "id": "records",
+              "rect": [
+                -1.37,
+                -3.23,
+                4.63,
+                0.59
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "registry",
+              "profession": "registration",
+              "anchor": [
+                -0.53,
+                1.18,
+                -1.61
+              ],
+              "radius": 1.85
+            },
+            {
+              "id": "orders",
+              "profession": "orders",
+              "anchor": [
+                -3.72,
+                1.18,
+                -0.22
+              ],
+              "radius": 1.85
+            }
+          ]
+        },
+        {
+          "asset": "guild_1",
+          "use": "archive",
+          "offset": 3.44,
+          "ceiling": 2.63,
+          "solids": [
+            {
+              "id": "folios",
+              "rect": [
+                -1.35,
+                -3.26,
+                4.86,
+                0.59
+              ]
+            },
+            {
+              "id": "atlases",
+              "rect": [
+                -3.67,
+                0.19,
+                0.6,
+                4.63
+              ]
+            },
+            {
+              "id": "cartography",
+              "rect": [
+                -0.9,
+                -0.43,
+                2.64,
+                1.66
+              ]
+            },
+            {
+              "id": "seal",
+              "rect": [
+                0.74,
+                2.96,
+                1.25,
+                0.7
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "folios",
+              "profession": "archive",
+              "anchor": [
+                -1.35,
+                1.18,
+                -3.26
+              ],
+              "radius": 1.85
+            },
+            {
+              "id": "cartography",
+              "profession": "maps",
+              "anchor": [
+                -0.9,
+                1.18,
+                -0.43
+              ],
+              "radius": 1.85
+            }
+          ]
+        }
+      ],
+      "stairs": {
+        "x": 3.25,
+        "front": 2.495,
+        "back": -2.495,
+        "width": 1.37,
+        "rise": 3.44,
+        "steps": 16,
+        "landing": 1.28
+      }
+    },
+    "tavern": {
+      "width": 7.88,
+      "depth": 6.22,
+      "door": 1.54,
+      "lintel": 2.53,
+      "base": 0.216,
+      "floors": [
+        {
+          "asset": "tavern_0",
+          "use": "taproom",
+          "offset": 0.0,
+          "ceiling": 3.44,
+          "solids": [
+            {
+              "id": "bar",
+              "rect": [
+                -1.03,
+                -1.09,
+                3.84,
+                0.97
+              ]
+            },
+            {
+              "id": "cellar",
+              "rect": [
+                -1.57,
+                -2.61,
+                3.54,
+                0.59
+              ]
+            },
+            {
+              "id": "oven",
+              "rect": [
+                1.13,
+                -2.32,
+                1.62,
+                1.33
+              ]
+            },
+            {
+              "id": "dining0",
+              "rect": [
+                -2.63,
+                0.68,
+                1.82,
+                1.42
+              ]
+            },
+            {
+              "id": "dining1",
+              "rect": [
+                0.04,
+                0.68,
+                1.82,
+                1.42
+              ]
+            },
+            {
+              "id": "ale",
+              "rect": [
+                -3.14,
+                2.36,
+                1.04,
+                1.04
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "bar",
+              "profession": "service",
+              "anchor": [
+                -1.03,
+                1.18,
+                -1.09
+              ],
+              "radius": 1.85
+            },
+            {
+              "id": "oven",
+              "profession": "cooking",
+              "anchor": [
+                1.13,
+                1.18,
+                -2.32
+              ],
+              "radius": 1.85
+            }
+          ]
+        },
+        {
+          "asset": "tavern_1",
+          "use": "lodgings",
+          "offset": 3.44,
+          "ceiling": 2.63,
+          "solids": [
+            {
+              "id": "berth0",
+              "rect": [
+                -2.71,
+                -1.55,
+                1.48,
+                2.31
+              ]
+            },
+            {
+              "id": "trunk0",
+              "rect": [
+                -2.71,
+                2.47,
+                1.13,
+                0.68
+              ]
+            },
+            {
+              "id": "berth1",
+              "rect": [
+                0.26,
+                -1.55,
+                1.48,
+                2.31
+              ]
+            },
+            {
+              "id": "trunk1",
+              "rect": [
+                0.26,
+                2.47,
+                1.13,
+                0.68
+              ]
+            },
+            {
+              "id": "partition",
+              "rect": [
+                -1.25,
+                -1.12,
+                0.19,
+                3.49
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "berth0",
+              "profession": "lodging",
+              "anchor": [
+                -2.71,
+                1.18,
+                -1.55
+              ],
+              "radius": 1.85
+            },
+            {
+              "id": "berth1",
+              "profession": "lodging",
+              "anchor": [
+                0.26,
+                1.18,
+                -1.55
+              ],
+              "radius": 1.85
+            }
+          ]
+        }
+      ],
+      "stairs": {
+        "x": 2.99,
+        "front": 1.8299999999999998,
+        "back": -1.8299999999999998,
+        "width": 1.37,
+        "rise": 3.44,
+        "steps": 16,
+        "landing": 1.28
+      }
+    },
+    "townhouse": {
+      "width": 5.44,
+      "depth": 5.75,
+      "door": 1.54,
+      "lintel": 2.53,
+      "base": 0.216,
+      "floors": [
+        {
+          "asset": "townhouse_0",
+          "use": "kitchen",
+          "offset": 0.0,
+          "ceiling": 3.44,
+          "solids": [
+            {
+              "id": "hearth",
+              "rect": [
+                -1.59,
+                -1.67,
+                1.6,
+                1.38
+              ]
+            },
+            {
+              "id": "pantry",
+              "rect": [
+                0.44,
+                -2.0,
+                1.84,
+                0.59
+              ]
+            },
+            {
+              "id": "breakfast",
+              "rect": [
+                -1.59,
+                0.39,
+                1.31,
+                1.69
+              ]
+            },
+            {
+              "id": "trunk",
+              "rect": [
+                -1.57,
+                2.21,
+                1.24,
+                0.7
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "hearth",
+              "profession": "cooking",
+              "anchor": [
+                -1.59,
+                1.18,
+                -1.67
+              ],
+              "radius": 1.85
+            }
+          ]
+        },
+        {
+          "asset": "townhouse_1",
+          "use": "bedroom",
+          "offset": 3.44,
+          "ceiling": 2.63,
+          "solids": [
+            {
+              "id": "bed",
+              "rect": [
+                -1.64,
+                -1.17,
+                1.45,
+                2.36
+              ]
+            },
+            {
+              "id": "linen",
+              "rect": [
+                -1.72,
+                2.27,
+                1.22,
+                0.7
+              ]
+            },
+            {
+              "id": "writing",
+              "rect": [
+                -2.14,
+                0.94,
+                0.72,
+                1.17
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "writing",
+              "profession": "writing",
+              "anchor": [
+                -2.14,
+                1.18,
+                0.94
+              ],
+              "radius": 1.85
+            }
+          ]
+        }
+      ],
+      "stairs": {
+        "x": 1.7700000000000002,
+        "front": 1.595,
+        "back": -1.595,
+        "width": 1.37,
+        "rise": 3.44,
+        "steps": 16,
+        "landing": 1.28
+      }
+    },
+    "warehouse": {
+      "width": 7.67,
+      "depth": 7.87,
+      "door": 2.38,
+      "lintel": 2.53,
+      "base": 0.216,
+      "floors": [
+        {
+          "asset": "warehouse_0",
+          "use": "dispatch",
+          "offset": 0.0,
+          "ceiling": 3.44,
+          "solids": [
+            {
+              "id": "rack0",
+              "rect": [
+                -3.27,
+                1.6,
+                0.61,
+                2.95
+              ]
+            },
+            {
+              "id": "rack1",
+              "rect": [
+                -3.27,
+                -1.6,
+                0.61,
+                2.95
+              ]
+            },
+            {
+              "id": "stock",
+              "rect": [
+                -1.28,
+                -3.34,
+                4.06,
+                0.61
+              ]
+            },
+            {
+              "id": "pallet0",
+              "rect": [
+                -1.68,
+                -1.73,
+                1.39,
+                1.27
+              ]
+            },
+            {
+              "id": "pallet1",
+              "rect": [
+                -1.68,
+                0.03,
+                1.39,
+                1.27
+              ]
+            },
+            {
+              "id": "pallet2",
+              "rect": [
+                -1.68,
+                1.79,
+                1.39,
+                1.27
+              ]
+            },
+            {
+              "id": "weigh",
+              "rect": [
+                1.14,
+                -0.24,
+                1.35,
+                1.38
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "weigh",
+              "profession": "loading",
+              "anchor": [
+                1.14,
+                1.18,
+                -0.24
+              ],
+              "radius": 1.85
+            }
+          ]
+        },
+        {
+          "asset": "warehouse_1",
+          "use": "stores",
+          "offset": 3.44,
+          "ceiling": 2.63,
+          "solids": [
+            {
+              "id": "rack0",
+              "rect": [
+                -3.27,
+                1.6,
+                0.61,
+                2.95
+              ]
+            },
+            {
+              "id": "rack1",
+              "rect": [
+                -3.27,
+                -1.6,
+                0.61,
+                2.95
+              ]
+            },
+            {
+              "id": "stock",
+              "rect": [
+                -1.28,
+                -3.34,
+                4.06,
+                0.61
+              ]
+            },
+            {
+              "id": "pallet0",
+              "rect": [
+                -1.68,
+                -1.73,
+                1.39,
+                1.27
+              ]
+            },
+            {
+              "id": "pallet1",
+              "rect": [
+                -1.68,
+                0.03,
+                1.39,
+                1.27
+              ]
+            },
+            {
+              "id": "pallet2",
+              "rect": [
+                -1.68,
+                1.79,
+                1.39,
+                1.27
+              ]
+            },
+            {
+              "id": "inventory",
+              "rect": [
+                0.33,
+                -0.11,
+                1.74,
+                1.12
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "inventory",
+              "profession": "inventory",
+              "anchor": [
+                0.33,
+                1.18,
+                -0.11
+              ],
+              "radius": 1.85
+            }
+          ]
+        }
+      ],
+      "stairs": {
+        "x": 2.885,
+        "front": 2.6550000000000002,
+        "back": -2.6550000000000002,
+        "width": 1.37,
+        "rise": 3.44,
+        "steps": 16,
+        "landing": 1.28
+      }
+    },
+    "forge": {
+      "width": 5.83,
+      "depth": 5.24,
+      "door": 1.54,
+      "lintel": 2.53,
+      "base": 0.216,
+      "floors": [
+        {
+          "asset": "forge_0",
+          "use": "smithy",
+          "offset": 0.0,
+          "ceiling": 3.44,
+          "solids": [
+            {
+              "id": "forge",
+              "rect": [
+                -1.42,
+                -1.39,
+                2.29,
+                2.08
+              ]
+            },
+            {
+              "id": "anvil",
+              "rect": [
+                -0.75,
+                0.69,
+                1.5,
+                0.94
+              ]
+            },
+            {
+              "id": "tools",
+              "rect": [
+                1.99,
+                -0.11,
+                1.12,
+                2.53
+              ]
+            },
+            {
+              "id": "blades",
+              "rect": [
+                1.18,
+                -2.06,
+                2.63,
+                0.68
+              ]
+            },
+            {
+              "id": "coal",
+              "rect": [
+                -2.18,
+                1.56,
+                0.87,
+                0.94
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "forge",
+              "profession": "smelting",
+              "anchor": [
+                -1.42,
+                1.18,
+                -1.39
+              ],
+              "radius": 1.85
+            },
+            {
+              "id": "anvil",
+              "profession": "smithing",
+              "anchor": [
+                -0.75,
+                1.18,
+                0.69
+              ],
+              "radius": 1.85
+            },
+            {
+              "id": "tools",
+              "profession": "tempering",
+              "anchor": [
+                1.99,
+                1.18,
+                -0.11
+              ],
+              "radius": 1.85
+            }
+          ]
+        }
+      ]
+    },
+    "fishery": {
+      "width": 6.72,
+      "depth": 5.16,
+      "door": 1.54,
+      "lintel": 2.53,
+      "base": 0.216,
+      "floors": [
+        {
+          "asset": "fishery_0",
+          "use": "tackle",
+          "offset": 0.0,
+          "ceiling": 3.44,
+          "solids": [
+            {
+              "id": "tackle",
+              "rect": [
+                -0.31,
+                -0.43,
+                3.1,
+                0.92
+              ]
+            },
+            {
+              "id": "rods",
+              "rect": [
+                -2.78,
+                -0.1,
+                0.72,
+                2.85
+              ]
+            },
+            {
+              "id": "net",
+              "rect": [
+                0.32,
+                -2.125,
+                3.71,
+                0.4
+              ]
+            },
+            {
+              "id": "bait0",
+              "rect": [
+                2.48,
+                -1.33,
+                0.94,
+                0.92
+              ]
+            },
+            {
+              "id": "bait1",
+              "rect": [
+                2.48,
+                -0.12,
+                0.94,
+                0.92
+              ]
+            },
+            {
+              "id": "bait2",
+              "rect": [
+                2.48,
+                1.09,
+                0.94,
+                0.92
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "tackle",
+              "profession": "tackle",
+              "anchor": [
+                -0.31,
+                1.18,
+                -0.43
+              ],
+              "radius": 1.85
+            },
+            {
+              "id": "rods",
+              "profession": "rod_repair",
+              "anchor": [
+                -2.78,
+                1.18,
+                -0.1
+              ],
+              "radius": 1.85
+            }
+          ]
+        }
+      ]
+    },
+    "cottage": {
+      "width": 5.9,
+      "depth": 5.1,
+      "door": 1.54,
+      "lintel": 2.53,
+      "base": 0.216,
+      "floors": [
+        {
+          "asset": "cottage_0",
+          "use": "hearth",
+          "offset": 0.0,
+          "ceiling": 3.44,
+          "solids": [
+            {
+              "id": "hearth",
+              "rect": [
+                -1.8,
+                -1.67,
+                1.6,
+                1.38
+              ]
+            },
+            {
+              "id": "pantry",
+              "rect": [
+                0.44,
+                -2.0,
+                1.84,
+                0.59
+              ]
+            },
+            {
+              "id": "breakfast",
+              "rect": [
+                -1.8,
+                0.39,
+                1.31,
+                1.69
+              ]
+            },
+            {
+              "id": "alcove",
+              "rect": [
+                1.89,
+                0.45,
+                1.43,
+                2.34
+              ]
+            },
+            {
+              "id": "trunk",
+              "rect": [
+                1.88,
+                -1.51,
+                1.25,
+                0.7
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "hearth",
+              "profession": "cooking",
+              "anchor": [
+                -1.8,
+                1.18,
+                -1.67
+              ],
+              "radius": 1.85
+            }
+          ]
+        }
+      ]
+    },
+    "workshop": {
+      "width": 5.89,
+      "depth": 5.09,
+      "door": 1.54,
+      "lintel": 2.53,
+      "base": 0.216,
+      "floors": [
+        {
+          "asset": "workshop_0",
+          "use": "mechanics",
+          "offset": 0.0,
+          "ceiling": 3.44,
+          "solids": [
+            {
+              "id": "bench",
+              "rect": [
+                -0.66,
+                -1.6,
+                3.24,
+                1.26
+              ]
+            },
+            {
+              "id": "plans",
+              "rect": [
+                2.11,
+                -0.14,
+                0.97,
+                1.95
+              ]
+            },
+            {
+              "id": "boards",
+              "rect": [
+                -2.14,
+                0.87,
+                0.94,
+                2.06
+              ]
+            },
+            {
+              "id": "lathe",
+              "rect": [
+                1.83,
+                1.89,
+                1.57,
+                0.8
+              ]
+            }
+          ],
+          "stations": [
+            {
+              "id": "bench",
+              "profession": "fabrication",
+              "anchor": [
+                -0.66,
+                1.18,
+                -1.6
+              ],
+              "radius": 1.85
+            },
+            {
+              "id": "plans",
+              "profession": "drafting",
+              "anchor": [
+                2.11,
+                1.18,
+                -0.14
+              ],
+              "radius": 1.85
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "modules": {
+    "guild_0": {
+      "path": "rooms/guild_0.glb",
+      "kind": "floor",
+      "sockets": [
+        "door",
+        "reception"
+      ],
+      "triangles": {
+        "guild_0_Deck": 1884,
+        "guild_0_Walls": 1526,
+        "guild_0_Flight": 1320,
+        "guild_0_Fixtures": 5020,
+        "guild_0_Detail": 2192
+      }
+    },
+    "guild_1": {
+      "path": "rooms/guild_1.glb",
+      "kind": "floor",
+      "sockets": [
+        "landing",
+        "archive"
+      ],
+      "triangles": {
+        "guild_1_Deck": 1704,
+        "guild_1_Walls": 1472,
+        "guild_1_Fixtures": 4918,
+        "guild_1_Detail": 3572
+      }
+    },
+    "tavern_0": {
+      "path": "rooms/tavern_0.glb",
+      "kind": "floor",
+      "sockets": [
+        "door",
+        "taproom"
+      ],
+      "triangles": {
+        "tavern_0_Deck": 1524,
+        "tavern_0_Walls": 1406,
+        "tavern_0_Flight": 1320,
+        "tavern_0_Fixtures": 9690
+      }
+    },
+    "tavern_1": {
+      "path": "rooms/tavern_1.glb",
+      "kind": "floor",
+      "sockets": [
+        "landing",
+        "lodgings"
+      ],
+      "triangles": {
+        "tavern_1_Deck": 1416,
+        "tavern_1_Walls": 1328,
+        "tavern_1_Fixtures": 2216,
+        "tavern_1_Detail": 720
+      }
+    },
+    "townhouse_0": {
+      "path": "rooms/townhouse_0.glb",
+      "kind": "floor",
+      "sockets": [
+        "door",
+        "kitchen"
+      ],
+      "triangles": {
+        "townhouse_0_Deck": 1068,
+        "townhouse_0_Walls": 1262,
+        "townhouse_0_Flight": 1320,
+        "townhouse_0_Fixtures": 3868,
+        "townhouse_0_Detail": 360
+      }
+    },
+    "townhouse_1": {
+      "path": "rooms/townhouse_1.glb",
+      "kind": "floor",
+      "sockets": [
+        "landing",
+        "bedroom"
+      ],
+      "triangles": {
+        "townhouse_1_Deck": 948,
+        "townhouse_1_Walls": 1184,
+        "townhouse_1_Fixtures": 1552,
+        "townhouse_1_Detail": 452
+      }
+    },
+    "warehouse_0": {
+      "path": "rooms/warehouse_0.glb",
+      "kind": "floor",
+      "sockets": [
+        "door",
+        "dispatch"
+      ],
+      "triangles": {
+        "warehouse_0_Deck": 1728,
+        "warehouse_0_Walls": 1478,
+        "warehouse_0_Flight": 1320,
+        "warehouse_0_Fixtures": 10296
+      }
+    },
+    "warehouse_1": {
+      "path": "rooms/warehouse_1.glb",
+      "kind": "floor",
+      "sockets": [
+        "landing",
+        "stores"
+      ],
+      "triangles": {
+        "warehouse_1_Deck": 1548,
+        "warehouse_1_Walls": 1424,
+        "warehouse_1_Fixtures": 7392,
+        "warehouse_1_Detail": 92
+      }
+    },
+    "forge_0": {
+      "path": "rooms/forge_0.glb",
+      "kind": "floor",
+      "sockets": [
+        "door",
+        "smithy"
+      ],
+      "triangles": {
+        "forge_0_Deck": 684,
+        "forge_0_Walls": 1262,
+        "forge_0_Fixtures": 2960
+      }
+    },
+    "fishery_0": {
+      "path": "rooms/fishery_0.glb",
+      "kind": "floor",
+      "sockets": [
+        "door",
+        "tackle"
+      ],
+      "triangles": {
+        "fishery_0_Deck": 1032,
+        "fishery_0_Walls": 1310,
+        "fishery_0_Fixtures": 5324
+      }
+    },
+    "cottage_0": {
+      "path": "rooms/cottage_0.glb",
+      "kind": "floor",
+      "sockets": [
+        "door",
+        "hearth"
+      ],
+      "triangles": {
+        "cottage_0_Deck": 924,
+        "cottage_0_Walls": 1262,
+        "cottage_0_Fixtures": 4460,
+        "cottage_0_Detail": 360
+      }
+    },
+    "workshop_0": {
+      "path": "rooms/workshop_0.glb",
+      "kind": "floor",
+      "sockets": [
+        "door",
+        "mechanics"
+      ],
+      "triangles": {
+        "workshop_0_Deck": 924,
+        "workshop_0_Walls": 1262,
+        "workshop_0_Fixtures": 3324
+      }
+    },
+    "braced": {
+      "path": "rooms/braced.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          -1,
+          0,
+          0,
+          -90
+        ],
+        [
+          1,
+          0,
+          0,
+          90
+        ]
+      ],
+      "triangles": {
+        "braced_Body": 468
+      }
+    },
+    "oriel": {
+      "path": "rooms/oriel.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          -1,
+          0,
+          0,
+          -90
+        ],
+        [
+          1,
+          0,
+          0,
+          90
+        ]
+      ],
+      "triangles": {
+        "oriel_Body": 372
+      }
+    },
+    "portal": {
+      "path": "rooms/portal.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          -1,
+          0,
+          0,
+          -90
+        ],
+        [
+          1,
+          0,
+          0,
+          90
+        ]
+      ],
+      "triangles": {
+        "portal_Body": 348
+      }
+    },
+    "roof_coast": {
+      "path": "rooms/roof_coast.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "triangles": {
+        "roof_coast_Body": 3352
+      }
+    },
+    "roof_frost": {
+      "path": "rooms/roof_frost.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "triangles": {
+        "roof_frost_Body": 3352
+      }
+    },
+    "vault": {
+      "path": "rooms/vault.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          0,
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          -3,
+          180
+        ]
+      ],
+      "triangles": {
+        "vault_Body": 10920
+      }
+    },
+    "balcony": {
+      "path": "rooms/balcony.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          0,
+          0,
+          -0.68,
+          180
+        ]
+      ],
+      "triangles": {
+        "balcony_Body": 1548
+      }
+    },
+    "tower_flight": {
+      "path": "rooms/tower_flight.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          0,
+          0,
+          2.2,
+          0
+        ],
+        [
+          0,
+          3.44,
+          -2.2,
+          180
+        ]
+      ],
+      "triangles": {
+        "tower_flight_Body": 1320
+      }
+    },
+    "arcade": {
+      "path": "rooms/arcade.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "triangles": {
+        "arcade_Body": 314
+      }
+    },
+    "tower_cap": {
+      "path": "rooms/tower_cap.glb",
+      "kind": "kit",
+      "sockets": [
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "triangles": {
+        "tower_cap_Body": 552
+      }
+    }
+  }
+}

@@ -32,6 +32,7 @@ func run() -> void:
 	app.slot = Main.SaveSlot.new("user://layout-test.json")
 	root.add_child(app)
 	app.start(Main.Journey.new("Проверка",2))
+	app.scene.zoom = 10.5 # Test both directions regardless of persisted camera limits.
 	app.command("collect")
 	app.command("collect")
 	root.content_scale_size = Vector2i.ZERO

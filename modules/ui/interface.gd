@@ -18,6 +18,9 @@ var field: LineEdit
 var stick: Glyph
 var clock: Label
 var condition: Label
+var heart: VDHeart
+var health_track: VDBar
+var energy_track: VDBar
 var guard: Button
 var attack: Button
 var dodge: Button
@@ -261,7 +264,8 @@ func options(settings: Settings, note: String="") -> void:
 		var op: String = ["quality","fps","models","weather","volume","stick","contrast","licenses"][i]
 		var b := button(panel,labels[i],op,Rect2(26+400*(i%2),86+76*(i/2),384,64))
 		b.disabled = op=="weather" and not settings.detailed
-	button(panel,"Экспорт диагностики","diagnose",Rect2(26,395,384,61))
+	button(panel,"Диагностика","diagnose",Rect2(26,395,183,61)).add_theme_font_size_override("font_size",17)
+	button(panel,"Стиль · "+["B","C","C ночью"][settings.style_mode],"style_mode",Rect2(218,395,192,61)).add_theme_font_size_override("font_size",17)
 	button(panel,"Применить","back",Rect2(426,395,384,61),true)
 	button(panel,"HUD · "+["90%","100%","112%"][settings.hud_size],"hud_size",Rect2(26,466,216,56))
 	button(panel,"Стик "+("справа" if settings.lefty else "слева"),"layout",Rect2(252,466,250,56))
@@ -371,9 +375,18 @@ func play(settings: Settings=Settings.new()) -> void:
 	var left := settings.lefty
 	button(frame,"?","help",Rect2(-308,18,64,64),false,Vector2.RIGHT)
 	button(frame,"","build",Rect2(-232,18,64,64),false,Vector2.RIGHT,"camp")
-	button(frame,"♥","break/open",Rect2(166,18,64,64))
+	var profile := button(frame,"","break/open",Rect2(166,18,64,64))
+	heart = VDHeart.new(56)
+	heart.mouse_filter = MOUSE_FILTER_IGNORE
+	place(profile,heart,Vector2.ZERO,Rect2(4,0,56,56))
+	button(frame,"↻","view",Rect2(-232,94,64,60),false,Vector2.RIGHT)
 	condition = text(frame,"",Rect2(238,24,290,52),17,CREAM)
 	condition.add_theme_stylebox_override("normal",style(GLASS,18))
+	condition.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	health_track = VDBar.new(VDUI.HEALTH,262,10)
+	energy_track = VDBar.new(VDUI.STAMINA,262,10)
+	place(condition,health_track,Vector2.ZERO,Rect2(14,24,262,10))
+	place(condition,energy_track,Vector2.ZERO,Rect2(14,36,262,10))
 	clock = text(frame,"",Rect2(18,22,136,56),21)
 	clock.add_theme_stylebox_override("normal",style(GLASS,28))
 	phase = Glyph.new("sun")
@@ -429,6 +442,11 @@ func refresh(game: Journey) -> void:
 	var v := game.vitals
 	var fight := game.encounter
 	quick_refresh(game)
+	heart.level = game.skills.rpg.level()
+	heart.health = v.health/100
+	heart.queue_redraw()
+	health_track.set_value(v.health)
+	energy_track.set_value(v.stamina)
 	condition.visible = v.mode!=0 or fight.mode!=0
 	var fighting := fight.mode!=0 and (not game.guide.active or game.guide.section()=="combat")
 	attack.visible = fighting and game.hand=="fists"
@@ -452,7 +470,7 @@ func refresh(game: Journey) -> void:
 			enemy.text = "%s · Ур. %d · ♥ %d/3"%[preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health]
 			enemy.visible = not danger.visible
 			danger.text = enemy.text+" · Блок!"
-	condition.text = "Здоровье %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
+	condition.text = "ОЗ %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
 	var i := game.site.closest(game.position,["door","chest","bench","fire","forge","furnace"])
@@ -544,3 +562,15 @@ func licenses() -> void:
 	body.text = "\n\n".join(lines)
 	body.add_child(Swipe.new())
 	button(panel, "Назад", "back", Rect2(32, 452, 400, 60), true)
+
+func view_controls(inside: bool, p: Vector3) -> void:
+	var card := dialog("Камера · "+("внутри" if inside else "снаружи"),396)
+	card.position.x -= 285
+	for i in 2:
+		var y := 88+i*82
+		button(card,"−","lower" if i else "turn_left",Rect2(22,y,82,65))
+		button(card,"+","higher" if i else "turn_right",Rect2(360,y,82,65))
+		text(card,("Наклон" if i else "Поворот")+"  %d°"%roundi(p[i]),Rect2(106,y,252,65),20)
+	text(card,"Масштаб меняется на основном экране",Rect2(10,254,444,44),17,GOLD)
+	button(card,"Сбросить","reset_view",Rect2(22,305,202,64))
+	button(card,"Готово","resume",Rect2(240,305,202,64),true)

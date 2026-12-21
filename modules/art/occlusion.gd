@@ -4,13 +4,13 @@ extends RefCounted
 # Screen-anchored ordered coverage works in Compatibility without per-instance
 # uniforms, alpha sorting, frame-dependent noise or edits to provider resources.
 const MASK := """
-	if (dot(INV_VIEW_MATRIX[2].xyz, vec3(12.0,14.0,12.0)/22.0) > 0.999) {
+	if (!field_inside && INV_VIEW_MATRIX[2].y > 0.4) {
 		vec2 offset = VERTEX.xy;
 		offset.y -= clamp(offset.y, -0.25, 0.63);
-		float front = smoothstep(0.02, 0.35, VERTEX.z + 22.0 - 0.825 * VERTEX.y);
+		float front = smoothstep(0.02, 0.35, VERTEX.z + 22.0 - (INV_VIEW_MATRIX[2].y / max(length(INV_VIEW_MATRIX[2].xz),0.1)) * VERTEX.y);
 		float visibility_cut = (1.0 - smoothstep(0.32, 0.87, length(offset))) * front * 0.94;
 #ifdef FIELD_ROOF
-		vec2 hero_xz = INV_VIEW_MATRIX[3].xz - vec2(12.0,12.0);
+		vec2 hero_xz = INV_VIEW_MATRIX[3].xz - INV_VIEW_MATRIX[2].xz * 22.0;
 		vec2 tile = abs(MODEL_MATRIX[3].xz - hero_xz);
 		visibility_cut = max(visibility_cut, 1.0 - smoothstep(0.98, 1.42, max(tile.x, tile.y)));
 #endif
@@ -30,11 +30,18 @@ void fragment() {
 }
 """
 const DIR := "res://modules/visual_library/shaders/"
-var materials := [{},{}]
+var materials := [{},{},{}]
+var inside := false
+
+func set_inside(value: bool) -> void:
+	inside = value
+	for material: ShaderMaterial in materials[2].values():
+		material.set_shader_parameter("field_inside",inside)
+
 var shaders := {}
 
-func variant_for(base: Material, roof: bool) -> Material:
-	var cache: Dictionary = materials[int(roof)]
+func variant_for(base: Material, roof: bool, building: bool=false) -> Material:
+	var cache: Dictionary = materials[2 if building and not roof else int(roof)]
 	if cache.has(base):
 		return cache[base]
 	var code := SIMPLE
@@ -61,13 +68,14 @@ func variant_for(base: Material, roof: bool) -> Material:
 		if not code.contains(entry):
 			return base
 		var shader := Shader.new()
-		shader.code = ("#define FIELD_ROOF\n" if roof else "")+code.replace(entry,entry+MASK)
+		shader.code = ("#define FIELD_ROOF\n" if roof else "")+code.replace(entry,"uniform bool field_inside = false;\n"+entry+MASK)
 		shaders[key] = shader
 	result.shader = shaders[key]
+	result.set_shader_parameter("field_inside",inside and building and not roof)
 	cache[base] = result
 	return result
 
-func bind(root: Node3D, roof: bool=false) -> void:
+func bind(root: Node3D, roof: bool=false, building: bool=false) -> void:
 	if root.has_method("bind_field_occlusion"):
 		root.call("bind_field_occlusion",roof)
 		return
@@ -76,9 +84,9 @@ func bind(root: Node3D, roof: bool=false) -> void:
 		parts.append(root)
 	for part: MeshInstance3D in parts:
 		if part.material_override:
-			part.material_override = variant_for(part.material_override,roof)
+			part.material_override = variant_for(part.material_override,roof,building)
 		elif part.mesh:
 			for i in part.mesh.get_surface_count():
 				var base := part.get_active_material(i)
 				if base:
-					part.set_surface_override_material(i,variant_for(base,roof))
+					part.set_surface_override_material(i,variant_for(base,roof,building))

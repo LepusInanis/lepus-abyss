@@ -15,7 +15,7 @@ apk=build/lepus-debug.apk
 if [[ "${LEPUS_UPDATE:-0}" == 1 ]]; then
   key="${XDG_DATA_HOME:-$HOME/.local/share}/godot/keystores/debug.keystore"
   [[ -s "$key" ]] || { echo "Missing persistent Godot debug key" >&2; exit 1; }
-  apk=build/lepus-0.4.2-dev.3.apk
+  apk=build/lepus-0.5.0-dev.apk
 fi
 godot --headless --export-debug Android "$apk"
 tools="$ANDROID_HOME/build-tools/36.0.0"

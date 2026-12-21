@@ -37,3 +37,7 @@ SOFTWARE.
 Герой, животные, скелеты и анимации созданы для проекта. См. [происхождение ресурсов персонажей](modules/character_library/LICENSES.md).
 
 Ресурсы Lepus из PR #14 (bcf6e16), выбранные модули visual_direction, interface_library и weapon_library, перенесены без изменения исходников. Модели героя временные до приёмки Character Studio.
+
+Модуль art/c01 использует anvil_far.glb, grain.png, paint.gdshader и pigments.gdshaderinc проекта Lepus, Architecture 7bae804. Изменён только путь включения шейдера и заново созданы параметры импорта Godot.
+
+Из Architecture C02 8e9fcf5 перенесены провайдер, контроллер ходьбы, три JSON, площадь и трактир с двумя этажами. Из Character Studio C03 ea86e02 перенесены studio_view.gd и spear.glb. Экспортируемая текстура копья извлечена импортёром Godot из GLB. Это ресурсы проекта. Приложения предпросмотра и демонстрационные наборы в игру не входят.

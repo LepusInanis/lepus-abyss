@@ -13,6 +13,7 @@ var current := ""
 
 func help_key(where: String, kind: String) -> String:
 	match where:
+		"visit","kitchen": return "inn"
 		"break": return "progression" if page=="talents" else "survival" if page in ["stats","effects"] else "hero"
 		"rest": return "survival"
 		"fish": return "cast"
@@ -110,7 +111,13 @@ func show_article(id: String) -> void:
 	body.add_theme_font_size_override("normal_font_size",20)
 	body.add_theme_color_override("default_color",CREAM)
 	body.text = item.body
-	place(article,body,Vector2.ZERO,Rect2(30,119,538,173))
+	place(article,body,Vector2.ZERO,Rect2(30,119,350 if item.has("map") else 538,173))
+	if item.has("map"):
+		for i in 9:
+			var known := (int(item.map) & (1<<i))!=0
+			var tile := ColorRect.new()
+			tile.color = GOLD if known else Color("2e5967")
+			place(article,tile,Vector2.ZERO,Rect2(394+56*(i%3),118+56*floori(i/3.0),52,52))
 	body.add_child(Swipe.new())
 	var y := 304
 	for link: String in item.links.slice(0,2):
