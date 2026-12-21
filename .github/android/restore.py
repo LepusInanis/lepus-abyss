@@ -33,64 +33,116 @@ def decode(data):
     return base64.b64decode(data, validate=True)
 
 
+UID = "assets/.godot/uid_cache.bin"
+
+
+def uid_records(data):
+    pos = 4
+    result = {}
+    for _ in range(struct.unpack_from("<I", data)[0]):
+        size = struct.unpack_from("<I", data, pos + 8)[0]
+        end = pos + 12 + size
+        result[data[pos + 12:end].decode()] = data[pos:end]
+        pos = end
+    return result
+
+
+def pck_records(data):
+    # Godot 4.7 sparse index. Entries contain names, sizes, checksums and flags.
+    pos = 108
+    result = {}
+    for _ in range(struct.unpack_from("<I", data, 104)[0]):
+        size = struct.unpack_from("<I", data, pos)[0]
+        end = pos + 4 + size
+        name = data[pos + 4:end].rstrip(b"\0").decode()
+        result["assets/" + name] = data[pos:end + 36]
+        pos = end + 36
+    return result
+
+
+def normalized_assets(apk, manifest):
+    scene = bytearray(apk.read(SCENE))
+    scene[492:496] = bytes.fromhex(manifest["node_id"])
+    cache = apk.read(UID)
+    records = uid_records(cache)
+    cache = cache[:4] + b"".join(records[key] for key in manifest["uids"])
+    index = apk.read(PCK)
+    items = pck_records(index)
+    for name in (SCENE, UID):
+        # Restore the original index checksums of the two normalized files.
+        checksum = bytes.fromhex(manifest["checksums"][name])
+        items[name] = items[name][:-20] + checksum + items[name][-4:]
+    index = index[:108] + b"".join(items[n] for n in manifest["order"] if n in items)
+    return {SCENE: scene, UID: cache, PCK: index}
+
+
 def process(path, record):
-    data = bytearray(path.read_bytes())
+    data = path.read_bytes()
     with zipfile.ZipFile(path) as apk:
         if apk.namelist()[-3:] != META or apk.testzip() is not None:
             raise SystemExit("Unexpected ZIP or v1 signature layout")
-        start = apk.getinfo(META[0]).header_offset
-        directory = apk.start_dir
         entries = apk.infolist()[:-3]
-        cursor = directory
+        cursor = apk.start_dir
+        headers = {}
         for info in entries:
-            if data[cursor:cursor + 4] != b"PK\x01\x02":
-                raise SystemExit("Invalid directory")
-            cursor += 46 + sum(struct.unpack_from("<3H", data, cursor + 28))
+            end = cursor + 46 + sum(struct.unpack_from("<3H", data, cursor + 28))
+            headers[info.filename] = bytearray(data[cursor:end])
+            cursor = end
         if record:
             check(data)
+            items = pck_records(apk.read(PCK))
+            start = apk.getinfo(META[0]).header_offset
             manifest = {
+                "order": list(headers),
+                "uids": list(uid_records(apk.read(UID))),
                 "node_id": apk.read(SCENE)[492:496].hex(),
-                "scene_checksum": apk.read(PCK)[4744:4760].hex(),
+                "checksums": {n: items[n][-20:-4].hex() for n in (SCENE, UID)},
                 "dos_time": data[10:14].hex(),
-                "v1_and_apk_signing_block": encode(data[start:directory]),
+                "v1_and_apk_signing_block": encode(data[start:apk.start_dir]),
                 "v1_directory_and_end": encode(data[cursor:]),
             }
             SIGNATURE.write_text(json.dumps(manifest, indent=2) + "\n")
             return
 
         manifest = json.loads(SIGNATURE.read_text())
-        fields = {
-            SCENE: (492, bytes.fromhex(manifest["node_id"])),
-            PCK: (4744, bytes.fromhex(manifest["scene_checksum"])),
-        }
+        if set(headers) != set(manifest["order"]):
+            raise SystemExit("Export file list differs from the original")
         stamp = bytes.fromhex(manifest["dos_time"])
-        pos = directory
-        for info in entries:
+        replacements = normalized_assets(apk, manifest)
+        output = bytearray()
+        directory = bytearray()
+        for name in manifest["order"]:
+            info = apk.getinfo(name)
+            header = headers[name]
             local = info.header_offset
-            data[local + 10:local + 14] = stamp
-            data[pos + 12:pos + 16] = stamp
-            if info.filename in fields:
-                if info.compress_type != zipfile.ZIP_STORED:
-                    raise SystemExit("Expected uncompressed Godot metadata")
-                offset, value = fields[info.filename]
-                payload = local + 30 + sum(struct.unpack_from("<HH", data, local + 26))
-                data[payload + offset:payload + offset + len(value)] = value
-                crc = zlib.crc32(data[payload:payload + info.file_size])
-                struct.pack_into("<I", data, local + 14, crc)
-                struct.pack_into("<I", data, pos + 16, crc)
-            pos += 46 + sum(struct.unpack_from("<3H", data, pos + 28))
-        output = (data[:start] + decode(manifest["v1_and_apk_signing_block"])
-                  + data[directory:cursor] + decode(manifest["v1_directory_and_end"]))
-        if hashlib.sha256(output).hexdigest() != EXPECTED:
-            print("Export layout", len(entries), start, pos - directory)
-            for info in entries:
-                local = info.header_offset
-                payload = local + 30 + sum(struct.unpack_from("<HH", data, local + 26))
-                end = payload + info.compress_size
-                print("ZIP", info.filename, info.file_size, info.compress_size,
-                      hashlib.sha256(data[local:end]).hexdigest()[:16],
-                      hashlib.sha256(data[payload:end]).hexdigest()[:16],
-                      data[local + 14:local + 18].hex())
+            length, extra = struct.unpack_from("<HH", data, local + 26)
+            start = local + 30 + length
+            offset = start + extra
+            payload = data[offset:offset + info.compress_size]
+            prefix = bytearray(data[local:start])
+            padding = data[start:offset]
+            if name in replacements:
+                raw = replacements[name]
+                payload = raw
+                if info.compress_type == zipfile.ZIP_DEFLATED:
+                    compressor = zlib.compressobj(6, zlib.DEFLATED, -15)
+                    payload = compressor.compress(raw) + compressor.flush()
+                for buf, pos in ((prefix, 14), (header, 16)):
+                    struct.pack_into("<III", buf, pos, zlib.crc32(raw), len(payload), len(raw))
+            if name.startswith("assets/") and info.compress_type == zipfile.ZIP_STORED:
+                # apksigner 36 aligns uncompressed Godot data to four bytes.
+                pad = -(len(output) + len(prefix) + 6) % 4
+                padding = struct.pack("<HHH", 0xd935, 2 + pad, 4) + bytes(pad)
+                struct.pack_into("<H", prefix, 28, len(padding))
+            prefix[10:14] = header[12:16] = stamp
+            struct.pack_into("<I", header, 42, len(output))
+            directory.extend(header)
+            output.extend(prefix)
+            output.extend(padding)
+            output.extend(payload)
+        output.extend(decode(manifest["v1_and_apk_signing_block"]))
+        output.extend(directory)
+        output.extend(decode(manifest["v1_directory_and_end"]))
         check(output)
         Path("lepus-0.4.0.apk").write_bytes(output)
 
