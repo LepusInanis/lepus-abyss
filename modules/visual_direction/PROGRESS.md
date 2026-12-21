@@ -190,6 +190,9 @@ safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text re
   talents, measured triangle budgets).
 * `export/*.in`: 0.3.0 / code 4, same package `org.lepusinanis.abyss.preview`.
 * Tests: 1998 checks, 0 failed (+ world frozen only behind full-screen menus and restored).
+* CI fix: since stage 3 (gear uses `WeaponLibrary`), the Actions smoke test failed because
+  `tools/vd_assemble.sh` did not copy `modules/weapon_library`; it now does. Verified by
+  assembling the CI build directory locally and running the test runner there (1998 / 0).
 
 ### Known issues / limits (whole 010)
 

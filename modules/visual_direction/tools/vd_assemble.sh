@@ -5,7 +5,7 @@
 #
 # Creates <build_dir> OUTSIDE the repository's game project with its own project.godot and
 # export_presets.cfg (from modules/visual_direction/export/*.in) and a COPY of the libraries the preview uses
-# (character, interface, visual) plus visual_direction under <build_dir>/modules/. The game's project.godot, saves and
+# (character, interface, weapon, visual) plus visual_direction under <build_dir>/modules/. The game's project.godot, saves and
 # export presets are never touched. The game's saves are never read (own user data folder).
 set -euo pipefail
 
@@ -20,7 +20,7 @@ esac
 
 rm -rf "$dir/modules"
 mkdir -p "$dir/modules" "$dir/build"
-for lib in visual_library character_library interface_library visual_direction; do
+for lib in visual_library character_library interface_library weapon_library visual_direction; do
 	[ -d "$modules/$lib" ] || { echo "missing modules/$lib" >&2; exit 1; }
 	# copy without screenshots and docs (not needed at runtime)
 	mkdir -p "$dir/modules/$lib"
