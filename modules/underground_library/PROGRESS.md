@@ -8,10 +8,11 @@ Branch `claude/underground-library` (stacked on `claude/character-library`). All
   `UndergroundLibrary` registry with 3 LODs, mesh cache, lights and particle hints.
 - Generators: rocks, crystals and minerals, fungi and flora, water/lava/ice, ruins and mechanisms,
   abandoned mine, Abyss and artifacts (89 assets).
-- Nodes: `ULLightBudget`, `ULParticles`, `ULAtmosphere`.
+- Nodes: `ULLightBudget`, `ULParticles`, `ULAtmosphere`, `ULScatter` (MultiMesh), `ULChamber` (room kit).
+- Demo `demo/ul_demo.tscn`: 9 zones (stone, crystal, fungal, lake, ruins, mine, lava, ice, abyss).
 
 ## In progress / next
-- Scatter (MultiMesh), chamber kit, demo scene, tests, screenshots, README.
+- Test runner, quality-tier checks, Vulkan Mobile check, screenshots, README.
 
 ## Test results
 - Headless build of all 89 assets x 3 LODs on Godot 4.7.2: no errors, 267 meshes in 286 ms.

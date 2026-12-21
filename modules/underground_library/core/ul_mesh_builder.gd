@@ -309,16 +309,24 @@ func torus(center: Vector3, R: float, r: float, segs: int, sides: int, col: Colo
 			tri_out(grid[i][j], grid[i1][j1], grid[i][j1], ac, c)
 
 
-## Height-field grid over size (x, z) centred at center. hfunc(x, z) -> y, cfunc(x, z, y) -> Color.
+## Height-field grid over size (x, z) centred at center. hfunc(x, z) -> y,
+## cfunc(x, z, y) -> Color, evaluated per vertex (colours blend smoothly across cells).
 func grid(center: Vector3, size: Vector2, res: Vector2i, hfunc: Callable, cfunc: Callable) -> void:
 	var pts := []
+	var cols := []
 	for i in res.x + 1:
 		var row := []
+		var crow := []
 		for j in res.y + 1:
 			var x := -size.x * 0.5 + size.x * i / res.x
 			var z := -size.y * 0.5 + size.y * j / res.y
-			row.append(center + Vector3(x, float(hfunc.call(x, z)), z))
+			var y := float(hfunc.call(x, z))
+			row.append(center + Vector3(x, y, z))
+			crow.append(cfunc.call(x, z, y))
 		pts.append(row)
+		cols.append(crow)
+	var keep := shade
+	shade = 0.0
 	for i in res.x:
 		for j in res.y:
 			var a: Vector3 = pts[i][j]
@@ -326,9 +334,9 @@ func grid(center: Vector3, size: Vector2, res: Vector2i, hfunc: Callable, cfunc:
 			var c: Vector3 = pts[i + 1][j + 1]
 			var d: Vector3 = pts[i][j + 1]
 			var m := (a + c) * 0.5
-			var col: Color = cfunc.call(m.x - center.x, m.z - center.z, m.y - center.y)
-			tri_out(a, b, c, m + Vector3.DOWN, col)
-			tri_out(a, c, d, m + Vector3.DOWN, col)
+			tri_out(a, b, c, m + Vector3.DOWN, cols[i][j], cols[i + 1][j], cols[i + 1][j + 1])
+			tri_out(a, c, d, m + Vector3.DOWN, cols[i][j], cols[i + 1][j + 1], cols[i][j + 1])
+	shade = keep
 
 
 # ---------------------------------------------------------------- extras

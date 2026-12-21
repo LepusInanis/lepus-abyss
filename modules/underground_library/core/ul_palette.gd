@@ -96,8 +96,8 @@ const _DATA := {
 		"plant": Color(0.38, 0.40, 0.28), "plant_glow": Color(0.75, 0.90, 0.50), "wood": Color(0.52, 0.38, 0.24), "metal": Color(0.46, 0.36, 0.30),
 		"light_color": Color(1.0, 0.72, 0.42), "light_energy": 1.6, "ambient": Color(0.40, 0.34, 0.30), "ambient_energy": 0.62, "fog": Color(0.10, 0.07, 0.05), "fog_density": 0.022, "background": Color(0.04, 0.03, 0.02)},
 	# The Abyss: obsidian black, bone white, Lepus violet; impossible geometry and void light.
-	&"abyss": {"rock": Color(0.12, 0.11, 0.15), "rock_dark": Color(0.04, 0.035, 0.06), "rock_light": Color(0.30, 0.27, 0.36), "floor_col": Color(0.09, 0.08, 0.12), "floor_alt": Color(0.20, 0.16, 0.28),
+	&"abyss": {"rock": Color(0.17, 0.15, 0.21), "rock_dark": Color(0.06, 0.05, 0.08), "rock_light": Color(0.36, 0.32, 0.44), "floor_col": Color(0.14, 0.12, 0.19), "floor_alt": Color(0.26, 0.20, 0.36),
 		"accent": Color(0.52, 0.30, 0.86), "accent2": Color(0.95, 0.94, 0.97), "glow": Color(0.62, 0.38, 1.0), "glow2": Color(0.95, 0.92, 1.0), "water": Color(0.10, 0.06, 0.18), "water_deep": Color(0.0, 0.0, 0.02),
 		"plant": Color(0.20, 0.16, 0.28), "plant_glow": Color(0.75, 0.50, 1.0), "wood": Color(0.20, 0.18, 0.22), "metal": Color(0.80, 0.78, 0.86),
-		"light_color": Color(0.66, 0.45, 1.0), "light_energy": 1.8, "ambient": Color(0.26, 0.20, 0.38), "ambient_energy": 0.6, "fog": Color(0.05, 0.02, 0.09), "fog_density": 0.03, "background": Color(0.015, 0.0, 0.03)},
+		"light_color": Color(0.66, 0.45, 1.0), "light_energy": 1.8, "ambient": Color(0.38, 0.30, 0.56), "ambient_energy": 0.85, "fog": Color(0.05, 0.02, 0.09), "fog_density": 0.03, "background": Color(0.015, 0.0, 0.03)},
 }
