@@ -13,6 +13,8 @@ var preset := 1
 var terrain: Landscape
 var chunks: Dictionary[Vector2i, Node3D] = {}
 var moving_anchor := Vector2.INF
+var light_anchor := Vector2.INF
+var local_lights: Array[OmniLight3D] = []
 var anchor := Vector2.INF
 var coverage := Vector2.ZERO
 var pending: Array[Vector2i] = []
@@ -140,12 +142,37 @@ func spawn(id: String) -> void:
 		node.scale = Vector3.ONE * (0.85 + 0.3 * obj.style)
 	chunks[cell].add_child(node)
 	models[id] = node
+	if climate and obj.kind == "camp":
+		register_lights(node)
 
 func remove_model(id: String) -> void:
 	shrunk.erase(id)
 	if models.has(id):
 		models[id].queue_free()
 	models.erase(id)
+
+func register_lights(model: Node3D) -> void:
+	for lamp: OmniLight3D in model.find_children("*","OmniLight3D",true,false):
+		local_lights.append(lamp)
+	light_anchor = Vector2.INF
+
+func budget_lights() -> void:
+	light_anchor = anchor
+	var focus := game.island.point(anchor)
+	for i in range(local_lights.size()-1,-1,-1):
+		if not is_instance_valid(local_lights[i]) or not local_lights[i].is_inside_tree():
+			local_lights.remove_at(i)
+	local_lights.sort_custom(func(a: OmniLight3D,b: OmniLight3D) -> bool:
+		return a.global_position.distance_squared_to(focus) < b.global_position.distance_squared_to(focus))
+	var limit := int(VLQuality.get_setting("max_lights"))
+	for i in local_lights.size():
+		var lamp := local_lights[i]
+		var active := i < limit and lamp.global_position.distance_squared_to(focus) < 324
+		lamp.visible = active
+		lamp.set_process(active)
+		var fire := lamp.get_parent() as VLFireFX
+		if fire and fire.embers:
+			fire.embers.emitting = active
 
 func lighting() -> void:
 	if climate:
@@ -167,6 +194,8 @@ func update_view(delta: float, moving: bool) -> void:
 		clear_plants()
 	sync_site()
 	sync_garden()
+	if climate and light_anchor != anchor:
+		budget_lights()
 	next_light -= delta
 	if next_light <= 0.0 or delta == 0:
 		lighting()
@@ -292,6 +321,7 @@ func sync_site() -> void:
 	if seen_revision == game.site.revision:
 		return
 	seen_revision = game.site.revision
+	light_anchor = Vector2.INF
 	for old in structures.get_children():
 		structures.remove_child(old)
 		old.queue_free()
@@ -308,6 +338,8 @@ func sync_site() -> void:
 		if part.kind in ["wall","window","door","fence","bench","chest"]:
 			model.set_meta("wall",true)
 		structures.add_child(model)
+		if climate and part.kind == "fire":
+			register_lights(model)
 	last_cell = Vector2.INF
 
 func aim(pixel: Vector2) -> Vector2:
