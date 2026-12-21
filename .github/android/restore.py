@@ -81,6 +81,16 @@ def process(path, record):
             pos += 46 + sum(struct.unpack_from("<3H", data, pos + 28))
         output = (data[:start] + decode(manifest["v1_and_apk_signing_block"])
                   + data[directory:cursor] + decode(manifest["v1_directory_and_end"]))
+        if hashlib.sha256(output).hexdigest() != EXPECTED:
+            print("Export layout", len(entries), start, pos - directory)
+            for info in entries:
+                local = info.header_offset
+                payload = local + 30 + sum(struct.unpack_from("<HH", data, local + 26))
+                end = payload + info.compress_size
+                print("ZIP", info.filename, info.file_size, info.compress_size,
+                      hashlib.sha256(data[local:end]).hexdigest()[:16],
+                      hashlib.sha256(data[payload:end]).hexdigest()[:16],
+                      data[local + 14:local + 18].hex())
         check(output)
         Path("lepus-0.4.0.apk").write_bytes(output)
 
