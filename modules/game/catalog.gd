@@ -6,7 +6,7 @@ const ITEMS := {
 	"perch":"Окунь", "mullet":"Кефаль", "trout":"Форель", "moonfish":"Лунник",
 	"supper":"Уха", "stew":"Похлёбка",
 	"quartz":"Кварц", "resin":"Смола", "shell":"Ракушка",
-	"bait":"Наживка"
+	"bait":"Наживка","meat":"Дичь"
 }
 const TOOLS := {"axe":"Топор", "pick":"Кирка", "spade":"Лопата", "hoe":"Мотыга", "rod":"Удочка"}
 # Material determines lifetime and yield bonus.
@@ -18,6 +18,7 @@ const GRADES := [
 const STATIONS := {"hand":"Вручную", "bench":"У верстака", "fire":"У костра или лагеря"}
 # Inputs, production station, output stack, quantity.
 const RECIPES := {
+	"game_stew":[{"meat":1},"fire","stew",1],
 	"grain_bait":[{"wheat":1},"hand","bait",8],
 	"berry_bait":[{"berry":1},"hand","bait",6],
 	"stew":[{"radish":1,"wheat":1},"fire","stew",2],

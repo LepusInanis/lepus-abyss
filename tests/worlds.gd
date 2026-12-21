@@ -52,6 +52,15 @@ func _initialize() -> void:
 	worlds.refresh()
 	check(worlds.entries.size() == 6 and second.read_game() != null and second.recovered,"orphan backup")
 	check(second.write(state) == OK and second.read_game().inventory.wood == wood+5,"repaired")
+	var migrated := worlds.import_file("res://tests/fixtures/portable-030.json")
+	check(migrated!=null,"0.3.0 exported envelope")
+	if migrated:
+		var previous := migrated.read_game()
+		check(previous.site.parts.size()==3 and previous.garden.plots.size()==1 and previous.inventory.trout==1,"0.3.0 settlement and fish")
+		check(previous.vitals.mode==0 and previous.encounter.mode==0 and previous.ecology.animals.size()==39,"safe migration")
+		var missing := JSON.parse_string(Slot.serialize(previous)) as Dictionary
+		missing.erase("wildlife")
+		check(not migrated.decode_text(JSON.stringify(missing)),"incomplete v3")
 	DirAccess.remove_absolute(original.path)
 	for filename in DirAccess.get_files_at(worlds.directory):
 		DirAccess.remove_absolute(worlds.directory.path_join(filename))

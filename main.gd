@@ -5,7 +5,7 @@ const SaveSlot := preload("res://modules/core/save_slot.gd")
 const Controls := preload("res://modules/core/controls.gd")
 const Expedition := preload("res://modules/world/expedition.gd")
 const Journey := Expedition.Journey
-const Interface := preload("res://modules/ui/world_menu.gd")
+const Interface := preload("res://modules/ui/living.gd")
 
 var build_kind := ""
 var turn := 0
@@ -16,7 +16,13 @@ var settings := Settings.new()
 const Worlds := preload("res://modules/core/worlds.gd")
 var slot := SaveSlot.new()
 var worlds: Worlds
+var sleeping := false
+var rest_left := 0.0
+var next_climate := 0.0
 var selection := 0
+var draft: Array[int] = []
+var journal_clip: StringName = &""
+var journal_grade := 0
 var lesson_index := 0
 var selecting_file := false
 var controls := Controls.new()
@@ -53,8 +59,10 @@ func show_world(state: Journey) -> void:
 	scene = Expedition.new()
 	scene.kit = kit
 	if settings.detailed:
-		scene.provider = VLFieldProvider.new()
+		scene.provider = CLFieldProvider.new()
 		scene.weather_mode = settings.weather
+	else:
+		scene.provider = CLProvider.new()
 	add_child(scene)
 	scene.setup(state, settings.quality)
 
@@ -75,6 +83,11 @@ func start(state: Journey) -> void:
 	resume()
 
 func resume() -> void:
+	if screen == "pack" and journal_clip != &"":
+		scene.traveler.act(journal_clip,journal_grade)
+	journal_clip = &""
+	scene.camera.near = 0.05
+	scene.camera.look_at(scene.camera.position-Expedition.CAMERA)
 	screen = "play"
 	Engine.max_fps = settings.cap
 	ui.play()
@@ -85,7 +98,7 @@ func resume() -> void:
 func refresh_hud() -> void:
 	ui.refresh(game)
 	if ui.diagnostics:
-		ui.meter.active = scene.models.size() + scene.crops.get_child_count() + scene.structures.get_child_count() + 1
+		ui.meter.active = scene.models.size() + scene.wildlife.actors.size() + scene.crops.get_child_count() + scene.structures.get_child_count() + 1
 		ui.meter.chunks = scene.chunks.size()
 
 func toast(note: String) -> void:
@@ -104,6 +117,13 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
+		"rest":
+			scene.traveler.stop()
+			resume()
+		"break": resume()
+		"look":
+			scene.replace_hero(game.look)
+			resume()
 		"worlds":
 			screen = "home"
 			slot = worlds.current()
@@ -145,6 +165,15 @@ func back() -> void:
 
 func command(action: String) -> void:
 	if selecting_file:
+		return
+	if action in ["strike","evade"] and screen=="play":
+		fight(action)
+		return
+	if action.begins_with("break/") and screen in ["play","break"]:
+		break_action(action.get_slice("/",1))
+		return
+	if action.begins_with("look/") and screen in ["play","look"]:
+		customize(action.get_slice("/",1))
 		return
 	if action.begins_with("world/") and not game:
 		world_action(action)
@@ -237,6 +266,96 @@ func command(action: String) -> void:
 			if screen == "pack":
 				book_action(action)
 
+func fight(action: String) -> void:
+	var combat := game.encounter
+	if combat.mode==0:
+		return
+	if action=="evade":
+		if combat.dodge(Input.get_vector("west","east","north","south"),game.direction,game.vitals):
+			scene.traveler.stop()
+		else:
+			toast("Передышка перед уклонением")
+	else:
+		var grade := game.workshop.grade("axe")
+		var reason := combat.strike(game.ecology,game.site,game.position,game.vitals,grade)
+		if reason:
+			toast(reason)
+			return
+		var aim := game.ecology.animals[combat.target].pos-game.position
+		if grade>=0:
+			game.tool_use("axe")
+		scene.traveler.act(&"chop",grade,aim,0.5)
+		scene.traveler.actor.player.speed_scale = 2.6
+	refresh_hud()
+
+func break_action(key: String) -> void:
+	controls.reset()
+	screen = "break"
+	game.update_temperature(settings.weather)
+	var note := ""
+	match key:
+		"hunt":
+			game.encounter.cancel()
+			game.encounter.mode = (game.encounter.mode+1)%3
+			note = ["Животные избегают вас","Кабан и волк защищаются после удара","Кабан и волк охраняют территорию"][game.encounter.mode]
+			if slot.write(game)!=OK:
+				note = "Ошибка сохранения"
+		"mode":
+			game.vitals.mode = (game.vitals.mode+1)%3
+			if slot.write(game)!=OK:
+				note = "Ошибка сохранения"
+		"water":
+			if game.drink():
+				resume()
+				scene.traveler.act(&"interact")
+				toast(persist("Запас воды восстановлен"))
+				return
+			note = "Подойдите ближе к берегу"
+		"eat":
+			for item: String in ["supper","stew","radish","berry"]:
+				if game.eat(item):
+					resume()
+					scene.traveler.act(&"interact")
+					toast(persist("Съедено   ·   "+str(Journey.ITEMS[item])))
+					return
+			note = "Нет еды. Соберите урожай или приготовьте уху у огня."
+		"rest","sleep":
+			sleeping = key=="sleep"
+			if sleeping and not game.by_fire():
+				note = "Для сна нужен лагерь или костёр рядом"
+			else:
+				game.encounter.cancel()
+				screen = "rest"
+				rest_left = 5.0 if sleeping else 2.5
+				scene.traveler.act(&"sleep" if sleeping else &"sit",0,Vector2.ZERO,rest_left+1)
+				ui.resting(sleeping)
+				return
+	ui.break_menu(game,note)
+
+func customize(key: String) -> void:
+	if key == "apply":
+		game.look.assign(draft)
+		resume()
+		toast(persist("Облик сохранён"))
+		return
+	if key == "open":
+		controls.reset()
+		screen = "look"
+		draft = game.look.duplicate()
+	else:
+		var i := int(key)
+		draft[i] = (draft[i]+1) % Interface.LOOK_NAMES[i].size()
+	scene.replace_hero(draft)
+	scene.hero.rotation.y = PI/4
+	scene.traveler.portrait_trim()
+	scene.target.hide()
+	scene.camera.size = 2.55
+	scene.camera.near = 0.65
+	var focus := scene.hero.position + Vector3.UP * 0.84 + scene.camera.basis.x * 0.86
+	scene.camera.position = focus + Vector3(1.5,0.82,1.5)
+	scene.camera.look_at(focus)
+	ui.profile(draft)
+
 func teach(action: String) -> void:
 	match action:
 		"end":
@@ -320,11 +439,15 @@ func interact(action: String) -> void:
 		var stone: int = game.inventory.stone
 		var target := game.nearest()
 		var bonus := game.island.find_at(game.island.objects[target].at) if target != "" else ""
+		var tree: bool = target != "" and game.island.objects[target].kind == "tree"
+		var grade := game.workshop.grade("axe" if tree else "pick")
+		var aim: Vector2 = game.island.objects[target].at - game.position if target else Vector2.ZERO
 		var id := game.gather()
 		if id.is_empty():
 			toast("Подойдите к дереву или валуну")
 			return
 		scene.remove_model(id)
+		scene.traveler.act(&"chop" if tree else &"mine",grade,aim)
 		var note := "Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone)
 		toast(note + ("   ·   " + str(Journey.ITEMS[bonus]) if bonus != "" else ""))
 	else:
@@ -333,6 +456,7 @@ func interact(action: String) -> void:
 			toast("Нужно 2 дерева и 1 камень" if game.inventory.wood < 2 or game.inventory.stone < 1 else "Найдите свободную ровную площадку")
 			return
 		scene.spawn(id)
+		scene.traveler.act(&"build",0,game.camps.back()-game.position)
 		toast("Лагерь готов")
 	scene.update_view(0, false)
 	refresh_hud()
@@ -351,6 +475,9 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if game:
+			if screen == "rest":
+				scene.traveler.stop()
+				pause_game()
 			if screen == "fish":
 				finish_fishing("Леска смотана")
 			var error := slot.write(game)
@@ -368,6 +495,10 @@ func _input(event: InputEvent) -> void:
 		controls.reset()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if screen=="play" and game.encounter.mode:
+		if event.is_action_pressed("strike") or event.is_action_pressed("evade"):
+			fight("strike" if event.is_action_pressed("strike") else "evade")
+			return
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
 		back()
 	elif screen == "fish":
@@ -385,6 +516,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			placement("snap")
 		elif event.is_action_pressed("place_piece"):
 			placement("confirm")
+	elif screen == "play" and event.is_action_pressed("rest_menu"):
+		command("break/open")
 	elif screen == "play" and event.is_action_pressed("nearby"):
 		command("nearby")
 	elif screen == "play" and event.is_action_pressed("build"):
@@ -405,6 +538,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				scene.zoom = minf(16, scene.zoom + 1)
 
 func _physics_process(delta: float) -> void:
+	if screen == "rest":
+		rest_left -= delta
+		game.advance_time(delta*(12 if sleeping else 2),false)
+		scene.update_view(delta,false)
+		if rest_left <= 0:
+			game.vitals.recover(sleeping)
+			scene.traveler.stop()
+			resume()
+			toast(persist("Силы восстановлены"))
+		return
 	if screen == "place":
 		var axis := Input.get_vector("west","east","north","south")
 		if not axis.is_zero_approx():
@@ -424,9 +567,22 @@ func _physics_process(delta: float) -> void:
 	var view := get_viewport()
 	var axis := controls.movement(view.get_mouse_position() - view.get_visible_rect().size / 2)
 	var previous := game.position
-	game.walk(axis, delta)
-	game.clock = fposmod(game.clock + delta / 480.0, 1.0)
-	game.garden.advance(delta * (1 + game.skills.effect("farm") * 0.4), game.clock, game.island)
+	var combat := game.encounter
+	if combat.evade>0:
+		for i in 2:
+			game.walk(combat.dash,delta)
+	elif combat.target<0:
+		game.walk(axis,delta)
+	next_climate -= delta
+	if next_climate<=0 and game.vitals.mode:
+		game.update_temperature(settings.weather)
+		next_climate = 1.0
+	game.advance_time(delta,previous!=game.position)
+	var result := combat.advance(delta,game.ecology,game.site,game.position,game.vitals,game.inventory)
+	if result:
+		toast(result)
+		if slot.write(game)!=OK:
+			toast("Ошибка сохранения")
 	scene.update_view(delta, previous != game.position)
 	refresh_time -= delta
 	if refresh_time <= 0:
@@ -452,6 +608,8 @@ func book_action(action: String) -> void:
 	var op := action.get_slice("/", 0)
 	var key := action.get_slice("/", 1)
 	var note := ""
+	var grade := 0
+	var clip := &"interact"
 	var site := game.site
 	match op:
 		"uses":
@@ -466,6 +624,7 @@ func book_action(action: String) -> void:
 			book(ui.page, key)
 			return
 		"preview":
+			journal_clip = &""
 			screen = "place"
 			build_kind = ui.selected
 			turn = 0
@@ -475,25 +634,32 @@ func book_action(action: String) -> void:
 			refresh_ghost()
 			return
 		"eat":
-			if ui.selected in ["supper","stew"] and game.inventory.get(ui.selected,0) > 0:
-				game.inventory[ui.selected] -= 1
-				game.meals += 3
+			if game.eat(ui.selected):
+				journal_clip = &"interact"
+				journal_grade = 0
 				note = persist("Бонус к добыче   × %d" % game.meals)
 		"cast":
+			grade = game.workshop.grade("rod")
 			note = game.cast(key == "bait")
 			if note == "":
 				screen = "fish"
+				journal_clip = &""
 				Engine.max_fps = settings.cap
 				ui.fishing(game.line)
-				scene.show_line()
+				scene.show_line(grade)
 				if slot.write(game) != OK:
 					finish_fishing("Ошибка сохранения")
 				return
 		"farm":
+			clip = {"sow":&"plant","till":&"hoe","water":&"water","dig":&"dig"}.get(key,&"interact")
+			if key in ["till","dig"]:
+				grade = game.workshop.grade("hoe" if key=="till" else "spade")
 			note = game.farm(key, ui.selected)
 		"craft":
+			clip = &"build" if game.by_bench() else &"interact"
 			note = game.craft(ui.selected)
 		"salvage":
+			clip = &"build"
 			note = site.dismantle(site.closest(game.position, [ui.selected]), game.inventory)
 		"toggle":
 			var i := site.closest(game.position, ["door"])
@@ -505,6 +671,8 @@ func book_action(action: String) -> void:
 				note = "Нет запаса"
 		_: return
 	if note == "":
+		journal_clip = clip
+		journal_grade = grade
 		note = persist("Готово")
 	book(ui.page, ui.selected, note)
 
@@ -544,6 +712,7 @@ func placement(action: String) -> void:
 			if reason == "":
 				scene.preview("", Vector2.ZERO, 0, false)
 				resume()
+				scene.traveler.act(&"build",0,point-game.position)
 				toast(persist("Построено"))
 				return
 	refresh_ghost()

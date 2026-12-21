@@ -19,6 +19,8 @@ var anchor := Vector2.INF
 var coverage := Vector2.ZERO
 var pending: Array[Vector2i] = []
 var shrunk := {}
+const Wildlife := preload("res://modules/world/wildlife.gd")
+var wildlife := Wildlife.new()
 var crops := Node3D.new()
 var seen_garden := -1
 var structures := Node3D.new()
@@ -30,6 +32,8 @@ var kit := Landscape.Kit.new()
 var provider: Object
 var game: Journey
 var hero: Node3D
+const Traveler := preload("res://modules/art/traveler.gd")
+var traveler := Traveler.new()
 var models: Dictionary[String, Node3D] = {}
 var camera := Camera3D.new()
 var sun: DirectionalLight3D
@@ -73,8 +77,11 @@ func setup(state: Journey, quality: int) -> void:
 	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	backdrop.position.y = 0.0 if terrain.detailed else -0.06
 	add_child(backdrop)
-	hero = visual("traveler", 0)
-	add_child(hero)
+	CLActor.lod_camera_offset = CAMERA.length()
+	wildlife.level = quality
+	wildlife.surface = quality==0 or not terrain.detailed
+	add_child(wildlife)
+	replace_hero(game.look)
 	var outline := TorusMesh.new()
 	outline.inner_radius = 0.65
 	outline.outer_radius = 0.706
@@ -111,6 +118,26 @@ func setup(state: Journey, quality: int) -> void:
 	camera.position = game.island.point(game.position) + CAMERA
 	camera.look_at(camera.position - CAMERA)
 	update_view(0.0, false)
+
+func replace_hero(look: Array) -> void:
+	if hero:
+		remove_child(hero)
+		hero.queue_free()
+	if provider is CLFieldProvider or provider is CLProvider:
+		provider.hero_appearance = Traveler.appearance(look)
+		provider.draw_fishing_line = true
+		provider.cancel_host_motion = false
+	hero = visual("traveler",0)
+	hero.position = game.island.point(game.position)
+	add_child(hero)
+	if hero is CLHeroRoot:
+		traveler.bind(hero)
+	if climate:
+		climate.weather.follow = hero
+
+func _process(delta: float) -> void:
+	if game:
+		traveler.tick(delta,game.line.held)
 
 func set_quality(level: int) -> void:
 	preset = level
@@ -194,6 +221,7 @@ func update_view(delta: float, moving: bool) -> void:
 		clear_plants()
 	sync_site()
 	sync_garden()
+	wildlife.sync(game.ecology,game.position,delta)
 	if climate and light_anchor != anchor:
 		budget_lights()
 	next_light -= delta
@@ -201,11 +229,14 @@ func update_view(delta: float, moving: bool) -> void:
 		lighting()
 		next_light = 0.2
 	var pos := game.island.point(game.position)
-	if moving:
-		stride += delta * 14
-	hero.position = pos + Vector3.UP * (absf(sin(stride)) * 0.125 if moving else 0.0)
-	hero.rotation.y = atan2(game.direction.x, game.direction.y)
-	hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
+	if hero is CLHeroRoot:
+		traveler.move(pos,game.direction,delta,moving)
+	else:
+		if moving:
+			stride += delta * 14
+		hero.position = pos + Vector3.UP * (absf(sin(stride)) * 0.125 if moving else 0.0)
+		hero.rotation.y = atan2(game.direction.x, game.direction.y)
+		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	camera.size = zoom
 	camera.position = pos + CAMERA + Vector3.UP * 0.55
 	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
@@ -413,7 +444,10 @@ func sync_garden() -> void:
 
 var fishing_line: MeshInstance3D
 
-func show_line() -> void:
+func show_line(grade: int) -> void:
+	if hero is CLHeroRoot:
+		traveler.cast(game.line.spot,grade)
+		return
 	var m := Landscape.Facets.new()
 	var bob := Vector3(game.line.spot.x,0.075,game.line.spot.y)
 	var hand := hero.position + Vector3.UP * 0.68
@@ -425,5 +459,6 @@ func show_line() -> void:
 	add_child(fishing_line)
 
 func hide_line() -> void:
+	traveler.stop()
 	if fishing_line:
 		fishing_line.queue_free()

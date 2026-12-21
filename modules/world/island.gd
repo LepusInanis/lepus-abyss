@@ -162,3 +162,12 @@ func find_at(p: Vector2) -> String:
 		"Лес": return "resin" if roll < 0.19 else ""
 		"Побережье": return "shell"
 		_: return "fiber" if roll < 0.13 else ""
+
+# One weather decision shared by the presentation and the survival simulation.
+func forecast(p: Vector2, clock: float, override_mode: int) -> int:
+	if override_mode:
+		return override_mode
+	var roll := sample(int(clock*8),0,234)
+	if roll<0.27:
+		return 3 if biome(p)=="Горы" else 2
+	return 4 if roll<0.39 else 1

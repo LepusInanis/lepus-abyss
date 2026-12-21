@@ -29,13 +29,7 @@ func sync(island: Island, pos: Vector2, clock: float) -> void:
 	if palette != atmosphere.biome:
 		atmosphere.biome = palette
 	var next: VLWeather.Kind = VLWeather.Kind.CLEAR
-	match choice:
-		0:
-			var roll := island.sample(int(clock * 8),0,234)
-			if roll < 0.27:
-				next = VLWeather.Kind.SNOW if biome == "Горы" else VLWeather.Kind.RAIN
-			elif roll < 0.39:
-				next = VLWeather.Kind.FOG
+	match island.forecast(pos,clock,choice):
 		2: next = VLWeather.Kind.RAIN
 		3: next = VLWeather.Kind.SNOW
 		4: next = VLWeather.Kind.FOG

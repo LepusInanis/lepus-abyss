@@ -24,8 +24,10 @@ func render() -> void:
 	for mode: String in ["simple","library","rain"]:
 		var scene := Expedition.new()
 		if mode != "simple":
-			scene.provider = VLFieldProvider.new()
+			scene.provider = CLFieldProvider.new()
 			scene.weather_mode = 2 if mode == "rain" else 1
+		else:
+			scene.provider = CLProvider.new()
 		root.add_child(scene)
 		scene.setup(g,1)
 		for i in (10 if mode == "rain" else 4):

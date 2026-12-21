@@ -15,6 +15,10 @@ var meter: Meter
 var field: LineEdit
 var stick: Glyph
 var clock: Label
+var condition: Label
+var attack: Button
+var dodge: Button
+var danger: Label
 var phase: Glyph
 var nearest_action := "pack"
 var nearby: Button
@@ -187,6 +191,10 @@ func play() -> void:
 	clear()
 	button(frame, "Стройка", "build", Rect2(-184,100,160,64), false, Vector2.RIGHT)
 	nearby = button(frame, "Рюкзак", "nearby", Rect2(-184,176,160,64), false, Vector2.RIGHT)
+	button(frame, "Герой", "look/open", Rect2(174,22,128,60))
+	button(frame, "Привал", "break/open", Rect2(316,22,132,60))
+	condition = text(frame,"",Rect2(25,95,308,48),17,CREAM)
+	condition.add_theme_stylebox_override("normal",style(GLASS,18))
 	clock = text(frame, "", Rect2(24, 22, 136, 56), 21)
 	clock.add_theme_stylebox_override("normal", style(GLASS, 28))
 	phase = Glyph.new("sun")
@@ -197,6 +205,10 @@ func play() -> void:
 	button(frame, "", "pause", Rect2(-88, 22, 64, 64), false, Vector2.RIGHT, "pause")
 	button(frame, "−", "zoom_out", Rect2(-184,252,74,62),false,Vector2.RIGHT)
 	button(frame, "+", "zoom_in", Rect2(-98,252,74,62),false,Vector2.RIGHT)
+	attack = button(frame,"Удар","strike",Rect2(-430,-228,156,65),true,Vector2.ONE)
+	dodge = button(frame,"Уклон","evade",Rect2(-430,-153,156,65),false,Vector2.ONE)
+	danger = text(frame,"Зверь атакует!   ·   Уклон",Rect2(-177,161,354,49),20,CREAM,Vector2(0.5,0))
+	danger.add_theme_stylebox_override("normal",style(Color("932f2a"),20))
 	stick = Glyph.new("stick")
 	place(frame, stick, Vector2.DOWN, Rect2(38, -220, 186, 186))
 	button(frame, "", "camp", Rect2(-254, -127, 88, 88), false, Vector2.ONE, "camp")
@@ -208,9 +220,20 @@ func play() -> void:
 	message.hide()
 	if diagnostics:
 		meter = Meter.new()
-		place(frame, meter, Vector2.ZERO, Rect2(24, 94, 300, 86))
+		place(frame, meter, Vector2.ZERO, Rect2(24, 153, 300, 86))
 
 func refresh(game: Journey) -> void:
+	var v := game.vitals
+	var fight := game.encounter
+	condition.visible = v.mode!=0 or fight.mode!=0
+	attack.visible = fight.mode!=0
+	dodge.visible = attack.visible
+	attack.disabled = fight.recovery>0 or fight.evade>0
+	dodge.disabled = fight.cooldown>0
+	danger.visible = fight.warning>=0
+	condition.text = "Здоровье %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
+	if v.water<15 or v.food<15 or v.fatigue>90:
+		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
 	var i := game.site.closest(game.position,["door","chest","bench","fire"])
 	nearest_action = game.site.parts[i].kind if i >= 0 else "pack"
 	if game.garden.index(game.position) >= 0:

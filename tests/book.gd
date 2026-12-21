@@ -79,7 +79,10 @@ func run() -> void:
 	g.position = Vector2(3,-4)
 	app.command("tab/fish")
 	app.command("cast/plain")
-	check(app.screen == "fish" and scene.fishing_line != null, "cast in journal")
+	var angler := scene.traveler.actor
+	angler.player.advance(2.0)
+	var line := angler.get_node_or_null("FishingLine") as MeshInstance3D
+	check(app.screen == "fish" and line != null and line.visible and angler.line_target.is_finite(), "cast in journal")
 	app.back()
 	check(app.screen == "play" and g.line.fish == "", "stop fishing")
 	app.command("pack")
