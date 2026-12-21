@@ -1,5 +1,41 @@
 # PROGRESS — modules/visual_direction
 
+## TASK-ART-011 — World Graphics, Rendering & Mobile UI (branch `claude/world-graphics-ui-0.4.5`, from `claude/rpg-foundation-0.4.4`)
+
+Ownership since 011: Character Studio owns characters / animals / monsters / weapons / gear;
+Architecture owns buildings; Game Core owns logic. Here: world graphics, light, rendering
+performance, HUD and menus. The old procedural models stay only as a fallback.
+
+| Stage | Status | Notes |
+|---|---|---|
+| 011-1 night crash | **done in the sandbox**, device confirmation pending | `core/vd_shader_warmup.gd`, `docs/NIGHT_PERFORMANCE.md`, commit 934c1b8 |
+| 011-2 touch scrolling | **done** | `ui/vd_touch_scroll.gd`, commit 394a91e |
+| 011-3 talent tree | **done** | commit 2605b8d |
+| 011-4 simpler interface | **done** (see below) | six main menus, HUD layout editor, drag and drop, activities |
+| 011-5 world graphics, light contract, camera | in progress | |
+| 011-6 contracts, docs, screenshots | in progress | `docs/INTEGRATION_011.md` |
+
+### 011-4 — what changed
+
+* HUD: no test bar, FPS or per-profession buttons. The old test sheet exists only in developer mode
+  (Settings, or `--dev`). Position, size, opacity and left-handed layout: `ui/vd_hud_layout.gd`
+  (data), `ui/vd_hud_editor.gd` (editor over the live HUD).
+* Menus: Рюкзак, Персонаж, Строительство, Карта, Энциклопедия, Настройки; nested menus return to
+  the parent and its tab. New: `menus/vd_settings.gd`, `vd_map.gd`, `vd_encyclopedia.gd`, `vd_journal.gd`.
+* Backpack: 68 px cells, one bag at a time, finger / mouse drag (`ui/vd_item_drag.gd`), tap-tap kept.
+  Loot: one / part / all / leave, refusal reasons on the row.
+* Game inventory: `menus/vd_inv_remote.gd` shows snapshots and sends commands, never changes data itself.
+* Stations: `menus/vd_activity.gd` gives forging, smelting, cooking and fishing their own hands-on
+  view; `vd_activity_demo.gd` is DEMO logic for the preview only.
+* Models: `creatures/vd_model_source.gd` takes Character Studio models through a provider and falls
+  back to the old library; `ui/vd_model_view.gd` rotates and zooms them.
+
+### 011-4 — results (sandbox, headless)
+
+`tests/vd_test_runner.gd`: **2423 checks, 0 failed** (new sections `ui` 250, `menus` 34). The Studio
+adapter was tried by hand with `studio/glb` of `codex/character-creature-studio` (human / lepus / deer
+shown correctly); those files are not copied here. Touch input was simulated, not tried on a phone.
+
 ## TASK-ART-010 — Character, Inventory & RPG Visual Foundation (branch `claude/rpg-foundation-0.4.4`, from `claude/visual-overhaul-0.4.3`)
 
 Owner's addendum (priority): v2 on a Pixel 10 Pro XL drops to ~5 FPS in the evening / at night on

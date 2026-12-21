@@ -19,6 +19,7 @@ extends Node
 
 const DEADZONE := 10.0
 const NO_SCROLL := &"vd_no_scroll"
+const MOUSE_DRAG := &"vd_mouse_drag"   ## the mouse carries this (VDSlot items); fingers still scroll over it
 const FRICTION := 3.6            ## 1/s, exponential slow-down of the fling
 const STOP_SPEED := 18.0         ## px/s
 const MAX_SPEED := 5200.0
@@ -155,7 +156,7 @@ func _press(id: int, p: Vector2) -> void:
 	velocity = Vector2.ZERO
 	var n: Node = top
 	while n and n != target:
-		if n is Range or n is LineEdit or n is TextEdit or n.is_in_group(NO_SCROLL):
+		if n is Range or n is LineEdit or n is TextEdit or n.is_in_group(NO_SCROLL) or (id == MOUSE and n.is_in_group(MOUSE_DRAG)):
 			return
 		n = n.get_parent()
 	if range_px() == Vector2.ZERO:

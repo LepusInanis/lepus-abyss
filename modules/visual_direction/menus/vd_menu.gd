@@ -15,6 +15,7 @@ var title := ""
 var icon_id: StringName = &""
 var tabs: Array = []         ## [[id, title]]
 var tab: StringName = &""
+var nested := false          ## opened from another menu: the button in the corner goes back to it
 var body: Control
 var panel: PanelContainer
 var _tab_row: HBoxContainer
@@ -72,7 +73,7 @@ func _ready() -> void:
 		var sp := Control.new()
 		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(sp)
-	var close := VDRoundButton.new(VDUI.icon(&"action_close"), 44.0)
+	var close := VDRoundButton.new(VDUI.icon(&"action_back" if nested else &"action_close"), VDUI.TOUCH)
 	close.pressed.connect(func() -> void: closed.emit())
 	head.add_child(close)
 	body = Control.new()

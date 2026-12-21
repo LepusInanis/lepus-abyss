@@ -100,6 +100,24 @@ func _new_id() -> String:
 
 # ------------------------------------------------------------------ queries
 
+func carry_limit() -> int:
+	return CARRY_LIMIT
+
+
+func is_demo() -> bool:
+	return not self is VDInvRemote
+
+
+## Where a dropped item goes when the player points at a bag, not at a cell: an unfinished stack
+## of the same batch first, then the first free cell. -1: no place.
+func place_for(item_id: String, cid: String) -> int:
+	var it := get_item(item_id)
+	for o in in_container(cid):
+		if o.id != item_id and o.def == it.def and int(o.quality) == int(it.quality) and int(o.count) < stack_max(o):
+			return int(o.slot)
+	return free_slot(cid)
+
+
 func def(d: String) -> Array:
 	if CATALOG.has(d):
 		return CATALOG[d]

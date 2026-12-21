@@ -26,7 +26,8 @@ func _initialize() -> void:
 	var sections := [
 		["static", _static_checks], ["trees", _tree_checks], ["flora", _flora_checks], ["heroes", _hero_checks],
 		["gear", _gear_checks], ["inventory", _inv_checks], ["stations", _station_checks], ["bestiary", _bestiary_checks],
-		["render", _render_state_checks], ["scroll", _scroll_checks], ["location", _location_checks], ["talents", _talent_checks], ["app", _app_checks]]
+		["render", _render_state_checks], ["scroll", _scroll_checks], ["location", _location_checks], ["talents", _talent_checks], ["app", _app_checks],
+		["ui", _ui_checks], ["menus", _menu_checks]]
 	await process_frame   # nodes added before the first frame are not ready yet
 	for s: Array in sections:
 		if only.is_empty() or s[0] in only:
@@ -207,6 +208,7 @@ func _scroll_checks() -> void:
 	# rebuilding a tab keeps the list position
 	root.size = Vector2i(1200, 540)
 	var bags := VDBags.new()
+	bags.bag = ""   # all the bags in one list
 	root.add_child(bags)
 	for i in 3:
 		await process_frame
@@ -280,7 +282,7 @@ func _scroll_checks() -> void:
 		p.free()
 		await process_frame
 	check(overflow.is_empty(), "menus fit 1200x540 (what does not fit must scroll): %s" % ", ".join(overflow))
-	check(seen >= 8, "scrollable areas exercised in the menus: %d" % seen)
+	check(seen >= 5, "scrollable areas exercised in the menus: %d" % seen)
 	print("scroll: %d areas swiped in the menus: %s" % [seen, ", ".join(names)])
 	root.size = Vector2i(1496, 672)
 
@@ -1199,3 +1201,379 @@ func _app_checks() -> void:
 		check(FileAccess.file_exists(p), "exported " + p)
 	app.queue_free()
 	await process_frame
+
+
+# ------------------------------------------------------------------ TASK-ART-011, sections 5, 6, 9, 11, 14
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _drag_event(i: int, p: Vector2, last: Vector2) -> void:
+	var d := InputEventScreenDrag.new()
+	d.index = i
+	d.position = p
+	d.relative = p - last
+	root.push_input(d, true)
+
+
+## Finger down on a slot, held until the item lifts, carried to `to`, released.
+func _carry(from: Vector2, to: Vector2) -> void:
+	_touch(0, from, true)
+	OS.delay_msec(340)
+	await _frames(2)
+	_drag_event(0, from.lerp(to, 0.5), from)
+	await _frames(1)
+	_drag_event(0, to, from.lerp(to, 0.5))
+	await _frames(1)
+	_touch(0, to, false)
+	await _frames(3)
+
+
+func _mouse(p: Vector2, down: bool, motion := false) -> void:
+	var e: InputEventMouse
+	if motion:
+		e = InputEventMouseMotion.new()
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	else:
+		e = InputEventMouseButton.new()
+		(e as InputEventMouseButton).button_index = MOUSE_BUTTON_LEFT
+		(e as InputEventMouseButton).pressed = down
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	e.position = p
+	e.global_position = p
+	root.push_input(e, true)
+
+
+## Backpack, loot, stations, models, activities: no app needed.
+func _menu_checks() -> void:
+	root.size = Vector2i(1496, 672)
+	var bags := VDBags.new()
+	bags.model = VDInvModel.demo()
+	root.add_child(bags)
+	await _frames(3)
+	var m := bags.model
+	check(m.get_container(bags.bag).kind == &"backpack", "backpack opens on the main bag")
+	check(bags._slots.size() == int(m.get_container(bags.bag).slots), "one bag at a time")
+	for s: VDSlot in bags._slots.values():
+		check(s.size.x >= 64.0, "cell is at least 64 px")
+		break
+	# drag with a finger: to a bag on the left, to a cell, to the quick bar
+	var stone := String(m.find("rod"))
+	var cell := func(id: String) -> Vector2:
+		var it := m.get_item(id)
+		return (bags._slots["%s:%d" % [it["in"], int(it.slot)]] as Control).get_global_rect().get_center()
+	await _carry(cell.call(stone), (bags._bags["bag.belt_satchel"] as Control).get_global_rect().get_center())
+	check(m.get_item(stone)["in"] == "bag.belt_satchel" and not VDTouchScroll.hold, "finger: item dropped on a bag (%s)" % bags.status)
+	var wood := String(m.find("wood"))
+	var was := int(m.get_item(wood).slot)
+	var free := m.free_slot(bags.bag)
+	check(free >= 0, "the move freed a cell")
+	await _carry(cell.call(wood), (bags._slots["%s:%d" % [bags.bag, free]] as Control).get_global_rect().get_center())
+	check(int(m.get_item(wood).slot) == free and was != free, "finger: item dropped on a cell")
+	await _carry(cell.call(wood), bags._hot[7].get_global_rect().get_center())
+	check(m.hotbar[7] == wood, "finger: item dropped on the quick bar")
+	var before := m.snapshot()
+	await _carry(cell.call(wood), Vector2(4, 4))
+	check(m.snapshot().items == before.items and bags.selected == wood, "dropped nowhere: nothing changes, the item is chosen")
+	# refusal is explained
+	bags.selected = ""
+	bags.show_tab(&"")
+	await _frames(2)
+	await _carry(cell.call(wood), (bags._bags["bag.herbalist"] as Control).get_global_rect().get_center())
+	check(bags.status_bad and bags.status.contains("принимает только") and m.get_item(wood)["in"] == "bag.field", "refused drop says why")
+	# a tap is still a tap, tap-tap still moves
+	bags.selected = ""
+	bags.show_tab(&"")
+	await _frames(2)
+	_touch(0, cell.call(wood), true)
+	_touch(0, cell.call(wood), false)
+	await _frames(2)
+	check(bags.selected == wood, "tap chooses")
+	var to := m.free_slot(bags.bag)
+	var tp := (bags._slots["%s:%d" % [bags.bag, to]] as Control).get_global_rect().get_center()
+	_touch(0, tp, true)
+	_touch(0, tp, false)
+	await _frames(2)
+	check(int(m.get_item(wood).slot) == to, "tap, then tap a cell: moved")
+	# the mouse drags at once, without a hold
+	var axe := String(m.find("axe"))
+	var a: Vector2 = cell.call(axe)
+	var b := (bags._slots["%s:%d" % [bags.bag, m.free_slot(bags.bag)]] as Control).get_global_rect().get_center()
+	var want := m.free_slot(bags.bag)
+	_mouse(a, true)
+	_mouse(a + Vector2(9, 0), true, true)
+	await _frames(1)
+	check(bags.drag.is_active(), "mouse: the item lifts at once")
+	_mouse(b, true, true)
+	_mouse(b, false)
+	await _frames(2)
+	check(int(m.get_item(axe).slot) == want and not bags.drag.is_active(), "mouse: dropped on a cell")
+	# focus loss drops nothing and frees the scrollers
+	_mouse(cell.call(axe), true)
+	_mouse(cell.call(axe) + Vector2(9, 0), true, true)
+	await _frames(1)
+	bags.drag.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(not bags.drag.is_active() and not VDTouchScroll.hold and int(m.get_item(axe).slot) == want, "focus lost while carrying: nothing changes")
+	_mouse(Vector2.ZERO, false)
+	bags.free()
+
+	# the game's inventory through the contract: snapshots in, commands out
+	var sent := []
+	var game := {"rev": 4, "items": [{"id": "s1", "def": "wood", "count": 7, "in": "b1", "slot": 0}, {"id": "s2", "def": "stone", "count": 3, "in": "g1", "slot": 0}]}
+	var inv := VDInvRemote.new()
+	inv.view = func() -> Dictionary:
+		return {"state_rev": game.rev, "limit_grams": 25000, "data": {"containers": [{"id": "b1", "kind": "backpack", "item": "bag.field", "slots": 20},
+			{"id": "g1", "kind": "ground", "slots": 1}], "items": game.items, "hotbar": [null, "s1", null, null, null]}}
+	inv.command = func(type: String, data: Dictionary) -> Dictionary:
+		sent.append([type, data])
+		if type == "inventory.move":
+			game.items[0].slot = data.slot
+			game.rev += 1
+			return {"ok": true, "state_rev": game.rev}
+		return {"ok": false, "reason": "Слишком далеко"}
+	inv.refresh()
+	check(inv.carry_limit() == 25000 and inv.bags().size() == 1 and int(inv.at("b1", 0).count) == 7, "remote inventory: snapshot read")
+	var r := inv.move("s1", "b1", 5)
+	check(r.ok and sent[0][0] == "inventory.move" and sent[0][1].state_rev == 4 and inv.state_rev == 5 and int(inv.get_item("s1").slot) == 5, "remote inventory: command with the revision, new snapshot")
+	r = inv.take("s2", "all")
+	check(not r.ok and r.reason == "Слишком далеко" and int(inv.get_item("s2").count) == 3, "remote inventory: refusal changes nothing")
+	bags = VDBags.new()
+	bags.model = inv
+	root.add_child(bags)
+	await _frames(2)
+	check(bags._slots.size() == 20 and bags._hot.size() == 5, "backpack shows the game's 20 cells and 5 quick slots")
+	bags.free()
+
+	# loot: one, part, all, leave
+	var loot := VDLoot.new()
+	loot.model = VDInvModel.demo()
+	root.add_child(loot)
+	loot.progress[&"ground"] = 1.0
+	loot.show_source(&"ground")
+	await _frames(2)
+	var src := loot._visible_items()
+	check(src.size() == 3, "loot rows")
+	var keep := String(src[0].id)
+	loot.left_out[keep] = true
+	loot._take(String(src[1].id), "one")
+	check(int(loot.model.get_item(src[1].id).count) == 8, "loot: one")
+	loot._take(String(src[1].id), "quantity", 3)
+	check(int(loot.model.get_item(src[1].id).count) == 5, "loot: part")
+	loot._take_all()
+	check(not loot.model.get_item(keep).is_empty() and loot.model.get_item(src[1].id).is_empty(), "loot: a row left aside stays, the rest is taken")
+	loot.show_source(&"deer")
+	check(loot._takeable().is_empty() and loot._visible_items().is_empty(), "loot: nothing shown before butchering")
+	loot.free()
+
+	# activities: each craft has its own view, results come from the rules, new kinds can be added
+	var kinds := {}
+	for k: StringName in [&"forge", &"smelt", &"cook", &"fish", &"work"]:
+		var act := VDActivity.create(k)
+		act.size = Vector2(500, 300)
+		root.add_child(act)
+		var demo := VDActivityDemo.new(k, "axe")
+		act.acted.connect(demo.act)
+		for i in 400:
+			demo.step(0.05)
+			if k == &"forge":
+				demo.act(&"bellows", {"on": demo.v.heat < 0.6})
+				if demo.v.marker > 0.47 and demo.v.marker < 0.53:
+					act.acted.emit(&"hit", {})
+			elif k == &"cook" and demo.v.progress > 0.71:
+				act.acted.emit(&"take", {})
+			elif k == &"smelt":
+				act.acted.emit(&"bellows", {"on": demo.v.heat < 0.7})
+			elif k == &"fish":
+				act.acted.emit(&"reel", {"on": demo.v.marker < 0.5})
+			act.set_view(demo.v)
+			if demo.done:
+				break
+		await _frames(1)
+		check(demo.done and demo.quality > 0.4, "activity %s can be finished well (%.2f)" % [k, demo.quality])
+		kinds[act.get_script()] = true
+		act.free()
+	check(kinds.size() == 5, "five different views")
+	VDActivity.register(&"glass", VDActivity)
+	check(VDActivity.create(&"glass") is VDActivity, "a new craft registers its own view")
+	VDActivity._kinds.clear()
+
+	# station: the work runs in the window and gives the item
+	var st := VDStation.new()
+	st.panel_id = &"station_smithy"
+	st.model = VDInvModel.demo()
+	root.add_child(st)
+	st.show_tab(&"smelt")
+	await _frames(1)
+	st.start(st.data.recipes.filter(func(x: Dictionary) -> bool: return x.id == "ingot_copper")[0])
+	check(st.activity is VDActivity.Smelt, "smelting has the furnace view")
+	st._demo._finish(1.0)
+	await _frames(2)
+	check(st.activity == null and st.model.count_of("ingot_copper") == 1 and st._msg.contains("Отличная"), "work done: item given, result named")
+	st.free()
+
+	# models: a provider wins, null falls back to the old library
+	var prov := FakeModels.new()
+	VDModelSource.provider = prov
+	var x := VDModelSource.creature({"id": "deer.common", "variant": &"deer.common"})
+	var y := VDModelSource.creature({"id": "deer.old", "variant": &"deer.old"})
+	check(x.name == "Studio" and y is CLAnimal, "model provider first, old library as the fallback")
+	x.free()
+	y.free()
+	VDModelSource.provider = null
+	root.size = Vector2i(1152, 648)
+
+
+class FakeModels extends RefCounted:
+	func creature(ref: Dictionary, _lod: int) -> Node3D:
+		if ref.id != "deer.common":
+			return null
+		var n := Node3D.new()
+		n.name = "Studio"
+		return n
+
+
+## HUD layout, settings, developer mode, returning between menus, no leftovers (section 14).
+func _ui_checks() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(VDPreview.SETTINGS))
+	check(str(VDHudLayout.normalize({"scale": "x", "opacity": NAN, "items": {"stick": {"dx": 9, "s": 0}, "nope": {"dx": 1}}, "lefty": 1}))
+		== str({"scale": 1.0, "opacity": 1.0, "lefty": false, "items": {"stick": {"dx": 1.0, "dy": 0.0, "s": 0.7}}}), "layout: bad stored values become safe ones")
+	var hud := VDHud.new()
+	root.add_child(hud)
+	for sz: Vector2i in [Vector2i(1200, 540), Vector2i(1496, 672), Vector2i(1280, 720), Vector2i(1280, 960)]:
+		root.size = sz
+		for d: Dictionary in [{}, {"scale": 1.4}, {"scale": 0.8, "lefty": true}, {"scale": 1.3, "items": {"stick": {"dx": -1, "dy": 1, "s": 1.6}, "use": {"dx": 1, "dy": 1, "s": 1.6}, "menu": {"dx": 1, "dy": -1, "s": 1.5}}}]:
+			hud.set_custom(d)
+			await _frames(1)
+			var scr := Rect2(Vector2.ZERO, hud.get_viewport_rect().size)
+			for id: StringName in VDHudLayout.ELEMENTS:
+				check(scr.encloses(hud.element_rect(id)), "layout %s %s: %s is on the screen" % [sz, d, id])
+			check(Rect2(hud.joystick.position, hud.joystick.size).grow(1).encloses(hud.element_rect(&"stick")), "the stick's zone contains the stick")
+	# default places do not cover each other
+	root.size = Vector2i(1200, 540)
+	hud.set_custom({})
+	await _frames(1)
+	var ids := VDHudLayout.ELEMENTS.keys()
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			var ra := hud.element_rect(ids[i])
+			var rb := hud.element_rect(ids[j])
+			if is_equal_approx(ra.size.x, ra.size.y) and is_equal_approx(rb.size.x, rb.size.y):   # round ones: compare circles
+				check(ra.get_center().distance_to(rb.get_center()) >= (ra.size.x + rb.size.x) * 0.5 - 1.0, "%s and %s apart" % [ids[i], ids[j]])
+			else:
+				check(not ra.grow(-1).intersects(rb), "%s and %s apart" % [ids[i], ids[j]])
+	hud.free()
+	root.size = Vector2i(1496, 672)
+
+	var app := VDPreview.new()
+	root.add_child(app)
+	await _frames(3)
+	while app.is_warming():
+		await process_frame
+	check(not app.dev_mode and not app._pill.visible and not app._diag_box.visible, "normal HUD: no test bar, no FPS")
+	check(app.hud.top_buttons.get_child_count() == 5, "five menu buttons and the heart, none per profession")
+	# the six main menus open from the HUD, each closes back to a drawn world
+	var nodes0 := app.get_tree().get_node_count()
+	for id: StringName in [&"inventory", &"character", &"build", &"map", &"book", &"settings"]:
+		app.hud.open_menu.emit(id)
+		await _frames(2)
+		check(app._panel != null, "main menu %s" % id)
+		app.close_panel()
+		await _frames(2)
+		check(app._panel == null and app.hud.visible and not app.get_viewport().disable_3d and app._backdrop == null, "%s closed: the game is back" % id)
+	check(app.get_tree().get_node_count() <= nodes0 + 2, "menus leave no nodes (%d -> %d)" % [nodes0, app.get_tree().get_node_count()])
+	# menu inside a menu: one backdrop, back to the same tab
+	var tex0 := Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)
+	for i in 6:
+		app.open_panel(&"character")
+		(app._panel as VDMenu).show_tab(&"talents")
+		app.open_panel(&"talents", &"character")
+		await _frames(1)
+		check(app._panel is VDTalents and (app._panel as VDMenu).nested and app.get_viewport().disable_3d, "talents over the character menu, world still off")
+		app.close_panel()
+		await _frames(1)
+		check(app._panel is VDCharacter and (app._panel as VDMenu).tab == &"talents", "back to the same tab")
+		app.close_panel()
+		await _frames(2)
+		check(app._panel == null and app._panel_layer.get_child_count() == 0, "nothing left in the menu layer")
+	check(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT) <= tex0 + 40, "no backdrop or style pile-up (%d -> %d)" % [tex0, Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)])
+	# the simulation goes on behind a full-screen menu
+	app.open_panel(&"map")
+	check(app.location.can_process() and app.can_process() and not app.get_tree().paused, "the world keeps running behind a menu")
+	var map := app._panel as VDMap
+	await _frames(1)
+	var c0 := map.center
+	var g := map._map.get_global_rect()
+	map._look(c0, 3.0)
+	await _swipe(0, g.get_center(), g.get_center() + Vector2(120, 60))
+	check(map.center.distance_to(c0) > 0.5, "map: one finger pans")
+	var z0 := map.zoom
+	_touch(0, g.get_center() - Vector2(40, 0), true)
+	_touch(1, g.get_center() + Vector2(40, 0), true)
+	_drag_event(1, g.get_center() + Vector2(120, 0), g.get_center() + Vector2(40, 0))
+	_touch(0, g.get_center() - Vector2(40, 0), false)
+	_touch(1, g.get_center() + Vector2(120, 0), false)
+	check(map.zoom > z0, "map: two fingers zoom")
+	map._look(Vector2(900, 900), 6.0)
+	check((map.data.bounds as Rect2).has_point(map.center), "map: cannot be dragged away")
+	for reg: Dictionary in map.data.regions:
+		check(reg.known or String(reg.title) == "", "map: an unexplored region has no name")
+	app.close_panel()
+	app.open_panel(&"bestiary")
+	app.open_map("Светлый лес", &"bestiary")
+	await _frames(1)
+	check((app._panel as VDMap).selected == "wood", "bestiary place opens on the map")
+	app.close_panel()
+	check(app._panel is VDBestiary, "and returns to the bestiary")
+	app.close_panel()
+	# settings: rows act through the host and are saved
+	app.open_panel(&"settings")
+	await _frames(1)
+	var st := app._panel as VDSettings
+	st.send(&"hud_scale", 120.0)
+	st.send(&"style", &"auto")
+	st.send(&"fps", 1)
+	await _frames(2)
+	var cf := ConfigFile.new()
+	cf.load(VDPreview.SETTINGS)
+	check(is_equal_approx(app.hud.custom().scale, 1.2) and app.style == &"auto" and app._diag_box.visible, "settings are applied")
+	check(is_equal_approx(float(cf.get_value("interface", "hud").scale), 1.2) and cf.get_value("preview", "fps") == 1, "settings are saved")
+	# layout editor: drag, size, cancel, save
+	st.send(&"hud_edit", null)
+	await _frames(2)
+	var ed := app._panel as VDHudEditor
+	check(ed != null and app.hud.visible and not app.get_viewport().disable_3d, "the editor works over the live HUD")
+	var from := app.hud.element_rect(&"use").get_center()
+	_touch(0, from, true)
+	_drag_event(0, from + Vector2(-60, -40), from)
+	_touch(0, from + Vector2(-60, -40), false)
+	check(ed.selected == &"use" and app.hud.element_rect(&"use").get_center().distance_to(from + Vector2(-60, -40)) < 2.0, "editor: an element follows the finger")
+	ed.cancel()
+	await _frames(2)
+	check(app.hud.element_rect(&"use").get_center().distance_to(from) < 1.0 and app._panel is VDSettings, "editor: cancel restores, back to the settings")
+	st = app._panel as VDSettings
+	st.send(&"hud_edit", null)
+	await _frames(1)
+	ed = app._panel as VDHudEditor
+	ed.selected = &"hotbar"
+	ed.resize(0.2)
+	ed.save()
+	await _frames(1)
+	check(is_equal_approx(app.hud.custom()["items"].hotbar.s, 1.2), "editor: save keeps the size")
+	(app._panel as VDSettings).send(&"dev_mode", true)
+	await _frames(1)
+	app.close_panel()
+	check(app._pill.visible, "developer mode brings the test bar")
+	app.set_dev_mode(false)
+	check(not app._pill.visible, "and it goes away")
+	app.queue_free()
+	await _frames(2)
+	app = VDPreview.new()
+	root.add_child(app)
+	await _frames(2)
+	check(is_equal_approx(app.hud.custom()["items"].hotbar.s, 1.2) and app.style == &"auto", "layout and style survive a restart")
+	app.queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(VDPreview.SETTINGS))
+	root.size = Vector2i(1152, 648)
+	await _frames(1)

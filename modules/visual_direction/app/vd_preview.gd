@@ -28,13 +28,19 @@ const PANELS := {
 	&"tutorial": "res://modules/visual_direction/menus/vd_tutorial.gd",
 	&"creator": "res://modules/visual_direction/menus/vd_creator.gd",
 	&"night_test": "res://modules/visual_direction/app/vd_night_test.gd",
+	&"settings": "res://modules/visual_direction/menus/vd_settings.gd",
+	&"map": "res://modules/visual_direction/menus/vd_map.gd",
+	&"encyclopedia": "res://modules/visual_direction/menus/vd_encyclopedia.gd",
+	&"journal": "res://modules/visual_direction/menus/vd_journal.gd",
+	&"hud_editor": "res://modules/visual_direction/ui/vd_hud_editor.gd",
 }
 const PANEL_NAMES := {
 	&"inventory": "Рюкзак и сумки", &"loot": "Добыча (разделка, обыск)",
 	&"station_smithy": "Кузница (профессии)", &"station_workbench": "Верстак (профессии)", &"station_campfire": "Костёр (кулинария)", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
 	&"talents": "Дерево талантов", &"creatures": "Галерея моделей (инструмент разработчика)", &"bestiary": "Бестиарий", &"tutorial": "Обучение",
 	&"creator": "Создание персонажа",
-	&"night_test": "Ночной тест",
+	&"night_test": "Ночной тест", &"settings": "Настройки", &"map": "Карта", &"encyclopedia": "Энциклопедия",
+	&"journal": "Профессии", &"hud_editor": "Расположение кнопок",
 }
 ## Context action of the interact button: nearest place within its radius -> [icon, radius].
 const CONTEXT := {
@@ -67,6 +73,14 @@ var night := false
 var time_of_day: StringName = &"day"
 var archive := false   ## shows style A (development archive)
 var quality := VDQuality.MEDIUM
+## Developer tools: the style / time / preset / FPS pill and the list of every prototype. Off by
+## default (settings, "Диагностика", or the --dev argument): the player sees only the game HUD.
+var dev_mode := false
+var fps_mode := 0       ## 0 hidden, 1 FPS, 2 full diagnostics
+var _hud_layout := {}
+var _panel_id: StringName = &""
+var _parents: Array = []        ## [[panel id, tab]]: menus to return to
+var _map_texture: Texture2D
 
 var _ui_layer: CanvasLayer
 var _panel_layer: CanvasLayer
@@ -164,11 +178,15 @@ func _load_settings() -> void:
 		night = bool(cf.get_value("preview", "night", false))
 		time_of_day = StringName(cf.get_value("preview", "time", "night" if night else "day"))
 		quality = clampi(int(cf.get_value("preview", "quality", quality)), 0, 3)
+		dev_mode = cf.get_value("preview", "dev", false) == true
+		fps_mode = clampi(int(cf.get_value("preview", "fps", 0)), 0, 2)
+		_hud_layout = VDHudLayout.normalize(cf.get_value("interface", "hud", {}))
 		var hl: Variant = cf.get_value("hero", "look", {})
 		if hl is Dictionary and StringName((hl as Dictionary).get("race", "")) in VDRaces.IDS:
 			hero_look = hl
 		var hk := StringName(cf.get_value("hero", "kit", "traveller"))
 		hero_kit = hk if hk == &"" or VDGear.KITS.has(hk) else &"traveller"
+	dev_mode = dev_mode or "--dev" in OS.get_cmdline_user_args()
 	if style not in VDStyle.LOOKS and not (archive and style == &"A"):
 		style = &"B"   # 0.1.0 settings may hold A: the owner approved B
 	if not VDLocation.DUSK.has(time_of_day):
@@ -182,6 +200,9 @@ func _save_settings() -> void:
 	cf.set_value("preview", "night", night)
 	cf.set_value("preview", "time", String(time_of_day))
 	cf.set_value("preview", "quality", quality)
+	cf.set_value("preview", "dev", dev_mode)
+	cf.set_value("preview", "fps", fps_mode)
+	cf.set_value("interface", "hud", _hud_layout)
 	if not hero_look.is_empty():
 		cf.set_value("hero", "look", hero_look)
 	cf.set_value("hero", "kit", String(hero_kit))
@@ -335,7 +356,7 @@ func _watch_fps(delta: float) -> void:
 	var o: Dictionary = (SAFE_STEPS[safe_step] as Dictionary).duplicate()
 	session.event("safe_mode", {"step": safe_step, "fps": Engine.get_frames_per_second(), "overrides": o})
 	apply_overrides(o, time_of_day, "safe_mode %d" % safe_step)
-	hud.toast("Низкий FPS: безопасный режим %d (%s). Сброс — «Ночной тест»." % [safe_step,
+	hud.toast("Низкий FPS: безопасный режим %d (%s). Сброс — в настройках." % [safe_step,
 		{1: "без точечного света, короткие тени", 2: "+ без MSAA", 3: "+ масштаб 0.7, без теней"}[safe_step]])
 
 
@@ -360,6 +381,7 @@ func _build_ui() -> void:
 	_ui_layer.layer = 1
 	add_child(_ui_layer)
 	hud = VDHud.new()
+	hud.set_custom(_hud_layout)
 	_ui_layer.add_child(hud)
 	hud.open_menu.connect(_on_open_menu)
 	hud.use_item.connect(_on_use)
@@ -413,7 +435,8 @@ func _build_ui() -> void:
 	_diag_box.add_theme_stylebox_override(&"panel", VDUI.box(VDUI.GLASS_HI, 12, VDUI.RIM))
 	_diag_label = VDUI.label("", 13, VDUI.TEXT)
 	_diag_box.add_child(_diag_label)
-	_diag_box.visible = false
+	_diag_box.visible = fps_mode > 0
+	_pill.visible = dev_mode
 	_diag_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_layer.add_child(_diag_box)
 
@@ -460,7 +483,7 @@ func _build_sheet() -> void:
 	var dg := VDUI.button("FPS подробно")
 	dg.pressed.connect(_toggle_diag)
 	var ex := VDUI.button("Экспорт", true)
-	ex.pressed.connect(_export)
+	ex.pressed.connect(export_report)
 	var hide_ui := VDUI.button("Скрыть UI")
 	hide_ui.pressed.connect(func() -> void:
 		_sheet.visible = false
@@ -478,7 +501,7 @@ func _layout_top() -> void:
 	_pill.size = _pill.get_combined_minimum_size()
 	# between the heart block (left) and the menu buttons (right)
 	_pill.position = Vector2((vs.x - _pill.size.x) * 0.5, mg.position.y)
-	_diag_box.position = Vector2(_pill.position.x, _pill.position.y + _pill.size.y + 6)
+	_place_diag()
 	_sheet.size = _sheet.get_combined_minimum_size()
 	_sheet.position = Vector2((vs.x - _sheet.size.x) * 0.5, _pill.position.y + _pill.size.y + 8)
 
@@ -504,17 +527,105 @@ func _toggle_sheet() -> void:
 
 
 func _toggle_diag() -> void:
-	_diag_box.visible = not _diag_box.visible
+	set_fps_mode(0 if fps_mode == 2 else 2)
+
+
+func set_fps_mode(m: int) -> void:
+	fps_mode = clampi(m, 0, 2)
+	_diag_box.visible = fps_mode > 0 and not _ui_hidden
+	_save_settings()
+
+
+func _place_diag() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	_diag_box.position = Vector2((vs.x - _diag_box.size.x) * 0.5, _pill.position.y + (_pill.size.y + 6 if _pill.visible else 0.0))
+
+
+func set_dev_mode(on: bool) -> void:
+	dev_mode = on
+	_sheet.visible = false
+	_pill.visible = on and (_panel == null or not _panel_blocks_move())
+	_save_settings()
+
+
+func save_hud_layout(d: Dictionary) -> void:
+	_hud_layout = VDHudLayout.normalize(d)
+	hud.set_custom(_hud_layout)
+	_save_settings()
+
+
+# ------------------------------------------------------------------ what the menus ask for
+
+func settings_view() -> Array:
+	return VDPreviewSettings.view(self)
+
+
+func settings_set(id: StringName, value: Variant) -> void:
+	VDPreviewSettings.apply(self, id, value)
+
+
+func last_session_text() -> String:
+	var s := VDSessionLog.summary(session.previous)
+	return s if s != "" else "Завершён штатно"
+
+
+## The demo location on the map screen; the regions and their names are examples.
+func map_view() -> Dictionary:
+	var h := VDLocation.HALF
+	if _map_texture == null:
+		_map_texture = _paint_map(96)
+	var places := []
+	for e: Array in [["house", "Дом", &"action_door"], ["garden", "Огород", &"action_harvest"], ["forge", "Кузница", &"tool_hammer"],
+			["campfire", "Костёр", &"stew"], ["dock", "Причал", &"action_fish"]]:
+		places.append({"id": e[0], "title": e[1], "icon": e[2], "pos": VDLocation.PLACES[StringName(e[0])][0]})
+	return {"title": "Берег у озера", "bounds": Rect2(-h, -h, h * 2.0, h * 2.0), "texture": _map_texture, "places": places, "demo": true,
+		"hero": {"pos": Vector2(location.hero.position.x, location.hero.position.z), "yaw": location.hero.rotation.y}, "mark": _mark,
+		"regions": [{"id": "meadow", "title": "Луга у реки", "rect": Rect2(0, 2, h, h - 2), "known": true},
+			{"id": "wood", "title": "Светлый лес", "rect": Rect2(-h, 6, h, h - 6), "known": true},
+			{"id": "far", "title": "", "rect": Rect2(-h, -h, h * 2.0, h * 0.35), "known": false}]}
+
+
+## From the bestiary: the map, centred on a region the hero knows.
+func open_map(region: String, parent: StringName = &"") -> void:
+	_map_focus = region
+	open_panel(&"map", parent)
+	_map_focus = ""
+
+
+var _map_focus := ""
+var _mark: Variant = null
+
+
+func map_mark(p: Variant) -> void:
+	_mark = p
+
+
+static func _paint_map(n: int) -> Texture2D:
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var step := VDLocation.HALF * 2.0 / n
+	for j in n:
+		for i in n:
+			var p := Vector2(i + 0.5, j + 0.5) * step - Vector2.ONE * VDLocation.HALF
+			var u := VDLocation.lake_u(p.x, p.y)
+			var y := VDLocation.height(p.x, p.y)
+			var slope := clampf((VDLocation.height(p.x + 0.6, p.y + 0.6) - y) * 0.8, -0.25, 0.25)
+			var c := Color("5d7142").lerp(Color("8d9a5c"), clampf(y * 0.35 + 0.25, 0.0, 1.0)).lightened(maxf(slope, 0.0)).darkened(maxf(-slope, 0.0))
+			if VDLocation.path_dist(p.x, p.y) < 0.8:
+				c = Color("a98f63")
+			if u < 1.12:
+				c = Color("c2ae7c") if u > 1.0 else Color("5f97a6").lerp(Color("2f5a78"), clampf(1.0 - u, 0.0, 1.0))
+			img.set_pixel(i, j, c)
+	return ImageTexture.create_from_image(img)
 
 
 func set_ui_hidden(on: bool) -> void:
 	_ui_hidden = on
 	hud.visible = not on and _panel == null
 	_pill.modulate.a = 0.0 if on else 1.0
-	_diag_box.visible = _diag_box.visible and not on
+	_diag_box.visible = fps_mode > 0 and not on
 
 
-func _export() -> void:
+func export_report() -> void:
 	diag.extra.merge(location.describe(), true)
 	diag.extra.merge(_probe(), true)
 	diag.extra.light_budget = location.lights.describe() if location.lights else {}
@@ -534,8 +645,17 @@ func _export() -> void:
 
 # ------------------------------------------------------------------ panels
 
-func open_panel(id: StringName) -> void:
-	close_panel(true)
+## `parent`: the menu this one was opened from; closing returns there, to the same tab.
+func open_panel(id: StringName, parent: StringName = &"", p_tab: StringName = &"") -> void:
+	if parent == &"":
+		_parents.clear()
+	elif parent == _panel_id and _panel:
+		_parents.append([parent, _panel.get(&"tab") if &"tab" in _panel else &""])
+	_open(id, p_tab)
+
+
+func _open(id: StringName, p_tab: StringName) -> void:
+	_drop_panel()
 	var path: String = PANELS.get(id, "")
 	if path == "" or not ResourceLoader.exists(path):
 		hud.toast("Прототип «%s» пока не входит в сборку" % PANEL_NAMES.get(id, id))
@@ -543,6 +663,12 @@ func open_panel(id: StringName) -> void:
 	var p: Control = (load(path) as GDScript).new()
 	if &"panel_id" in p:
 		p.set(&"panel_id", id)   # one script, several panels (profession stations)
+	if p_tab != &"" and &"tab" in p:
+		p.set(&"tab", p_tab)
+	if id == &"map":
+		p.set(&"focus_region", _map_focus)
+	if &"nested" in p:
+		p.set(&"nested", not _parents.is_empty())
 	if p.has_method(&"setup"):
 		p.call(&"setup", self)
 	p.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -550,10 +676,12 @@ func open_panel(id: StringName) -> void:
 	if p.has_signal(&"closed"):
 		p.connect(&"closed", close_panel)
 	_panel = p
+	_panel_id = id
 	var keeps_world: bool = p.get(&"allows_movement") == true
 	hud.visible = keeps_world and not _ui_hidden
 	hud.set_compact(keeps_world and p.get(&"full_hud") != true)
-	_pill.visible = keeps_world
+	_pill.visible = dev_mode and keeps_world and id != &"hud_editor"
+	_sheet.visible = false
 	_freeze_world(not keeps_world)
 
 
@@ -583,27 +711,32 @@ func _freeze_world(on: bool) -> void:
 	_update_world_draw()
 
 
-func close_panel(keep_backdrop := false) -> void:
+func _drop_panel() -> void:
 	if _panel and is_instance_valid(_panel):
+		_panel.visible = false   # at once: a menu that is on its way out must not take another event
 		_panel.queue_free()
 	_panel = null
-	if not keep_backdrop:
-		_freeze_world(false)
+	_panel_id = &""
+	VDTouchScroll.hold = false
+
+
+## Closes the open menu: back to the menu it was opened from, else to the game.
+func close_panel() -> void:
+	if not _parents.is_empty():
+		var back: Array = _parents.pop_back()
+		_open(back[0], back[1])
+		return
+	_drop_panel()
+	_freeze_world(false)
 	if hud:
 		hud.visible = not _ui_hidden
 		hud.set_compact(false)
-		_pill.visible = true
+		_pill.visible = dev_mode
 		_context = &"?"
 
 
 func _on_open_menu(id: StringName) -> void:
-	match id:
-		&"settings":
-			_toggle_sheet()
-		&"book":
-			hud.toast("Энциклопедия: в прототип не входит", &"action_recipes")
-		_:
-			open_panel(id)
+	open_panel(&"encyclopedia" if id == &"book" else id)
 
 
 # ------------------------------------------------------------------ hero
@@ -785,6 +918,11 @@ func _panel_blocks_move() -> bool:
 
 
 func _update_diag() -> void:
+	if fps_mode == 1:
+		_diag_label.text = "%d FPS" % Engine.get_frames_per_second()
+		_diag_box.size = _diag_box.get_combined_minimum_size()
+		_place_diag()
+		return
 	var s := diag.stats()
 	var d := location.describe()
 	var lines := PackedStringArray()
@@ -803,6 +941,7 @@ func _update_diag() -> void:
 		lines.append("Программный рендер: не замер устройства")
 	_diag_label.text = "\n".join(lines)
 	_diag_box.size = _diag_box.get_combined_minimum_size()
+	_place_diag()
 
 
 func _unhandled_input(e: InputEvent) -> void:

@@ -30,7 +30,7 @@ const QUALITY_RU := ["Обычное", "Хорошее", "Редкое", "Эпи
 const TOUCH := 48.0
 const SLOT := 58.0
 const MAIN_BUTTON := 96.0
-const SMALL_BUTTON := 54.0
+const SMALL_BUTTON := 58.0
 
 static var _font: Font
 static var _bold: Font

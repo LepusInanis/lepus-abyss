@@ -1,13 +1,16 @@
 class_name VDStation
 extends VDMenu
-## Profession station prototype (TASK-ART-010, stage 5). Professions are separate — Ручное
-## изготовление, Кулинария, Деревообработка, Кузнечное дело, Плавка, Обработка кожи, Шитьё,
-## Алхимия — and a station opens only the ones that belong to it (the smithy: smithing and
-## smelting; the workbench: hand crafting, woodworking, leather, sewing; the campfire: cooking).
-## Every recipe shows the result, ingredients (have / need), station, tools, skill, time and,
-## when it cannot be made, the reason. "Изготовить" runs a demo craft against the shared demo
-## inventory (VDInvModel): ingredients go, the result comes. DEMO recipes and levels; Codex
-## supplies the real catalog and the craft command.
+## Profession window of a station (TASK-ART-010, simplified in TASK-ART-011): the forge, the
+## workbench, the fire and stations that do not exist yet share one frame, but each craft is done
+## with its own hands-on view (VDActivity). Left: what can be made; right: the picture, what goes
+## in, what is missing, one button.
+##
+##   app.workshop_view(station) -> {title, icon, professions: [{id, title, level}], recipes: [{id,
+##       profession, title, icon, count, ingredients: [{title, icon, have, need}], tools: [{title,
+##       icon, have}], level, seconds, reason ("" = can be made)}]}
+##   app.craft_start(recipe_id) -> {ok, reason, kind: &"forge" | &"smelt" | &"cook" | ..., }
+##   app.activity_view() -> VDActivity view, {} when the work is over; app.activity_act(type, data)
+## Without these the DEMO recipes below are used.
 
 const PROFESSIONS := {
 	&"hand": ["Ручное изготовление", &"skill_craft"], &"cooking": ["Кулинария", &"stew"], &"wood": ["Деревообработка", &"board"],
@@ -41,15 +44,20 @@ const RECIPES := [
 	["potion_heal", &"alchemy", "potion_heal", 1, [["mushroom_glow", 1], ["berry", 3]], "Алхимический стол", [], 3, 12],
 ]
 
+const KINDS := {&"smith": &"forge", &"smelt": &"smelt", &"cooking": &"cook"}   ## craft -> VDActivity, others: a plain ring
+
 var station: StringName = &"smithy"
 var panel_id: StringName = &""     ## set by the app: station_smithy / station_workbench / station_campfire
 var prof: StringName = &""
 var selected := ""
 var model: VDInvModel
-var _craft_t := -1.0
-var _craft_total := 1.0
-var _bar: Control
+var data := {}
+var activity: VDActivity
+var _demo: VDActivityDemo
+var _busy := false           ## building the page of a work in progress
+var _box: VBoxContainer      ## the right card
 var _msg := ""
+var _msg_bad := false
 
 
 func setup(p_app: Node) -> void:
@@ -61,67 +69,68 @@ func setup(p_app: Node) -> void:
 func _ready() -> void:
 	if String(panel_id).begins_with("station_"):
 		station = StringName(String(panel_id).trim_prefix("station_"))
-	var st: Array = STATIONS.get(station, STATIONS[&"smithy"])
-	title = st[0]
-	icon_id = st[1]
-	tabs = []
-	for p in st[2]:
-		tabs.append([p, PROFESSIONS[p][0]])
+	if model == null:
+		model = VDInvModel.demo()
+	data = _load()
+	title = data.title
+	icon_id = data.icon
+	tabs = (data.professions as Array).map(func(p: Dictionary) -> Array: return [StringName(p.id), p.title])
 	super._ready()
 
 
+func _is_demo() -> bool:
+	return app == null or not app.has_method(&"workshop_view")
+
+
+func _load() -> Dictionary:
+	if not _is_demo():
+		return app.workshop_view(station)
+	var st: Array = STATIONS.get(station, STATIONS[&"smithy"])
+	var out := {"title": st[0], "icon": st[1], "professions": [], "recipes": []}
+	for p in st[2]:
+		out.professions.append({"id": p, "title": PROFESSIONS[p][0], "level": int(LEVELS.get(p, 0))})
+	for r: Array in RECIPES:
+		if r[1] not in st[2]:
+			continue
+		var d := model.def(r[2])
+		out.recipes.append({"id": r[0], "profession": r[1], "title": d[0], "icon": d[1], "count": int(r[3]), "level": int(r[7]), "seconds": int(r[8]),
+			"reason": reason(r),
+			"ingredients": r[4].map(func(e: Array) -> Dictionary:
+				return {"title": model.def(e[0])[0], "icon": model.def(e[0])[1], "have": model.count_of(e[0]), "need": int(e[1])}),
+			"tools": r[6].map(func(t: String) -> Dictionary:
+				return {"title": model.def(t)[0], "icon": model.def(t)[1], "have": model.count_of(t) > 0})})
+	return out
+
+
 func _build_tab(id: StringName) -> void:
-	if model == null:
-		model = VDInvModel.demo()
+	data = _load()
 	prof = id
-	var list := _recipes(prof)
-	if selected == "" or not _has(list, selected):
-		selected = list[0][0] if not list.is_empty() else ""
-	var row := hbox(12)
+	activity = null
+	var list: Array = data.recipes.filter(func(r: Dictionary) -> bool: return StringName(r.profession) == id)
+	if not list.any(func(r: Dictionary) -> bool: return r.id == selected):
+		selected = String(list[0].id) if not list.is_empty() else ""
+	var row := hbox(14)
 	fill(row)
 	body.add_child(row)
-	var left := vbox(6)
+	var left := vbox(8)
 	row.add_child(expand(left, 1.0))
-	var lv := int(LEVELS.get(prof, 0))
-	left.add_child(VDUI.label("%s · навык %d" % [PROFESSIONS[prof][0], lv], 14, VDUI.GOLD))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left.add_child(scroll)
+	for p: Dictionary in data.professions:
+		if StringName(p.id) == id:
+			left.add_child(VDUI.label("Навык %d" % int(p.level), 16, VDUI.GOLD, true))
 	var lst := vbox(6)
-	lst.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(lst)
-	for r in list:
+	left.add_child(vscroll(lst))
+	for r: Dictionary in list:
 		lst.add_child(_recipe_row(r))
-	var other := VDUI.label("Другие профессии открываются у своих станций: " + _others(), 11, VDUI.TEXT_MUTE)
-	other.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	other.custom_minimum_size.x = 260
-	left.add_child(other)
-	row.add_child(expand(_details(), 1.25))
-
-
-func _has(list: Array, id: String) -> bool:
-	for r in list:
-		if r[0] == id:
-			return true
-	return false
-
-
-func _others() -> String:
-	var mine: Array = STATIONS.get(station, STATIONS[&"smithy"])[2]
-	var out := []
-	for p in PROFESSIONS:
-		if p not in mine:
-			out.append(String(PROFESSIONS[p][0]))
-	return ", ".join(out)
-
-
-func _recipes(p: StringName) -> Array:
-	var out := []
-	for r in RECIPES:
-		if r[1] == p:
-			out.append(r)
-	return out
+	var c := card()
+	row.add_child(expand(c, 1.3))
+	var v := vbox(12)
+	c.add_child(v)
+	_box = v
+	for r: Dictionary in list:
+		if r.id == selected:
+			_details(v, r)
+	if list.is_empty():
+		v.add_child(VDUI.label("Здесь пока нечего делать", 16, VDUI.TEXT_DIM))
 
 
 static func recipe(id: String) -> Array:
@@ -153,38 +162,30 @@ func reason(r: Array) -> String:
 	return ""
 
 
-func _recipe_row(r: Array) -> Control:
-	var why := reason(r)
-	var b := Button.new()
+func _recipe_row(r: Dictionary) -> Control:
+	var ok: bool = r.reason == ""
+	var b := VDUI.button("")
 	b.toggle_mode = true
-	b.button_pressed = r[0] == selected
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 56)
-	b.add_theme_stylebox_override(&"normal", VDUI.box(VDUI.PANEL_2, 12, VDUI.RIM))
-	b.add_theme_stylebox_override(&"hover", VDUI.box(VDUI.GLASS_HI, 12, VDUI.RIM_HI))
-	b.add_theme_stylebox_override(&"pressed", VDUI.box(VDUI.GLASS_HI, 12, VDUI.ACCENT_HI, 2))
-	b.add_theme_stylebox_override(&"hover_pressed", VDUI.box(VDUI.GLASS_HI, 12, VDUI.ACCENT_HI, 2))
-	b.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
-	var h := hbox(8)
+	b.button_pressed = r.id == selected
+	b.custom_minimum_size = Vector2(0, 64)
+	b.disabled = _busy
+	b.add_theme_stylebox_override(&"hover_pressed", b.get_theme_stylebox(&"pressed"))
+	b.add_theme_stylebox_override(&"disabled", b.get_theme_stylebox(&"pressed" if r.id == selected else &"normal"))
+	var h := hbox(12)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.set_anchors_preset(Control.PRESET_FULL_RECT)
-	h.offset_left = 8
-	h.offset_right = -8
+	fill(h)
+	h.offset_left = 10
+	h.offset_right = -16
 	b.add_child(h)
-	h.add_child(icon_rect(model.def(r[2])[1], 40))
-	var t := vbox(0)
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var nm := VDUI.label("%s ×%d" % [model.def(r[2])[0], int(r[3])] if int(r[3]) > 1 else String(model.def(r[2])[0]), 14, VDUI.TEXT if why == "" else VDUI.TEXT_DIM, true)
-	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.add_child(nm)
-	var st := VDUI.label("Можно изготовить" if why == "" else why, 11, VDUI.GOOD if why == "" else VDUI.BAD)
-	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	st.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_child(st)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(t)
-	var rid: String = r[0]
+	h.add_child(icon_rect(r.icon, 46))
+	h.add_child(expand(VDUI.label(String(r.title) + (" ×%d" % int(r.count) if int(r.count) > 1 else ""), 17, VDUI.TEXT if ok else VDUI.TEXT_MUTE, true)))
+	if ok:
+		var dot := Control.new()
+		dot.custom_minimum_size = Vector2(12, 12)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.draw.connect(func() -> void: dot.draw_circle(Vector2(6, 6), 5.0, VDUI.GOOD))
+		h.add_child(dot)
+	var rid := String(r.id)
 	b.pressed.connect(func() -> void:
 		selected = rid
 		_msg = ""
@@ -192,74 +193,87 @@ func _recipe_row(r: Array) -> Control:
 	return b
 
 
-func _details() -> Control:
-	var c := card()
-	var v := vbox(8)
-	c.add_child(v)
-	var r := recipe(selected)
-	if r.is_empty():
-		v.add_child(VDUI.label("Нет рецептов", 15, VDUI.TEXT_DIM))
-		return c
-	var d := model.def(r[2])
-	var head := hbox(10)
-	head.add_child(icon_rect(d[1], 72))
-	var hv := vbox(2)
-	hv.add_child(VDUI.label(String(d[0]) + (" ×%d" % int(r[3]) if int(r[3]) > 1 else ""), 20, VDUI.TEXT, true))
-	hv.add_child(VDUI.label(String(PROFESSIONS[r[1]][0]), 13, VDUI.ACCENT_HI))
-	head.add_child(hv)
+func _details(v: VBoxContainer, r: Dictionary) -> void:
+	var head := hbox(16)
 	v.add_child(head)
-	v.add_child(VDUI.label("Ингредиенты", 13, VDUI.TEXT_DIM))
-	var ing := HFlowContainer.new()
-	ing.add_theme_constant_override(&"h_separation", 10)
-	for e in r[4]:
-		var have := model.count_of(e[0])
-		var cell := hbox(4)
-		var s := VDSlot.new(48.0)
-		s.set_item({"id": e[0], "icon": VDUI.icon(String(model.def(e[0])[1])), "quality": int(model.def(e[0])[5])})
-		cell.add_child(s)
-		var cv := vbox(0)
-		cv.add_child(VDUI.label(String(model.def(e[0])[0]), 12))
-		cv.add_child(VDUI.label("%d / %d" % [have, int(e[1])], 14, VDUI.GOOD if have >= int(e[1]) else VDUI.BAD, true))
-		cell.add_child(cv)
-		ing.add_child(cell)
-	v.add_child(ing)
-	var tools := []
-	for t in r[6]:
-		tools.append(String(model.def(t)[0]) + (" — есть" if model.count_of(t) > 0 else " — нет"))
-	v.add_child(_kv("Станция", String(r[5]) if String(r[5]) != "" else "не нужна (в руках)"))
-	v.add_child(_kv("Инструменты", ", ".join(tools) if not tools.is_empty() else "—"))
-	var lv := int(LEVELS.get(r[1], 0))
-	v.add_child(_kv("Навык", "%s %d (у вас %d)" % [PROFESSIONS[r[1]][0], int(r[7]), lv], VDUI.GOOD if lv >= int(r[7]) else VDUI.BAD))
-	v.add_child(_kv("Время", "%d с" % int(r[8])))
-	var why := reason(r)
+	head.add_child(icon_rect(r.icon, 84))
+	var t := vbox(4)
+	t.alignment = BoxContainer.ALIGNMENT_CENTER
+	t.add_child(VDUI.label(String(r.title) + (" ×%d" % int(r.count) if int(r.count) > 1 else ""), 21, VDUI.TEXT, true))
+	t.add_child(VDUI.label("Навык %d · %d с" % [int(r.level), int(r.seconds)], 15, VDUI.TEXT_DIM))
+	head.add_child(expand(t))
+	if _busy:
+		return
+	var parts := HFlowContainer.new()
+	parts.add_theme_constant_override(&"h_separation", 14)
+	parts.add_theme_constant_override(&"v_separation", 8)
+	v.add_child(parts)
+	for e: Dictionary in r.ingredients:
+		var ok: bool = int(e.have) >= int(e.need)
+		parts.add_child(_part(e, "%d из %d" % [int(e.have), int(e.need)], ok))
+	for e: Dictionary in r.tools:
+		parts.add_child(_part(e, "есть" if e.have else "нет", e.have))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(sp)
-	if why != "":
-		var w := VDUI.label("Недоступно: " + why, 13, VDUI.BAD)
+	var text := String(r.reason) if String(r.reason) != "" else _msg
+	if text != "":
+		var w := VDUI.label(text, 16, VDUI.BAD if String(r.reason) != "" or _msg_bad else VDUI.GOOD)
 		w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		w.custom_minimum_size.x = 240
 		v.add_child(w)
-	if _msg != "":
-		v.add_child(VDUI.label(_msg, 13, VDUI.GOOD))
-	_bar = meter(0.0 if _craft_t < 0.0 else _craft_t / _craft_total, VDUI.GOLD, 300, 8)
-	v.add_child(_bar)
-	var go := VDUI.button("Изготовить" if _craft_t < 0.0 else "Изготовление…", true, 16)
-	go.disabled = why != "" or _craft_t >= 0.0
-	go.pressed.connect(func() -> void:
-		_craft_total = maxf(0.5, float(r[8]) / 4.0)   # demo: 4x faster than the listed time
-		_craft_t = 0.0
-		show_tab(prof))
+	var go := VDUI.button("Изготовить", true, 18)
+	go.custom_minimum_size.y = 58
+	go.disabled = String(r.reason) != ""
+	go.pressed.connect(start.bind(r))
 	v.add_child(go)
-	v.add_child(VDUI.label("Рецепты, уровни и время — демо.", 11, VDUI.TEXT_MUTE))
-	return c
 
 
-func _kv(k: String, val: String, col := VDUI.TEXT) -> Control:
+func _part(e: Dictionary, text: String, ok: bool) -> Control:
 	var h := hbox(8)
-	h.add_child(expand(VDUI.label(k, 13, VDUI.TEXT_DIM)))
-	h.add_child(VDUI.label(val, 13, col))
+	h.custom_minimum_size.x = 150
+	h.add_child(icon_rect(e.icon, 46))
+	var t := vbox(0)
+	t.alignment = BoxContainer.ALIGNMENT_CENTER
+	t.add_child(VDUI.label(e.title, 15))
+	t.add_child(VDUI.label(text, 15, VDUI.GOOD if ok else VDUI.BAD, true))
+	h.add_child(t)
 	return h
+
+
+## Begins the work: the right side becomes the craft's own view until it is done.
+func start(r: Dictionary) -> void:
+	var kind: StringName = KINDS.get(prof, &"work")
+	if _is_demo():
+		_demo = VDActivityDemo.new(kind, r.icon)
+	else:
+		var a: Dictionary = app.craft_start(String(r.id))
+		if not a.get("ok", false):
+			_msg = a.get("reason", "")
+			_msg_bad = true
+			show_tab(prof)
+			return
+		kind = StringName(a.get("kind", kind))
+	_msg = ""
+	_busy = true
+	show_tab(prof)
+	_busy = false
+	activity = VDActivity.create(kind)
+	activity.acted.connect(func(type: StringName, d: Dictionary) -> void:
+		if _demo:
+			_demo.act(type, d)
+		else:
+			app.activity_act(type, d))
+	_box.add_child(activity)   # under the head: what is being made
+	var stop := VDUI.button("Прервать", false, 15)
+	stop.pressed.connect(cancel)
+	_box.add_child(stop)
+
+
+func cancel() -> void:
+	_demo = null
+	if not _is_demo() and app.has_method(&"craft_cancel"):
+		app.craft_cancel()
+	show_tab(prof)
 
 
 ## Demo craft: takes the ingredients, gives the result (through the demo inventory).
@@ -275,20 +289,20 @@ func craft_now(id: String) -> Dictionary:
 
 
 func _process(delta: float) -> void:
-	if _craft_t < 0.0:
+	if activity == null:
 		return
-	_craft_t += delta
-	if _bar and is_instance_valid(_bar):
-		var parent := _bar.get_parent()
-		var idx := _bar.get_index()
-		_bar.queue_free()
-		_bar = meter(clampf(_craft_t / _craft_total, 0.0, 1.0), VDUI.GOLD, 300, 8)
-		parent.add_child(_bar)
-		parent.move_child(_bar, idx)
-	if _craft_t >= _craft_total:
-		_craft_t = -1.0
-		var r := craft_now(selected)
-		_msg = "Готово: %s" % model.def(recipe(selected)[2])[0] if r.ok else String(r.reason)
-		if app and app.get("location") and r.ok:
-			(app.location.hero as CLCharacter).do_action(&"build")
-		show_tab(prof)
+	if _demo:
+		_demo.step(delta)
+		activity.set_view(_demo.v)
+		if _demo.done:
+			var r := craft_now(selected)
+			_msg = "%s: %s" % [_demo.words(), model.def(recipe(selected)[2])[0]] if r.ok else String(r.reason)
+			_msg_bad = not r.ok
+			_demo = null
+			show_tab(prof)
+	else:
+		var v: Dictionary = app.activity_view()
+		if v.is_empty():
+			show_tab(prof)
+		else:
+			activity.set_view(v)

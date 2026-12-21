@@ -5,7 +5,9 @@ extends Control
 
 signal moved(value: Vector2)
 
-@export var radius := 64.0
+const RADIUS := 64.0
+
+@export var radius := RADIUS
 @export var dead_zone := 0.12
 var value := Vector2.ZERO
 var rest := Vector2.ZERO     ## rest position of the base (local); set by the HUD layout
@@ -82,5 +84,5 @@ func _draw() -> void:
 	for i in 4:
 		var a := PI * 0.5 * i
 		draw_circle(_base + Vector2(cos(a), sin(a)) * (radius - 4.0), 2.0, Color(1, 1, 1, 0.3 if on else 0.15))
-	draw_circle(_knob, 26.0, Color(0.1, 0.09, 0.13, 0.85 if on else 0.45))
-	draw_arc(_knob, 26.0, 0, TAU, 40, VDUI.ACCENT_HI if on else Color(1, 1, 1, 0.3), 2.0, true)
+	draw_circle(_knob, radius * 0.41, Color(0.1, 0.09, 0.13, 0.85 if on else 0.45))
+	draw_arc(_knob, radius * 0.41, 0, TAU, 40, VDUI.ACCENT_HI if on else Color(1, 1, 1, 0.3), 2.0, true)

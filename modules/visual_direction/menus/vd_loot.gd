@@ -1,26 +1,27 @@
 class_name VDLoot
 extends VDMenu
-## Unified loot window prototype (TASK-ART-010, stage 4; TASK-013 loot.view / loot.take): one
-## window for a carcass, a chest and things on the ground. Every row shows the icon, name,
-## count, weight, quality, rarity, durability and the price if it is known; take one, a chosen
-## part or all, and the reason when something does not fit (slots, accepted categories, a bag's
-## weight, the carry limit). Butchering and searching reveal the rows over time with a
-## progress bar. DEMO sources and demo rules (VDInvModel); the game sends loot.view and answers
-## loot.take.
+## One loot window for a carcass, a chest, a body and things on the ground (TASK-ART-010, reworked
+## in TASK-ART-011). A row: picture, name, count, weight; "1", a chosen part, or all; "Оставить"
+## puts a row aside, so "Взять всё" skips it. Anything refused says why on its own row.
+## Rarity shows as the colour of the name and the slot; the rest is in the description (tap the row).
+##
+##   app.inventory_model()   the bags (VDInvRemote for the game)
+##   app.loot_view()         {id: container id, title, kind, progress 0..1, verb: "" | "Разделать" | "Обыскать",
+##                            remaining_s, reason}; without it the demo sources are used
+##   app.loot_work(id)       starts or stops butchering / searching
 
-const SOURCES := [[&"deer", "Олень — разделка"], [&"chest", "Старый сундук — обыск"], [&"ground", "На земле"]]
-const WORK_SECONDS := {&"deer": 4.0, &"chest": 2.5, &"ground": 0.0}
-const COLS := [["", 44], ["Предмет", 0], ["Кол-во", 64], ["Вес", 70], ["Качество", 86], ["Редкость", 96], ["Прочн.", 64], ["Цена", 64], ["", 220]]
+const DEMO := [[&"deer", "Олень", "Разделать", 4.0], [&"chest", "Старый сундук", "Обыскать", 2.5], [&"ground", "На земле", "", 0.0]]
 
 var model: VDInvModel
-var source: StringName = &"deer"
-var progress := {}      ## source -> 0..1
+var source: StringName = &"deer"      ## demo source
+var progress := {}                    ## demo: source -> 0..1
 var working := false
+var open_row := ""                    ## item id with the part chooser and the description open
+var left_out := {}                    ## item ids put aside
 var _rows: VBoxContainer
-var _bar: Control
-var _bar_label: Label
-var _qty := {}          ## item id -> chosen part
-var _reason := {}       ## item id -> last failure
+var _bar: ProgressBar
+var _qty := {}
+var _reason := {}
 var _summary := ""
 
 
@@ -35,220 +36,272 @@ func setup(p_app: Node) -> void:
 		model = p_app.inventory_model()
 
 
+func _is_demo() -> bool:
+	return app == null or not app.has_method(&"loot_view")
+
+
 func _ensure_sources() -> void:
 	if model == null:
 		model = VDInvModel.demo()
-	if model.get_container("loot_deer").is_empty():
+	if _is_demo() and model.get_container("loot_deer").is_empty():
 		# [def, count, quality, life, price known]
 		model.add_source("loot_deer", &"corpse", "Олень", [["meat", 6, 1, 0, true], ["hide_deer", 1, 2, 0, true], ["antler", 2, 2, 0, false],
 			["bone", 5, 1, 0, true], ["sinew", 3, 1, 0, true]])
 		model.add_source("loot_chest", &"chest", "Старый сундук", [["board", 8, 0, 0, true], ["ore_iron", 20, 1, 0, true], ["gem_amethyst", 1, 3, 0, false],
 			["sword", 1, 2, 64, true], ["stone", 40, 1, 0, true]])
 		model.add_source("loot_ground", &"ground", "На земле", [["wood", 12, 1, 0, true], ["berry", 9, 1, 0, true], ["seed_radish", 15, 1, 0, true]])
+	if progress.is_empty():
 		progress = {&"deer": 0.0, &"chest": 0.0, &"ground": 1.0}
 
 
+## What is being looted, in the shape of app.loot_view().
+func info() -> Dictionary:
+	if not _is_demo():
+		return app.loot_view()
+	for s: Array in DEMO:
+		if s[0] == source:
+			return {"id": "loot_%s" % source, "title": s[1], "verb": s[2], "progress": float(progress.get(source, 1.0))}
+	return {}
+
+
 func _cid() -> String:
-	return "loot_%s" % source
+	return String(info().get("id", ""))
 
 
 func _build_tab(_id: StringName) -> void:
 	_ensure_sources()
-	var col := vbox(8)
+	var i := info()
+	var col := vbox(10)
 	fill(col)
 	body.add_child(col)
-	var top := hbox(6)
-	for s in SOURCES:
-		var b := VDUI.chip(s[1], s[0] == source, 14)
-		var sid: StringName = s[0]
-		b.pressed.connect(func() -> void:
-			source = sid
-			working = false
-			_reason.clear()
-			_summary = ""
-			show_tab(&""))
-		top.add_child(b)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(sp)
-	var g := model.carried_grams()
-	top.add_child(VDUI.label("Несёте %.1f / %.1f кг" % [g / 1000.0, VDInvModel.CARRY_LIMIT / 1000.0], 14, VDUI.TEXT_DIM))
+	var top := hbox(10)
 	col.add_child(top)
-	# work progress (butchering / search)
-	var work := hbox(8)
-	var p: float = progress.get(source, 1.0)
-	var verb := "Разделка" if source == &"deer" else ("Обыск" if source == &"chest" else "")
-	if verb != "":
-		_bar_label = VDUI.label("%s: %d%%" % [verb, int(p * 100.0)], 14, VDUI.TEXT)
-		_bar_label.custom_minimum_size.x = 130
-		work.add_child(_bar_label)
-		_bar = meter(p, VDUI.GOLD, 360, 10)
+	if _is_demo():   # the demo has three sources to look at; the game opens the one in front of the hero
+		for s: Array in DEMO:
+			var b := VDUI.chip(s[1], s[0] == source, 15)
+			var sid: StringName = s[0]
+			b.pressed.connect(func() -> void: show_source(sid))
+			top.add_child(b)
+	else:
+		top.add_child(VDUI.label(i.get("title", ""), 18, VDUI.TEXT, true))
+	var p := float(i.get("progress", 1.0))
+	_bar = null
+	if p < 1.0:
+		_bar = ProgressBar.new()
+		_bar.show_percentage = false
+		_bar.max_value = 1.0
+		_bar.value = p
+		_bar.custom_minimum_size = Vector2(150, 10)
 		_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		work.add_child(_bar)
-		if p < 1.0:
-			var go := VDUI.button("Продолжить" if p > 0.0 else ("Разделать (нож)" if source == &"deer" else "Обыскать"), true, 14)
-			go.pressed.connect(func() -> void: working = not working)
-			work.add_child(go)
-		var tip := VDUI.label("Найденное появляется по мере работы." if p < 1.0 else "Готово.", 12, VDUI.TEXT_MUTE)
-		work.add_child(tip)
-		col.add_child(work)
-	# table
-	var hdr := hbox(6)
-	for c in COLS:
-		var l := VDUI.label(c[0], 12, VDUI.TEXT_MUTE)
-		if int(c[1]) > 0:
-			l.custom_minimum_size.x = c[1]
-		else:
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hdr.add_child(l)
-	col.add_child(hdr)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(scroll)
-	_rows = vbox(4)
-	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_rows)
+		_bar.add_theme_stylebox_override(&"background", VDUI.box(Color(1, 1, 1, 0.08), 5, Color.TRANSPARENT, 0))
+		_bar.add_theme_stylebox_override(&"fill", VDUI.box(VDUI.GOLD, 5, Color.TRANSPARENT, 0))
+		top.add_child(expand(_bar))
+		var go := VDUI.button("Прервать" if working else String(i.get("verb", "")), not working, 15)
+		go.disabled = String(i.get("reason", "")) != ""
+		go.pressed.connect(_work)
+		top.add_child(go)
+	else:
+		var sp := Control.new()
+		top.add_child(expand(sp))
+	if String(i.get("reason", "")) != "":
+		top.add_child(VDUI.label(i.reason, 14, VDUI.BAD))
+	if i.get("remaining_s") != null:
+		top.add_child(VDUI.label("Исчезнет через %d с" % int(i.remaining_s), 14, VDUI.TEXT_DIM))
+	var g := model.carried_grams()
+	var over := g >= model.carry_limit()
+	top.add_child(VDUI.label("%.1f / %.0f кг" % [g / 1000.0, model.carry_limit() / 1000.0], 16, VDUI.BAD if over else VDUI.TEXT, true))
+	_rows = vbox(6)
+	col.add_child(vscroll(_rows))
 	_fill_rows()
-	var bottom := hbox(8)
-	var all := VDUI.button("Взять всё найденное", true, 15)
+	var bottom := hbox(10)
+	col.add_child(bottom)
+	var all := VDUI.button("Взять всё", true, 16)
+	all.custom_minimum_size.x = 170
+	all.disabled = _takeable().is_empty()
 	all.pressed.connect(_take_all)
 	bottom.add_child(all)
-	var sum := VDUI.label(_summary if _summary != "" else "Сначала дополняются неполные стопки, потом свободные ячейки: проф. сумка → рюкзак → доп. → пояс. Демо-данные.", 12,
-		VDUI.TEXT_MUTE if _summary == "" else VDUI.TEXT)
+	var rest := VDUI.button("Оставить остальное", false, 16)
+	rest.pressed.connect(func() -> void: closed.emit())
+	bottom.add_child(rest)
+	var sum := VDUI.label(_summary, 15, VDUI.TEXT)
 	sum.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bottom.add_child(sum)
-	col.add_child(bottom)
+	bottom.add_child(expand(sum))
 
 
+func show_source(id: StringName) -> void:
+	source = id
+	working = false
+	open_row = ""
+	_reason.clear()
+	_summary = ""
+	show_tab(&"")
+
+
+func _work() -> void:
+	working = not working
+	if not _is_demo() and app.has_method(&"loot_work"):
+		app.loot_work(_cid())
+	show_tab(&"")
+
+
+## Rows uncovered so far. The game reveals items itself: it sends only what has been found.
 func _visible_items() -> Array:
 	var list := model.in_container(_cid())
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.slot) < int(b.slot))
+	if not _is_demo():
+		return list
 	var shown := int(ceil(float(progress.get(source, 1.0)) * model.get_container(_cid()).get("slots", 0) - 0.001))
-	var out := []
-	for it in list:
-		if int(it.slot) < shown:
-			out.append(it)
-	return out
+	return list.filter(func(it: Dictionary) -> bool: return int(it.slot) < shown)
+
+
+func _takeable() -> Array:
+	return _visible_items().filter(func(it: Dictionary) -> bool: return not left_out.has(it.id))
 
 
 func _fill_rows() -> void:
 	for c in _rows.get_children():
+		_rows.remove_child(c)
 		c.queue_free()
 	var vis := _visible_items()
 	if vis.is_empty():
-		_rows.add_child(VDUI.label("Пока ничего не найдено." if float(progress.get(source, 1.0)) < 1.0 else "Пусто.", 14, VDUI.TEXT_DIM))
+		_rows.add_child(VDUI.label("Пока ничего не найдено" if float(info().get("progress", 1.0)) < 1.0 else "Больше ничего нет", 16, VDUI.TEXT_DIM))
 	for it in vis:
 		_rows.add_child(_row(it))
 
 
+func _button(row: Control, text: String, act: Callable, primary := false, w := 52.0) -> Button:
+	var b := VDUI.button(text, primary, 15)
+	b.custom_minimum_size.x = w
+	b.pressed.connect(act)
+	row.add_child(b)
+	return b
+
+
 func _row(it: Dictionary) -> Control:
-	var box := vbox(2)
-	var r := PanelContainer.new()
-	r.add_theme_stylebox_override(&"panel", VDUI.box(VDUI.PANEL_2, 10, VDUI.RIM))
-	box.add_child(r)
-	var h := hbox(6)
-	r.add_child(h)
+	var id := String(it.id)
 	var d := model.def(it.def)
-	var widths: Array = []
-	for c in COLS:
-		widths.append(int(c[1]))
-	var s := VDSlot.new(44.0)
-	s.set_item({"id": it.def, "icon": model.icon_of(it), "quality": int(d[5])})
-	h.add_child(s)
-	var nm := VDUI.label(model.name_of(it), 15, VDUI.TEXT, true)
-	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(nm)
-	var vals := [str(int(it.count)), VDBags._kg(int(d[3]) * int(it.count)), VDInvModel.QUALITY_RU[clampi(int(it.quality), 0, 4)],
-		VDInvModel.RARITY_RU[int(d[5])], "%d/%d" % [int(it.life), int(d[7])] if int(d[7]) > 0 else "—",
-		"%d" % (int(d[6]) * int(it.count)) if bool(it.get("price_known", true)) and int(d[6]) >= 0 else "?"]
-	for i in vals.size():
-		var col := VDUI.quality_color(int(d[5])) if i == 3 else VDUI.TEXT_DIM
-		var l := VDUI.label(vals[i], 13, col)
-		l.custom_minimum_size.x = widths[i + 2]
-		h.add_child(l)
-	var acts := hbox(3)
-	acts.custom_minimum_size.x = widths[8]
-	var one := VDUI.button("1", false, 13)
-	one.custom_minimum_size = Vector2(44, 40)
-	one.pressed.connect(func() -> void: _take(it.id, "one"))
-	acts.add_child(one)
 	var count := int(it.count)
+	var aside := left_out.has(id)
+	var r := card(VDUI.PANEL_2, 12)
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	var box := vbox(6)
+	r.add_child(box)
+	var h := hbox(10)
+	box.add_child(h)
+	var s := VDSlot.new(54.0)
+	s.set_item({"id": it.def, "icon": model.icon_of(it), "quality": int(d[5]), "count": count, "durability": int(it.get("life", 0)), "max_durability": int(d[7])})
+	s.tapped.connect(func(_s: VDSlot) -> void: _toggle(id))
+	h.add_child(s)
+	var t := vbox(1)
+	t.alignment = BoxContainer.ALIGNMENT_CENTER
+	t.add_child(VDUI.label(model.name_of(it), 17, VDUI.TEXT if int(d[5]) == 0 else VDUI.quality_color(int(d[5])), true))
+	var line := VDBags._kg(int(d[3]) * count)
+	if _reason.has(id):
+		line = "Не взято: " + String(_reason[id])
+	elif aside:
+		line = "Останется здесь"
+	t.add_child(VDUI.label(line, 14, VDUI.BAD if _reason.has(id) else VDUI.TEXT_DIM))
+	h.add_child(expand(t))
+	if aside:
+		h.modulate.a = 0.55
+		_button(h, "Вернуть", func() -> void:
+			left_out.erase(id)
+			show_tab(&""), false, 110)
+		return r
 	if count > 1:
-		var q: int = clampi(int(_qty.get(it.id, maxi(1, count / 2))), 1, count)
-		var minus := VDUI.button("−", false, 13)
-		minus.custom_minimum_size = Vector2(32, 40)
-		minus.pressed.connect(func() -> void:
-			_qty[it.id] = maxi(1, q - 1)
-			_fill_rows())
-		var part := VDUI.button("%d" % q, false, 13)
-		part.custom_minimum_size = Vector2(44, 40)
-		part.tooltip_text = "Взять часть"
-		part.pressed.connect(func() -> void: _take(it.id, "quantity", q))
-		var plus := VDUI.button("+", false, 13)
-		plus.custom_minimum_size = Vector2(32, 40)
-		plus.pressed.connect(func() -> void:
-			_qty[it.id] = mini(count, q + 1)
-			_fill_rows())
-		for b in [minus, part, plus]:
-			acts.add_child(b)
-	var all := VDUI.button("Всё", true, 13)
-	all.custom_minimum_size = Vector2(52, 40)
-	all.pressed.connect(func() -> void: _take(it.id, "all"))
-	acts.add_child(all)
-	h.add_child(acts)
-	if _reason.has(it.id):
-		var why := VDUI.label("    Не взято: " + String(_reason[it.id]), 12, VDUI.BAD)
-		box.add_child(why)
-	return box
+		_button(h, "1", func() -> void: _take(id, "one"))
+		_button(h, "Часть", func() -> void: _toggle(id), false, 78)
+	_button(h, "Взять" if count == 1 else "Взять %d" % count, func() -> void: _take(id, "all"), true, 100)
+	_button(h, "Оставить", func() -> void:
+		left_out[id] = true
+		_reason.erase(id)
+		open_row = ""
+		show_tab(&""), false, 104)
+	if open_row == id:
+		box.add_child(_more(it, d, count))
+	return r
+
+
+## The open row: how many to take, and the facts that do not fit a line.
+func _more(it: Dictionary, d: Array, count: int) -> Control:
+	var id := String(it.id)
+	var h := hbox(10)
+	var facts := ["Качество: " + String(VDInvModel.QUALITY_RU[clampi(int(it.quality), 0, 4)]).to_lower()]
+	if int(d[7]) > 0:
+		facts.append("прочность %d из %d" % [int(it.life), int(d[7])])
+	if bool(it.get("price_known", true)) and int(d[6]) >= 0:
+		facts.append("цена %d мон." % (int(d[6]) * count))
+	else:
+		facts.append("цена неизвестна")
+	h.add_child(expand(VDUI.label(", ".join(facts), 14, VDUI.TEXT_DIM)))
+	if count > 1:
+		var q: int = clampi(int(_qty.get(id, maxi(1, count / 2))), 1, count)
+		var take := VDUI.button("Взять %d" % q, true, 15)
+		take.custom_minimum_size.x = 100
+		var s := HSlider.new()
+		s.min_value = 1
+		s.max_value = count
+		s.step = 1
+		s.value = q
+		s.custom_minimum_size = Vector2(230, VDUI.TOUCH)
+		s.value_changed.connect(func(x: float) -> void:
+			_qty[id] = int(x)
+			take.text = "Взять %d" % int(x))
+		take.pressed.connect(func() -> void: _take(id, "quantity", int(s.value)))
+		_button(h, "−", func() -> void: s.value -= 1)
+		h.add_child(s)
+		_button(h, "+", func() -> void: s.value += 1)
+		h.add_child(take)
+	return h
+
+
+func _toggle(id: String) -> void:
+	open_row = "" if open_row == id else id
+	show_tab(&"")
 
 
 func _take(id: String, mode: String, q := 1) -> void:
+	var name := model.name_of(model.get_item(id)) if not model.get_item(id).is_empty() else ""
 	var r := model.take(id, mode, q)
 	if String(r.reason) != "":
 		_reason[id] = r.reason
 	else:
 		_reason.erase(id)
-	_summary = "Взято: %d" % int(r.moved) + ("" if String(r.reason) == "" else " · " + String(r.reason))
+	if model.get_item(id).is_empty() or open_row == id:
+		open_row = ""
+	_summary = "Взято: %s ×%d" % [name, int(r.moved)] if int(r.moved) > 0 else String(r.reason)
 	show_tab(&"")
 
 
 func _take_all() -> void:
 	var moved := 0
-	var reasons := []
-	for it in _visible_items():
+	var refused := 0
+	for it in _takeable():
 		var r := model.take(it.id, "all")
 		moved += int(r.moved)
 		if String(r.reason) != "":
 			_reason[it.id] = r.reason
-			if String(r.reason) not in reasons:
-				reasons.append(r.reason)
-	_summary = "Взято: %d" % moved + ("" if reasons.is_empty() else " · " + "; ".join(reasons))
+			refused += 1
+	_summary = ("Взято предметов: %d" % moved if moved > 0 else "Ничего не взято") + ("" if refused == 0 else ". Осталось позиций: %d, причины указаны в строках" % refused)
 	show_tab(&"")
 
 
 func _process(delta: float) -> void:
-	if not working:
+	if not working or not _is_demo():
+		if _bar and working:
+			_bar.value = float(info().get("progress", 1.0))
 		return
-	var t: float = WORK_SECONDS.get(source, 0.0)
+	var t := 0.0
+	for s: Array in DEMO:
+		if s[0] == source:
+			t = s[3]
 	var before: int = _visible_items().size()
 	progress[source] = minf(1.0, float(progress.get(source, 0.0)) + (delta / t if t > 0.0 else 1.0))
 	if float(progress[source]) >= 1.0:
 		working = false
 		show_tab(&"")
-		return
-	if _bar:
-		_bar.queue_redraw()
-		# meter() captures the value: rebuild the bar cheaply
-		var parent := _bar.get_parent()
-		var idx := _bar.get_index()
-		_bar.queue_free()
-		_bar = meter(float(progress[source]), VDUI.GOLD, 360, 10)
-		_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		parent.add_child(_bar)
-		parent.move_child(_bar, idx)
-	if _bar_label:
-		_bar_label.text = "%s: %d%%" % ["Разделка" if source == &"deer" else "Обыск", int(float(progress[source]) * 100.0)]
-	if _visible_items().size() != before:
-		_fill_rows()
+	else:
+		if _bar:
+			_bar.value = progress[source]
+		if _visible_items().size() != before:
+			_fill_rows()

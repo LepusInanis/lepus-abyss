@@ -35,7 +35,8 @@ var _yaw := -20.0
 var _yaw_target := -20.0
 var _dist := 4.2
 var _focus := Vector3(0, 1.0, 0)
-var _drag := false
+var _ptrs := {}
+var _zoom := 1.0
 var _opts: VBoxContainer
 var _race_cards := {}
 var _anim_chips := {}
@@ -71,6 +72,7 @@ func _build_tab(_id: StringName) -> void:
 	svc.stretch = true
 	svc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	svc.gui_input.connect(_on_view_input)
+	svc.add_to_group(VDTouchScroll.NO_SCROLL)
 	left.add_child(svc)
 	_view = SubViewport.new()
 	_view.own_world_3d = true
@@ -382,7 +384,7 @@ func _process(delta: float) -> void:
 		return
 	var h := VDRaces.top_height(_race()) * hero.scale.y
 	var target := Vector3(0, h * 0.86, 0) if close_up else Vector3(0, h * 0.52, 0)
-	var dist := h * 0.62 + 0.5 if close_up else h * 1.75 + 1.3
+	var dist := h * 0.62 + 0.5 if close_up else h * 1.75 * _zoom + 1.3
 	var k := clampf(delta * 6.0, 0.0, 1.0)
 	_focus = _focus.lerp(target, k)
 	_dist = lerpf(_dist, dist, k)
@@ -394,8 +396,25 @@ func _process(delta: float) -> void:
 	_cam.look_at_from_position(_focus + dir * _dist, _focus, Vector3.UP)
 
 
+## One finger or the mouse turns the hero, two fingers or the wheel zoom.
 func _on_view_input(e: InputEvent) -> void:
-	if (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT) or e is InputEventScreenTouch:
-		_drag = e.pressed
-	elif (e is InputEventMouseMotion and _drag) or e is InputEventScreenDrag:
-		_yaw_target += e.relative.x * 0.6
+	if e.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_zoom = clampf(_zoom * (0.9 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1), 0.5, 1.3)
+	elif e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT):
+		var id: int = e.index if e is InputEventScreenTouch else -1
+		if e.pressed:
+			_ptrs[id] = e.position
+		else:
+			_ptrs.erase(id)
+	elif (e is InputEventScreenDrag or e is InputEventMouseMotion) and _ptrs.has(e.index if e is InputEventScreenDrag else -1):
+		var id: int = e.index if e is InputEventScreenDrag else -1
+		var was: Vector2 = _ptrs[id]
+		if _ptrs.size() >= 2:
+			var ids: Array = _ptrs.keys()
+			var other: Vector2 = _ptrs[ids[1] if ids[0] == id else ids[0]]
+			_zoom = clampf(_zoom * maxf(was.distance_to(other), 1.0) / maxf(e.position.distance_to(other), 1.0), 0.5, 1.3)
+		else:
+			_yaw_target += (e.position.x - was.x) * 0.6
+		_ptrs[id] = e.position
