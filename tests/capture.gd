@@ -73,6 +73,15 @@ func render() -> void:
 	for i in 33:
 		await process_frame
 	await capture("settlement")
+	app.pause_game()
+	app.command("meter")
+	g.clock = 0.41
+	g.position = Vector2(1.95,-1.9)
+	app.scene.update_view(0,false)
+	await capture("phase-two")
+	app.command("pack")
+	app.command("tab/craft")
+	await capture("recipes")
 	for suffix: String in ["", ".bak"]:
 		DirAccess.remove_absolute(app.slot.path + suffix)
 	quit()
