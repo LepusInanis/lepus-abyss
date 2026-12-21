@@ -151,6 +151,8 @@ static func fern(b: OLMeshBuilder, pal: OLPalette, lod: int, v: int, _o: Diction
 static func flower_bush(b: OLMeshBuilder, pal: OLPalette, lod: int, v: int, _o: Dictionary) -> void:
 	var r := 0.55 + v * 0.15
 	b.use(&"foliage")
+	# short woody base so the bush sits on the ground at every size
+	b.cylinder(Vector3(0, -0.05, 0), Vector3(0, r * 0.7, 0), r * 0.16, r * 0.08, D(lod, 5, 4, 3), pal.wood.darkened(0.3), pal.jungle.darkened(0.3))
 	b.anim_fn = func(p: Vector3) -> Vector2: return Vector2(0.35 * clampf(p.y / (r * 1.8), 0.0, 1.0), 0.0)
 	for i in D(lod, 4, 3, 1):
 		var a := TAU * i / 4.0 + b.rng.randf() * 0.5

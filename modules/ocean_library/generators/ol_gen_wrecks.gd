@@ -102,7 +102,9 @@ static func broken_mast(b: OLMeshBuilder, pal: OLPalette, lod: int, v: int, _o: 
 	if lod < 2:
 		b.spike(Vector3(-l * 0.5, 0.18, 0), Vector3(-l * 0.5 - 0.5, 0.25, 0.1), 0.18, 5, 2, [wood, wood.lightened(0.2)], 0.4)
 		b.use(&"cloth")
+		b.anim = Vector2(0.25, 0.0)    # torn sail drifts in the current
 		b.blob(Vector3(l * 0.15, 0.1, 0.6), Vector3(1.2, 0.15, 0.9), 7, 3, 0.4, 1.5, pal.cloth.darkened(0.45), pal.cloth.darkened(0.3), Basis.IDENTITY, 0.0)
+		b.anim = Vector2.ZERO
 	b.use(&"solid")
 
 
