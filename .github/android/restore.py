@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 
 DIGESTS = {
+    "0.5.0-dev": "b9dcd338aa9aba4fe8d285d4e16ff079865e32c4dc2f0a76ce433bc5f29377da",
     "0.4.2-dev.3": "f681b15792e932dceaae44b69d1d572e481d0483db5a6fc8f2adf3ac51af9d6d",
     "0.4.2-dev.2": "d6c7abb863a256c52c9dca3321a8f861550d39dbbe1ced3fdfce5a4a868de695",
     "0.4.2-dev": "74e40328336620c4270a3b435d5e70455d88586ba4c6eabae9c6b993c5f271a4",
@@ -65,6 +66,14 @@ def pck_records(data):
     return result
 
 
+def scenes():
+    # GLB import assigns random IDs to subresources. Only use reviewed Godot
+    # imports for matching source models (see export.sh). No executable scripts.
+    folder = Path(__file__).with_name(f"{VERSION}.scenes")
+    return {"assets/.godot/imported/" + p.name: p.read_bytes()
+            for p in folder.glob("*.glb-*.scn")}
+
+
 def normalized_assets(apk, manifest):
     scene = bytearray(apk.read(SCENE))
     scene[492:496] = bytes.fromhex(manifest["node_id"])
@@ -73,12 +82,12 @@ def normalized_assets(apk, manifest):
     cache = cache[:4] + b"".join(records[key] for key in manifest["uids"])
     index = apk.read(PCK)
     items = pck_records(index)
-    for name in (SCENE, UID):
-        # Restore the original index checksums of the two normalized files.
+    for name in (SCENE, UID, *scenes()):
+        # Restore the original index checksums of the normalized files.
         checksum = bytes.fromhex(manifest["checksums"][name])
         items[name] = items[name][:-20] + checksum + items[name][-4:]
     index = index[:108] + b"".join(items[n] for n in manifest["order"] if n in items)
-    return {SCENE: scene, UID: cache, PCK: index}
+    return {SCENE: scene, UID: cache, PCK: index, **scenes()}
 
 
 def process(path, record):
@@ -101,7 +110,7 @@ def process(path, record):
                 "order": list(headers),
                 "uids": list(uid_records(apk.read(UID))),
                 "node_id": apk.read(SCENE)[492:496].hex(),
-                "checksums": {n: items[n][-20:-4].hex() for n in (SCENE, UID)},
+                "checksums": {n: items[n][-20:-4].hex() for n in (SCENE, UID, *scenes())},
                 "dos_time": data[10:14].hex(),
                 # An export can cross one or more two-second DOS time ticks.
                 "time_changes": {
