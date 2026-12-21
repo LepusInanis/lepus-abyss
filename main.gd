@@ -347,11 +347,12 @@ func customize(key: String) -> void:
 		draft[i] = (draft[i]+1) % Interface.LOOK_NAMES[i].size()
 	scene.replace_hero(draft)
 	scene.hero.rotation.y = PI/4
+	scene.traveler.portrait_trim()
 	scene.target.hide()
-	scene.camera.size = 2.8
-	scene.camera.near = 1.35
-	var focus := scene.hero.position + Vector3.UP * 0.84 + scene.camera.basis.x * 0.94
-	scene.camera.position = focus + Vector3(1.5,0.56,1.5)
+	scene.camera.size = 2.55
+	scene.camera.near = 0.65
+	var focus := scene.hero.position + Vector3.UP * 0.84 + scene.camera.basis.x * 0.86
+	scene.camera.position = focus + Vector3(1.5,0.82,1.5)
 	scene.camera.look_at(focus)
 	ui.profile(draft)
 

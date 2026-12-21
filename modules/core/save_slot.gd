@@ -17,7 +17,9 @@ static func serialize(game: Journey) -> String:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
-		"version": VERSION, "look": game.look, "wildlife": game.ecology.encode(), "vitals": game.vitals.encode(), "encounters": game.encounter.mode, "generator": game.island.version, "seed": game.island.key,
+		"version": VERSION, "generator": game.island.version, "seed": game.island.key,
+		"look": game.look, "wildlife": game.ecology.encode(),
+		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
 		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals,
@@ -109,6 +111,8 @@ func decode_text(data: String) -> Journey:
 		return null
 	var game := Journey.new(d.seed,int(d.generator))
 	if d.version >= 3:
+		if not d.has_all(["vitals","wildlife","encounters"]):
+			return null
 		if not d.get("look") is Array or d.look.size() != 3:
 			return null
 		for i in 3:
@@ -116,13 +120,13 @@ func decode_text(data: String) -> Journey:
 			if not number(v) or v != floorf(v) or v < 0 or v >= [5,7,3][i]:
 				return null
 			game.look[i] = int(v)
-		var mode: Variant = d.get("encounters",0)
+		var mode: Variant = d.encounters
 		if not number(mode) or mode != floorf(mode) or mode<0 or mode>2:
 			return null
 		game.encounter.mode = int(mode)
-		if d.has("vitals") and not game.vitals.restore(d.vitals):
+		if not game.vitals.restore(d.vitals):
 			return null
-		if d.has("wildlife") and not game.ecology.restore(d.wildlife):
+		if not game.ecology.restore(d.wildlife):
 			return null
 	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {})):
 		return null

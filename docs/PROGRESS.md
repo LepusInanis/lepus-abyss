@@ -141,3 +141,4 @@ Godot Linux headless в отдельном профиле. Удалось заг
 - 009B. world/wildlife, expedition, main, tests и кадры herd, angler. Лимиты 9/14/20/26 животных. Пройдены visuals 46, play 31, book 12, layout 41, characters 13. Устаревшая проверка лески обновлена на фактический узел CLCharacter.
 - 009C. game/vitals, journey, island, climate, интерфейс привала, main, controls и save_slot. Survival 15/15, visuals 46/46, layout 41/41. При создании и миграции мир спокойный.
 - 009D. game/encounter, ecology, journey и catalog, HUD и управление, main, save_slot, tests/encounters. 16/16, включая касания, предупреждение, урон, уклонение, сохранение и еду. Повторно ecology 26 и survival 15 без ошибок.
+- Игровой код v0.4.0. Тестовый перенос создан старым кодом 0.3.0, проверена полнота v3. 385/385, 12 наборов, импорт, smoke, actionlint и снимки Mesa. Сверены авторские библиотеки, изменений нет.

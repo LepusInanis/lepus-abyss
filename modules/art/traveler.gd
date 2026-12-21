@@ -76,3 +76,20 @@ func stop() -> void:
 	if actor:
 		actor.stop_action(0.12)
 		actor.unequip()
+
+# The field model leaves a visible seam above the soles in the close-up.
+# Add trim to the preview rig only, without editing shared library meshes.
+func portrait_trim() -> void:
+	var welt := BoxMesh.new()
+	welt.size = Vector3(0.108,0.066,0.183)
+	var leather := StandardMaterial3D.new()
+	leather.albedo_color = Color("533425") if actor.appearance.outfit!=&"abyss" else Color("251c31")
+	welt.material = leather
+	for side: String in ["l","r"]:
+		var attachment := BoneAttachment3D.new()
+		attachment.bone_name = "foot_"+side
+		actor.skeleton.add_child(attachment)
+		var shoe := MeshInstance3D.new()
+		shoe.mesh = welt
+		shoe.position = Vector3(0,-0.005,0.035)
+		attachment.add_child(shoe)
