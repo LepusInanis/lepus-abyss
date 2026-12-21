@@ -42,11 +42,14 @@ func _init(g: Journey) -> void:
 	for key: String in g.workshop.recipes:
 		var r: Array = g.workshop.recipes[key]
 		var links := []
+		var reason := g.workshop.problem(key,g.inventory,g.by_bench(),g.by_fire())
+		if key in g.Data.Arsenal.WEAPONS and not g.encounter.mode:
+			reason = "В этом мире охота отключена"
 		for ingredient: String in r[0]:
 			links.append("item/"+ingredient)
 		if r[1]!="hand":
 			links.push_front("build/"+r[1])
-		add("recipe/"+key,"Рецепты",g.workshop.label(key),"Материалы — "+cost(r[0])+".\n"+g.Data.STATIONS[r[1]]+". Изготовление мгновенное.\n"+g.workshop.problem(key,g.inventory,g.by_bench(),g.by_fire()),r[2],links)
+		add("recipe/"+key,"Рецепты",g.workshop.label(key),"Материалы — "+cost(r[0])+".\n"+g.Data.STATIONS[r[1]]+". Изготовление мгновенное.\n"+reason,r[2],links)
 	for key: String in g.ITEMS:
 		var links := []
 		var uses := PackedStringArray()

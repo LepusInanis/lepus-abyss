@@ -11,6 +11,7 @@ const GLASS := Color("102c39ee")
 
 signal command(action: String)
 const Meter := preload("res://modules/ui/meter.gd")
+var contrast := false
 var diagnostics := false
 var meter: Meter
 var field: LineEdit
@@ -74,7 +75,7 @@ func place(parent: Control, node: Control, anchor: Vector2, box: Rect2) -> void:
 
 func style(color: Color, radius: int = 14) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = color
+	box.bg_color = DARK if contrast and color==GLASS else color
 	box.set_corner_radius_all(radius)
 	box.shadow_color = Color(0, 0.05, 0.08, 0.22)
 	box.shadow_size = 4
@@ -88,6 +89,9 @@ func text(parent: Control, content: String, box: Rect2, font_size: int = 21, col
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
+	if contrast:
+		label.add_theme_color_override("font_outline_color",Color.BLACK)
+		label.add_theme_constant_override("outline_size",4)
 	place(parent, label, anchor, box)
 	return label
 
@@ -114,6 +118,7 @@ func button(parent: Control, title: String, action: String, box: Rect2, primary:
 	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(key, DARK if primary else CREAM)
 	b.add_theme_font_size_override("font_size", 21)
+	b.clip_text = true
 	b.pressed.connect(func() -> void: command.emit(action))
 	place(parent, b, anchor, box)
 	if not icon.is_empty():
@@ -217,15 +222,25 @@ func paused(note: String = "") -> void:
 	text(panel, note, Rect2(12, 522, 440, 44), 18, GOLD)
 
 func options(settings: Settings) -> void:
-	var panel := dialog("Настройки", 548)
-	button(panel, "Графика     ‹   %s   ›" % settings.LEVELS[settings.quality], "quality", Rect2(32, 81, 400, 60))
-	button(panel, "Кадры/с     ‹   %d   ›" % settings.cap, "fps", Rect2(32, 151, 400, 60))
-	button(panel, "Модели   ·   " + ("Детальные" if settings.detailed else "Простые"), "models", Rect2(32,221,400,60))
+	var panel := dialog("Настройки",490)
+	panel.position.x -= 186
+	panel.size.x = 836
+	panel.get_child(0).position.x += 186
 	var weather := preload("res://modules/art/climate.gd").NAMES
-	var toggle := button(panel, "Погода   ·   " + (weather[settings.weather] if settings.detailed else "выкл"), "weather", Rect2(32,291,400,60))
-	toggle.disabled = not settings.detailed
-	button(panel, "Лицензии Godot", "licenses", Rect2(32,361,400,60))
-	button(panel, "Применить", "back", Rect2(32,453,400,64), true)
+	var labels := [
+		"Графика   ·   "+settings.LEVELS[settings.quality],
+		"Кадры/с   ·   "+str(settings.cap),
+		"Модели   ·   "+("Детальные" if settings.detailed else "Простые"),
+		"Погода   ·   "+(weather[settings.weather] if settings.detailed else "выкл"),
+		"Громкость   ·   %d%%"%(settings.volume*25),
+		"Джойстик   ·   "+["плавный","обычный","чуткий"][settings.sensitivity],
+		"Контраст   ·   "+("выше" if settings.contrast else "обычный"),
+		"Лицензии Godot"]
+	for i in labels.size():
+		var op: String = ["quality","fps","models","weather","volume","stick","contrast","licenses"][i]
+		var b := button(panel,labels[i],op,Rect2(26+400*(i%2),86+76*(i/2),384,64))
+		b.disabled = op=="weather" and not settings.detailed
+	button(panel,"Применить","back",Rect2(26,400,784,64),true)
 
 func play() -> void:
 	clear()

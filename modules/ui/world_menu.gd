@@ -42,7 +42,6 @@ func guide_hud(game: Journey) -> void:
 
 func highlight(node: Control) -> void:
 	if is_instance_valid(marked):
-		marked.remove_theme_stylebox_override("focus")
 		var old := marked.get_node_or_null("Highlight")
 		if old:
 			old.queue_free()
@@ -92,7 +91,30 @@ func guide_book(game: Journey) -> void:
 		return
 	marked = null
 	var action: String = g.STEPS[g.step][1]
-	if g.step=="build" and page=="build":
+	var need := ""
+	if g.step=="till" and game.workshop.grade("hoe")<0:
+		need = "hoe0"
+	if g.step in ["cast","catch"] and game.workshop.grade("rod")<0:
+		need = "rod0"
+	if g.step=="equip":
+		for id: String in game.inventory:
+			if id in Journey.Data.Arsenal.WEAPONS and game.inventory[id]>0:
+				need = id
+				break
+		if not need:
+			need = "club"
+		elif page=="pack":
+			highlight_action("equip/"+need if selected==need else "pick/"+need)
+			return
+		else:
+			highlight_action("tab/pack")
+			return
+	if need:
+		if page=="craft":
+			action = "craft" if selected==need else "pick/"+need
+		else:
+			action = "tab/craft"
+	elif g.step=="build" and page=="build":
 		action = "preview"
 	elif g.step in ["till","sow","water","harvest"] and page=="farm":
 		action = "farm/"+g.step

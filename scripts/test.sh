@@ -18,4 +18,5 @@ timeout 60 godot --headless --script tests/encounters.gd 2>&1 | tee -a "$log"
 godot --headless --quit-after 5 2>&1 | tee -a "$log"
 timeout 90 godot --headless --script tests/quality.gd 2>&1 | tee -a "$log"
 timeout 90 godot --headless --script tests/mobile.gd 2>&1 | tee -a "$log"
+timeout 60 godot --headless --script tests/balance.gd 2>&1 | tee -a "$log"
 if grep -Eq 'SCRIPT ERROR|ERROR:|Failed to load' "$log"; then exit 1; fi

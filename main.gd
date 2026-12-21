@@ -40,7 +40,7 @@ func _ready() -> void:
 	worlds = Worlds.new(slot)
 	slot = worlds.current()
 	settings.read()
-	settings.apply(get_viewport())
+	apply_settings()
 	controls.setup()
 	get_tree().auto_accept_quit = false
 	var layer := CanvasLayer.new()
@@ -48,6 +48,11 @@ func _ready() -> void:
 	layer.add_child(ui)
 	ui.command.connect(command)
 	show_home()
+
+func apply_settings() -> void:
+	settings.apply(get_viewport())
+	ui.contrast = settings.contrast
+	controls.radius = [84.0,67.0,49.0][settings.sensitivity]
 
 func show_world(state: Journey) -> void:
 	if scene:
@@ -255,10 +260,16 @@ func command(action: String) -> void:
 		"licenses":
 			screen = action
 			ui.licenses()
-		"quality", "fps", "models", "weather":
-			if action != "fps":
+		"quality", "fps", "models", "weather", "stick", "volume", "contrast":
+			if action in ["quality","models","weather"]:
 				graphics_dirty = true
-			if action == "models":
+			if action=="stick":
+				settings.sensitivity = (settings.sensitivity+1)%3
+			elif action=="contrast":
+				settings.contrast = not settings.contrast
+			elif action=="volume":
+				settings.volume = (settings.volume+1)%5
+			elif action == "models":
 				settings.detailed = not settings.detailed
 			elif action == "weather":
 				settings.weather = (settings.weather + 1) % Expedition.Climate.NAMES.size()
@@ -266,7 +277,7 @@ func command(action: String) -> void:
 				settings.quality = (settings.quality + 1) % Settings.LEVELS.size()
 			else:
 				settings.cap = Settings.CAPS[(Settings.CAPS.find(settings.cap) + 1) % Settings.CAPS.size()]
-			settings.apply(get_viewport())
+			apply_settings()
 			Engine.max_fps = 20
 			if settings.write() != OK:
 				push_warning("Unable to persist video options")
@@ -316,7 +327,6 @@ func fight(action: String) -> void:
 		if reason:
 			toast(reason)
 			return
-		learn("strike")
 		var aim := game.ecology.animals[combat.target].pos-game.position
 		scene.traveler.attack(combat.weapon,aim,combat.delay)
 	refresh_hud()
@@ -329,6 +339,7 @@ func break_action(key: String) -> void:
 	match key:
 		"water":
 			if game.drink():
+				learn("drink")
 				resume()
 				scene.traveler.act(&"interact")
 				toast(persist("Запас воды восстановлен"))
@@ -354,6 +365,8 @@ func break_action(key: String) -> void:
 				ui.resting(sleeping)
 				return
 	ui.break_menu(game,note)
+	if game.guide.active and game.guide.step in ["drink","rest"]:
+		ui.highlight_action("break/"+("water" if game.guide.step=="drink" else "rest"))
 
 func customize(key: String) -> void:
 	if key == "apply":
@@ -444,7 +457,7 @@ func mark_destination() -> void:
 			if game.position.distance_to(plot.at)<best:
 				point = plot.at
 				best = game.position.distance_to(point)
-	elif step in ["cast","catch"]:
+	elif step in ["cast","catch","drink"]:
 		for shore in game.ecology.shores:
 			if game.position.distance_squared_to(shore)<best:
 				point = shore
@@ -693,6 +706,8 @@ func _physics_process(delta: float) -> void:
 	game.advance_time(delta,previous!=game.position)
 	var result := combat.advance(delta,game.ecology,game.site,game.position,game.vitals,game.inventory)
 	if result:
+		if combat.landed:
+			learn("strike")
 		toast(result)
 		if slot.write(game)!=OK:
 			toast("Ошибка сохранения")
@@ -751,6 +766,8 @@ func book_action(action: String) -> void:
 			book(key)
 			return
 		"pick":
+			if ui.page=="pack" and key in ["axe","pick"] and game.workshop.grade(key)>=0:
+				learn("craft")
 			book(ui.page, key)
 			return
 		"preview":
@@ -761,6 +778,8 @@ func book_action(action: String) -> void:
 			free_mode = false
 			cursor = game.position + game.direction * 1.5
 			ui.place_mode(build_kind)
+			if game.guide.active and game.guide.step=="build":
+				ui.highlight_action("confirm")
 			refresh_ghost()
 			return
 		"eat":

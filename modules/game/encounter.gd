@@ -12,6 +12,7 @@ var opening := 0.0
 var counter_target := -1
 var reach := 0.0
 var charged := false
+var landed := false
 var mode := 0
 var target := -1
 var delay := 0.0
@@ -98,6 +99,7 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 		if a.health==1 or weapon=="fists":
 			return "Парируйте или уклонитесь, затем бейте"
 		damage = mini(damage,a.health-1)
+	landed = true
 	a.health -= damage
 	if a.health>0:
 		return "Попадание   ·   %d / 3" % a.health
@@ -109,6 +111,7 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	return "Дичь   +1"
 
 func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:
+	landed = false
 	if mode==0:
 		return ""
 	if not v.mode and recovery<=0 and guard<=0 and evade<=0:

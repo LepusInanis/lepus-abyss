@@ -3,6 +3,7 @@ extends RefCounted
 const MOVE := [&"west", &"east", &"north", &"south"]
 var finger: int = -1
 var pointer: bool = false
+var radius := 67.0
 var stick := Vector2.ZERO
 
 func bind(action: StringName, key: Key, button: JoyButton) -> void:
@@ -56,7 +57,7 @@ func reset() -> void:
 		Input.action_release(action)
 
 func steer(pos: Vector2, center: Vector2) -> void:
-	stick = ((pos - center) / 67.0).limit_length()
+	stick = ((pos - center) / radius).limit_length()
 	drive(stick)
 
 func drive(v: Vector2) -> void:

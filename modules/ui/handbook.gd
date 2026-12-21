@@ -83,7 +83,7 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	status.text = "Дерево   %d      Камень   %d" % [game.inventory.wood, game.inventory.stone]
 	if game.guide.active:
 		status.text = game.guide.STEPS[game.guide.step][0]
-	if note:
+	if note and (not game.guide.active or note!="Готово"):
 		status.text = note
 
 func choices(names: Dictionary) -> void:
@@ -176,8 +176,12 @@ func inventory_page(game: Journey) -> void:
 			if selected in game.workshop.recipes[id][0]:
 				recipes.append(game.workshop.label(id))
 		var usage := "В рюкзаке   × %d" % game.inventory[selected]
+		if selected=="wood":
+			usage += "  ·  Ветки и рубка деревьев"
+		elif selected=="stone":
+			usage += "  ·  Галька и дробление валунов"
 		if recipes:
-			usage += "\n\nМожно сделать — " + ", ".join(recipes.slice(0,3))
+			usage += "\nМожно сделать — " + ", ".join(recipes.slice(0,3))
 		describe(Journey.ITEMS[selected], usage)
 		if selected in ["supper","stew"]:
 			act("Съесть   ·   +1 к трём добычам", "eat", 1)
