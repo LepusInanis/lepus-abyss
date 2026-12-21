@@ -59,6 +59,8 @@ func setup_actor(p_rig: CLRig, meshes: Array, library: AnimationLibrary, lod_ran
 	player.root_node = NodePath("..")
 	player.add_animation_library(&"", library)
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	# events ("hit", "step" ...) reach the game in the same frame as the pose
+	player.callback_mode_method = AnimationMixer.ANIMATION_CALLBACK_MODE_METHOD_IMMEDIATE
 	player.animation_finished.connect(_on_finished)
 	if _notifier == null:
 		_notifier = VisibleOnScreenNotifier3D.new()

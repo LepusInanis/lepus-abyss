@@ -394,7 +394,7 @@ static func _locomotion(r: CLRig, d: Dictionary, fast: bool) -> Animation:
 		amp = 34.0 if fast else 20.0
 		lift = 70.0 if fast else 40.0
 		hop = (0.5 if fast else 0.22) * leg_len
-		flex = 14.0 if fast else 8.0
+		flex = 7.0 if fast else 5.0
 		bob = 0.0
 	var rot := {}
 	for leg in LEGS:

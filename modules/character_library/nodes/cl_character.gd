@@ -24,6 +24,8 @@ const LOD_RANGES := [14.0, 32.0, 0.0]
 ## Equip the matching tool when an action starts (chop -> axe ...).
 @export var auto_tools := true
 @export_range(0, 4) var tool_tier := 1
+## Draw the line + bobber during fish_wait / fish_reel (off when the game draws its own line).
+@export var draw_fishing_line := true
 
 var tool: StringName = &""
 var action: StringName = &""   ## current non-locomotion action, empty while moving / idle
@@ -58,9 +60,11 @@ func rebuild() -> void:
 	play(&"idle", 0.0)
 
 
-## Height of the model at its current scale (ear tips).
+## Height of the model at its current scale (top of the ears / hat, from the LOD0 mesh).
 func get_height() -> float:
-	return CLHumanoid.HEIGHT * scale.y
+	if lod_meshes.is_empty() or lod_meshes[0].mesh == null:
+		return CLHumanoid.HEIGHT * scale.y
+	return lod_meshes[0].mesh.get_aabb().end.y * scale.y
 
 
 # ---------------------------------------------------------------- tools
@@ -160,7 +164,7 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- fishing line
 
 func _set_line(on: bool) -> void:
-	if on and tool == &"fishing_rod":
+	if on and draw_fishing_line and tool == &"fishing_rod":
 		if _line == null:
 			_line = MeshInstance3D.new()
 			_line.name = "FishingLine"
