@@ -1,0 +1,131 @@
+Lepus: Abyss character library - test report (2026-12-21, Linux container, no GPU)
+
+== Headless suite, Godot 4.7.2 (game's pinned version)
+CharacterLibrary 0.1.0 - 14 species, 18 actions, 8 tools
+model                     LOD0    LOD1    LOD2
+humanoid traveler         1658     908     586
+humanoid farmer           1530     865     524
+humanoid miner            1594     878     558
+humanoid fisher           1446     793     500
+humanoid abyss            1880    1018     628
+humanoid seed 0           1880    1018     628
+humanoid seed 1           1530     865     524
+humanoid seed 2           1530     865     524
+humanoid seed 3           1594     878     558
+humanoid seed 4           1658     908     586
+humanoid seed 5           1880    1018     628
+humanoid seed 6           1530     865     524
+humanoid seed 7           1530     865     524
+humanoid seed 8           1658     908     586
+humanoid seed 9           1880    1018     628
+humanoid seed 10          1530     865     524
+humanoid seed 11          1530     865     524
+humanoid seed 12          1594     878     558
+humanoid seed 13          1530     865     524
+humanoid seed 14          1446     793     500
+humanoid seed 15          1880    1018     628
+tool axe t1                 88      68      68
+tool axe t4                108      88      88
+tool pickaxe t1            108      72      72
+tool pickaxe t4            128      92      92
+tool shovel t1             102      74      74
+tool shovel t4             102      74      74
+tool hoe t1                 76      56      56
+tool hoe t4                 76      56      56
+tool fishing_rod t1        128      52      52
+tool fishing_rod t4        128      52      52
+tool hammer t1              84      64      64
+tool hammer t4              84      64      64
+tool watering_can t1       119     103     103
+tool watering_can t4       119     103     103
+tool seed_pouch t1          78      50      50
+tool seed_pouch t4          78      50      50
+rabbit v0                 1408     780     542
+rabbit v1                 1408     780     542
+rabbit v2                 1408     780     542
+fox v0                    1240     736     546
+fox v1                    1240     736     546
+fox v2                    1240     736     546
+deer v0                   1140     736     514
+deer v1                   1088     624     466
+deer v2                   1188     784     514
+wolf v0                   1348     776     558
+wolf v1                   1348     776     558
+wolf v2                   1348     776     558
+boar v0                   1080     660     468
+boar v1                   1080     660     468
+boar v2                   1080     660     468
+sparrow v0                 484     304     148
+sparrow v1                 484     304     148
+sparrow v2                 484     304     148
+robin v0                   560     322     168
+robin v1                   560     322     168
+robin v2                   544     322     168
+crow v0                    460     280     148
+crow v1                    460     280     148
+crow v2                    444     280     148
+gull v0                    480     300     168
+gull v1                    460     280     148
+gull v2                    460     280     148
+perch v0                   484     392     268
+perch v1                   484     392     268
+trout v0                   436     328     220
+trout v1                   436     328     220
+carp v0                    484     432     220
+carp v1                    484     432     220
+carp v2                    484     432     220
+catfish v0                 466     358     220
+catfish v1                 466     358     220
+lanternfish v0             472     364     256
+lanternfish v1             472     364     256
+     GDScript backtrace (most recent call first):
+         [0] do_action (res://modules/character_library/nodes/cl_character.gd:109)
+         [1] _test_character_node (res://modules/character_library/tests/cl_test_runner.gd:240)
+         [2] _frames (res://modules/character_library/tests/cl_test_runner.gd:199)
+     GDScript backtrace (most recent call first):
+         [0] make (res://modules/character_library/integration/cl_provider.gd:62)
+         [1] create_visual (res://modules/character_library/integration/cl_provider.gd:43)
+         [2] _test_provider (res://modules/character_library/tests/cl_test_runner.gd:313)
+         [3] _run (res://modules/character_library/tests/cl_test_runner.gd:47)
+         [4] _test_animal_nodes (res://modules/character_library/tests/cl_test_runner.gd:270)
+         [5] _frames (res://modules/character_library/tests/cl_test_runner.gd:199)
+cache: { "meshes": 83, "hits": 26, "misses": 83 }
+5865 checks, 0 failures, 1123 ms
+
+== Same suite on other versions
+Godot 4.8:    5865 checks, 0 failures
+Godot 4.5.1:  5865 checks, 0 failures
+
+== Renders (cl_shot.gd / cl_demo_shot.gd, Compatibility, Mesa llvmpipe, 1600x900)
+lineup           draw_calls=48 objects=48 primitives=52476
+actions          draw_calls=47 objects=47 primitives=29908
+actions2         draw_calls=66 objects=66 primitives=45063
+tools            draw_calls=205 objects=205 primitives=19765
+closeup          draw_calls=9 objects=9 primitives=7086
+animals          draw_calls=83 objects=83 primitives=79918
+animals_actions  draw_calls=90 objects=90 primitives=89510
+animals_close    draw_calls=61 objects=61 primitives=65578
+birds_fish       draw_calls=141 objects=141 primitives=60380
+demo (overview)  draw_calls=175 primitives=60982 objects=409 frame_ms=81.4 static_mem_mib=53.8
+demo (close)     draw_calls=85 primitives=41168 objects=317 frame_ms=60.9 static_mem_mib=53.8
+(frame_ms is software rendering on a CPU rasteriser - for comparison only, not device FPS)
+
+== Mobile renderer (Vulkan via lavapipe)
+closeup          draw_calls=4 objects=4 primitives=7086
+birds_fish       draw_calls=51 objects=51 primitives=58562
+No shader errors; vertex-colour linearisation and the fish-school MultiMesh shader render correctly.
+
+== Game integration (temporary copy of origin/codex/integration-0.3.0 @ 12ecec1,
+   main.gd: VLFieldProvider.new() -> CLFieldProvider.new(), scripts/test.sh with Godot 4.7.2)
+29 checks, 0 failures
+93 phase checks, 0 failures
+39 stability checks, 0 failures
+12 UI checks, 0 failures
+41 layout checks, 0 failures
+31 integration checks, 0 failures
+20 slot checks, 0 failures
+42 visual integration checks, 4 failures
+  - the 4 failures are one assertion repeated per quality level in tests/visuals.gd:41:
+    "scene.hero is MeshInstance3D" (expects the FieldKit traveller). With the library hero it
+    is a CLHeroRoot - expected; the game test needs updating when the hero is adopted.
+tests/capture.gd rendered all screens without script errors (frame -> docs/screenshots/cl_in_game.jpg).
