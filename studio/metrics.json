@@ -1,0 +1,219 @@
+{
+  "lepus": [
+    {
+      "triangles": 12318,
+      "bones": 27,
+      "meshes": 3,
+      "clips": [
+        "idle",
+        "run",
+        "stance_spear",
+        "thrust_spear",
+        "turn",
+        "walk"
+      ],
+      "bytes": 1089500,
+      "max_grip_error_mm": 0.0004
+    },
+    {
+      "triangles": 6648,
+      "bones": 27,
+      "meshes": 3,
+      "clips": [
+        "idle",
+        "run",
+        "stance_spear",
+        "thrust_spear",
+        "turn",
+        "walk"
+      ],
+      "bytes": 842376,
+      "max_grip_error_mm": 0.0004
+    },
+    {
+      "triangles": 3444,
+      "bones": 27,
+      "meshes": 3,
+      "clips": [
+        "idle",
+        "run",
+        "stance_spear",
+        "thrust_spear",
+        "turn",
+        "walk"
+      ],
+      "bytes": 694496,
+      "max_grip_error_mm": 0.0004
+    }
+  ],
+  "human": [
+    {
+      "triangles": 12822,
+      "bones": 24,
+      "meshes": 3,
+      "clips": [
+        "idle",
+        "run",
+        "stance_spear",
+        "thrust_spear",
+        "turn",
+        "walk"
+      ],
+      "bytes": 1092848,
+      "max_grip_error_mm": 0.0004
+    },
+    {
+      "triangles": 6920,
+      "bones": 24,
+      "meshes": 3,
+      "clips": [
+        "idle",
+        "run",
+        "stance_spear",
+        "thrust_spear",
+        "turn",
+        "walk"
+      ],
+      "bytes": 833096,
+      "max_grip_error_mm": 0.0004
+    },
+    {
+      "triangles": 3586,
+      "bones": 24,
+      "meshes": 3,
+      "clips": [
+        "idle",
+        "run",
+        "stance_spear",
+        "thrust_spear",
+        "turn",
+        "walk"
+      ],
+      "bytes": 681216,
+      "max_grip_error_mm": 0.0004
+    }
+  ],
+  "draconid": [
+    {
+      "triangles": 11750,
+      "bones": 27,
+      "meshes": 3,
+      "clips": [
+        "idle",
+        "run",
+        "stance_spear",
+        "thrust_spear",
+        "turn",
+        "walk"
+      ],
+      "bytes": 1104696,
+      "max_grip_error_mm": 0.0004
+    },
+    {
+      "triangles": 6342,
+      "bones": 27,
+      "meshes": 3,
+      "clips": [
+        "idle",
+        "run",
+        "stance_spear",
+        "thrust_spear",
+        "turn",
+        "walk"
+      ],
+      "bytes": 866112,
+      "max_grip_error_mm": 0.0004
+    },
+    {
+      "triangles": 3286,
+      "bones": 27,
+      "meshes": 3,
+      "clips": [
+        "idle",
+        "run",
+        "stance_spear",
+        "thrust_spear",
+        "turn",
+        "walk"
+      ],
+      "bytes": 712152,
+      "max_grip_error_mm": 0.0004
+    }
+  ],
+  "deer": [
+    {
+      "triangles": 4428,
+      "bones": 22,
+      "meshes": 1,
+      "clips": [
+        "alert",
+        "death",
+        "eat",
+        "idle",
+        "run",
+        "walk"
+      ],
+      "bytes": 693236
+    },
+    {
+      "triangles": 2390,
+      "bones": 22,
+      "meshes": 1,
+      "clips": [
+        "alert",
+        "death",
+        "eat",
+        "idle",
+        "run",
+        "walk"
+      ],
+      "bytes": 593544
+    },
+    {
+      "triangles": 1238,
+      "bones": 22,
+      "meshes": 1,
+      "clips": [
+        "alert",
+        "death",
+        "eat",
+        "idle",
+        "run",
+        "walk"
+      ],
+      "bytes": 542064
+    }
+  ],
+  "sentinel": [
+    {
+      "triangles": 2468,
+      "bones": 10,
+      "meshes": 1,
+      "clips": [
+        "crush",
+        "idle"
+      ],
+      "bytes": 628908
+    },
+    {
+      "triangles": 1332,
+      "bones": 10,
+      "meshes": 1,
+      "clips": [
+        "crush",
+        "idle"
+      ],
+      "bytes": 536812
+    },
+    {
+      "triangles": 690,
+      "bones": 10,
+      "meshes": 1,
+      "clips": [
+        "crush",
+        "idle"
+      ],
+      "bytes": 465976
+    }
+  ]
+}
