@@ -173,12 +173,15 @@ func interact(action: String) -> void:
 	if action == "collect":
 		var wood: int = game.inventory.wood
 		var stone: int = game.inventory.stone
+		var target := game.nearest()
+		var bonus := game.island.find_at(game.island.objects[target].at) if target != "" else ""
 		var id := game.gather()
 		if id.is_empty():
 			toast("Подойдите к дереву или валуну")
 			return
 		scene.remove_model(id)
-		toast("Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone))
+		var note := "Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone)
+		toast(note + ("   ·   " + str(Journey.ITEMS[bonus]) if bonus != "" else ""))
 	else:
 		var id := game.build()
 		if id.is_empty():

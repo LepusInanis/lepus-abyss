@@ -30,6 +30,7 @@ func run() -> void:
 	farming()
 	fishing()
 	skills()
+	expansion()
 	print("%d phase checks, %d failures" % [checks, errors])
 	quit(1 if errors else 0)
 
@@ -160,3 +161,33 @@ func skills() -> void:
 	var loaded := roundtrip(g)
 	if loaded:
 		check(loaded.skills.encode() == g.skills.encode(), "persistent mastery")
+
+func expansion() -> void:
+	var g := Journey.new("Даль")
+	var world := g.island
+	var other := Journey.Island.new(world.key)
+	for x in range(3,-5,-1):
+		for z in range(3,-5,-1):
+			other.generate_chunk(Vector2i(x,z))
+	check(other.objects == world.objects, "v2 unordered chunks")
+	var found := {}
+	for id in world.objects:
+		var point: Vector2 = world.objects[id].at
+		found[world.biome(point)] = true
+		found[world.find_at(point)] = true
+	check(found.has_all(["Горы","Луг","Лес","Побережье","quartz","resin","shell"]), "regional yields")
+	for x in range(31,24,-1):
+		for z in range(-4,4):
+			if world.clear_at(Vector2(x,z),0.29):
+				g.position = Vector2(x,z)
+				if g.nearest() != "": break
+		if g.position.x > 24 and g.nearest() != "": break
+	var id := g.gather()
+	check(g.position.x > 24 and id != "", "explore beyond old limits")
+	var loaded := roundtrip(g)
+	if loaded:
+		check(loaded.position == g.position and loaded.island.version == 2 and not loaded.island.objects.has(id), "persist remote harvest")
+	var old := Slot.new("res://tests/fixtures/island-v1.json").read_game()
+	var upgraded := roundtrip(old)
+	if upgraded:
+		check(upgraded.island.version == 1 and upgraded.island.objects == old.island.objects, "legacy generator survives v2 save")

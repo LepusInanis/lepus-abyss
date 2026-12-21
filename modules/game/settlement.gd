@@ -162,7 +162,7 @@ func restore(data: Variant, island: Island, hero: Vector2) -> bool:
 		if not row is Array or row.size() != 6 or not row[0] is String or not PIECES.has(row[0]):
 			return false
 		for i in [1, 2, 3]:
-			if not row[i] is float or not is_finite(row[i]) or absf(row[i]) > 24:
+			if not row[i] is float or not is_finite(row[i]) or absf(row[i]) > 48:
 				return false
 		var p := Vector2(row[1], row[2])
 		var turn := int(row[3])

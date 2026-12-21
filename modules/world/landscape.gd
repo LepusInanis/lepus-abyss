@@ -17,6 +17,12 @@ func tint(p: Vector3) -> Color:
 	var pos := Vector2(p.x, p.z)
 	var moss := island.noise(pos / 3.4, 40)
 	var green := Color("569053").lerp(Color("aac75d"), moss)
+	if island.version == 2:
+		match island.biome(pos):
+			"Лес": green = green.lerp(Color("397658"),0.56)
+			"Горы": green = Color("888b9c").lerp(Color("d7e3e2"),smoothstep(2.5,5.5,p.y))
+			"Побережье": green = green.lerp(Color("efd48a"),0.52)
+		return Color("f5d692").lerp(green,smoothstep(0.16,0.51,p.y))
 	if p.y > 1.25:
 		green = green.lerp(Color("418567"), 0.45)
 	return Color("f5d692").lerp(green, smoothstep(0.16, 0.51, p.y))
@@ -31,7 +37,7 @@ func tile(land: Facets, water: Facets, a: Vector3, b: Vector3, c: Vector3, color
 
 func scatter(m: Facets, x: int, z: int) -> void:
 	var p := island.point(Vector2(x + island.sample(x, z, 10), z + island.sample(x, z, 11)))
-	if p.y < 0.25 or p.length() < 1.0:
+	if p.y < 0.25 or p.length() < 1.0 or (island.version == 2 and p.y > 2.4):
 		return
 	var t := island.sample(x, z, 12)
 	if t < 0.078 and p.length() > 2.8:

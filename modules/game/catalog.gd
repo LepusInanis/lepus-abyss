@@ -5,6 +5,7 @@ const ITEMS := {
 	"radish":"Редис", "wheat":"Пшеница", "berry":"Ягоды",
 	"perch":"Окунь", "mullet":"Кефаль", "trout":"Форель", "moonfish":"Лунник",
 	"supper":"Уха", "stew":"Похлёбка",
+	"quartz":"Кварц", "resin":"Смола", "shell":"Ракушка",
 	"bait":"Наживка"
 }
 const TOOLS := {"axe":"Топор", "pick":"Кирка", "spade":"Лопата", "hoe":"Мотыга", "rod":"Удочка"}
@@ -21,6 +22,9 @@ const RECIPES := {
 	"berry_bait":[{"berry":1},"hand","bait",6],
 	"stew":[{"radish":1,"wheat":1},"fire","stew",2],
 	"roe":[{"perch":1},"hand","bait",7],
+	"crystal_hook":[{"quartz":1},"bench","bait",12],
+	"glue":[{"resin":1,"wood":1},"hand","board",3],
+	"shell_bait":[{"shell":1},"hand","bait",5],
 	"board":[{"wood":2},"bench","board",2],
 	"fiber":[{"wood":1},"hand","fiber",3],
 	"bait":[{"fiber":1},"hand","bait",4]

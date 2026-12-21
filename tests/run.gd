@@ -17,9 +17,9 @@ func _initialize() -> void:
 
 func run() -> void:
 	check_legacy_world()
-	var island := Island.new("Берег")
+	var island := Island.new("Берег",1)
 	island.populate()
-	var other := Island.new("Берег")
+	var other := Island.new("Берег",1)
 	for x in [1, 0, -1, -2]:
 		for z in [1, 0, -1, -2]:
 			other.generate_chunk(Vector2i(x, z))

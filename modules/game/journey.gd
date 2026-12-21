@@ -25,8 +25,8 @@ var inventory: Dictionary = {"wood": 0, "stone": 0}
 var removed: Array[String] = []
 var camps: Array[Vector2] = []
 
-func _init(world_key: String) -> void:
-	island = Island.new(world_key)
+func _init(world_key: String, version: int = Island.VERSION) -> void:
+	island = Island.new(world_key, version)
 	island.populate()
 
 func walk(axis: Vector2, delta: float) -> void:
@@ -68,6 +68,9 @@ func gather() -> String:
 		if island.sample(removed.size(),0,152) < skills.effect(skill) * 0.5:
 			inventory[item] += 1
 		skills.award(skill, 4)
+		var loot := island.find_at(island.objects[id].at)
+		if loot != "":
+			inventory[loot] = inventory.get(loot,0) + 1
 		removed.append(id)
 		island.erase(id)
 	return id

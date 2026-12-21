@@ -1,7 +1,10 @@
 extends RefCounted
 
-# Generator v1. Samples depend only on global coordinates, seed and stream.
-const VERSION := 1
+# Retain generator 1 for existing islands. Samples depend only on global coordinates, seed and stream.
+const VERSION := 2
+var version: int
+var extent: int
+var regions: Dictionary[Vector2i, Dictionary] = {}
 const SIDE := 12
 const FIRST := -2
 const END := 2
@@ -13,7 +16,9 @@ var buckets: Dictionary[Vector2i, Dictionary] = {}
 var heights: Dictionary[Vector2i, float] = {}
 var objects: Dictionary[String, Dictionary] = {}
 
-func _init(world_key: String) -> void:
+func _init(world_key: String, generation: int = VERSION) -> void:
+	version = generation
+	extent = END if version == 1 else 4
 	key = world_key
 	salt = 17
 	for byte in key.to_utf8_buffer():
@@ -41,6 +46,10 @@ func vertex(cell: Vector2i) -> float:
 	var coast := 18.0 + noise(p / 6.0, 1) * 5.0 - d
 	var inlet := p.distance_to(Vector2(12, -5)) - 8.0 + (noise(p / 4.0, 2) - 0.5) * 2.5
 	var ridge := noise(p / 7.0, 3) * 1.9 + noise(p / 3.0, 4) * 0.5
+	if version == 2:
+		coast += 20.0
+		var highland := smoothstep(11, 26, d) * smoothstep(0.4,0.78,noise(p / 14,18))
+		ridge = ridge * (0.38 + highland) + 3.6 * highland
 	var h := minf(minf(coast, inlet) * 0.32, 0.46 + ridge * smoothstep(2, 14, d))
 	h = lerpf(0.54, h, smoothstep(2.5, 5.0, d))
 	heights[cell] = snappedf(h, 0.001)
@@ -75,11 +84,18 @@ func generate_chunk(chunk: Vector2i) -> void:
 				kind = "stone"
 			elif p.length() < 3.2 or ground(p) < 0.37 or sample(x, z, 8) > 0.59:
 				continue
+			if version == 2 and p.length() > 5.5:
+				match biome(p):
+					"Горы": kind = "stone"
+					"Лес": kind = "tree"
+					"Луг":
+						if sample(x,z,16) < 0.52:
+							continue
 			insert("%d,%d" % [x, z], kind, p, sample(x, z, 9))
 
 func populate() -> void:
-	for x in range(FIRST, END):
-		for z in range(FIRST, END):
+	for x in range(-extent, extent):
+		for z in range(-extent, extent):
 			generate_chunk(Vector2i(x, z))
 
 func clear_at(p: Vector2, radius: float) -> bool:
@@ -102,10 +118,16 @@ func insert(id: String, kind: String, p: Vector2, style: float) -> void:
 		buckets[cell] = {}
 	buckets[cell][id] = true
 	objects[id] = {"kind": kind, "at": p, "style": style}
+	var region := chunk_at(p)
+	if not regions.has(region):
+		regions[region] = {}
+	regions[region][id] = true
+
 
 func erase(id: String) -> bool:
 	if not objects.has(id):
 		return false
+	regions[chunk_at(objects[id].at)].erase(id)
 	buckets[bucket(objects[id].at)].erase(id)
 	return objects.erase(id)
 
@@ -119,3 +141,24 @@ func nearby(p: Vector2, radius: float) -> Array:
 			if buckets.has(cell):
 				ids.append_array(buckets[cell].keys())
 	return ids
+
+func chunk_at(p: Vector2) -> Vector2i:
+	return Vector2i((p / SIDE).floor())
+
+func biome(p: Vector2) -> String:
+	var h := ground(p)
+	if h < 0.5:
+		return "Побережье"
+	if h > 2.4:
+		return "Горы"
+	return "Лес" if noise(p / 9.0,21) > 0.55 else "Луг"
+
+func find_at(p: Vector2) -> String:
+	if version == 1 or p.length() < 5.5:
+		return ""
+	var roll := sample(floori(p.x),floori(p.y),77)
+	match biome(p):
+		"Горы": return "quartz" if roll < 0.16 else ""
+		"Лес": return "resin" if roll < 0.19 else ""
+		"Побережье": return "shell"
+		_: return "fiber" if roll < 0.13 else ""

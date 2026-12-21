@@ -105,7 +105,7 @@ func restore(data: Variant, world: Island, site: Site) -> bool:
 		if row[2] != "" and not CROPS.has(row[2]):
 			return false
 		for i in [0,1,3,4]:
-			if not row[i] is float or not is_finite(row[i]) or absf(row[i]) > 24:
+			if not row[i] is float or not is_finite(row[i]) or absf(row[i]) > 48:
 				return false
 		var v: Variant = row[5].get("vigor")
 		if not v is float or v != floorf(v) or v < 1 or v > 3:

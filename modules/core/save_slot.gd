@@ -19,7 +19,7 @@ func write(game: Journey) -> Error:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
-		"version": VERSION, "generator": Journey.Island.VERSION, "seed": game.island.key,
+		"version": VERSION, "generator": game.island.version, "seed": game.island.key,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
 		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals,
@@ -61,7 +61,7 @@ func number(v: Variant) -> bool:
 
 func coords(v: Variant) -> bool:
 	return v is Array and v.size() == 2 and number(v[0]) and number(v[1]) \
-		and absf(v[0]) <= 24 and absf(v[1]) <= 24
+		and absf(v[0]) <= 48 and absf(v[1]) <= 48
 
 func decode(source: String) -> Journey:
 	var file := FileAccess.open(source, FileAccess.READ)
@@ -75,7 +75,7 @@ func decode(source: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != VERSION) or d.generator != Journey.Island.VERSION:
+	if (d.version != 1 and d.version != VERSION) or (d.generator != 1 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -86,7 +86,7 @@ func decode(source: String) -> Journey:
 		return null
 	if not d.removed is Array or not d.camps is Array or d.camps.size() > 576:
 		return null
-	var game := Journey.new(d.seed)
+	var game := Journey.new(d.seed,int(d.generator))
 	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {})):
 		return null
 	for key: String in d.items:
