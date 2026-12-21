@@ -1,0 +1,62 @@
+Lepus: Abyss - ocean library test report (TASK-ART-005)
+Date: 2026-12-21. Machine: cloud Linux container, no GPU (software rendering: Mesa llvmpipe for
+OpenGL via xvfb, lavapipe for Vulkan). Numbers below are relative and NOT device FPS.
+
+1. Automated suite  tests/ol_test_runner.gd  (headless)
+   Godot 4.7.2-stable  OL TESTS: 4436 checks, 0 failures
+   Godot 4.8-stable    OL TESTS: 4436 checks, 0 failures
+   Godot 4.5.1-stable  OL TESTS: 4436 checks, 0 failures
+   Covers: registry and metadata, every asset x variant x LOD (non-empty, LODs non-increasing,
+   triangle budgets L0 <= 2000 / island <= 9000 / L2 <= 450, deterministic fingerprints, variants
+   differ, anchors ground / waterline / swim, known surfaces, UV2 animation weights), every asset
+   in all 6 seas, palettes, shared materials, 4 quality tiers and listeners, island height / atoll /
+   land points / mesh-follows-height, ocean grid and triangles per tier, CPU wave mirror (storm >
+   calm, unit normals), depth map round trip, wave damping in shallow water, atmosphere (fog,
+   storm, underwater, blend, glow per tier), particles, create() LODs / lights / particles,
+   scatter and school density, light shafts, light budget (2 on LOW, 4 on MEDIUM), floater on
+   the waves, demo scene (8 territories, zone switch, dive, close-up, weather, light budget).
+
+2. Build time (Godot 4.7.2, headless): all 79 assets x all variants x all LODs = 643 meshes in 901 ms.
+   Largest LOD0: island 6962 tris, reef_cluster 1574, sailing_ship 1238, coral_branch 1150.
+   Ocean mesh: 7688 triangles on LOW, 42632 on HIGH.
+
+3. Demo renders  tests/ol_demo_shot.gd, 1280x720, Compatibility (OpenGL 3, llvmpipe), Godot 4.7.2
+   HIGH:
+     zone_1_tropical draws=117 prims=116028 lights=8 ocean_tris=42632
+     zone_2_coral draws=142 prims=194731 lights=8 ocean_tris=42632
+     zone_3_temperate draws=90 prims=95518 lights=8 ocean_tris=42632
+     zone_4_tropical draws=121 prims=91403 lights=8 ocean_tris=42632
+     zone_5_temperate draws=70 prims=70506 lights=8 ocean_tris=42632
+     zone_6_temperate draws=88 prims=88680 lights=8 ocean_tris=42632
+     zone_7_volcanic draws=71 prims=100434 lights=8 ocean_tris=42632
+     zone_8_abyss draws=66 prims=77590 lights=8 ocean_tris=42632
+     zone_2_coral_p1d draws=57 prims=129181 lights=8 ocean_tris=42632
+     zone_4_tropical_p0d draws=54 prims=60072 lights=8 ocean_tris=42632
+     zone_4_tropical_p1d draws=59 prims=63770 lights=8 ocean_tris=42632
+     zone_1_tropical_p0 draws=74 prims=95697 lights=8 ocean_tris=42632
+     zone_3_temperate_p0 draws=80 prims=88534 lights=8 ocean_tris=42632
+     zone_8_abyss_p0d draws=36 prims=49336 lights=8 ocean_tris=42632
+   LOW:
+     zone_1_tropical draws=86 prims=37226 lights=2 ocean_tris=7688
+     zone_2_coral draws=102 prims=62218 lights=2 ocean_tris=7688
+     zone_3_temperate draws=60 prims=25586 lights=2 ocean_tris=7688
+     zone_4_tropical draws=74 prims=25170 lights=2 ocean_tris=7688
+     zone_5_temperate draws=45 prims=16850 lights=2 ocean_tris=7688
+     zone_6_temperate draws=69 prims=26940 lights=2 ocean_tris=7688
+     zone_7_volcanic draws=58 prims=27756 lights=2 ocean_tris=7688
+     zone_8_abyss draws=54 prims=21032 lights=2 ocean_tris=7688
+   Vulkan Mobile (lavapipe), HIGH, after the colour fix below:
+     zone_1_tropical draws=85 prims=116024 lights=8 ocean_tris=42632
+     zone_2_coral_p1d draws=56 prims=129181 lights=8 ocean_tris=42632
+   No shader compilation errors and no script errors in any run.
+
+4. Problems found by these checks and fixed
+   - Test-suite bug: ocean / atmosphere checks ran before the nodes were ready (moved to frame 3).
+   - flower_bush floated 0.13-0.22 m above the ground -> woody base added.
+   - broken_mast's sunken sail had no animation weights -> drifts in the current now.
+   - Vulkan Mobile / Forward+: ocean and underwater colours were converted to linear twice
+     (source_color uniforms passed through the vertex-colour conversion) -> grey water. Fixed;
+     Compatibility output unchanged (RMSE 3 %, wave animation only).
+
+5. Not measured
+   FPS, frame time and memory on a real Android phone or a Windows PC: no device was available.
