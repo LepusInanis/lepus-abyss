@@ -21,6 +21,17 @@ const WINDOW_W := 0.9
 const WINDOW_H := 0.85
 const WINDOW_SILL := 0.95
 
+# Wall height of the piece being generated (opts.height, default WALL_H). Every public generator
+# that depends on it sets it from its own opts first, so results stay deterministic.
+static var _wh := WALL_H
+static var _dh := DOOR_H
+
+
+static func _apply_height(opts: Dictionary) -> void:
+	_wh = clampf(float(opts.get("height", WALL_H)), 1.9, 4.0)
+	_dh = minf(DOOR_H, _wh - 0.2)
+
+
 
 static func _li(lod: int, values: Array) -> int:
 	return int(values[mini(lod, values.size() - 1)])
@@ -30,7 +41,7 @@ static func _li(lod: int, values: Array) -> int:
 static func opening_rect(kind: String) -> Rect2:
 	match kind:
 		"door":
-			return Rect2(-DOOR_W * 0.5, 0.0, DOOR_W, DOOR_H)
+			return Rect2(-DOOR_W * 0.5, 0.0, DOOR_W, _dh)
 		"window":
 			return Rect2(-WINDOW_W * 0.5, WINDOW_SILL, WINDOW_W, WINDOW_H)
 	return Rect2()
@@ -51,6 +62,7 @@ static func _spans(x0: float, x1: float, y0: float, y1: float, hole: Rect2) -> A
 # --------------------------------------------------------------------------- walls
 
 static func wall(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary, material: String, kind: String) -> void:
+	_apply_height(opts)
 	b.surface(&"prop")
 	var hole := opening_rect(kind)
 	if material == "stone":
@@ -64,7 +76,7 @@ static func wall(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, l
 		if bool(opts.get("with_door", true)):
 			var hinge := Transform3D(Basis.IDENTITY, Vector3(-DOOR_W * 0.5 + 0.02, 0.0, 0.0))
 			var leaf := b.part(&"door", hinge)
-			door(leaf, rng, pal, lod, {})
+			door(leaf, rng, pal, lod, {"height": _wh})
 
 
 static func _wood_wall(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, hole: Rect2) -> void:
@@ -73,25 +85,25 @@ static func _wood_wall(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPale
 	var post_r := 0.11
 	var c_post := pal.c(&"wood_dark")
 	if lod >= 1:
-		for sp in _spans(-half, half, 0.0, WALL_H, hole):
-			b.box(Vector3((sp.x + sp.y) * 0.5, WALL_H * 0.5, 0), Vector3(sp.y - sp.x, WALL_H, t), pal.c(&"wood"))
+		for sp in _spans(-half, half, 0.0, _wh, hole):
+			b.box(Vector3((sp.x + sp.y) * 0.5, _wh * 0.5, 0), Vector3(sp.y - sp.x, _wh, t), pal.c(&"wood"))
 		if hole.size != Vector2.ZERO:
 			if hole.position.y > 0.0:
 				b.box(Vector3(hole.get_center().x, hole.position.y * 0.5, 0), Vector3(hole.size.x, hole.position.y, t), pal.c(&"wood"))
-			b.box(Vector3(hole.get_center().x, (hole.end.y + WALL_H) * 0.5, 0), Vector3(hole.size.x, WALL_H - hole.end.y, t), pal.c(&"wood"))
-		b.box(Vector3(-half, WALL_H * 0.5, 0), Vector3(post_r * 2, WALL_H, post_r * 2), c_post)
+			b.box(Vector3(hole.get_center().x, (hole.end.y + _wh) * 0.5, 0), Vector3(hole.size.x, _wh - hole.end.y, t), pal.c(&"wood"))
+		b.box(Vector3(-half, _wh * 0.5, 0), Vector3(post_r * 2, _wh, post_r * 2), c_post)
 		return
 	# dark backing panel fills the gaps between planks
 	var back := pal.c(&"wood_dark").darkened(0.35)
-	for sp in _spans(-half, half, 0.0, WALL_H, hole):
-		b.box(Vector3((sp.x + sp.y) * 0.5, WALL_H * 0.5, 0), Vector3(sp.y - sp.x, WALL_H, t * 0.55), back)
+	for sp in _spans(-half, half, 0.0, _wh, hole):
+		b.box(Vector3((sp.x + sp.y) * 0.5, _wh * 0.5, 0), Vector3(sp.y - sp.x, _wh, t * 0.55), back)
 	if hole.size != Vector2.ZERO:
 		if hole.position.y > 0.0:
 			b.box(Vector3(0, hole.position.y * 0.5, 0), Vector3(hole.size.x, hole.position.y, t * 0.55), back)
-		b.box(Vector3(0, (hole.end.y + WALL_H) * 0.5, 0), Vector3(hole.size.x, WALL_H - hole.end.y, t * 0.55), back)
+		b.box(Vector3(0, (hole.end.y + _wh) * 0.5, 0), Vector3(hole.size.x, _wh - hole.end.y, t * 0.55), back)
 	# horizontal planks
 	var plank_h := 0.25
-	var rows := int(round(WALL_H / plank_h))
+	var rows := int(round(_wh / plank_h))
 	for r in rows:
 		var y0 := r * plank_h
 		var y1 := y0 + plank_h
@@ -109,9 +121,9 @@ static func _wood_wall(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPale
 				var col := pal.cj(&"wood", rng, 0.015, 0.05, 0.07)
 				b.rough_box(Vector3((a + bb) * 0.5, (y0 + y1) * 0.5, 0), Vector3(bb - a - 0.015, plank_h - 0.025, t), col, rng, 0.04)
 	# corner post (the neighbouring piece supplies the other one)
-	b.tube(PackedVector3Array([Vector3(-half, 0, 0), Vector3(-half, WALL_H, 0)]), PackedFloat32Array([post_r, post_r * 0.95]), PackedColorArray([c_post.darkened(0.1), c_post]), 6, false, true)
+	b.tube(PackedVector3Array([Vector3(-half, 0, 0), Vector3(-half, _wh, 0)]), PackedFloat32Array([post_r, post_r * 0.95]), PackedColorArray([c_post.darkened(0.1), c_post]), 6, false, true)
 	# top and bottom beams
-	b.rough_box(Vector3(0, WALL_H - 0.06, 0), Vector3(GRID, 0.14, t + 0.06), pal.c(&"wood_dark"), rng, 0.02)
+	b.rough_box(Vector3(0, _wh - 0.06, 0), Vector3(GRID, 0.14, t + 0.06), pal.c(&"wood_dark"), rng, 0.02)
 	b.rough_box(Vector3(0, 0.06, 0), Vector3(GRID, 0.12, t + 0.08), pal.c(&"wood_dark"), rng, 0.02)
 
 
@@ -120,23 +132,23 @@ static func _stone_wall(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPal
 	var half := GRID * 0.5
 	var mortar := pal.c(&"mortar")
 	if lod >= 1:
-		for sp in _spans(-half, half, 0.0, WALL_H, hole):
-			b.box(Vector3((sp.x + sp.y) * 0.5, WALL_H * 0.5, 0), Vector3(sp.y - sp.x, WALL_H, t), pal.c(&"stone_block"))
+		for sp in _spans(-half, half, 0.0, _wh, hole):
+			b.box(Vector3((sp.x + sp.y) * 0.5, _wh * 0.5, 0), Vector3(sp.y - sp.x, _wh, t), pal.c(&"stone_block"))
 		if hole.size != Vector2.ZERO:
 			if hole.position.y > 0.0:
 				b.box(Vector3(0, hole.position.y * 0.5, 0), Vector3(hole.size.x, hole.position.y, t), pal.c(&"stone_block"))
-			b.box(Vector3(0, (hole.end.y + WALL_H) * 0.5, 0), Vector3(hole.size.x, WALL_H - hole.end.y, t), pal.c(&"stone_block"))
+			b.box(Vector3(0, (hole.end.y + _wh) * 0.5, 0), Vector3(hole.size.x, _wh - hole.end.y, t), pal.c(&"stone_block"))
 		return
-	for sp in _spans(-half, half, 0.0, WALL_H, hole):
-		b.box(Vector3((sp.x + sp.y) * 0.5, WALL_H * 0.5, 0), Vector3(sp.y - sp.x, WALL_H, t * 0.8), mortar)
+	for sp in _spans(-half, half, 0.0, _wh, hole):
+		b.box(Vector3((sp.x + sp.y) * 0.5, _wh * 0.5, 0), Vector3(sp.y - sp.x, _wh, t * 0.8), mortar)
 	if hole.size != Vector2.ZERO:
 		if hole.position.y > 0.0:
 			b.box(Vector3(0, hole.position.y * 0.5, 0), Vector3(hole.size.x, hole.position.y, t * 0.8), mortar)
-		b.box(Vector3(0, (hole.end.y + WALL_H) * 0.5, 0), Vector3(hole.size.x, WALL_H - hole.end.y, t * 0.8), mortar)
+		b.box(Vector3(0, (hole.end.y + _wh) * 0.5, 0), Vector3(hole.size.x, _wh - hole.end.y, t * 0.8), mortar)
 	var y := 0.0
 	var row := 0
-	while y < WALL_H - 0.01:
-		var rh := minf(rng.randf_range(0.26, 0.34) * (1.25 if row == 0 else 1.0), WALL_H - y)
+	while y < _wh - 0.01:
+		var rh := minf(rng.randf_range(0.26, 0.34) * (1.25 if row == 0 else 1.0), _wh - y)
 		var x := -half + (0.0 if row % 2 == 0 else -rng.randf_range(0.15, 0.25))
 		while x < half - 0.01:
 			var bw := rng.randf_range(0.38, 0.62)
@@ -182,9 +194,9 @@ static func _door_frame(b: VLMeshBuilder, pal: VLPalette, lod: int, depth: float
 	var c := pal.c(&"wood_dark")
 	var fw := 0.1
 	var d := depth + 0.06
-	b.box(Vector3(-DOOR_W * 0.5 - fw * 0.5, DOOR_H * 0.5, 0), Vector3(fw, DOOR_H, d), c)
-	b.box(Vector3(DOOR_W * 0.5 + fw * 0.5, DOOR_H * 0.5, 0), Vector3(fw, DOOR_H, d), c)
-	b.box(Vector3(0, DOOR_H + fw * 0.5, 0), Vector3(DOOR_W + fw * 2.2, fw, d), c)
+	b.box(Vector3(-DOOR_W * 0.5 - fw * 0.5, _dh * 0.5, 0), Vector3(fw, _dh, d), c)
+	b.box(Vector3(DOOR_W * 0.5 + fw * 0.5, _dh * 0.5, 0), Vector3(fw, _dh, d), c)
+	b.box(Vector3(0, _dh + fw * 0.5, 0), Vector3(DOOR_W + fw * 2.2, fw, d), c)
 	b.box(Vector3(0, 0.015, 0), Vector3(DOOR_W, 0.03, d), c.darkened(0.15))
 
 
@@ -192,9 +204,10 @@ static func _door_frame(b: VLMeshBuilder, pal: VLPalette, lod: int, depth: float
 
 ## Door leaf, hinge at the origin, leaf extends towards +X. Closed = lies in the wall plane.
 static func door(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
+	_apply_height(opts)
 	b.surface(&"prop")
 	var w := DOOR_W - 0.04
-	var h := DOOR_H - 0.04
+	var h := _dh - 0.04
 	var t := 0.07
 	var y0 := 0.02
 	var planks := _li(lod, [5, 1])
@@ -346,6 +359,69 @@ static func _roof_plane(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPal
 		b.box(eave.lerp(ridge, 0.5) + normal * 0.01, Vector3(half * 2.0, 0.03, length), pal.c(&"wood_dark"), basis)
 
 
+## Pyramid (hip) roof covering one 2 x 2 m tile; eaves at y = 0 (place it on top of the walls),
+## apex at y = opts.rise (default 1.0). Overhang ROOF_OVERHANG on all sides.
+static func roof_hip(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary, material: String) -> void:
+	b.surface(&"prop")
+	var e := GRID * 0.5 + ROOF_OVERHANG
+	var rise := float(opts.get("rise", 1.0))
+	var apex := Vector3(0, rise, 0)
+	var base_col := pal.c(&"thatch") if material == "thatch" else pal.c(&"shingle")
+	for side in 4:
+		b.xform = Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
+		var eave := Vector3(0, 0, e)
+		var dir := (apex - eave).normalized()
+		var normal := Vector3(1, 0, 0).cross(dir).normalized()
+		if normal.y < 0.0:
+			normal = -normal
+		var basis := Basis(Vector3.RIGHT, normal, -dir)
+		if basis.determinant() < 0.0:
+			basis = Basis(Vector3.RIGHT, normal, dir)
+		var length := (apex - eave).length()
+		var thick := 0.2 if material == "thatch" else 0.07
+		# solid triangular slab (top + fascia), always present: it closes the gaps between rows
+		var lift := normal * thick
+		var c0 := base_col.darkened(0.12)
+		b.tri(Vector3(-e, 0, e) + lift, Vector3(e, 0, e) + lift, apex + lift, c0, c0, base_col)
+		b.quad(Vector3(-e, 0, e), Vector3(e, 0, e), Vector3(e, 0, e) + lift, Vector3(-e, 0, e) + lift, c0.darkened(0.2))
+		if lod >= 1:
+			continue
+		var rows := 4 if material == "thatch" else 6
+		for r in rows:
+			var t0 := float(r) / rows
+			var t1 := float(r + 1) / rows
+			var tm := (t0 + t1) * 0.5
+			var hw := e * (1.0 - tm) - 0.06
+			if hw < 0.08:
+				continue
+			var center := eave.lerp(apex, tm) + Vector3(0, 0, 0)
+			var row_len := length * (t1 - t0) * 1.3
+			if material == "thatch":
+				var col := pal.cj(&"thatch", rng, 0.01, 0.04, 0.05).darkened(0.05 * (rows - r - 1))
+				b.rough_box(center + normal * (thick + 0.03 + r * 0.01), Vector3(hw * 2.0, 0.08, row_len), col, rng, 0.04, basis, 0.2)
+			else:
+				var count := maxi(1, int(ceil(hw * 2.0 / 0.5)))
+				var sw := hw * 2.0 / count
+				var stagger := 0.5 if r % 2 == 1 else 0.0
+				for k in count:
+					var x := -hw + (k + 0.5) * sw + (stagger - 0.25) * sw * 0.3
+					var col := pal.cj(&"shingle", rng, 0.02, 0.05, 0.08)
+					var tilt := Basis(Vector3.RIGHT, -0.06)
+					b.rough_box(center + normal * (thick + 0.02 + r * 0.004) + Vector3(x, 0, 0), Vector3(sw - 0.03, 0.045, row_len), col, rng, 0.05, basis * tilt, 0.18)
+	b.xform = Transform3D.IDENTITY
+	# hip caps and finial
+	var cap := pal.c(&"thatch").darkened(0.25) if material == "thatch" else pal.c(&"wood_dark")
+	var cap_r := 0.09 if material == "thatch" else 0.06
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var corner := Vector3(sx * e, 0.12, sz * e)
+			b.tube(PackedVector3Array([corner, apex + Vector3(0, 0.12, 0)]), PackedFloat32Array([cap_r, cap_r * 0.9]), PackedColorArray([cap, cap]), _li(lod, [5, 3]), false, false)
+	var top := apex + Vector3(0, 0.1, 0)
+	b.cylinder(top, top + Vector3(0, 0.22, 0), 0.07, 0.04, _li(lod, [6, 4]), cap, cap.lightened(0.1))
+	if lod == 0 and rng.randf() < 0.4:
+		b.blob(top + Vector3(0, 0.27, 0), Vector3.ONE * 0.07, 1, VLPalette.LEPUS_VIOLET.darkened(0.2), VLPalette.LEPUS_VIOLET)
+
+
 ## Triangular gable wall closing a roof end. opts.span: 1 (ridge piece) or 2 (two slopes).
 static func gable(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
 	b.surface(&"prop")
@@ -429,9 +505,10 @@ static func fence_gate(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPale
 
 
 static func stairs(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
+	_apply_height(opts)
 	b.surface(&"prop")
 	var steps := 5
-	var rise := WALL_H * 0.5
+	var rise := _wh * 0.5
 	var sh := rise / steps
 	var run := GRID / steps
 	for i in steps:
@@ -451,22 +528,23 @@ static func stairs(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette,
 
 
 static func pillar(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary, material: String) -> void:
+	_apply_height(opts)
 	b.surface(&"prop")
 	if material == "wood":
 		var c := pal.c(&"wood_dark")
-		b.box(Vector3(0, WALL_H * 0.5, 0), Vector3(0.22, WALL_H, 0.22), c)
+		b.box(Vector3(0, _wh * 0.5, 0), Vector3(0.22, _wh, 0.22), c)
 		if lod == 0:
 			b.rough_box(Vector3(0, 0.08, 0), Vector3(0.32, 0.16, 0.32), c.darkened(0.1), rng, 0.04)
-			b.rough_box(Vector3(0, WALL_H - 0.08, 0), Vector3(0.32, 0.16, 0.32), c.darkened(0.1), rng, 0.04)
+			b.rough_box(Vector3(0, _wh - 0.08, 0), Vector3(0.32, 0.16, 0.32), c.darkened(0.1), rng, 0.04)
 	else:
 		var y := 0.0
 		var i := 0
-		while y < WALL_H - 0.01:
-			var h := minf(rng.randf_range(0.3, 0.45), WALL_H - y)
+		while y < _wh - 0.01:
+			var h := minf(rng.randf_range(0.3, 0.45), _wh - y)
 			var w := 0.42 if i % 2 == 0 else 0.38
 			if lod == 0:
 				b.rough_box(Vector3(0, y + h * 0.5, 0), Vector3(w, h - 0.02, w), pal.cj(&"stone_block", rng, 0.01, 0.03, 0.08), rng, 0.08)
 			y += h
 			i += 1
 		if lod >= 1:
-			b.box(Vector3(0, WALL_H * 0.5, 0), Vector3(0.4, WALL_H, 0.4), pal.c(&"stone_block"))
+			b.box(Vector3(0, _wh * 0.5, 0), Vector3(0.4, _wh, 0.4), pal.c(&"stone_block"))

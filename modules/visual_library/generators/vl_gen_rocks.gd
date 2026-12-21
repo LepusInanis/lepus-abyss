@@ -50,12 +50,13 @@ static func faceted_rock(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPa
 static func rock_boulder(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
 	var s := lerpf(0.6, 1.6, T._size(rng, opts))
 	b.surface(&"prop")
-	var size := Vector3(rng.randf_range(0.9, 1.2), rng.randf_range(0.6, 0.85), rng.randf_range(0.8, 1.1)) * s
-	faceted_rock(b, rng, pal, Vector3(0, size.y * 0.55, 0), size, _li(lod, [2, 1]), _li(lod, [7, 5]), pal.cj(&"rock_dark", rng, 0.01, 0.03, 0.04), pal.cj(&"rock_light", rng, 0.01, 0.03, 0.04))
+	var size := Vector3(rng.randf_range(0.9, 1.2), rng.randf_range(0.75, 1.0), rng.randf_range(0.8, 1.1)) * s
+	# flat underside (sink 0.25) ends 0.08 * size.y below ground: the rock sits embedded, never floats
+	faceted_rock(b, rng, pal, Vector3(0, size.y * 0.17, 0), size, _li(lod, [2, 1]), _li(lod, [7, 5]), pal.cj(&"rock_dark", rng, 0.01, 0.03, 0.04), pal.cj(&"rock_light", rng, 0.01, 0.03, 0.04))
 	if lod == 0 and rng.randf() < 0.5:
 		var a := rng.randf() * TAU
 		var sz := size * rng.randf_range(0.3, 0.45)
-		faceted_rock(b, rng, pal, Vector3(cos(a) * size.x * 0.95, sz.y * 0.4, sin(a) * size.z * 0.95), sz, 1, 4, pal.c(&"rock_dark"), pal.c(&"rock"))
+		faceted_rock(b, rng, pal, Vector3(cos(a) * size.x * 0.95, sz.y * 0.4, sin(a) * size.z * 0.95) + Vector3(0, sz.y * -0.23, 0), sz, 1, 4, pal.c(&"rock_dark"), pal.c(&"rock"))
 
 
 static func rock_small(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
@@ -67,7 +68,7 @@ static func rock_small(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPale
 		var f := 1.0 if i == 0 else rng.randf_range(0.4, 0.75)
 		var sz := Vector3(rng.randf_range(0.36, 0.46), rng.randf_range(0.22, 0.3), rng.randf_range(0.32, 0.42)) * f
 		# only the biggest pebble gets the finer sphere
-		faceted_rock(b, rng, pal, Vector3(cos(a) * r, sz.y * 0.4, sin(a) * r), sz, 1 if (i == 0 and lod == 0) else 0, 3, pal.cj(&"rock_dark", rng), pal.cj(&"rock_light", rng))
+		faceted_rock(b, rng, pal, Vector3(cos(a) * r, sz.y * 0.18, sin(a) * r), sz, 1 if (i == 0 and lod == 0) else 0, 3, pal.cj(&"rock_dark", rng), pal.cj(&"rock_light", rng))
 
 
 static func rock_slab(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lod: int, opts: Dictionary) -> void:
@@ -136,7 +137,7 @@ static func ore(b: VLMeshBuilder, rng: RandomNumberGenerator, pal: VLPalette, lo
 	elif kind == "coal":
 		dark = dark.darkened(0.3)
 	var size := Vector3(0.95, 0.75, 0.85) * s
-	var center := Vector3(0, size.y * 0.5, 0)
+	var center := Vector3(0, size.y * 0.2, 0)
 	faceted_rock(b, rng, pal, center, size, _li(lod, [2, 1]), 6, dark, light)
 	var count := _li(lod, [8, 5])
 	b.cover = 0.0

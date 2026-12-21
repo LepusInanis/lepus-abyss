@@ -97,6 +97,8 @@ static func _ensure_registry() -> void:
 	_reg(&"roof_shingle", "building", GenBuild.roof.bind("shingle", "slope"), 4, LOD_BUILD, 1.0, 1.2, {"type": "roof"}, "prop")
 	_reg(&"roof_shingle_ridge", "building", GenBuild.roof.bind("shingle", "ridge"), 4, LOD_BUILD, 1.0, 1.2, {"type": "roof"}, "prop")
 	_reg(&"roof_thatch_ridge", "building", GenBuild.roof.bind("thatch", "ridge"), 4, LOD_BUILD, 1.0, 1.2, {"type": "roof"}, "prop")
+	_reg(&"roof_hip_shingle", "building", GenBuild.roof_hip.bind("shingle"), 4, LOD_BUILD, 1.3, 1.4, {"type": "box", "size": Vector3(2.5, 1.0, 2.5)}, "prop")
+	_reg(&"roof_hip_thatch", "building", GenBuild.roof_hip.bind("thatch"), 4, LOD_BUILD, 1.3, 1.4, {"type": "box", "size": Vector3(2.5, 1.0, 2.5)}, "prop")
 	_reg(&"roof_gable_wood", "building", GenBuild.gable, 4, LOD_BUILD, 1.0, 1.0, {"type": "box", "size": Vector3(2.0, 1.0, 0.2)}, "prop")
 	_reg(&"door_wood", "building", GenBuild.door, 4, LOD_PROP, 0.6, 2.0, {"type": "box", "size": Vector3(1.0, 2.0, 0.1)}, "prop")
 	_reg(&"window_wood", "building", GenBuild.window, 4, LOD_PROP, 0.5, 0.9, {}, "prop")

@@ -9,10 +9,19 @@ extends SceneTree
 ##   * LOD monotonicity: triangles(lod n+1) <= triangles(lod n)
 ##   * triangle budget per category (LOD0)
 ##   * bounding box sanity (no NaN, height within 3x the declared height)
+##   * ground contact: every asset touches y = 0 (origin = ground contact point), see NOT_GROUNDED
 
 const BUDGET := {
 	"tree": 1800, "bush": 700, "plant": 700, "grass": 60, "flower": 200, "mushroom": 450,
 	"rock": 450, "ore": 800, "deadwood": 700, "decor": 300, "surface": 4000, "building": 1600, "prop": 1800,
+}
+
+# assets whose origin is deliberately not at their lowest point
+const NOT_GROUNDED := {
+	"lantern_hanging": "hangs below its hook at the origin",
+	"water_plane": "flat surface",
+	"lily_pad": "floats on the water surface at y = 0",
+	"terrain_patch": "heightfield around y = 0",
 }
 
 var failures: PackedStringArray = []
@@ -29,6 +38,7 @@ func _initialize() -> void:
 	_test_palettes()
 	_test_create_nodes()
 	_test_materials()
+	_test_provider()
 	var dt := Time.get_ticks_msec() - t0
 	print("----")
 	print("checks: %d, failures: %d, time: %d ms" % [checks, failures.size(), dt])
@@ -68,6 +78,10 @@ func _test_asset(id: StringName) -> void:
 					var aabb := mesh.get_aabb()
 					_check(not (is_nan(aabb.size.x) or is_nan(aabb.size.y) or is_nan(aabb.size.z)), "%s lod%d: NaN AABB" % [id, lod])
 					var h: float = info.height
+					if not NOT_GROUNDED.has(String(id)):
+						for vv in int(info.variants):
+							var low := VisualLibrary.build(id, vv, lod, biome).commit({}).get_aabb().position.y if vv > 0 else aabb.position.y
+							_check(low <= 0.02 and low >= -0.6, "%s v%d lod%d: not on the ground (lowest point y = %.2f)" % [id, vv, lod, low])
 					if h > 0.05:
 						_check(aabb.end.y <= h * 3.0 + 0.5, "%s lod%d: too tall (%.2f > 3x %.2f)" % [id, lod, aabb.end.y, h])
 		tris.append(worst)
@@ -135,3 +149,84 @@ func _test_materials() -> void:
 		var mat := VLMaterials.get_material(k) as ShaderMaterial
 		_check(mat != null and mat.shader != null, "material %s has no shader" % k)
 	_check(VLMaterials.noise_texture().get_width() == 256, "noise texture size")
+
+
+## Merged AABB of every finest-LOD mesh below `node`, in node space (works outside the tree).
+func _tree_aabb(node: Node, xf := Transform3D.IDENTITY, acc: Array = []) -> AABB:
+	for ch in node.get_children():
+		if ch is Node3D:
+			var cxf: Transform3D = xf * (ch as Node3D).transform
+			if ch is MeshInstance3D and (ch as MeshInstance3D).visibility_range_begin <= 0.0 and (ch as MeshInstance3D).mesh:
+				var a: AABB = cxf * (ch as MeshInstance3D).mesh.get_aabb()
+				if acc.is_empty():
+					acc.append(a)
+				else:
+					acc[0] = (acc[0] as AABB).merge(a)
+			_tree_aabb(ch, cxf, acc)
+	return acc[0] if not acc.is_empty() else AABB()
+
+
+func _has_type(node: Node, cls: String) -> bool:
+	for ch in node.get_children():
+		if ch.is_class(cls) or _has_type(ch, cls):
+			return true
+	return false
+
+
+## Game provider contract (VLFieldProvider): new parentless node, identity root, contract sizes,
+## ground contact, no collisions, no scripts on static kinds, null for unsupported kinds.
+func _test_provider() -> void:
+	var prov := VLFieldProvider.new()
+	_check(prov.create_visual("traveler", 0.0) == null, "provider: traveler must fall back (null)")
+	_check(prov.create_visual("no_such_kind", 0.5) == null, "provider: unknown kind must be null")
+	for kind in VLFieldProvider.KINDS:
+		for style in [0.0, 0.3, 0.62, 0.999, 1.0]:
+			var n := prov.create_visual(kind, style)
+			_check(n != null, "provider %s %.2f: null" % [kind, style])
+			if n == null:
+				continue
+			_check(n.get_parent() == null, "provider %s: has a parent" % kind)
+			_check(n.transform == Transform3D.IDENTITY, "provider %s: root transform must be identity" % kind)
+			_check(not _has_type(n, "CollisionObject3D"), "provider %s: must not create collisions" % kind)
+			var a := _tree_aabb(n)
+			_check(a.size.length() > 0.1, "provider %s %.2f: empty" % [kind, style])
+			var low := a.position.y
+			match kind:
+				"tree":
+					_check(absf(a.end.y - VLFieldProvider.TREE_HEIGHT) < 0.02, "provider tree %.2f: height %.2f" % [style, a.end.y])
+				"stone":
+					_check(absf(maxf(a.size.x, a.size.z) - VLFieldProvider.STONE_DIAMETER) < 0.02, "provider stone %.2f: width %.2f" % [style, maxf(a.size.x, a.size.z)])
+				"camp":
+					_check(maxf(a.size.x, a.size.z) <= VLFieldProvider.CAMP_DIAMETER + 0.02, "provider camp: width %.2f" % maxf(a.size.x, a.size.z))
+					_check(absf(a.get_center().x) < 0.1 and absf(a.get_center().z) < 0.1, "provider camp: not centred")
+				"wall", "door", "door_open", "window":
+					_check(absf(a.end.y - VLFieldProvider.WALL_HEIGHT) < 0.08, "provider %s: wall top %.2f" % [kind, a.end.y])
+				"roof":
+					low = a.position.y - VLFieldProvider.ROOF_EAVE_Y
+					_check(absf(low) < 0.05, "provider roof: eave at %.2f" % a.position.y)
+				"base", "floor":
+					_check(absf(a.end.y - float(VLFieldProvider.FLOOR_TOP[kind])) < 0.03, "provider %s: top %.2f" % [kind, a.end.y])
+					low = 0.0
+			if kind not in ["camp", "fire"]:
+				_check(not _has_type(n, "Light3D") and not _has_type(n, "GPUParticles3D") and not _has_type(n, "CPUParticles3D"), "provider %s: static kind with FX" % kind)
+			_check(low <= 0.03 and low >= -0.4, "provider %s %.2f: lowest point %.2f" % [kind, style, low])
+			n.free()
+	# determinism: same style -> same shared meshes
+	var m1 := _first_mesh(prov.create_visual("tree", 0.4))
+	var m2 := _first_mesh(prov.create_visual("tree", 0.4))
+	_check(m1 != null and m1 == m2, "provider: same style must reuse the same mesh")
+	var door := prov.create_visual("door_open", 0.0)
+	var closed := prov.create_visual("door", 0.0)
+	_check(door.get_child(0).get_node_or_null("door") != null, "provider: door_open has a door leaf")
+	_check(not (door.get_child(0).get_node("door") as Node3D).transform.is_equal_approx((closed.get_child(0).get_node("door") as Node3D).transform), "provider: door_open must differ from door")
+	door.free()
+	closed.free()
+
+
+func _first_mesh(n: Node) -> Mesh:
+	var out: Mesh = null
+	for ch in n.find_children("*", "MeshInstance3D", true, false):
+		out = (ch as MeshInstance3D).mesh
+		break
+	n.free()
+	return out
