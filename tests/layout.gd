@@ -31,7 +31,7 @@ func press(label: String) -> bool:
 func run() -> void:
 	app.slot = Main.SaveSlot.new("user://layout-test.json")
 	root.add_child(app)
-	app.start(Main.Journey.new("Проверка"))
+	app.start(Main.Journey.new("Проверка",2))
 	app.command("collect")
 	app.command("collect")
 	root.content_scale_size = Vector2i.ZERO
@@ -58,7 +58,10 @@ func run() -> void:
 		press("×")
 		await process_frame
 		check(app.screen == "play", "close panel")
-	press("Стройка")
+	for b: Button in app.ui.frame.find_children("*","Button",true,false):
+		if b.get_meta("action","")=="build":
+			tap(b.get_global_rect().get_center())
+			break
 	await process_frame
 	press("Пол")
 	await process_frame
@@ -73,9 +76,11 @@ func run() -> void:
 		press("Поставить")
 		await process_frame
 		check(app.game.site.parts.size() == 1,"touch commits floor")
+		app.command("cancel")
 	app.game.position = Vector2(3,-4)
 	app.game.inventory.wood = 1
 	app.game.craft("rod0")
+	app.command("hand/rod")
 	app.scene.update_view(0,false)
 	tap(app.ui.stock.get_global_rect().get_center())
 	press("Рыбалка")

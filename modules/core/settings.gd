@@ -5,6 +5,8 @@ const CAPS := [30, 45, 60, 90, 120]
 const PATH := "user://graphics.cfg"
 var sensitivity := 1
 var volume := 4
+var hud_size := 1
+var lefty := false
 var contrast := false
 var detailed := true
 var weather := 0
@@ -18,6 +20,9 @@ func read(path: String = PATH) -> void:
 		sensitivity = clampi(gain,0,2) if gain is int else 1
 		var audio: Variant = file.get_value("audio","volume",4)
 		volume = clampi(audio,0,4) if audio is int else 4
+		var scale: Variant = file.get_value("ui","size",1)
+		hud_size = clampi(scale,0,2) if scale is int else 1
+		lefty = file.get_value("ui","left",false)==true
 		contrast = file.get_value("ui","contrast",false)==true
 		var library: Variant = file.get_value("video", "library", true)
 		detailed = library if library is bool else true
@@ -48,6 +53,8 @@ func write(path: String = PATH) -> Error:
 	var file := ConfigFile.new()
 	file.set_value("input","stick",sensitivity)
 	file.set_value("audio","volume",volume)
+	file.set_value("ui","size",hud_size)
+	file.set_value("ui","left",lefty)
 	file.set_value("ui","contrast",contrast)
 	file.set_value("video","library",detailed)
 	file.set_value("video","weather",weather)

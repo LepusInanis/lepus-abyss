@@ -58,6 +58,18 @@ func water(i: int) -> bool:
 func stage(plot: Dictionary) -> int:
 	return 0 if plot.crop == "" else 1 + int(plot.growth * 3)
 
+func speed(plot: Dictionary, sunlight: float) -> float:
+	var crop: Array = CROPS[plot.crop]
+	var light := 1.0 - absf(sunlight - crop[2]) * 0.63
+	return light * (1 + 0.12 * plot.traits.vigor) * minf(1.0, plot.water * 4) / crop[0]
+
+func detail(plot: Dictionary, clock: float, skill: float) -> String:
+	var rate := speed(plot,smoothstep(-0.1,0.6,sin((clock-0.25)*TAU)))*(1+skill*0.4)
+	var eta := "Полейте" if rate<=0 else "≈ %d с"%ceili((1-plot.growth)/rate)
+	if plot.growth>=1:
+		eta = "Созрело"
+	return "%s · %d/4 · влага %d%% · %s · урожай ×%d"%[preload("res://modules/game/catalog.gd").ITEMS[plot.crop],stage(plot),plot.water*100,eta,2+int(plot.traits.vigor>=3)]
+
 func advance(delta: float, clock: float, world: Island) -> void:
 	var sunlight := smoothstep(-0.1,0.6,sin((clock-0.25) * TAU))
 	for plot in plots:
@@ -67,9 +79,7 @@ func advance(delta: float, clock: float, world: Island) -> void:
 		var moist := world.ground(plot.at) < 0.4
 		var old := stage(plot)
 		var wet: bool = plot.water > 0.2
-		var light := 1.0 - absf(sunlight - crop[2]) * 0.63
-		var rate: float = light * (1 + 0.12 * plot.traits.vigor) * minf(1.0, plot.water * 4)
-		plot.growth = minf(1, plot.growth + delta * rate / crop[0])
+		plot.growth = minf(1,plot.growth+delta*speed(plot,sunlight))
 		plot.water = maxf(0, plot.water - delta * crop[1] * (0.5 if moist else 1.0) * (0.6 + sunlight * 0.4))
 		if stage(plot) != old or wet != (plot.water > 0.2):
 			revision += 1

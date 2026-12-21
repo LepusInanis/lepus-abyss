@@ -82,6 +82,7 @@ func show_world(state: Journey) -> void:
 func show_home(note: String = "") -> void:
 	screen = "home"
 	game = null
+	ui.in_world = false
 	show_world(Journey.new("Лагуна",3,true))
 	scene.target.hide()
 	scene.camera.position += Vector3(-2.5, 0, 2.5)
@@ -103,7 +104,8 @@ func resume() -> void:
 	scene.camera.look_at(scene.camera.position-Expedition.CAMERA)
 	screen = "play"
 	Engine.max_fps = settings.cap
-	ui.play()
+	ui.in_world = true
+	ui.play(settings)
 	ui.guide_hud(game)
 	refresh_hud()
 	scene.update_view(0, false)
@@ -226,7 +228,33 @@ func command(action: String) -> void:
 	if action.begins_with("break/") and screen in ["play","break"]:
 		break_action(action.get_slice("/",1))
 		return
-	if action.begins_with("look/") and screen in ["play","look"]:
+	if screen=="play":
+		if action.begins_with("hand/"):
+			var id := action.get_slice("/",1)
+			if game.equip(id):
+				scene.traveler.stop()
+				learn("hand_"+id)
+				if id in Journey.Data.Arsenal.WEAPONS and id!="fists":
+					learn("equip")
+				toast(persist(game.hand_name()))
+			else:
+				toast("Почините инструмент" if id in Journey.Data.TOOLS and game.workshop.grade(id)<0 else "Завершите действие")
+			refresh_hud()
+			return
+		if action=="more":
+			ui.offset += 5
+			refresh_hud()
+			return
+		if action=="seed":
+			var crops := game.garden.CROPS.keys()
+			ui.seed_id = crops[(crops.find(ui.seed_id)+1)%crops.size()]
+			learn("seed")
+			refresh_hud()
+			return
+	if action.begins_with("look/") and game and screen in ["settings","look"]:
+		if graphics_dirty:
+			ui.options(settings,"Сначала примените изменения графики")
+			return
 		customize(action.get_slice("/",1))
 		return
 	if action.begins_with("world/") and not game:
@@ -289,10 +317,14 @@ func command(action: String) -> void:
 		"licenses":
 			screen = action
 			ui.licenses()
-		"quality", "fps", "models", "weather", "stick", "volume", "contrast":
+		"hud_size","layout","quality", "fps", "models", "weather", "stick", "volume", "contrast":
 			if action in ["quality","models","weather"]:
 				graphics_dirty = true
-			if action=="stick":
+			if action=="hud_size":
+				settings.hud_size = (settings.hud_size+1)%3
+			elif action=="layout":
+				settings.lefty = not settings.lefty
+			elif action=="stick":
 				settings.sensitivity = (settings.sensitivity+1)%3
 			elif action=="contrast":
 				settings.contrast = not settings.contrast
@@ -332,7 +364,7 @@ func command(action: String) -> void:
 			if screen == "pack":
 				resume()
 			if screen == "play":
-				interact(action)
+				use_active()
 
 		_:
 			if screen == "pack":
@@ -591,6 +623,30 @@ func file_chosen(ok: bool, paths: PackedStringArray, _filter: int, data: String)
 			note = "Запись не подтверждена. Выберите новое имя и доступную папку."
 	ui.catalogue(worlds,selection,note)
 
+func use_active() -> void:
+	if game.hand=="rod":
+		book("fish")
+		return
+	if game.hand in ["hoe","spade"] or (game.hand=="fists" and game.garden.index(game.position)>=0):
+		var op := game.plot_action()
+		if game.hand=="spade" and op=="till":
+			op = "dig"
+		var grade := game.workshop.grade(game.hand)
+		var problem := game.farm(op,ui.seed_id)
+		if problem:
+			toast(problem)
+			return
+		var clip: StringName = {"sow":&"plant","till":&"hoe","water":&"water","dig":&"dig"}.get(op,&"interact")
+		scene.traveler.act(clip,maxi(0,grade))
+		learn(op)
+		refresh_hud()
+		var result: String = {"till":"Грядка готова","sow":"Семена посажены","water":"Полито","harvest":"Урожай собран","dig":"Земля выровнена"}[op]
+		toast(persist(game.warning if game.warning and op in ["till","dig"] else result))
+	elif game.hand in Journey.Data.TOOLS or game.hand=="fists":
+		interact("collect")
+	else:
+		fight("strike")
+
 func interact(action: String) -> void:
 	if action == "collect":
 		var wood: int = game.inventory.wood
@@ -658,6 +714,14 @@ func _input(event: InputEvent) -> void:
 		controls.reset()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if screen=="play" and event is InputEventKey and event.pressed and not event.echo:
+		var index: int = event.physical_keycode-KEY_1
+		if index>=0 and index<ui.slots.size():
+			command("hand/"+ui.slots[index])
+			return
+		if event.physical_keycode in [KEY_TAB,KEY_G]:
+			command("more" if event.physical_keycode==KEY_TAB else "seed")
+			return
 	if screen=="play" and game.encounter.mode:
 		if event.is_action_pressed("block"):
 			fight("block")

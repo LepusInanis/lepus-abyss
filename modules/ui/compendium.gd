@@ -15,10 +15,11 @@ func help_key(where: String, kind: String) -> String:
 	match where:
 		"break","rest": return "survival"
 		"fish": return "cast"
+		"fire": return "build/fire"
 		"place": return "build/"+kind
 		"pack":
 			match page:
-				"build": return "build/"+selected
+				"build": return "tool/hoe" if selected=="hoe" else "build/"+selected
 				"craft": return "recipe/"+selected
 				"farm": return "plant/"+selected
 				"fish": return "cast" if selected=="cast" else "fish/"+selected

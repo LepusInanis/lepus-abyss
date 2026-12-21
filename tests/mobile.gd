@@ -98,7 +98,7 @@ func run() -> void:
 	app.back()
 	check(app.screen=="place","preview survived")
 	app.back()
-	app.back()
+	check(app.screen=="play","cancel exits continuous mode")
 	app.command("break/open")
 	app.command("help")
 	check(ui.current=="survival","rest help")

@@ -250,6 +250,15 @@ func craft(key: String) -> String:
 		skills.award("craft", 3)
 	return reason
 
+func plot_action() -> String:
+	var i := garden.index(position)
+	if i<0:
+		return "till"
+	var plot := garden.plots[i]
+	if not plot.crop:
+		return "dig" if hand=="spade" else "sow"
+	return "harvest" if plot.growth>=1 else "water"
+
 func farm(action: String, crop: String) -> String:
 	var p := position.round()
 	var i := garden.index(p)
