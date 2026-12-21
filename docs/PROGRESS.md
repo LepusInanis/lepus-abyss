@@ -157,3 +157,7 @@ Claude сохранены без правок. На момент возобно�
 - 010G. Arsenal, Encounter, Traveler, Arms, Inventory, Controls. Оружие, смена экипировки и окно контратаки. 55 encounters, 13 characters, 15 survival. Временные модели и клипы, контракт в ARCHITECTURE.md.
 - 010D/F. UI/handbook, emblem, compendium, game/encyclopedia. Проверены mobile 55, layout 41, play 31, quality 22, снимки 1152×648 на Mesa. Статьи и связи создаются из игровых данных.
 - Версия 0.4.1, code 5, формат 4. Добавлены настройки звука, контраста и чувствительности, уточнены шаги. На Linux прошли balance 65, run 30, play 31, mobile 55, quality 22, encounters 55, visuals 46, survival 15. Локальный APK прошёл проверку подписи v2/v3 и zipalign.
+
+### Итог программной проверки 0.4.1
+
+Код 45bc640 и доставка 0672e5d. В 14 целевых наборах Linux 541 проверка прошла без ошибок. На извлечённых игровых данных APK проверен перенос копии v3 в v4 с повторным открытием мира. В GitHub Actions из исходников получен тот же APK, проверенный после скачивания отдельным runner. Снимки меню и игры на Mesa лежат в docs/screenshots/*041.png. См. TESTING.md для ограничений и приёмки на Android.
