@@ -1,0 +1,144 @@
+name: Android APK from branch
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Source branch in this repository
+        type: string
+        required: true
+        default: codex/living-world-0.4.0
+  push:
+    branches: [codex/android-artifacts]
+    paths: [.github/android/branch.txt]
+
+permissions:
+  contents: read
+concurrency:
+  group: android-branch-delivery
+  cancel-in-progress: true
+
+jobs:
+  export:
+    if: github.ref == 'refs/heads/codex/android-artifacts'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      update: ${{ steps.version.outputs.update }}
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          SOURCE_BRANCH: ${{ inputs.branch }}
+        run: bash .github/android/select.sh
+      - id: source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: refs/heads/${{ steps.select.outputs.branch }}
+          path: game
+          persist-credentials: false
+      - name: Record source and decide signing path
+        id: version
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          echo "Game commit: $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          code=$(sed -n 's/^version\/code=\([0-9]*\)$/\1/p' game/export_presets.cfg | head -1)
+          [[ "$code" =~ ^[1-9][0-9]{0,8}$ && "$code" -ge 4 ]]
+          if [[ "$code" == 4 ]]; then
+            echo 'update=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'update=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Export in a job without any signing secrets
+        working-directory: game
+        run: bash ../.github/android/export.sh
+      - if: steps.version.outputs.update == 'false'
+        name: Reproduce verified v0.4.0
+        run: |
+          python3 .github/android/restore.py game/build/lepus-debug.apk
+          bash .github/android/verify.sh lepus-0.4.0.apk "$RUNNER_TEMP/sdk/build-tools/36.0.0"
+      - if: steps.version.outputs.update == 'false'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        id: original
+        with:
+          name: lepus-0.4.0-android
+          path: |
+            lepus-0.4.0.apk
+            SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - if: steps.version.outputs.update == 'false'
+        run: echo '[Download APK (ZIP)](${{ steps.original.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.version.outputs.update == 'true'
+        run: mv game/build/lepus-debug.apk game.bin
+      - if: steps.version.outputs.update == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: intermediate-do-not-install
+          path: game.bin
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  update:
+    needs: export
+    if: needs.export.outputs.update == 'true' && github.ref == 'refs/heads/codex/android-artifacts'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment:
+      name: android-updates
+      url: https://github.com/${{ github.repository }}/commit/${{ needs.export.outputs.commit }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/android
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: intermediate-do-not-install
+          path: incoming
+      - name: Verify package before opening the protected keystore
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt" dump badging incoming/game.bin > "$RUNNER_TEMP/badging"
+          grep -E "^package: name='org.lepusinanis.abyss' versionCode='([5-9]|[1-9][0-9]+)' " "$RUNNER_TEMP/badging"
+          if grep -q 'android.permission.INTERNET' "$RUNNER_TEMP/badging"; then exit 1; fi
+          "$tools/zipalign" -c -P 16 4 incoming/game.bin
+      - name: Sign only the reviewed package
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: bash .github/android/sign.sh
+      - name: Require the original test certificate
+        run: bash .github/android/verify.sh lepus-update.apk "$ANDROID_HOME/build-tools/36.0.0"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        id: signed
+        with:
+          name: lepus-update-android
+          path: |
+            lepus-update.apk
+            SHA256SUMS
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+      - run: echo '[Download update (ZIP)](${{ steps.signed.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
+
+  check-download:
+    needs: export
+    if: needs.export.outputs.update == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: lepus-0.4.0-android
+      - name: Verify the downloaded artifact on a second runner
+        run: |
+          echo 'b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552  lepus-0.4.0.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs lepus-0.4.0.apk > "$RUNNER_TEMP/certs"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 569b3c7f7749f5367d4bb557c1943280054cb7cf87d9c7445c37572ac5d5a410' "$RUNNER_TEMP/certs"
