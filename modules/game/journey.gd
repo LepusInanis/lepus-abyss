@@ -46,6 +46,35 @@ func _init(world_key: String, version: int = Island.VERSION, clearing: bool=fals
 	position = island.start_point
 	ecology = Ecology.new(island)
 
+func respawn() -> bool:
+	if vitals.health>0:
+		return false
+	# Search a bounded spiral around spawn, including worlds built over the start.
+	for n in 8192:
+		var point := island.start_point+Vector2.RIGHT.rotated(n*2.399963)*sqrt(n)*0.46
+		if not island.clear_at(point,RADIUS) or site.blocked(point,RADIUS):
+			continue
+		var safe := true
+		for a in ecology.animals:
+			if a.absent<=0 and a.kind in ["wolf","boar"] and point.distance_to(a.pos)<6:
+				safe = false
+				break
+		if not safe:
+			continue
+		position = point
+		var rules := encounter.mode
+		var wear := encounter.durability
+		var needs := vitals.mode
+		encounter = Encounter.new()
+		encounter.mode = rules
+		encounter.durability = wear
+		encounter.grace = 12
+		vitals = Vitals.new()
+		vitals.mode = needs
+		equip(hand)
+		return true
+	return false
+
 func walk(axis: Vector2, delta: float) -> void:
 	# Camera right (+X, -Z) and down (+X, +Z). Bounded steps prevent tunneling.
 	if axis.is_zero_approx():

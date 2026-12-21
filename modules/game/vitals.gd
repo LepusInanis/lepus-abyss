@@ -19,7 +19,7 @@ func climate(clock: float, altitude: float, sky: int, fire: bool, sheltered: boo
 		temperature = maxf(temperature,20)
 
 func advance(delta: float, moving: bool) -> void:
-	if mode == 0:
+	if mode == 0 or health<=0:
 		return
 	var scale := 1.0 if mode == 1 else 1.8
 	var cold := clampf((8-temperature)/16,0,1)
@@ -34,7 +34,7 @@ func advance(delta: float, moving: bool) -> void:
 	else:
 		stamina = minf(100,stamina+delta*(2.0 if drained else 8.0))
 	if food==0 or water==0 or fatigue==100:
-		health = minf(health,maxf(25,health-delta*0.45))
+		health = maxf(0,health-delta*0.45)
 	elif not moving and not drained:
 		health = minf(100,health+delta*0.22)
 
@@ -55,7 +55,7 @@ func recover(sleeping: bool) -> void:
 
 func encode() -> Array:
 	# Hundredths suffice for the UI, and survive JSON exchange exactly.
-	return [mode,roundi(health*100),roundi(stamina*100),roundi(food*100),roundi(water*100),roundi(fatigue*100)]
+	return [mode,maxi(1,roundi(health*100)) if health>0 else 0,roundi(stamina*100),roundi(food*100),roundi(water*100),roundi(fatigue*100)]
 
 func restore(row: Variant) -> bool:
 	if not row is Array or row.size()!=6:
@@ -70,4 +70,4 @@ func restore(row: Variant) -> bool:
 	food = row[3]/100.0
 	water = row[4]/100.0
 	fatigue = row[5]/100.0
-	return health>0
+	return true

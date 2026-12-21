@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 5
+const VERSION := 6
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -18,7 +18,7 @@ static func serialize(game: Journey) -> String:
 		locations.append([p.x, p.y])
 	var record := {
 		"version": VERSION, "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
-		"weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
+		"durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
@@ -94,7 +94,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -147,6 +147,16 @@ func decode_text(data: String) -> Journey:
 		if not number(count) or count < 0 or count > 100000 or floorf(count) != count:
 			return null
 		game.inventory[key] = int(count)
+	if d.version>=6:
+		if not d.get("durability") is Dictionary:
+			return null
+		for key: String in d.durability:
+			var life: Variant = d.durability[key]
+			if not Journey.Data.Arsenal.LIFE.has(key) or game.inventory.get(key,0)<1:
+				return null
+			if not number(life) or life!=floorf(life) or life<1 or life>Journey.Data.Arsenal.LIFE[key]:
+				return null
+			game.encounter.durability[key] = int(life)
 	for key: String in ["casts","meals"]:
 		var n: Variant = d.get(key,0)
 		if not number(n) or n < 0 or n > 2147483647 or n != floorf(n):

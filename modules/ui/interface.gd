@@ -22,6 +22,7 @@ var guard: Button
 var attack: Button
 var dodge: Button
 var danger: Label
+var enemy: Label
 var phase: Glyph
 var nearest_action := "pack"
 var nearby: Button
@@ -210,6 +211,12 @@ func change_rule(key: String) -> void:
 	rule_buttons.aggression.disabled = not hunting
 	rule_buttons.aggression.text = ["Мирные звери","Звери защищаются","Охраняют территорию"][hunting]
 
+func death_screen(note: String) -> void:
+	var panel := dialog("Вы погибли",330)
+	text(panel,note,Rect2(12,94,440,52),22)
+	text(panel,"Возврат к безопасному месту без потери вещей",Rect2(12,148,440,48),17,GOLD)
+	button(panel,"Возродиться","respawn",Rect2(32,224,400,72),true)
+
 func paused(note: String = "") -> void:
 	var panel := dialog("Пауза", 586)
 	button(panel, "Вернуться", "resume", Rect2(32, 86, 400, 60), true)
@@ -325,6 +332,8 @@ func play(settings: Settings=Settings.new()) -> void:
 	use = button(pad,"Поднять","collect",Rect2(0,168,234,78),true)
 	for child: Button in pad.get_children():
 		child.focus_mode = FOCUS_NONE
+	enemy = text(frame,"",Rect2(-182,96,364,49),19,CREAM,Vector2(0.5,0))
+	enemy.add_theme_stylebox_override("normal",style(GLASS,17))
 	danger = text(frame,"Угроза · блок или уклон",Rect2(-177,96,354,49),20,CREAM,Vector2(0.5,0))
 	danger.add_theme_stylebox_override("normal",style(Color("932f2a"),20))
 	stick = Glyph.new("stick")
@@ -366,6 +375,18 @@ func refresh(game: Journey) -> void:
 	attack.disabled = fight.recovery>0 or fight.evade>0 or fight.guard>0
 	dodge.disabled = fight.cooldown>0
 	danger.visible = fight.warning>=0
+	enemy.hide()
+	if fighting and game.hand not in Journey.Data.TOOLS:
+		var selected_id := fight.target
+		if selected_id<0:
+			selected_id = fight.select(game.ecology,game.site,game.position,game.direction,Journey.Data.Arsenal.WEAPONS[fight.weapon].reach)
+		if fight.warning>=0:
+			selected_id = fight.warning
+		if selected_id>=0:
+			var animal := game.ecology.animals[selected_id]
+			enemy.text = "%s · Ур. %d · ♥ %d/3"%[preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health]
+			enemy.visible = not danger.visible
+			danger.text = enemy.text+" · Блок!"
 	condition.text = "Здоровье %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))

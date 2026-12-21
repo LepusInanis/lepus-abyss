@@ -93,6 +93,9 @@ func show_home(note: String = "") -> void:
 func start(state: Journey) -> void:
 	game = state
 	show_world(game)
+	if game.vitals.health<=0:
+		death()
+		return
 	auto_time = 0
 	resume()
 
@@ -132,7 +135,18 @@ func pause_game(note: String = "") -> void:
 	ui.paused(note if note else "Seed    " + game.island.key.left(26))
 	Engine.max_fps = 20
 
+func death() -> void:
+	controls.reset()
+	game.encounter.cancel()
+	scene.traveler.stop()
+	screen = "death"
+	Engine.max_fps = 20
+	var note := "Снаряжение и вещи сохранены" if slot.write(game)==OK else "Ошибка записи мира"
+	ui.death_screen(note)
+
 func back() -> void:
+	if screen=="death":
+		return
 	if selecting_file:
 		return
 	match screen:
@@ -273,6 +287,14 @@ func permitted(action: String) -> bool:
 	return {"guard":"block","dodge":"evade","strike":"strike","seed":"seed","sow":"seed"}.get(g.step,"")==op
 
 func command(action: String) -> void:
+	if screen=="death":
+		if action=="respawn":
+			if game.respawn():
+				start(game)
+				toast(persist("Возрождение · 12 с защиты"))
+			else:
+				ui.death_screen("Нет безопасной точки")
+		return
 	if not permitted(action):
 		if screen=="play" and not game.guide.explaining:
 			toast("Следуйте подсказке или коснитесь её для паузы")
@@ -489,6 +511,7 @@ func report_chosen(ok: bool, paths: PackedStringArray, _filter: int, data: Strin
 func fight(action: String) -> void:
 	var combat := game.encounter
 	if combat.mode==0:
+		toast("В этом мире охота отключена")
 		return
 	if game.hand in Journey.Data.TOOLS and action!="evade":
 		toast("Уберите инструмент или возьмите оружие")
@@ -506,11 +529,12 @@ func fight(action: String) -> void:
 		else:
 			toast("Передышка перед уклонением")
 	else:
-		var reason := combat.strike(game.ecology,game.site,game.position,game.vitals)
+		var reason := combat.strike(game.ecology,game.site,game.position,game.vitals,game.direction)
 		if reason:
 			toast(reason)
 			return
 		var aim := game.ecology.animals[combat.target].pos-game.position
+		game.direction = aim.normalized() if aim else game.direction
 		scene.traveler.attack(combat.weapon,aim,combat.delay)
 	refresh_hud()
 
@@ -817,7 +841,7 @@ func _notification(what: int) -> void:
 			if screen == "fish":
 				finish_fishing("Леска смотана")
 			var error := slot.write(game)
-			if screen!="applying" and (screen == "play" or error != OK):
+			if screen not in ["applying","death"] and (screen == "play" or error != OK):
 				pause_game("" if error == OK else "Ошибка сохранения")
 
 func _input(event: InputEvent) -> void:
@@ -891,6 +915,9 @@ func _physics_process(delta: float) -> void:
 		guide_dirty = false
 		if slot.write(game)!=OK:
 			push_warning("Could not persist tutorial step")
+	if game and screen=="play" and game.vitals.health<=0 and not game.guide.active:
+		death()
+		return
 	if game and game.guide.explaining:
 		prompt()
 		return
@@ -903,6 +930,9 @@ func _physics_process(delta: float) -> void:
 	if screen == "rest":
 		rest_left -= delta
 		game.advance_time(delta*(12 if sleeping else 2),false)
+		if game.vitals.health<=0:
+			death()
+			return
 		scene.update_view(delta,false)
 		if rest_left <= 0:
 			learn("rest")
@@ -957,6 +987,13 @@ func _physics_process(delta: float) -> void:
 		combat.grace = 1
 		combat.warning = -1
 	var result := combat.advance(delta,game.ecology,game.site,game.position,game.vitals,game.inventory)
+	if combat.broken:
+		if not game.inventory[combat.broken]:
+			game.hand = "fists"
+		result += " · Сломано · "+Journey.ITEMS[combat.broken]
+	if game.vitals.health<=0:
+		death()
+		return
 	if result:
 		if combat.landed:
 			learn("strike")

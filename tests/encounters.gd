@@ -59,7 +59,11 @@ func run() -> void:
 	check(v.health==88,"receive damage")
 	check(c.strike(e,g.site,g.position,v)=="","second strike")
 	c.advance(0.3,e,g.site,g.position,v,g.inventory)
-	check(boar.health==1 and not g.inventory.has("meat"),"spam cannot finish a boar")
+	check(boar.absent>0 and c.remaining("sword")==58,"armed finisher without forced counter")
+	boar.absent = 0
+	boar.health = 1
+	boar.alarm = 5
+	g.inventory.erase("meat")
 	c.advance(2.1,e,g.site,g.position,v,g.inventory)
 	c.advance(0.51,e,g.site,g.position,v,g.inventory)
 	app.refresh_hud()
@@ -104,6 +108,29 @@ func run() -> void:
 		check(c.target==boar.id and c.recovery>0 and v.stamina<100,"action "+key)
 		c.advance(1.8,e,g.site,g.position,v,g.inventory)
 		check(boar.health>=1 and (key!="fists" or boar.health==3),"no free kill "+key)
+	c.cancel()
+	c.recovery = 0
+	c.grace = 0
+	boar.pos = Vector2.RIGHT
+	boar.absent = 0
+	boar.health = 3
+	check(c.strike(e,g.site,g.position,v,Vector2.LEFT)!="" and c.target<0,"facing")
+	var before := c.remaining("shield")
+	c.warning = boar.id
+	c.countdown = 0.1
+	check(c.block(v),"raise shield")
+	c.advance(0.11,e,g.site,g.position,v,g.inventory)
+	check(c.remaining("shield")==before-1,"wear only on contact")
+	c.warning = boar.id
+	c.countdown = 0
+	c.grace = 0
+	v.health = 1
+	app._physics_process(0.1)
+	check(v.health==0 and app.screen=="death","fatal attack")
+	var copy := app.slot.read_game()
+	check(copy and copy.encounter.remaining("shield")==before-1,"persist shield wear")
+	app.command("respawn")
+	check(app.screen=="play" and g.inventory.shield>0 and g.position.distance_to(boar.pos)>=6,"respawn outside pack")
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+suffix)
 	print("%d encounter checks, %d failures" % [checks,failures])
