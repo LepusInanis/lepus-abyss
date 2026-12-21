@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 
 DIGESTS = {
+    "0.4.2-dev.3": "f681b15792e932dceaae44b69d1d572e481d0483db5a6fc8f2adf3ac51af9d6d",
     "0.4.2-dev.2": "d6c7abb863a256c52c9dca3321a8f861550d39dbbe1ced3fdfce5a4a868de695",
     "0.4.2-dev": "74e40328336620c4270a3b435d5e70455d88586ba4c6eabae9c6b993c5f271a4",
     "0.4.0": "b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552",
@@ -102,6 +103,12 @@ def process(path, record):
                 "node_id": apk.read(SCENE)[492:496].hex(),
                 "checksums": {n: items[n][-20:-4].hex() for n in (SCENE, UID)},
                 "dos_time": data[10:14].hex(),
+                # An export can cross one or more two-second DOS time ticks.
+                "time_changes": {
+                    info.filename: data[info.header_offset + 10:info.header_offset + 14].hex()
+                    for info in entries
+                    if data[info.header_offset + 10:info.header_offset + 14] != data[10:14]
+                },
                 "v1_and_apk_signing_block": encode(data[start:apk.start_dir]),
                 "v1_directory_and_end": encode(data[cursor:]),
             }
@@ -111,7 +118,7 @@ def process(path, record):
         manifest = json.loads(SIGNATURE.read_text())
         if set(headers) != set(manifest["order"]):
             raise SystemExit("Export file list differs from the original")
-        stamp = bytes.fromhex(manifest["dos_time"])
+        changes = manifest.get("time_changes", {})
         replacements = normalized_assets(apk, manifest)
         output = bytearray()
         directory = bytearray()
@@ -138,6 +145,7 @@ def process(path, record):
                 pad = -(len(output) + len(prefix) + 6) % 4
                 padding = struct.pack("<HHH", 0xd935, 2 + pad, 4) + bytes(pad)
                 struct.pack_into("<H", prefix, 28, len(padding))
+            stamp = bytes.fromhex(changes.get(name, manifest["dos_time"]))
             prefix[10:14] = header[12:16] = stamp
             struct.pack_into("<I", header, 42, len(output))
             directory.extend(header)
