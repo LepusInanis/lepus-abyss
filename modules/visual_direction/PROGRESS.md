@@ -13,7 +13,7 @@ Visual Preview v3.
 | 010-3 bags, armour, weapons on all races | **done**: `heroes/vd_gear.gd`, `VDHero.wear / set_weapons` | `gear_kits.jpg` |
 | 010-2 races Lepus / Human / Draconid + creator | models **done (first pass)**: `heroes/vd_races.gd` (race defs, rigs, options, sockets), `heroes/vd_hero_builder.gd` (3 LODs, LOD0 5.2–6.5k tris), `heroes/vd_hero_anims.gd` (all 18 character-library clips retargeted), `heroes/vd_hero.gd` (CLCharacter-based node, sockets); creator **done**: `menus/vd_creator.gd` | `heroes_races_*.jpg`, `creator_*.jpg` |
 | 010-4 physical inventory + loot UI (TASK-013 shapes) | **done** (demo data): `menus/vd_bags.gd`, `menus/vd_loot.gd`, `menus/vd_inv_model.gd`, 33 icons | `ui_bags.jpg`, `ui_loot_*.jpg` |
-| 010-5 character menu (8 tabs) + profession stations | open | |
+| 010-5 character menu (8 tabs) + profession stations | **done** (demo data): `menus/vd_character.gd`, `menus/vd_station.gd` | `ui_character_*.jpg`, `ui_station_*.jpg` |
 | 010-6 bestiary (known facts only) + deer variants; talents naturalist / hunter / butchering | open | |
 | 010-7 optimisation, contracts, Visual Preview v3 APK, PR | open; a night diagnostic build 0.3.0-night.1 (code 3) is built from this branch first | |
 
@@ -138,14 +138,31 @@ safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text re
 * Limitations: no drag and drop (tap to select, tap the target); bag models and grids are not
   linked to the hero's worn kit in the preview (the inventory demo has its own bag set).
 
+### 010-5 — character menu and profession stations (results)
+
+* `menus/vd_character.gd` rewritten to the 8 tabs of the brief, with a header (level ring, XP,
+  free talent / attribute points, "Внешность — в настройках") on every tab. Practical skills
+  are progress rows with "Растёт: …" (how they grow) and an explicit note that they are not
+  abilities. Equipment tab renders the hero (VDHero, look and kit from the app) in its own
+  SubViewport, drag to rotate. Reputation shows met factions only, unknown ones as "???".
+* `menus/vd_station.gd` (VDStation): 8 professions, 3 stations, 15 demo recipes; `reason(r)`
+  returns the first blocking reason (station, skill, tool, missing ingredients with have/need);
+  `craft_now(id)` consumes and gives through VDInvModel (`count_of`, `consume` added). The
+  preview opens the smithy at the forge and cooking at the campfire; the workbench is in the
+  prototype list. `tests/vd_app_shot.gd` takes `panel:tab` shots.
+* 10 new icons in `tools/vd_icon_bake.gd` (43 own icons in total).
+* Tests: 1645 checks, 0 failed (+ station coverage, recipe catalog consistency, every refusal
+  kind, craft consumes and gives). Screenshots: `ui_character_gear.jpg`,
+  `ui_character_skills.jpg`, `ui_station_smithy.jpg`, `ui_station_workbench.jpg`,
+  `ui_station_campfire.jpg`.
+
 ### Next subtask and how to continue (Claude or Codex)
 
-1. 010-5 character menu (heart button) with 8 tabs: Характеристики, Экипировка, Практические
-   навыки, Направления развития, Таланты, Эффекты, Репутация, Статистика (level, XP, points;
-   skills button must not look like an ability; appearance change in settings) and profession
-   station windows (smithy, workbench, campfire cooking) with recipes: result, ingredients,
-   station, tools, skills, time, reason when unavailable.
-2. Then 010-6 … 010-7 in order; the workflow already builds `claude/rpg-foundation-0.4.4`;
+1. 010-6 bestiary (known facts only: rotatable model, known rarity, study degree, behaviour,
+   knowledge sources, known abilities / loot / habitats, map link, search, filters; the full
+   creature gallery stays a dev tool) + deer variants (common, albino, old large, magical,
+   elite) + talent directions naturalist / hunter / butchering in the TASK-013 format.
+2. Then 010-7 in order; the workflow already builds `claude/rpg-foundation-0.4.4`;
    bump version to 0.3.0 / code 4 (same package
    `org.lepusinanis.abyss.preview`), build v3 through Actions, open the PR against
    `claude/visual-overhaul-0.4.3`.

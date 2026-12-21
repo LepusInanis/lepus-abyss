@@ -16,6 +16,9 @@ const INK := Color(0.07, 0.06, 0.09)
 const MATERIALS := {
 	&"hide_deer": "Оленья шкура", &"antler": "Рог оленя", &"bone": "Кость", &"sinew": "Сухожилие",
 	&"pelt_fox": "Лисья шкурка", &"feather": "Перо",
+	&"ingot_copper": "Медный слиток", &"ingot_iron": "Железный слиток", &"nails": "Гвозди", &"leather": "Выделанная кожа",
+	&"cloth": "Ткань", &"thread": "Нить", &"rope": "Верёвка", &"handle": "Рукоять", &"potion_heal": "Целебный настой",
+	&"roast_meat": "Жареная оленина",
 }
 
 var vp: SubViewport
@@ -179,6 +182,54 @@ func _material(id: StringName) -> MeshInstance3D:
 			var right := PackedVector3Array([Vector3(0, 0.01, -0.3), Vector3(0, 0.02, 0.38), Vector3(0.09, 0.015, 0.2), Vector3(0.1, 0.01, -0.1)])
 			b.flat(left, col)
 			b.flat(right, col.lightened(0.12))
+		&"ingot_copper", &"ingot_iron":
+			var col := Color("c87844") if id == &"ingot_copper" else Color("8e959e")
+			for k in 2:
+				var c := Vector3(0.0, 0.07 * k, 0.04 * k)
+				# trapezoid bar: a box with the top narrower (two stacked boxes)
+				b.box(c, Vector3(0.5, 0.06, 0.2), col.darkened(0.12), Basis.IDENTITY, col)
+				b.box(c + Vector3(0, 0.05, 0), Vector3(0.42, 0.04, 0.15), col, Basis.IDENTITY, col.lightened(0.15))
+		&"nails":
+			for k in 4:
+				var base := Vector3(-0.2 + k * 0.1, 0.02 * k, -0.15 + k * 0.06)
+				var dir := Vector3(0.75, 0.0, 0.66 - k * 0.12).normalized()
+				b.tube(PackedVector3Array([base, base + dir * 0.36]), [0.03, 0.028], [Color("8e959e"), Color("7d838c")], 6, false, false)
+				b.cone(base + dir * 0.36, base + dir * 0.46, 0.028, 6, Color("7d838c"), Color("5d636b"), false)
+				b.tube(PackedVector3Array([base - dir * 0.015, base + dir * 0.012]), [0.07, 0.07], [Color("a9b0b8"), Color("a9b0b8")], 8)
+		&"leather":
+			var col := Color("8a5a36")
+			b.box(Vector3(0, 0, 0), Vector3(0.55, 0.03, 0.4), col, Basis(Vector3.UP, 0.2), col.lightened(0.08))
+			b.tube(PackedVector3Array([Vector3(-0.27, 0.03, -0.18), Vector3(-0.27, 0.03, 0.18)]), [0.05, 0.05], [col.darkened(0.15), col.darkened(0.15)], 8)
+		&"cloth":
+			var col := Color("6b7fa8")
+			b.tube(PackedVector3Array([Vector3(-0.3, 0.1, 0), Vector3(0.3, 0.1, 0)]), [0.12, 0.12], [col, col.lightened(0.1)], 10)
+			b.box(Vector3(0.0, 0.0, 0.2), Vector3(0.58, 0.01, 0.3), col.darkened(0.08))
+		&"thread":
+			b.tube(PackedVector3Array([Vector3(0, -0.2, 0), Vector3(0, 0.2, 0)]), [0.12, 0.12], [Color("e0d6bf"), Color("e0d6bf")], 10)
+			for y in [-0.23, 0.23]:
+				b.tube(PackedVector3Array([Vector3(0, y - 0.02, 0), Vector3(0, y + 0.02, 0)]), [0.17, 0.17], [Color("8a6440"), Color("8a6440")], 10)
+		&"rope":
+			var col := Color("c2a676")
+			var pts := PackedVector3Array()
+			var radii := []
+			var cols := []
+			for i in 25:
+				var t := float(i) / 24.0 * TAU * 2.2
+				pts.append(Vector3(cos(t) * (0.26 - i * 0.004), i * 0.004, sin(t) * (0.2 - i * 0.003)))
+				radii.append(0.035)
+				cols.append(col.darkened(0.12 * float(i % 2)))
+			b.tube(pts, radii, cols, 6)
+		&"handle":
+			b.tube(PackedVector3Array([Vector3(-0.35, 0, 0), Vector3(0.0, 0.0, 0.0), Vector3(0.35, 0.0, 0.0)]), [0.04, 0.05, 0.045], [Color("7a5a3a"), Color("8b6a45"), Color("7a5a3a")], 8)
+			b.tube(PackedVector3Array([Vector3(-0.38, 0, 0), Vector3(-0.3, 0, 0)]), [0.05, 0.05], [Color("4a3324"), Color("4a3324")], 8)
+		&"potion_heal":
+			b.ellipsoid(Vector3(0, 0.16, 0), Vector3(0.17, 0.17, 0.17), 12, 8, Color("a83a4a"), Color("e86a7a"))
+			b.tube(PackedVector3Array([Vector3(0, 0.3, 0), Vector3(0, 0.45, 0)]), [0.06, 0.055], [Color("d6e4ea"), Color("d6e4ea")], 8)
+			b.tube(PackedVector3Array([Vector3(0, 0.44, 0), Vector3(0, 0.52, 0)]), [0.065, 0.06], [Color("8a6440"), Color("8a6440")], 8)
+		&"roast_meat":
+			b.ellipsoid(Vector3(0, 0.06, 0), Vector3(0.28, 0.12, 0.18), 12, 6, Color("6e3a22"), Color("a65a32"))
+			b.tube(PackedVector3Array([Vector3(0.2, 0.06, 0), Vector3(0.45, 0.08, 0.02)]), [0.035, 0.03], [Color("e6dcc4"), Color("e6dcc4")], 6)
+			b.ellipsoid(Vector3(0.47, 0.08, 0.02), Vector3(0.05, 0.045, 0.05), 6, 4, Color("e6dcc4"), Color("f2ece0"))
 	var mi := MeshInstance3D.new()
 	mi.mesh = b.commit(CLMaterials.body(), false)
 	return mi

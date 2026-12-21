@@ -41,6 +41,18 @@ const CATALOG := {
 	"knife": ["Нож свежевателя", "weapon.dagger_copper", &"tools", 300, 1, 1, 25, 70],
 	"hammer": ["Молот", "tool_hammer", &"tools", 1400, 1, 0, 20, 50],
 	"sword": ["Железный меч", "weapon.sword_iron", &"weapons", 1500, 1, 2, 90, 120],
+	"ore_coal": ["Уголь", "ore_coal", &"ore_mineral", 400, 50, 0, 2, 0],
+	"ingot_copper": ["Медный слиток", "ingot_copper", &"crafting", 900, 20, 0, 20, 0],
+	"ingot_iron": ["Железный слиток", "ingot_iron", &"crafting", 1000, 20, 1, 30, 0],
+	"nails": ["Гвозди", "nails", &"crafting", 5, 99, 0, 1, 0],
+	"leather": ["Выделанная кожа", "leather", &"crafting", 600, 20, 1, 22, 0],
+	"cloth": ["Ткань", "cloth", &"crafting", 300, 20, 0, 15, 0],
+	"thread": ["Нить", "thread", &"crafting", 20, 99, 0, 2, 0],
+	"rope": ["Верёвка", "rope", &"crafting", 250, 20, 0, 6, 0],
+	"handle": ["Рукоять", "handle", &"crafting", 200, 20, 0, 4, 0],
+	"potion_heal": ["Целебный настой", "potion_heal", &"food", 150, 10, 2, 45, 0],
+	"roast_meat": ["Жареная оленина", "roast_meat", &"food", 400, 20, 0, 10, 0],
+	"bait_fresh": ["Свежая наживка", "bait", &"bait", 10, 99, 0, 1, 0],
 }
 const CATEGORY_RU := {
 	&"wood_stone": "Дерево и камень", &"crafting": "Ремесло", &"ore_mineral": "Руды и минералы", &"plants": "Травы",
@@ -75,6 +87,8 @@ static func demo() -> VDInvModel:
 	m.give("seed_wheat", 24, 1, 0)
 	m.give("berry", 15, 1, 0)
 	m.give("mushroom_glow", 3, 2, 0)
+	m.give("ore_coal", 3, 1, 0)
+	m.give("hide_deer", 1, 1, 0)
 	m.hotbar = [m.find("axe"), m.find("pick"), m.find("rod"), m.find("knife"), m.find("stew"), m.find("seed_wheat"), null, null]
 	return m
 
@@ -113,6 +127,36 @@ func unit_grams(it: Dictionary) -> int:
 
 func stack_max(it: Dictionary) -> int:
 	return int(def(it.def)[4])
+
+
+## Total count of a def the hero carries (all bags).
+func count_of(d: String) -> int:
+	var n := 0
+	for it in items:
+		var c := get_container(String(it["in"]))
+		if it.def == d and not c.is_empty() and ORDER.has(c.kind):
+			n += int(it.count)
+	return n
+
+
+## Removes `n` of a def from the bags (smallest stacks first). Returns how many were removed.
+func consume(d: String, n: int) -> int:
+	var list := []
+	for it in items:
+		var c := get_container(String(it["in"]))
+		if it.def == d and not c.is_empty() and ORDER.has(c.kind):
+			list.append(it)
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.count) < int(b.count))
+	var left := n
+	for it in list:
+		var k := mini(left, int(it.count))
+		it.count = int(it.count) - k
+		left -= k
+		if int(it.count) <= 0:
+			_retire(it.id, "")
+		if left <= 0:
+			break
+	return n - left
 
 
 func get_item(id: Variant) -> Dictionary:
@@ -393,7 +437,7 @@ func assign_hotbar(index: int, item_id: Variant) -> void:
 func _retire(old_id: String, survivor: String) -> void:
 	for i in hotbar.size():
 		if hotbar[i] == old_id:
-			hotbar[i] = survivor   # hotbar follows the surviving ID
+			hotbar[i] = survivor if survivor != "" else null   # hotbar follows the surviving ID
 	for k in items.size():
 		if items[k].id == old_id:
 			items.remove_at(k)

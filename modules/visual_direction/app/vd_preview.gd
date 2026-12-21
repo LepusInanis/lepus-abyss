@@ -16,6 +16,9 @@ extends Node
 const PANELS := {
 	&"inventory": "res://modules/visual_direction/menus/vd_bags.gd",   # 0.2 grid: menus/vd_inventory.gd (archive)
 	&"loot": "res://modules/visual_direction/menus/vd_loot.gd",
+	&"station_smithy": "res://modules/visual_direction/menus/vd_station.gd",
+	&"station_workbench": "res://modules/visual_direction/menus/vd_station.gd",
+	&"station_campfire": "res://modules/visual_direction/menus/vd_station.gd",
 	&"build": "res://modules/visual_direction/menus/vd_build.gd",
 	&"farm": "res://modules/visual_direction/menus/vd_farm.gd",
 	&"character": "res://modules/visual_direction/menus/vd_character.gd",
@@ -26,7 +29,8 @@ const PANELS := {
 	&"night_test": "res://modules/visual_direction/app/vd_night_test.gd",
 }
 const PANEL_NAMES := {
-	&"inventory": "Рюкзак и сумки", &"loot": "Добыча (разделка, обыск)", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
+	&"inventory": "Рюкзак и сумки", &"loot": "Добыча (разделка, обыск)",
+	&"station_smithy": "Кузница (профессии)", &"station_workbench": "Верстак (профессии)", &"station_campfire": "Костёр (кулинария)", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
 	&"talents": "Дерево талантов", &"creatures": "Галерея существ", &"tutorial": "Обучение",
 	&"creator": "Создание персонажа",
 	&"night_test": "Ночной тест",
@@ -430,6 +434,8 @@ func open_panel(id: StringName) -> void:
 		hud.toast("Прототип «%s» пока не входит в сборку" % PANEL_NAMES.get(id, id))
 		return
 	var p: Control = (load(path) as GDScript).new()
+	if &"panel_id" in p:
+		p.set(&"panel_id", id)   # one script, several panels (profession stations)
 	if p.has_method(&"setup"):
 		p.call(&"setup", self)
 	p.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -528,11 +534,12 @@ func _on_interact() -> void:
 			open_panel(&"farm")
 		&"campfire":
 			hero.do_action(&"sit")
+			open_panel(&"station_campfire")
 		&"dock":
 			hero.do_action(&"fish_cast")
 		&"forge":
-			hero.do_action(&"build")
-			hud.toast("Кузница: ремесло в прототип не входит", &"action_craft")
+			hero.do_action(&"interact")
+			open_panel(&"station_smithy")
 		&"house":
 			hero.do_action(&"interact")
 			hud.toast("Дверь открыта", &"action_door")

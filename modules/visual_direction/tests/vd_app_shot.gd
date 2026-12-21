@@ -2,7 +2,7 @@ extends SceneTree
 ## Screenshots of the Visual Preview app (HUD and menu prototypes) at the Pixel 10 Pro XL aspect.
 ##   godot --path <sandbox> --rendering-driver opengl3 --resolution 1496x672 \
 ##     --script res://modules/visual_direction/tests/vd_app_shot.gd -- --out=<dir> \
-##     [--shots=hud,inventory,build,...] [--style=A] [--night] [--q=1] [--diag] [--sheet]
+##     [--shots=hud,inventory,build,character:gear,...] [--style=A] [--night] [--q=1] [--diag] [--sheet]
 ## Each shot: open the panel (or none for "hud"), wait, save <out>/ui_<name>.png.
 
 func _initialize() -> void:
@@ -26,14 +26,18 @@ func _initialize() -> void:
 			app._sheet.visible = true
 			app._layout_top()
 		elif shot != "hud":
-			app.open_panel(StringName(shot))
+			var parts := shot.split(":")   # panel[:tab]
+			app.open_panel(StringName(parts[0]))
 			if app._panel == null:
 				fails += 1
 				printerr("panel missing: ", shot)
+			elif parts.size() > 1:
+				await process_frame
+				app._panel.show_tab(StringName(parts[1]))
 		for i in 30:
 			await process_frame
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("%s/ui_%s.png" % [args.out, shot])
+		root.get_texture().get_image().save_png("%s/ui_%s.png" % [args.out, shot.replace(":", "_")])
 		print("shot ui_", shot)
 		app._sheet.visible = false
 		app.close_panel()

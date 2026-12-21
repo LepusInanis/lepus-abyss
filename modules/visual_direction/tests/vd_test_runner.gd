@@ -23,6 +23,7 @@ func _initialize() -> void:
 	await _hero_checks()
 	_gear_checks()
 	_inv_checks()
+	_station_checks()
 	await _location_checks()
 	await _talent_checks()
 	await _app_checks()
@@ -68,6 +69,33 @@ func _static_checks() -> void:
 
 
 ## TASK-ART-010 races: budgets, skin weights, rig compatibility with the character library clips.
+func _station_checks() -> void:
+	var st := VDStation.new()
+	st.model = VDInvModel.demo()
+	st.station = &"smithy"
+	var profs := {}
+	for k in VDStation.STATIONS:
+		for p in VDStation.STATIONS[k][2]:
+			profs[p] = true
+	check(profs.size() == 7 and VDStation.PROFESSIONS.size() == 8, "stations open 7 of the 8 professions (alchemy needs its own table)")
+	for r in VDStation.RECIPES:
+		check(VDStation.PROFESSIONS.has(r[1]) and not st.model.def(r[2]).is_empty() and int(r[8]) > 0, "recipe %s: profession, result and time" % r[0])
+		for e in r[4]:
+			check(not st.model.def(e[0]).is_empty(), "recipe %s ingredient %s in the catalog" % [r[0], e[0]])
+	check(st.reason(VDStation.recipe("nails")).contains("инструмент"), "missing tool reason")
+	check(st.reason(VDStation.recipe("axe_iron")).contains("навык"), "skill reason")
+	check(st.reason(VDStation.recipe("board")).contains("станция"), "wrong station reason (smithy has no workbench)")
+	check(st.reason(VDStation.recipe("potion_heal")).contains("станция"), "alchemy is not at the smithy")
+	var r := VDStation.recipe("ingot_copper")
+	check(st.reason(r) == "", "copper ingot can be smelted from the demo bags")
+	var ore0 := st.model.count_of("ore_copper")
+	var coal0 := st.model.count_of("ore_coal")
+	var res := st.craft_now("ingot_copper")
+	check(res.ok and st.model.count_of("ore_copper") == ore0 - 2 and st.model.count_of("ore_coal") == coal0 - 1 and st.model.count_of("ingot_copper") == 1, "craft consumes the ingredients and gives the result")
+	check(st.reason(r).contains("Не хватает"), "second ingot: missing ingredients listed")
+	st.free()
+
+
 func _inv_checks() -> void:
 	var m := VDInvModel.demo()
 	var total := 0
