@@ -5,7 +5,7 @@ const SaveSlot := preload("res://modules/core/save_slot.gd")
 const Controls := preload("res://modules/core/controls.gd")
 const Expedition := preload("res://modules/world/expedition.gd")
 const Journey := Expedition.Journey
-const Interface := preload("res://modules/ui/handbook.gd")
+const Interface := preload("res://modules/ui/world_menu.gd")
 
 var build_kind := ""
 var turn := 0
@@ -13,7 +13,12 @@ var free_mode := false
 var cursor := Vector2.ZERO
 var graphics_dirty := false
 var settings := Settings.new()
+const Worlds := preload("res://modules/core/worlds.gd")
 var slot := SaveSlot.new()
+var worlds: Worlds
+var selection := 0
+var lesson_index := 0
+var selecting_file := false
 var controls := Controls.new()
 var ui := Interface.new()
 var kit := Expedition.Landscape.Kit.new()
@@ -25,6 +30,8 @@ var auto_time := 0.0
 var refresh_time := 0.0
 
 func _ready() -> void:
+	worlds = Worlds.new(slot)
+	slot = worlds.current()
 	settings.read()
 	settings.apply(get_viewport())
 	controls.setup()
@@ -90,7 +97,19 @@ func pause_game(note: String = "") -> void:
 	Engine.max_fps = 20
 
 func back() -> void:
+	if selecting_file:
+		return
 	match screen:
+		"worlds":
+			screen = "home"
+			slot = worlds.current()
+			ui.home(slot.exists())
+		"lesson":
+			if game:
+				resume()
+			else:
+				screen = "home"
+				ui.home(slot.exists())
 		"fish": finish_fishing("Леска смотана")
 		"place": placement("cancel")
 		"play": pause_game()
@@ -121,6 +140,14 @@ func back() -> void:
 		"home": get_tree().quit()
 
 func command(action: String) -> void:
+	if selecting_file:
+		return
+	if action.begins_with("world/") and not game:
+		world_action(action)
+		return
+	if action.begins_with("lesson/"):
+		teach(action.get_slice("/",1))
+		return
 	if screen == "place":
 		placement(action)
 		return
@@ -138,22 +165,19 @@ func command(action: String) -> void:
 			var key := ui.field.text.strip_edges()
 			if key.is_empty():
 				key = str(randi())
-			if slot.exists():
-				slot.read_game()
+			var first_world := worlds.entries.is_empty()
 			var state := Journey.new(key)
-			if slot.write(state) == OK:
+			var entry := worlds.create(state)
+			if entry:
+				slot = entry
 				start(state)
+				if first_world:
+					teach("start")
 			else:
 				screen = "home"
-				ui.home(slot.exists(), "Не удалось заменить сохранение")
+				ui.home(slot.exists(), "Не удалось создать мир")
 		"load":
-			var state := slot.read_game()
-			if state:
-				start(state)
-				if slot.recovered:
-					toast("Загружена резервная копия")
-			else:
-				ui.home(true, "Нужна новая версия" if slot.unsupported else "Сохранение повреждено")
+			open_slot(slot)
 		"save", "leave":
 			if slot.write(game) != OK:
 				pause_game("Ошибка сохранения")
@@ -206,6 +230,83 @@ func command(action: String) -> void:
 		_:
 			if screen == "pack":
 				book_action(action)
+
+func teach(action: String) -> void:
+	match action:
+		"end":
+			back()
+			return
+		"start": lesson_index = 0
+		"next": lesson_index += 1
+		"back": lesson_index -= 1
+	screen = "lesson"
+	ui.lesson(lesson_index)
+
+func open_slot(entry: SaveSlot) -> void:
+	var state := entry.read_game()
+	if not state:
+		var note := "Нужна новая версия" if entry.unsupported else "Сохранение повреждено"
+		if screen == "worlds":
+			ui.catalogue(worlds,selection,note)
+		else:
+			ui.home(true,note)
+		return
+	slot = entry
+	worlds.remember(slot)
+	start(state)
+	if slot.recovered:
+		toast("Загружена резервная копия")
+
+func world_action(action: String) -> void:
+	var op := action.get_slice("/",1)
+	var note := ""
+	match op:
+		"list":
+			screen = "worlds"
+			worlds.refresh()
+			selection = 0
+		"select":
+			selection = clampi(action.get_slice("/",2).to_int(),0,maxi(0,worlds.entries.size()-1))
+		"play":
+			open_slot(worlds.entries[selection])
+			return
+		"copy","restore":
+			var entry := worlds.copy(worlds.entries[selection],op=="restore")
+			if entry:
+				slot = entry
+				selection = 0
+				note = "Копия создана. Исходный мир сохранён."
+			else:
+				note = "Не удалось прочитать или записать копию"
+		"export","import":
+			var data := Worlds.portable(worlds.entries[selection]) if op=="export" else ""
+			if op=="export" and data.is_empty():
+				note = "Повреждённый мир нельзя экспортировать"
+			else:
+				selecting_file = true
+				if ui.choose_file(op=="export",file_chosen.bind(data)) == OK:
+					return
+				selecting_file = false
+				note = "Выбор файлов недоступен"
+	ui.catalogue(worlds,selection,note)
+
+func file_chosen(ok: bool, paths: PackedStringArray, _filter: int, data: String) -> void:
+	selecting_file = false
+	var note := ""
+	if ok and paths.size() == 1:
+		if data.is_empty():
+			var entry := worlds.import_file(paths[0])
+			if entry:
+				slot = entry
+				selection = 0
+				note = "Мир импортирован в новый слот"
+			else:
+				note = "Импорт не удался. Проверьте файл, версию и свободное место."
+		elif Worlds.export_file(paths[0],data):
+			note = "Файл сохранён и проверен"
+		else:
+			note = "Запись не подтверждена. Выберите новое имя и доступную папку."
+	ui.catalogue(worlds,selection,note)
 
 func interact(action: String) -> void:
 	if action == "collect":

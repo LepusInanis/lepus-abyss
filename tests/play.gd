@@ -37,7 +37,7 @@ func key(code: Key) -> void:
 		root.push_input(event, true)
 
 func run() -> void:
-	app.slot = Main.SaveSlot.new("user://integration.json")
+	app.slot = Main.SaveSlot.new("user://integration-%08x.json" % randi())
 	cleanup()
 	root.add_child(app)
 	await process_frame
@@ -52,6 +52,11 @@ func run() -> void:
 	check(app.screen == "new", "open world creation by mouse")
 	app.ui.field.text = "Туманная бухта"
 	click(app.ui.first.get_global_rect().get_center())
+	await process_frame
+	check(app.screen == "lesson","tutorial on first world")
+	app.command("lesson/next")
+	check(app.lesson_index == 1,"tutorial page")
+	app.command("lesson/end")
 	await process_frame
 	check(app.screen == "play" and app.game.island.key == "Туманная бухта", "enter seed")
 	var joystick := app.ui.stick.get_global_rect().get_center() + Vector2.UP * 66
@@ -102,10 +107,43 @@ func run() -> void:
 		app.settings.apply(root)
 		app.scene.set_quality(level)
 		check(app.scene.sun.shadow_enabled == (level > 0), "quality shadows %s" % level)
+	app.command("leave")
+	app.command("world/list")
+	await process_frame
+	check(app.screen == "worlds" and app.worlds.entries.size()==1,"worlds list")
+	var original := app.slot.path
+	app.command("world/copy")
+	check(app.worlds.entries.size()==2 and app.slot.path != original,"copy selected world")
+	var transfer := app.slot.path + ".transfer"
+	app.file_chosen(true,PackedStringArray([transfer]),0,Main.Worlds.portable(app.slot))
+	app.file_chosen(true,PackedStringArray([transfer]),0,"")
+	check(app.worlds.entries.size()==3 and app.slot.read_game().camps.size()==1,"export and import callbacks")
+	app.command("world/select/2")
+	app.command("world/play")
+	check(app.slot.path == original and app.screen=="play","select original")
+	app.command("leave")
+	app.command("new")
+	app.ui.field.text = "Другой"
+	app.command("start")
+	check(app.screen=="play" and app.game.island.key=="Другой" and app.worlds.entries.size()==4,"new independent world without tutorial")
+	app.command("leave")
+	app.command("world/list")
+	app.command("world/copy")
+	app.command("world/select/4")
+	await process_frame
+	check(app.worlds.entries.size()==5 and app.selection==4,"catalogue paging")
+	app.back()
+	app.command("lesson/start")
+	app.back()
+	check(app.screen=="home","return from replay tutorial")
 	cleanup()
 	print("%d integration checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
 func cleanup() -> void:
+	if app.worlds:
+		for filename in DirAccess.get_files_at(app.worlds.directory):
+			DirAccess.remove_absolute(app.worlds.directory.path_join(filename))
+		DirAccess.remove_absolute(app.worlds.directory)
 	for suffix: String in ["", ".bak", ".tmp"]:
 		DirAccess.remove_absolute(app.slot.path + suffix)

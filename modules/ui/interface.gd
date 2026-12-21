@@ -120,18 +120,20 @@ func home(has_save: bool, note: String = "") -> void:
 	move_child(shade, 0)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var group := Control.new()
-	place(frame, group, Vector2(0.08, 0.5), Rect2(0, -234, 330, 468))
+	place(frame, group, Vector2(0.08, 0.5), Rect2(0, -268, 330, 536))
 	var mark := text(group, "L E P U S", Rect2(0, 0, 330, 96), 66)
 	mark.add_theme_color_override("font_shadow_color", DARK)
 	mark.add_theme_constant_override("shadow_offset_y", 4)
 	text(group, "—   A  B  Y  S  S   —", Rect2(0, 95, 330, 50), 28, GOLD)
-	var y := 192
+	var y := 159
 	if has_save:
 		button(group, "Продолжить", "load", Rect2(0, y, 330, 64), true)
-		y += 78
+		y += 72
 	button(group, "Новый мир", "new", Rect2(0, y, 330, 64), not has_save)
-	button(group, "Настройки", "settings", Rect2(0, y + 78, 330, 64))
-	text(group, note, Rect2(-32, 424, 394, 40), 17, GOLD)
+	button(group, "Мои миры", "world/list", Rect2(0, y + 72, 330, 64))
+	button(group, "Настройки", "settings", Rect2(0, y + 144, 330, 64))
+	button(group, "Как играть", "lesson/start", Rect2(0, y + 216, 330, 64))
+	text(group, note, Rect2(-32, 514, 394, 40), 17, GOLD)
 
 func dialog(heading: String, height: int) -> Panel:
 	clear()
@@ -157,8 +159,8 @@ func new_world(has_save: bool) -> void:
 	field.add_theme_stylebox_override("normal", style(Color("234754")))
 	place(panel, field, Vector2.ZERO, Rect2(32, 126, 400, 58))
 	if has_save:
-		text(panel, "Существующий мир будет заменён", Rect2(24, 189, 416, 32), 18, GOLD)
-	button(panel, "Заменить мир" if has_save else "Начать", "start", Rect2(32, 230, 400, 60), true)
+		text(panel, "Другие миры останутся в своих слотах", Rect2(24, 189, 416, 32), 18, GOLD)
+	button(panel, "Начать", "start", Rect2(32, 230, 400, 60), true)
 	button(panel, "Назад", "home", Rect2(32, 300, 400, 60))
 
 func paused(note: String = "") -> void:
