@@ -9,13 +9,13 @@ Visual Preview v3.
 | Stage | Status | Notes |
 |---|---|---|
 | 010-0 night performance + crash diagnostics | **done in the sandbox**, device confirmation pending (v3) | `docs/NIGHT_PERFORMANCE.md` |
-| 010-1 nature + buildings | flora stage 1 **done** (bushes, stumps, logs, rocks, boulders, flowers, mushrooms); buildings / ground / water detail open | commit 6679d53 |
+| 010-1 nature + buildings | flora stage 1 **done** (bushes, stumps, logs, rocks, boulders, flowers, mushrooms); buildings / ground / water detail **not done** in 010 (deferred: the limit went to the stages the owner listed after it) | commit 6679d53 |
 | 010-3 bags, armour, weapons on all races | **done**: `heroes/vd_gear.gd`, `VDHero.wear / set_weapons` | `gear_kits.jpg` |
 | 010-2 races Lepus / Human / Draconid + creator | models **done (first pass)**: `heroes/vd_races.gd` (race defs, rigs, options, sockets), `heroes/vd_hero_builder.gd` (3 LODs, LOD0 5.2–6.5k tris), `heroes/vd_hero_anims.gd` (all 18 character-library clips retargeted), `heroes/vd_hero.gd` (CLCharacter-based node, sockets); creator **done**: `menus/vd_creator.gd` | `heroes_races_*.jpg`, `creator_*.jpg` |
 | 010-4 physical inventory + loot UI (TASK-013 shapes) | **done** (demo data): `menus/vd_bags.gd`, `menus/vd_loot.gd`, `menus/vd_inv_model.gd`, 33 icons | `ui_bags.jpg`, `ui_loot_*.jpg` |
 | 010-5 character menu (8 tabs) + profession stations | **done** (demo data): `menus/vd_character.gd`, `menus/vd_station.gd` | `ui_character_*.jpg`, `ui_station_*.jpg` |
 | 010-6 bestiary (known facts only) + deer variants; talents naturalist / hunter / butchering | **done** (demo data): `menus/vd_bestiary.gd`, `creatures/*`, 3 talent directions | `ui_bestiary*.jpg`, `deer_variants.jpg`, `ui_talents_hunter.jpg` |
-| 010-7 optimisation, contracts, Visual Preview v3 APK, PR | open; a night diagnostic build 0.3.0-night.1 (code 3) is built from this branch first | |
+| 010-7 optimisation, contracts, Visual Preview v3 APK, PR | **done in the sandbox**: world frozen behind full-screen menus, `docs/INTEGRATION_010.md`, version 0.3.0 / code 4; APK through Actions (link in the PR) | |
 
 ### 010-0 — results (real, sandbox: Linux, Godot 4.7.2, Compatibility on llvmpipe; ratios only)
 
@@ -176,14 +176,47 @@ safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text re
 * Limitations: variants exist for the deer only (the system takes any quadruped); the map
   link is a toast (the prototype has no map); colours were tuned under the studio light.
 
+### 010-7 — optimisation and contracts (results)
+
+* Full-screen menus no longer draw the world underneath: `VDPreview._freeze_world` keeps the
+  last world frame as a half-size RGB backdrop and sets `Viewport.disable_3d` while a menu
+  that does not allow movement is open (building / farming keep the live world).
+  Sandbox, 1496×672, llvmpipe — draw calls / primitives with the menu open, before → after:
+  bestiary 333 / 412k → 109 / 15.5k; character (equipment) 334 / 430k → 110 / 34k;
+  smithy 268 / 400k → 44 / 4k; inventory 433 / 417k → 209 / 20k; loot 255 / 399k → 31 / 3k.
+  Not an Android measurement.
+* `docs/INTEGRATION_010.md`: contracts for Codex (light budget, session log, heroes and gear,
+  inventory commands and reasons, character / station data, bestiary knowledge, variants,
+  talents, measured triangle budgets).
+* `export/*.in`: 0.3.0 / code 4, same package `org.lepusinanis.abyss.preview`.
+* Tests: 1998 checks, 0 failed (+ world frozen only behind full-screen menus and restored).
+
+### Known issues / limits (whole 010)
+
+* Races, creator, gear, bags and creature variants are a procedural first pass: owner review
+  needed before more content is built on them; no textures, no cloth simulation.
+* Drawn weapons use the idle arm pose (the weapon library's combat clips are not verified).
+* All inventory, loot, recipe, skill, reputation, bestiary and talent values are demo data;
+  rules are demonstrated by the adapters, the real ones belong to Codex (TASK-013).
+* Inventory: tap to select, tap the target (no drag and drop yet). The inventory demo has its
+  own bag set, not the kit worn in the creator.
+* Creature variants: deer only; the map link is a toast.
+* 010-1 buildings / ground / water detail not done.
+* The night crash cause on the phone is not proven; v3 includes the night test and the
+  crash-surviving session log to confirm it.
+* Signing: the CI key is disposable (no PREVIEW_DEBUG_KEYSTORE_* secrets): uninstall the
+  previous preview before installing v3.
+
 ### Next subtask and how to continue (Claude or Codex)
 
-1. 010-7 (optimisation notes, contracts); the workflow already builds `claude/rpg-foundation-0.4.4`;
-   bump version to 0.3.0 / code 4 (same package
-   `org.lepusinanis.abyss.preview`), build v3 through Actions, open the PR against
-   `claude/visual-overhaul-0.4.3`.
-2. Sandbox: `vdcheck.sh` for parsing, `tests/vd_test_runner.gd` headless, `tests/vd_night_probe.gd`
-   / `tests/vd_shot.gd --mobile` under xvfb with `--rendering-driver opengl3`.
+1. Owner tests v3 on the phone: night test (Settings → «Ночной тест»), races in the creator,
+   bags, loot, stations, bestiary; then feedback decides the next art pass.
+2. Then: 010-1 buildings / ground / water detail; more variants (wolf, boar, fox) through
+   `VDCreatureVariants`; drag and drop in the bags; hand the adapters to Codex per
+   `docs/INTEGRATION_010.md`.
+3. Sandbox: `vdcheck.sh` for parsing, `tests/vd_test_runner.gd` headless, `tests/vd_night_probe.gd`
+   / `tests/vd_shot.gd --mobile` / `tests/vd_app_shot.gd --shots=panel[:tab]` /
+   `tests/vd_variant_shot.gd` under xvfb with `--rendering-driver opengl3`.
 
 ## TASK-ART-009 — Approved Visual Overhaul (branch `claude/visual-overhaul-0.4.3`, from `claude/visual-direction-0.4.2`)
 

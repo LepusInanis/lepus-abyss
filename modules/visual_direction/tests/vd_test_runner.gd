@@ -760,8 +760,11 @@ func _app_checks() -> void:
 			app.open_panel(id)
 			await process_frame
 			check(app._panel != null, "panel " + id)
+			var full: bool = app._panel.get(&"allows_movement") != true
+			check(app.get_viewport().disable_3d == full and (app._backdrop != null) == full, "panel %s: world frozen behind a full-screen menu only" % id)
 			app.close_panel()
 			await process_frame
+			check(not app.get_viewport().disable_3d and app._backdrop == null, "panel %s closed: world renders again" % id)
 	# character creator: race switch, option change, apply to the location hero, saved
 	check(app.location.hero is VDHero, "location hero is a VDHero")
 	app.open_panel(&"creator")

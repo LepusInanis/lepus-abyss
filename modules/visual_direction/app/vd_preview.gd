@@ -1,6 +1,6 @@
 class_name VDPreview
 extends Node
-## "Lepus: Abyss - Visual Preview" v2: the owner's on-device viewer (TASK-ART-008 prototypes, TASK-ART-009 overhaul).
+## "Lepus: Abyss - Visual Preview" v3 (0.3.0): the owner's on-device viewer (TASK-ART-008 prototypes, TASK-ART-009 overhaul, TASK-ART-010 RPG foundation).
 ## TASK-ART-009 (v2): the approved look B, the look C and Auto (C in the evening and at night) at any
 ## preset, day / evening / night with smooth transitions; style A only as the development archive
 ## (key 0 or the --archive argument). The mobile HUD with a
@@ -70,6 +70,7 @@ var quality := VDQuality.MEDIUM
 
 var _ui_layer: CanvasLayer
 var _panel_layer: CanvasLayer
+var _backdrop: TextureRect   ## frozen world frame behind a full-screen menu
 var _top_layer: CanvasLayer
 var _pill: PanelContainer
 var _style_chips: Array[Button] = []
@@ -429,7 +430,7 @@ func _export() -> void:
 # ------------------------------------------------------------------ panels
 
 func open_panel(id: StringName) -> void:
-	close_panel()
+	close_panel(true)
 	var path: String = PANELS.get(id, "")
 	if path == "" or not ResourceLoader.exists(path):
 		hud.toast("Прототип «%s» пока не входит в сборку" % PANEL_NAMES.get(id, id))
@@ -448,12 +449,43 @@ func open_panel(id: StringName) -> void:
 	hud.visible = keeps_world and not _ui_hidden
 	hud.set_compact(keeps_world and p.get(&"full_hud") != true)
 	_pill.visible = keeps_world
+	_freeze_world(not keeps_world)
 
 
-func close_panel() -> void:
+## A full-screen menu hides the world: instead of drawing ~400k world triangles under it every
+## frame, the last world frame becomes a static backdrop and the main viewport skips 3D
+## (the menus' own SubViewports, e.g. the bestiary model, keep rendering).
+func _freeze_world(on: bool) -> void:
+	if on:
+		if _backdrop == null:
+			var img := get_viewport().get_texture().get_image()
+			if img == null or img.is_empty():   # headless / no frame yet: a dark backdrop
+				img = Image.create(4, 4, false, Image.FORMAT_RGB8)
+				img.fill(Color(0.06, 0.06, 0.08))
+			img.convert(Image.FORMAT_RGB8)   # half size, no alpha: ~4 MB instead of ~16 MB on a QHD+ phone
+			img.resize(maxi(1, img.get_width() / 2), maxi(1, img.get_height() / 2), Image.INTERPOLATE_BILINEAR)
+			_backdrop = TextureRect.new()
+			_backdrop.texture = ImageTexture.create_from_image(img)
+			_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+			_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			_backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+			_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_panel_layer.add_child(_backdrop)
+			_panel_layer.move_child(_backdrop, 0)
+		get_viewport().disable_3d = true
+	else:
+		get_viewport().disable_3d = false
+		if _backdrop:
+			_backdrop.queue_free()
+			_backdrop = null
+
+
+func close_panel(keep_backdrop := false) -> void:
 	if _panel and is_instance_valid(_panel):
 		_panel.queue_free()
 	_panel = null
+	if not keep_backdrop:
+		_freeze_world(false)
 	if hud:
 		hud.visible = not _ui_hidden
 		hud.set_compact(false)

@@ -19,6 +19,8 @@ is wired into the game; Codex integrates. Progress and the continuation point: `
 
 | Bestiary + creature variants + talents | `menus/vd_bestiary.gd`: met creatures only, known facts only (`creatures/vd_bestiary_data.gd`: every fact has a study threshold; unknown facts are absent from the data, not just hidden), search over known facts, group and rarity filters, rotatable model with known behaviour states, study degree and its sources, abilities, loot, habitats, map link, "ещё неизвестно N". `creatures/vd_creature_variants.gd` + `creatures/vd_variant_animal.gd`: data-driven variants over the character-library animals (recolour + reusable features in the same mesh: 1 surface per LOD, shared rig and animations); deer: common, albino, old large, moon (magic), elite. The old concept gallery stays as the developer tool "Галерея моделей". Talent directions 13–15: Натуралист, Охотник, Обработка добычи (TASK-013 format). **DEMO knowledge and talents.** | `ui_bestiary.jpg`, `ui_bestiary_unknown.jpg`, `deer_variants.jpg`, `ui_talents_hunter.jpg` |
 
+| Optimisation + contracts | full-screen menus freeze the world (static backdrop + `disable_3d`): in the sandbox 255–433 → 31–209 draw calls and ~400k → 3–34k primitives with a menu open; contracts for Codex in `docs/INTEGRATION_010.md`; Visual Preview v3 = 0.3.0 (code 4). | — |
+
 ### Creature variants API
 
 ```gdscript
