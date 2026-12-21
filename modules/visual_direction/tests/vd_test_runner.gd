@@ -19,6 +19,7 @@ func check(ok: bool, what: String) -> void:
 func _initialize() -> void:
 	_static_checks()
 	_tree_checks()
+	_flora_checks()
 	await _location_checks()
 	await _talent_checks()
 	await _app_checks()
@@ -122,6 +123,25 @@ func _tree_checks() -> void:
 			"%s style A archived" % kind)
 		var cano: Array = VDNature.canopy(kind, 2, &"B")
 		check(float(cano[1]) > 1.0 and (cano[0] as Vector3).y > 2.0, "%s canopy" % kind)
+
+
+## TASK-ART-010 stage 1: undergrowth, ground wood and stones of B / C.
+func _flora_checks() -> void:
+	for kind: StringName in VDFlora.KINDS:
+		for lod in 2:
+			var worst := 0
+			for v in 3:
+				var m := VDNature.get_mesh(kind, &"B", v, lod)
+				var t := 0
+				for si in m.get_surface_count():
+					t += m.surface_get_array_index_len(si) / 3
+				worst = maxi(worst, t)
+			check(worst > 0 and worst <= int(VDFlora.BUDGET[kind][lod]), "flora %s L%d worst %d <= %d tris" % [kind, lod, worst, VDFlora.BUDGET[kind][lod]])
+		var a := VDNature.build(kind, &"B", 1, 0)
+		var b := VDNature.build(kind, &"B", 1, 0)
+		check(a.get_surface_count() == b.get_surface_count() and a.surface_get_array_len(0) == b.surface_get_array_len(0), "flora %s deterministic" % kind)
+		check(VDNature.build(kind, &"A", 1, 0).get_aabb() != a.get_aabb(), "flora %s: A keeps the archived shape" % kind)
+	check(VDNature.get_mesh(&"bush", &"B", 0, 0).get_surface_count() == 2, "bush: stems + leaves")
 
 
 ## TASK-ART-009A: look independent of the preset, no rebuild between B and C, auto mode, smooth.

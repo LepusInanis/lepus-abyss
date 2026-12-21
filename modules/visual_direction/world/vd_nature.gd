@@ -14,6 +14,8 @@ const KINDS := [&"oak", &"pine", &"birch", &"bush", &"rock", &"boulder", &"stump
 const TREE_KINDS := [&"oak", &"pine", &"birch"]
 
 static var _cache := {}
+## Development switch for before / after shots: false = the 0.4.3 undergrowth in B and C.
+static var use_flora := true
 
 
 static func get_mesh(kind: StringName, style: StringName, variant := 0, lod := 0) -> ArrayMesh:
@@ -40,6 +42,15 @@ static func build(kind: StringName, style: StringName, variant: int, lod: int) -
 	if kind in TREE_KINDS and style != &"A":
 		VDTrees.build(kind, style, variant, lod, a, b)
 		return _two(a, b, m.trunks, m.trees)
+	if style != &"A" and use_flora and VDFlora.build(kind, style, variant, lod, a, b):
+		match kind:
+			&"bush":
+				return _two(a, b, m.lit, m.foliage)
+			&"flowers":
+				return b.commit(null, m.grass)
+			&"mushrooms":
+				return a.commit(null, m.glow if VDStyle.shape(style).abyss else m.lit)
+		return a.commit(null, m.lit)
 	match kind:
 		&"oak":
 			_oak(a, b, style, sh, variant, lod)
