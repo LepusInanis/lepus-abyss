@@ -6,10 +6,19 @@ extends RefCounted
 ##   B Detailed Fantasy - richer materials and vegetation, warm directional light, deeper water.
 ##   C Abyss Fantasy    - natural world with restrained violet Abyss elements and mystery.
 ## Colours are sRGB hex strings (vertex colours, see vd_common.gdshaderinc).
+##
+## TASK-ART-009A (owner's decision): B is the main style, C a selectable look, A is archived.
+## Geometry exists only for A (archive) and B; C is B's geometry with C's light, fog, grading and an
+## abyss layer (crystals, runes, motes, violet light) - so B <-> C can blend smoothly at any quality
+## preset (see look_light() and VDLocation.set_look()).
 
 const IDS := [&"A", &"B", &"C"]
-const NAMES := {&"A": "Classic Fantasy", &"B": "Detailed Fantasy", &"C": "Abyss Fantasy"}
-const NAMES_RU := {&"A": "Классическое фэнтези", &"B": "Детальное фэнтези", &"C": "Фэнтези Бездны"}
+const NAMES := {&"A": "Classic Fantasy (archive)", &"B": "Detailed Fantasy", &"C": "Abyss Fantasy",
+	&"auto": "Auto: B by day, C in the evening and at night"}
+const NAMES_RU := {&"A": "Классическое фэнтези (архив)", &"B": "Детальное фэнтези", &"C": "Фэнтези Бездны",
+	&"auto": "Авто: B днём, C вечером и ночью"}
+## Looks offered to players (A stays in the development archive).
+const LOOKS := [&"B", &"C", &"auto"]
 
 ## Palettes. Keys are used by the builders (VDNature, VDBuildings, VDLocation).
 const PAL := {
@@ -83,6 +92,9 @@ const LIGHT := {
 		"day": {"sun": "fff3e0", "sun_energy": 1.05, "sun_angle": Vector2(-52, -38), "ambient": "b9cde0", "ambient_energy": 0.55,
 			"bg": "a8cbd6", "fog": "cfe2e6", "fog_density": 0.0, "saturation": 0.94, "tint": "ffffff", "exposure": 1.0,
 			"glow": 0.0, "shadow_opacity": 0.72, "lamps": 0.0},
+		"evening": {"sun": "ffc08a", "sun_energy": 0.9, "sun_angle": Vector2(-20, -66), "ambient": "a99aa8", "ambient_energy": 0.55,
+			"bg": "e2bfa2", "fog": "e0c4ac", "fog_density": 0.0, "saturation": 0.95, "tint": "fff2e4", "exposure": 1.0,
+			"glow": 0.25, "shadow_opacity": 0.66, "lamps": 0.6},
 		"night": {"sun": "9db4ff", "sun_energy": 0.32, "sun_angle": Vector2(-60, 40), "ambient": "4c5f8e", "ambient_energy": 0.7,
 			"bg": "1c2742", "fog": "26324f", "fog_density": 0.0, "saturation": 0.85, "tint": "dfe6ff", "exposure": 1.05,
 			"glow": 0.5, "shadow_opacity": 0.6, "lamps": 1.0},
@@ -91,6 +103,9 @@ const LIGHT := {
 		"day": {"sun": "ffe2b8", "sun_energy": 1.3, "sun_angle": Vector2(-40, -48), "ambient": "9fb6cf", "ambient_energy": 0.42,
 			"bg": "b9cfd2", "fog": "c9d8d6", "fog_density": 0.0, "saturation": 1.05, "tint": "fff8ee", "exposure": 1.0,
 			"glow": 0.0, "shadow_opacity": 0.92, "lamps": 0.0},
+		"evening": {"sun": "ffb27a", "sun_energy": 1.05, "sun_angle": Vector2(-19, -70), "ambient": "9a8ea6", "ambient_energy": 0.46,
+			"bg": "dcb497", "fog": "d6b49c", "fog_density": 0.0, "saturation": 1.04, "tint": "fff0e2", "exposure": 1.0,
+			"glow": 0.3, "shadow_opacity": 0.86, "lamps": 0.6},
 		"night": {"sun": "8fa8ff", "sun_energy": 0.3, "sun_angle": Vector2(-55, 35), "ambient": "3a4a78", "ambient_energy": 0.6,
 			"bg": "141c33", "fog": "1d2742", "fog_density": 0.01, "saturation": 0.85, "tint": "dfe4ff", "exposure": 1.1,
 			"glow": 0.8, "shadow_opacity": 0.75, "lamps": 1.0},
@@ -99,6 +114,9 @@ const LIGHT := {
 		"day": {"sun": "f6eeff", "sun_energy": 1.1, "sun_angle": Vector2(-46, -30), "ambient": "9ea4d6", "ambient_energy": 0.5,
 			"bg": "a9aed0", "fog": "c2bfdc", "fog_density": 0.0, "saturation": 0.98, "tint": "f6f4ff", "exposure": 1.0,
 			"glow": 0.0, "shadow_opacity": 0.85, "lamps": 0.0},
+		"evening": {"sun": "ffaa8c", "sun_energy": 0.95, "sun_angle": Vector2(-21, -62), "ambient": "8a80b8", "ambient_energy": 0.52,
+			"bg": "a58fc0", "fog": "a998c8", "fog_density": 0.0, "saturation": 0.98, "tint": "f6ecff", "exposure": 1.02,
+			"glow": 0.55, "shadow_opacity": 0.8, "lamps": 0.7},
 		"night": {"sun": "b8a2ff", "sun_energy": 0.36, "sun_angle": Vector2(-58, 30), "ambient": "3d3470", "ambient_energy": 0.75,
 			"bg": "150f2a", "fog": "211a3d", "fog_density": 0.012, "saturation": 0.9, "tint": "e6dcff", "exposure": 1.1,
 			"glow": 1.0, "shadow_opacity": 0.7, "lamps": 1.0},
@@ -117,6 +135,49 @@ static func shape(style: StringName) -> Dictionary:
 
 static func light(style: StringName, night: bool) -> Dictionary:
 	return LIGHT.get(style, LIGHT[&"A"])["night" if night else "day"]
+
+
+## Geometry style of a look: A (archive) or B (B and C share it).
+static func geo(style: StringName) -> StringName:
+	return &"A" if style == &"A" else &"B"
+
+
+## Light of one style at a time of day: dusk 0 = day, 0.5 = evening, 1 = night (blended between).
+static func light_at(style: StringName, dusk: float) -> Dictionary:
+	var set: Dictionary = LIGHT.get(style, LIGHT[&"A"])
+	if dusk <= 0.5:
+		return blend_light(set.day, set.evening, smoothstep(0.0, 0.5, dusk))
+	return blend_light(set.evening, set.night, smoothstep(0.5, 1.0, dusk))
+
+
+## Light of the B / C look: abyss 0 = B, 1 = C. Style A ignores abyss.
+static func look_light(geo_style: StringName, abyss: float, dusk: float) -> Dictionary:
+	if geo_style == &"A":
+		return light_at(&"A", dusk)
+	return blend_light(light_at(&"B", dusk), light_at(&"C", dusk), abyss)
+
+
+## Blends two light dictionaries: colours (hex strings or Color), numbers and Vector2 angles.
+## Colours come back as Color.
+static func blend_light(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
+	var out := {}
+	for k: String in a:
+		var va: Variant = a[k]
+		var vb: Variant = b.get(k, va)
+		if va is String or va is Color:
+			var ca: Color = Color.html(va) if va is String else va
+			var cb: Color = Color.html(vb) if vb is String else vb
+			out[k] = ca.lerp(cb, t)
+		elif va is Vector2:
+			out[k] = (va as Vector2).lerp(vb, t)
+		else:
+			out[k] = lerpf(float(va), float(vb), t)
+	return out
+
+
+## Colour of a light value (hex string or Color).
+static func lc(v: Variant) -> Color:
+	return Color.html(v) if v is String else v
 
 
 static func display_name(style: StringName, ru := true) -> String:

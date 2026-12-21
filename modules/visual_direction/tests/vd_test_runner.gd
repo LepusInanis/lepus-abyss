@@ -18,7 +18,9 @@ func check(ok: bool, what: String) -> void:
 
 func _initialize() -> void:
 	_static_checks()
+	_tree_checks()
 	await _location_checks()
+	await _talent_checks()
 	await _app_checks()
 	print("vd tests: %d checks, %d failed" % [_checks, _fails])
 	quit(_fails)
@@ -81,8 +83,287 @@ func _location_checks() -> void:
 	loc.configure(&"A", false, VDQuality.MEDIUM)
 	var b := loc.describe()
 	check(a.trees == b.trees and a.grass == b.grass and a.terrain_tris == b.terrain_tris, "deterministic rebuild")
+	await _occlusion_checks(loc)
+	await _look_checks(loc)
 	loc.queue_free()
 	await process_frame
+
+
+## TASK-ART-009B: tree generator (ages, determinism, LOD budgets, archived style A).
+func _tree_checks() -> void:
+	var ages := {}
+	for i in 1600:
+		var v := VDTrees.pick_variant(i * 7919 + 13)
+		ages[VDTrees.age(v)] = int(ages.get(VDTrees.age(v), 0)) + 1
+	check(ages.size() == 4 and int(ages[&"adult"]) > int(ages[&"young"]) and int(ages[&"old"]) > 0 and int(ages[&"special"]) > 0,
+		"variant ages weighted %s" % ages)
+	for kind in VDNature.TREE_KINDS:
+		check(VDTrees.height(kind, 0) < VDTrees.height(kind, 1) * 0.7, "young %s smaller" % kind)
+		var budget := {&"oak": [3800, 1400, 600], &"pine": [2000, 700, 250], &"birch": [3600, 1600, 900]}
+		var prev := 1 << 30
+		for lod in 3:
+			var worst := 0
+			for v in VDTrees.VARIANTS:
+				var m := VDNature.get_mesh(kind, &"B", v, lod)
+				var t := 0
+				for si in m.get_surface_count():
+					t += m.surface_get_array_index_len(si) / 3
+				worst = maxi(worst, t)
+				check(m.get_surface_count() == 2, "%s v%d L%d has bark + leaves" % [kind, v, lod])
+			check(worst <= int(budget[kind][lod]), "%s L%d worst %d <= %d tris" % [kind, lod, worst, budget[kind][lod]])
+			check(worst < prev, "%s L%d cheaper than L%d" % [kind, lod, lod - 1])
+			prev = worst
+		# deterministic: rebuilding gives the same vertex count
+		var a := VDNature.build(kind, &"B", 2, 0).surface_get_array_len(1)
+		var b := VDNature.build(kind, &"B", 2, 0).surface_get_array_len(1)
+		check(a == b, "%s deterministic" % kind)
+		# style A keeps the archived generator (different mesh than B)
+		check(VDNature.build(kind, &"A", 1, 0).surface_get_array_len(1) != VDNature.build(kind, &"B", 1, 0).surface_get_array_len(1),
+			"%s style A archived" % kind)
+		var cano: Array = VDNature.canopy(kind, 2, &"B")
+		check(float(cano[1]) > 1.0 and (cano[0] as Vector3).y > 2.0, "%s canopy" % kind)
+
+
+## TASK-ART-009A: look independent of the preset, no rebuild between B and C, auto mode, smooth.
+func _look_checks(loc: VDLocation) -> void:
+	for q in [VDQuality.LOW, VDQuality.ULTRA]:
+		loc.smooth = false
+		loc.configure(&"B", false, q)
+		var content := loc.content
+		loc.configure(&"C", false, q)
+		check(loc.content == content and loc.geo == &"B", "B -> C without rebuild on %s" % VDQuality.NAMES[q])
+		check(is_equal_approx(loc.abyss, 1.0) and loc.describe().geo == &"B", "C look on %s" % VDQuality.NAMES[q])
+		var crystals := loc.content.find_children("crystals", "", false, false)
+		check(not crystals.is_empty() and (crystals[0] as Node3D).visible, "abyss layer visible in C on %s" % VDQuality.NAMES[q])
+		loc.configure(&"B", false, q)
+		check(not (crystals[0] as Node3D).visible, "abyss layer hidden in B on %s" % VDQuality.NAMES[q])
+	loc.set_look(&"auto", &"day")
+	check(loc.abyss == 0.0, "auto: B by day")
+	loc.set_look(&"auto", &"evening")
+	check(loc.abyss == 1.0 and is_equal_approx(loc.dusk, 0.5), "auto: C in the evening")
+	loc.set_look(&"auto", &"night")
+	check(loc.abyss == 1.0 and loc.night, "auto: C at night")
+	# smooth: B day -> C night over LOOK_SECONDS, monotonic, no jumps
+	loc.set_look(&"B", &"day")
+	loc.smooth = true
+	loc.set_look(&"C", &"night")
+	check(loc.abyss == 0.0 and loc.is_transitioning(), "transition starts from the current look")
+	var prev_e := loc.sun.light_energy
+	var max_step := 0.0
+	var steps := 0
+	while loc.is_transitioning() and steps < 400:
+		loc._process(1.0 / 60.0)
+		max_step = maxf(max_step, absf(loc.sun.light_energy - prev_e))
+		prev_e = loc.sun.light_energy
+		steps += 1
+	check(not loc.is_transitioning() and loc.abyss == 1.0, "transition ends")
+	check(steps >= 80 and steps <= 110, "transition takes about %.1f s (%d frames)" % [VDLocation.LOOK_SECONDS, steps])
+	check(max_step < 0.05, "sun energy changes smoothly (max %.3f per frame)" % max_step)
+	loc.smooth = false
+	loc.configure(&"A", false, VDQuality.MEDIUM)
+	check(loc.geo == &"A" and loc.abyss == 0.0, "style A archived geometry")
+	await process_frame
+
+
+## TASK-ART-009C: buildings fade only when they cover the hero, with hysteresis, never scaled.
+func _occlusion_checks(loc: VDLocation) -> void:
+	var cam := VDCamera.new()
+	cam.target = loc.hero
+	cam.distance = 21.0
+	root.add_child(cam)
+	var occ := loc.occlusion
+	occ.enabled = false
+	cam.current = true
+	occ.camera = cam
+	occ.target = loc.hero
+	var h: Vector2 = VDLocation.PLACES[&"house"][0]
+	var house: MeshInstance3D = loc.content.get_node("house")
+	var scale0 := house.global_transform.basis.get_scale()
+	var place := func(off: Vector2) -> void:
+		var p: Vector2 = h + off
+		loc.hero.position = Vector3(p.x, VDLocation.height(p.x, p.y), p.y)
+		cam.snap()
+	place.call(Vector2(0.5, 4.0))   # in front of the door
+	for i in 60:
+		occ.update(1.0 / 60.0)
+	check(not loc.occlusion_state().occluding and float(loc.occlusion_state().fade) == 0.0, "house opaque with hero in front")
+	place.call(Vector2(0.5, -3.4))   # behind
+	occ.update(1.0 / 60.0)
+	check(not loc.occlusion_state().occluding, "hysteresis: not switched on in one frame")
+	for i in 60:
+		occ.update(1.0 / 60.0)
+	check(loc.occlusion_state().occluding and float(loc.occlusion_state().fade) > 0.9, "house fades with hero behind")
+	check(float(occ.hole.z) > 0.0, "screen hole radius set")
+	place.call(Vector2(0.5, 4.0))
+	for i in 10:
+		occ.update(1.0 / 60.0)
+	check(loc.occlusion_state().occluding, "hysteresis: stays on briefly after leaving")
+	for i in 90:
+		occ.update(1.0 / 60.0)
+	check(not loc.occlusion_state().occluding and float(loc.occlusion_state().fade) == 0.0, "house opaque again")
+	place.call(Vector2(0.8, 0.4))   # inside
+	for i in 60:
+		occ.update(1.0 / 60.0)
+	check(float(loc.occlusion_state().roof) > 0.99, "roof hidden while inside")
+	check(house.global_transform.basis.get_scale().is_equal_approx(scale0), "house never scaled")
+	occ.enabled = true
+	cam.queue_free()
+	await process_frame
+
+
+## 009D: catalog shape (TASK-013), filters highlight exactly the matching set, reset, paths.
+func _talent_checks() -> void:
+	var all_ids := {}
+	var total := 0
+	for id: String in VDTalentCatalog.track_ids():
+		var t := VDTalentCatalog.build(id)
+		var errs := VDTalentCatalog.validate(t)
+		check(errs.is_empty(), "talent track %s valid %s" % [id, errs.slice(0, 3)])
+		check((t.talents as Array).size() >= 40, "track %s has a real tree" % id)
+		total += (t.talents as Array).size()
+		for d: Dictionary in t.talents:
+			check(not all_ids.has(d.id), "unique talent id " + d.id)
+			all_ids[d.id] = true
+			for k in ["schema", "id", "revision", "track", "topic", "tags", "title_key", "icon_id", "ranks"]:
+				if not d.has(k):
+					check(false, "talent %s has %s" % [d.id, k])
+	check(VDTalentCatalog.track_ids().size() == 12, "12 directions")
+	check(total < 1500, "demo catalogue stays a demo (%d)" % total)
+	var syn := VDTalentCatalog.synthetic(3000)
+	check(VDTalentCatalog.validate(syn).is_empty(), "synthetic graph valid")
+	check(syn.synthetic and (syn.talents as Array).all(func(d: Dictionary) -> bool: return d.tags.has("synthetic") or d.tags.has("root")),
+		"synthetic talents labelled")
+	# the menu with a real viewport size
+	var menu := VDTalents.new()
+	root.add_child(menu)
+	await process_frame
+	await process_frame
+	var v := menu.view
+	check(v != null and v.count > 0 and v.size.x > 100, "talent view laid out")
+	for id: String in ["adventurer", "fisher", "mage", "miner"]:
+		menu.set_track(id)
+		var t: Dictionary = v.track
+		var states := {}
+		for i in v.count:
+			states[v.state[i]] = true
+		check(states.size() == 3, "%s demo shows locked, available and learned" % id)
+		# every single filter value and some combinations: highlighted set == independent predicate
+		var cases := []
+		for ty in ["", "passive", "active", "keystone"]:
+			for st in [-1, 0, 1, 2]:
+				cases.append({"type": ty, "state": st, "cost": 0, "topic": -1, "q": ""})
+		for c in [1, 2, 3]:
+			cases.append({"type": "", "state": -1, "cost": c, "topic": -1, "q": ""})
+		for tp in v.topics.size():
+			cases.append({"type": "", "state": 0, "cost": 0, "topic": tp, "q": ""})
+		var word: String = String(t.talents[3].title).substr(0, 4)
+		cases.append({"type": "", "state": -1, "cost": 0, "topic": -1, "q": word.to_upper()})
+		cases.append({"type": "passive", "state": 0, "cost": 1, "topic": 1, "q": word})
+		var bad := 0
+		var locked_hits := 0
+		for c: Dictionary in cases:
+			menu.reset_filters()
+			menu._pick("type", c.type)
+			menu._pick("state", c.state)
+			menu._pick("cost", c.cost)
+			menu._pick("topic", c.topic)
+			v.set_search(c.q)
+			var n := 0
+			for i in v.count:
+				var d: Dictionary = t.talents[i]
+				var want: bool = not d.tags.has("root")
+				want = want and (c.q == "" or String(d.title).to_lower().contains(String(c.q).to_lower()))
+				want = want and (c.type == "" or d.tags[0] == c.type)
+				want = want and (c.state < 0 or _talent_state(v, t, i) == c.state)
+				want = want and (c.cost == 0 or mini(int(d.ranks[0].cost), 3) == c.cost)
+				want = want and (c.topic < 0 or d.topic == v.topics[c.topic].id)
+				var filtering: bool = c.q != "" or c.type != "" or c.state >= 0 or c.cost > 0 or c.topic >= 0
+				if filtering and want:
+					n += 1
+				if (v.hit[i] == 1) != (filtering and want):
+					bad += 1
+				if v.hit[i] == 1 and v.state[i] == VDTalentView.ST_LOCKED:
+					locked_hits += 1
+			if v.match_count != n:
+				bad += 1
+		check(bad == 0, "%s: every filter highlights exactly its matches (%d cases, %d mismatches)" % [id, cases.size(), bad])
+		check(locked_hits > 0, "%s: locked matches are highlighted too" % id)
+		# reset clears state and every chip
+		menu._pick("type", "active")
+		menu._pick("topic", 2)
+		menu._search.text = "x"
+		v.set_search("x")
+		menu.reset_filters()
+		var pressed := 0
+		for row: HBoxContainer in [menu._type_row, menu._state_row, menu._cost_row, menu._topic_row]:
+			for k in row.get_child_count():
+				if (row.get_child(k) as Button).button_pressed != (k == 0):
+					pressed += 1
+		check(not v.filtering() and v.match_count == 0 and pressed == 0 and menu._search.text == "", "%s: reset clears filters and chips" % id)
+		# path to the deepest locked talent: missing steps, learning them in order unlocks it
+		var deep := -1
+		for i in v.count:
+			if v.state[i] == VDTalentView.ST_LOCKED and v.kind[i] == 2:
+				deep = i
+		v.select(deep)
+		var miss := v.path
+		check(miss.size() >= 2 and miss.has(deep), "%s: missing path to keystone (%d steps)" % [id, miss.size()])
+		v.free_points = 999
+		var guard := 0
+		while v.state[deep] != VDTalentView.ST_AVAILABLE and guard < 200:
+			guard += 1
+			var learned := false
+			for j in miss:
+				if j != deep and v.rank[j] == 0 and v.can_learn(j):
+					v.learn(j)
+					learned = true
+					break
+			if not learned:
+				break
+		check(v.state[deep] == VDTalentView.ST_AVAILABLE, "%s: learning the path unlocks the keystone" % id)
+		v.select(3)
+		v.select(5)
+		v.back()
+		check(v.selected == 3, "%s: back returns to the previous talent" % id)
+	# synthetic: only visible cells are walked when zoomed in
+	menu.set_track("synthetic")
+	check(v.count == 3001, "synthetic 3000 loaded")
+	v.focus(1500)
+	var in_grid := 0
+	for c in v._grid:
+		in_grid += (v._grid[c] as PackedInt32Array).size()
+	check(in_grid == v.count, "spatial grid holds every talent (%d)" % in_grid)
+	v.zoom = 1.0
+	v.offset = Vector2(500, 225) - v.pos[1500]   # a phone-sized 1000 x 450 view, independent of the window
+	var walked := 0
+	var has_focus := false
+	for c in v._visible_cells(Rect2(0, 0, 1000, 450)):
+		var cell: PackedInt32Array = v._grid.get(c, PackedInt32Array())
+		walked += cell.size()
+		has_focus = has_focus or cell.has(1500)
+	check(walked > 0 and has_focus and walked < v.count / 4, "zoomed-in view walks %d of %d talents" % [walked, v.count])
+	menu.queue_free()
+	await process_frame
+
+
+## Independent state rule (TASK-013): learned if rank > 0, available if all 'all' and one 'any' are learned.
+func _talent_state(v: VDTalentView, t: Dictionary, i: int) -> int:
+	if v.rank[i] > 0:
+		return VDTalentView.ST_LEARNED
+	var idx := {}
+	for k in v.count:
+		idx[t.talents[k].id] = k
+	var rq: Dictionary = t.talents[i].ranks[0].requires
+	for e: Dictionary in rq.get("all", []):
+		if v.rank[idx[e.talent]] == 0:
+			return VDTalentView.ST_LOCKED
+	var any: Array = rq.get("any", [])
+	if any.is_empty():
+		return VDTalentView.ST_AVAILABLE
+	for e: Dictionary in any:
+		if v.rank[idx[e.talent]] > 0:
+			return VDTalentView.ST_AVAILABLE
+	return VDTalentView.ST_LOCKED
 
 
 func _app_checks() -> void:

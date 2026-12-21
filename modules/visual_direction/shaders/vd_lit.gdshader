@@ -17,29 +17,34 @@ uniform float wind_strength = 0.06;
 uniform vec2 wind_dir = vec2(0.8, 0.6);
 uniform float wind_speed = 1.4;
 uniform bool use_custom_fade = false;   // MultiMesh: INSTANCE_CUSTOM.x = fade
-uniform float vd_fade = 0.0;            // MeshInstance3D: a per-object copy (VDMaterials.copy_of); no per-instance
-                                        // shader params: Compatibility has 4096 slots, 16 per instance
+uniform float vd_fade = 0.0;   // occlusion amount of this object (per-object material copy; no
+                               // per-instance shader uniforms: Compatibility has 4096 slots, 16 per instance)
+uniform float vd_full = 0.0;   // hide everywhere (roof while the hero is inside)
+uniform vec4 vd_hole = vec4(0.5, 0.5, 0.0, 0.0);   // set every frame by VDOcclusion
 
 varying float v_fade;
+varying float v_dist;   // distance fade of small plants (grass)
 
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float w = UV.x;
 	if (w > 0.0 && wind_strength > 0.0) {
-		float ph = TIME * wind_speed + wp.x * 0.35 + wp.z * 0.27;
-		float s = sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3;
+		// same wave as vd_foliage, so branches (trunks material) and leaves move together
+		float ph = TIME * wind_speed + wp.x * 0.45 + wp.z * 0.31;
+		float s = sin(ph) * 0.65 + sin(ph * 2.7 + 0.9) * 0.35;
 		vec3 off = vec3(wind_dir.x, 0.0, wind_dir.y) * s * wind_strength * w;
-		off.y -= abs(s) * wind_strength * w * 0.25;
 		VERTEX += (inverse(MODEL_MATRIX) * vec4(off, 0.0)).xyz;
 	}
 	v_fade = vd_fade;
+	v_dist = 0.0;
 	if (use_custom_fade) {
 		v_fade = max(v_fade, INSTANCE_CUSTOM.x);
 	}
 }
 
 void fragment() {
-	if (v_fade > 0.001 && v_fade >= vd_bayer(FRAGCOORD.xy)) {
+	float cut = max(vd_cut(v_fade, vd_full, vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z), v_dist);
+	if (cut > 0.001 && cut >= vd_bayer(FRAGCOORD.xy)) {
 		discard;
 	}
 	vec3 c = vd_albedo(vd_grade(COLOR.rgb, saturation, tint.rgb));

@@ -32,6 +32,9 @@ static func get_set(style: StringName) -> Dictionary:
 	s.trees.set_shader_parameter(&"wind_strength", 0.07)
 	s.trunks = _mat("vd_lit")
 	s.trunks.set_shader_parameter(&"use_custom_fade", true)
+	s.trunks.set_shader_parameter(&"wind_strength", 0.07)   # branch sway = the leaves' sway
+	s.trunks.set_shader_parameter(&"wind_speed", 1.6)
+	s.trees.set_shader_parameter(&"flutter", 0.025)
 	s.terrain = _mat("vd_terrain")
 	s.terrain.set_shader_parameter(&"detail", detail_texture())
 	s.water = _mat("vd_water")
@@ -62,11 +65,21 @@ static func get_set(style: StringName) -> Dictionary:
 
 
 ## Day / night and quality dependent parameters (cheap uniform updates on shared materials).
+## Compatibility wrapper of configure_look() for a fixed style and day / night.
 static func configure(style: StringName, night: bool, preset: Dictionary) -> void:
-	var s := get_set(style)
-	var l := VDStyle.light(style, night)
+	var g := VDStyle.geo(style)
+	var abyss := 1.0 if style == &"C" else 0.0
+	var dusk := 1.0 if night else 0.0
+	configure_look(g, VDStyle.look_light(g, abyss, dusk), abyss, dusk, preset)
+
+
+## Look parameters (TASK-ART-009A): geo = geometry style (A or B), l = blended light
+## (VDStyle.look_light), abyss 0..1 (B -> C), dusk 0..1 (day -> evening -> night). Cheap uniform
+## updates; called every frame only while a look transition runs.
+static func configure_look(geo: StringName, l: Dictionary, abyss: float, dusk: float, preset: Dictionary) -> void:
+	var s := get_set(geo)
 	var sat: float = l.saturation
-	var tint := Color.html(l.tint)
+	var tint := VDStyle.lc(l.tint)
 	for k in [&"lit", &"foliage", &"grass", &"trees", &"trunks", &"terrain", &"glow", &"ember", &"window"]:
 		var m: ShaderMaterial = s[k]
 		m.set_shader_parameter(&"saturation", sat)
@@ -76,14 +89,26 @@ static func configure(style: StringName, night: bool, preset: Dictionary) -> voi
 	for k in [&"foliage", &"trees"]:
 		(s[k] as ShaderMaterial).set_shader_parameter(&"rim", preset.rim * 0.6)
 		(s[k] as ShaderMaterial).set_shader_parameter(&"backlight", 0.3 if preset.lod == 0 else 0.15)
-	s.window.set_shader_parameter(&"glow_strength", 2.4 if night else 0.0)
+	var dark := smoothstep(0.3, 1.0, dusk)
+	s.window.set_shader_parameter(&"glow_strength", 2.4 * smoothstep(0.25, 0.8, dusk))
 	# without the glow post effect strong emission clips to white: keep the hue on LOW / MEDIUM
 	var bloom: bool = bool(preset.glow)
-	s.glow.set_shader_parameter(&"glow_strength", ((2.6 if bloom else 1.2) if night else 1.1) if VDStyle.shape(style).abyss else (0.9 if night else 0.0))
-	s.terrain.set_shader_parameter(&"detail_strength", VDStyle.shape(style).detail if preset.detail else 0.0)
+	var g_abyss := lerpf(1.1, 2.6 if bloom else 1.2, dark)
+	var g_plain := 0.9 * dark
+	var abyss_look := geo != &"A"
+	s.glow.set_shader_parameter(&"glow_strength", lerpf(g_plain, g_abyss, abyss) if abyss_look else g_plain)
+	s.terrain.set_shader_parameter(&"detail_strength", VDStyle.shape(geo).detail if preset.detail else 0.0)
 	s.water.set_shader_parameter(&"wave_detail", preset.water)
 	s.grass.set_shader_parameter(&"fade_start", preset.fade_grass * 0.7)
 	s.grass.set_shader_parameter(&"fade_end", preset.fade_grass)
+	if abyss_look:
+		# water and fire of the C look, blended over B's
+		s.water.set_shader_parameter(&"shallow", VDStyle.c(&"B", "water_shallow").lerp(VDStyle.c(&"C", "water_shallow"), abyss))
+		s.water.set_shader_parameter(&"deep", VDStyle.c(&"B", "water_deep").lerp(VDStyle.c(&"C", "water_deep"), abyss))
+		s.water.set_shader_parameter(&"glow_amount", 0.35 * abyss)
+		var outer := Color(1.0, 0.38, 0.08).lerp(Color(1.0, 0.36, 0.22), abyss)   # vd_fire default -> C
+		s.fire.set_shader_parameter(&"outer", outer)
+		s.fire_small.set_shader_parameter(&"outer", outer)
 	sync_copies()
 
 

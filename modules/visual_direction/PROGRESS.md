@@ -1,4 +1,196 @@
-# PROGRESS — modules/visual_direction (TASK-ART-008 Grand RPG Visual Direction)
+# PROGRESS — modules/visual_direction
+
+## TASK-ART-009 — Approved Visual Overhaul (branch `claude/visual-overhaul-0.4.3`, from `claude/visual-direction-0.4.2`)
+
+Owner's decision: B (Detailed Fantasy) is the main style, C (Abyss Fantasy) a selectable style, A archived.
+Priority if limits run short: house flicker → see-through → trees → B/C styles → talent filter.
+
+| Stage | Status | Notes |
+|---|---|---|
+| 009C occlusion / flicker | **done** (sandbox-verified, not yet on device) | see below |
+| 009B tree overhaul | **done** (B and C; A archived) | see below |
+| 009A B/C independent of quality, Auto C at night, smooth transitions | **done** | see below |
+| 009D talent filter + 12 tracks + large-graph performance | **done** | see below |
+| 009E rework stages | stage 1 trees done; stages 2–8 planned (README) | |
+| 009F performance re-check | **done** (sandbox) | README «Performance 0.4.3» |
+| 009G Visual Preview v2, docs, PR | **done** — see «Delivery» | |
+
+### 009C — what was found (evidence, sandbox; not a proof of the device cause)
+
+`tests/vd_flicker_probe.gd` (headless) replays hero routes around the house and the forge and lists
+coplanar front faces in the building meshes.
+
+* Old 0.4.2 logic (axis-aligned box of the whole building incl. lantern, step stone, barrel,
+  woodpile and eaves, grown by 0.2 m): with the hero **in front of** the house (fully visible) the
+  whole house dithered to 70 % (91/91 frames on "along the wall"); walking back and forth at the
+  front switched it on/off **20 times in 91 frames** — matches "the house blinks on approach".
+  The dither then covered the entire house, not the part over the hero.
+* Coplanar overlapping faces (z-fighting candidates): house 216 pairs / 0.64 m² (foundation top vs
+  stone bands), forge 34, garden 41, dock 32. After the fix the house has 204 (exact duplicates
+  removed, foundation core lowered); the rest are small overlaps between separate parts.
+* The earlier note "the forge never fades" was a probe error (the probe always read the house).
+
+### 009C — fix
+
+* `core/vd_occlusion.gd` (VDOcclusion): rays camera → hero chest and head against a tight oriented
+  box (walls + roof only) per building, sphere + capsule per tree; hysteresis (on after 0.12 s, off
+  after 0.35 s); amount eases at 3.2/s. Roof hides smoothly while the hero is inside the footprint.
+  Nothing is ever scaled; small things are never registered. Orthogonal cameras supported.
+* Shaders (`vd_cut` in `vd_common.gdshaderinc`): only a soft screen circle around the hero is cut,
+  and only fragments nearer to the camera than the hero; everything else stays opaque.
+* `VDMesh.dedupe()` drops exact duplicate triangles when a mesh is committed.
+* New probe results (fixed 60 Hz steps): house approach front / walk past / along the wall / zigzag
+  at the front: **0 occluding frames, 0 toggles**; behind / close behind: 1 toggle, smooth fade to
+  1.0 with no jump > 0.2 per frame; forge far / close behind: 1 toggle each.
+* Screenshot: `docs/screenshots/occlusion_before_after.jpg` (left off, right on: house behind,
+  inside, forge behind).
+* Tests: `vd_test_runner.gd` 264 checks, 0 failed (8 new occlusion checks).
+* Not verified on a device: dither shimmer at render scale < 1 (4×4 Bayer) is still possible on
+  the phone; to check in Visual Preview v2.
+
+### 009B — trees
+
+* New generator `world/vd_trees.gd` (VDTrees) for styles B and C; style A keeps the archived
+  0.4.2 trees in `VDNature` (`trees_A_vs_B.jpg`).
+* One branch skeleton per tree (trunk -> limbs -> branches -> tips) from one seed; LOD 0/1/2 are
+  emitted from the same skeleton, so the silhouette survives the LOD switch.
+* Bark with grooves and ridges, root flare, surface roots, moss on old trunks, dead grey limbs,
+  a pale scar on the damaged oak; crowns of serrated leaf plates around small dark cores, normals
+  bent away from the crown centre, lighter tips, darker interior, warm / cool shift per clump, gaps
+  that show the branches; conifers as whorls of drooping needle sprays curling up at the tips,
+  bare lower trunk with dead stubs on old pines, wind-bent pine with a snapped top; birch with
+  white bark, dark lenticel dashes and dark rough base, three-stem leaning birch.
+* Six variants per species: young, three adults, old, special; `pick_variant()` weights them
+  (3 / 9 / 2 / 2 of 16). The number and positions of trees are unchanged (same RNG sequence).
+* Wind: one wave for branches (trunks material) and leaves; sway weight grows from the trunk to
+  the leaf tips; small leaf flutter (`flutter` uniform of vd_foliage).
+* Triangles per tree (worst variant, test budget): oak 3769 / 1299 / 473 (3800 / 1400 / 600),
+  pine 1790 / 617 / 177 (2000 / 700 / 250), birch 3535 / 1293 / 867 (3600 / 1600 / 900).
+  Weighted average oak L0 ~2.8k (0.4.2 average 3.6k).
+* LOW / MEDIUM use one mesh for the three adult shapes (4 meshes per species as before); tree
+  chunks 16 m on HIGH / ULTRA, 12 m on LOW / MEDIUM (larger chunks measured worse).
+* Same camera (`vd_shot --set=one --dist=27`, llvmpipe, not a device): draw calls / triangles
+  LOW 85 / 45k -> 87 / 53k, MEDIUM 209 / 147k -> 195 / 197k, HIGH 268 / 395k -> 258 / 472k,
+  ULTRA -> 299 / 577k.
+* Screenshots: `trees_variants_B.jpg`, `trees_A_vs_B.jpg`, `trees_lod_B.jpg`,
+  `trees_location_before_after.jpg`. Gallery script: `tests/vd_tree_gallery.gd`.
+* Tests: 349 checks, 0 failed (tree checks: ages, budgets, LOD order, determinism, archive, canopy).
+
+### 009A — looks B / C / Auto
+
+* Geometry exists for B (main) and A (archive) only. C = B geometry + C light / fog / grading +
+  water and fire colours + an abyss layer (crystals, obsidian standing stone with runes, violet
+  light, motes) that dissolves in with `VDLocation.abyss` (dither via `vd_full`, no scaling).
+* `VDLocation.configure(look, night, preset, time)`, `set_look(look, time)`; looks `B`, `C`,
+  `auto` (C in the evening and at night), archive `A`; times `day`, `evening` (new light sets),
+  `night`. With `smooth = true` look and time changes blend over 1.6 s (sun, ambient, fog, glow,
+  material grading, lamps fading in at dusk, the abyss light and layer). B <-> C and time changes
+  never rebuild; only a preset change does. The look works on every preset.
+* Visual Preview: chips B / C / Авто, time chip День / Вечер / Ночь; A only with `--archive` or
+  key 0 (development archive); saved style A of 0.1.0 is mapped to B.
+* `VDMaterials.configure_look(geo, light, abyss, dusk, preset)`; `configure()` kept as wrapper.
+* Measured (llvmpipe, same frame, HIGH): draw calls B / C day 262 / 288, evening 249 / 260,
+  night 286 / 292; LOW evening 85 / 88. C adds the abyss layer (+3..26 draws).
+* Screenshots: `looks_B_C_day_evening_night.jpg`, `looks_B_C_LOW.jpg`.
+* Tests: 365 checks, 0 failed (look checks: no rebuild B <-> C on LOW and ULTRA, abyss layer
+  visibility, auto by time, transition length ~1.6 s, sun energy step < 0.05 per frame, archive A).
+
+### 009D — talent tree
+
+**Filter bug (0.4.2), cause found in code:** with a filter on, matching talents were not marked
+at all — only non-matches were dimmed, and the gold ring was drawn for text search only. A
+locked matching talent therefore looked like a dimmed one. The specialization chips were not part
+of the filter group, so their pressed state was never reset.
+
+**Fix and redesign** (`menus/vd_talent_catalog.gd` new, `menus/vd_talent_view.gd` and
+`menus/vd_talents.gd` rewritten):
+* One predicate `VDTalentView.matches(i)` = text AND type AND state AND cost AND branch; one
+  array `hit[]` recomputed on every change; highlight, the "Найдено N" counter, "Следующий" and
+  the tests all use it. Every match gets the aqua halo whatever its state; non-matches fade.
+* Separate visual channels: shape = type (circle passive, diamond active, hexagon keystone,
+  ring root); fill = state (learned: branch colour; available: dark fill, white rim, glow; locked:
+  grey); rank pips; gold double ring = selected; gold edges and dots = missing steps to the
+  selection; aqua halo = match.
+* Chips get their pressed state from the view's filter state (`_sync_chips`); "Сбросить" clears
+  text, type, state, cost and branch.
+* Card: branch and type, state, ranks, cost, effects per rank, requirements (all) and
+  alternatives (one of) as tappable links, missing steps and path cost, Изучить / Путь / Назад
+  (selection history).
+* 12 directions with 12 different structures (radial, columns, lanes, clusters, grid, ring,
+  pyramid, hex, orbits, depth; 44–136 demo talents each, 907 in total — visual demo, no balance)
+  plus "Синтетика 3000 (тест)", labelled as performance test, not game content.
+* Data in the TASK-013 shape: talent `{schema, id, revision, track, topic, tags, title_key,
+  icon_id, ranks:[{cost, requires:{all|any:[{talent, rank}]}, effects}]}` and a separate layout
+  `{schema, track, revision, positions, topics}`; explicit `<track>.root`; `validate()` checks
+  duplicates, unknown requirements, positions, cycles and the root.
+* Drawing: spatial grid (200 units) for talents and edges; only cells inside the screen plus a
+  50 % margin are drawn; edges in 7 batched `draw_multiline` calls; overview draws dots + branch
+  titles (staggered when close), names and costs only zoomed in (max 260 labels). Panning and
+  small zoom steps move / scale the drawn canvas without redrawing; full redraw on data change,
+  level-of-detail change, scale outside 0.8–1.25 or leaving the margin, and once the gesture
+  rests (crisp text).
+* Input: one finger pans after 12 px, a tap selects on release, a second finger cancels the tap
+  and zooms around the midpoint; mouse drag / wheel; keys arrows/WASD, +/-, F (fit), Backspace.
+
+**Measured** (sandbox llvmpipe, CPU time of the graph draw only, not a device):
+synthetic 3000 — full redraw 15–20 ms in overview (3001 talents), 23–26 ms zoomed in
+(679 talents, 1115 edges in the drawn area); 120 frames of drag at zoom 1.0 and in overview:
+0 full redraws. Demo tree (mage, 136): 1.0–2.3 ms per full redraw. A full redraw on the
+synthetic graph is a one-frame hitch on this CPU; on a phone it is unmeasured.
+
+Tests (`vd_test_runner`): 1332 checks, 0 failed — 12 tracks valid, unique ids, TASK-013 fields,
+demo stays < 1500 talents, synthetic labelled and valid; on 4 tracks × 25 filter cases the
+highlighted set equals an independent predicate (0 mismatches), locked matches highlighted,
+reset clears state and every chip, missing path to a keystone and learning it unlocks it,
+back button, spatial grid holds every talent, zoomed view walks < 25 % of 3000.
+Screenshots: `ui_talents.jpg`, `talents_filters_path.jpg`, `talents_structures.jpg`,
+`talents_synthetic_3000.jpg` (`tests/vd_talent_shot.gd`).
+
+### 009E / 009F / 009G
+
+* 009E: rework order and state per stage in README «Rework stages»; only stage 1 (trees) is done.
+  Stages 2–8 wait for the owner's go after looking at v2.
+* 009F: `tests/vd_perf.gd` now covers looks B / C / A × 4 presets by day, B and C at evening and
+  night, look switches (no rebuild, worst frame ≈ normal frame) and preset switches (rebuild
+  0.4–1.7 s, one pause), static and video memory. Results: `docs/perf_llvmpipe.json`, README
+  table. Software renderer only — not Android numbers.
+* 009G: version 0.2.0 / code 2, same package `org.lepusinanis.abyss.preview`; the workflow now
+  also triggers on `claude/visual-overhaul-0.4.3` (only change in `.github/workflows/visual-preview.yml`).
+  Signing: no secret was created (not authorised); README «Persistent signing» has the owner's
+  one-time procedure. Until then each CI APK has a disposable key → uninstall v1 before v2.
+
+**Delivery (CI, real):** PR #13 https://github.com/LepusInanis/lepus-abyss/pull/13 ·
+run 50887139276 (commit f4fedfe) **success** · artifact `lepus-abyss-visual-preview-Android-8`
+https://github.com/LepusInanis/lepus-abyss/actions/runs/50887139276/artifacts/17474984041
+(30.6 MB, kept until 2027-01-04). CI smoke test 1333 checks, 0 failed; `aapt` shows
+`org.lepusinanis.abyss.preview` versionCode 2 / 0.2.0; apksigner v2 + v3 verified; disposable key
+(certificate SHA-256 b62da40c…1428) → uninstall the 0.1.0 preview first. The first run of this
+branch (50886791675) failed on a culling test that depended on the window size; fixed in f4fedfe.
+
+**Fixed bugs (0.4.2 → 0.4.3):**
+1. Houses flickered on approach: the whole house dithered whenever a loose box around it touched
+   the camera ray, toggling every few frames at its edges (20 toggles on a zigzag walk; now 0).
+2. Coplanar duplicate faces (house 216 → 204 pairs; foundation core lowered, `dedupe`).
+3. Roof did not fade when the hero was behind the house (`vd_fade` reached walls only).
+4. In 0.4.2 the whole house dithered (~70 %) even with the hero in front of it; now only objects
+   really between camera and hero fade, and only around the hero.
+5. Talent filter did not highlight matches (only dimmed the rest); specialization chips never reset.
+
+**Known limitations:** README «Known limitations of 0.4.3».
+
+**Next step:** owner tests Visual Preview v2 on the phone (house approach / behind / inside,
+trees, B / C / Авто at evening and night, talents filter). Then rework stage 1 continues (bushes,
+stumps, flowers, fallen trees in the new bark / leaf language), then stage 2 (ground, grass,
+rocks, water).
+
+**How to continue (Codex or Claude):** branch `claude/visual-overhaul-0.4.3`; sandbox recipe at the
+end of this file; run `tests/vd_test_runner.gd` (1332 checks), screenshots with `vd_shot.gd`,
+`vd_tree_gallery.gd`, `vd_app_shot.gd`, `vd_talent_shot.gd`, perf with `vd_perf.gd`. Integration
+contracts: README «Contracts for Codex».
+
+---
+
+# TASK-ART-008 Grand RPG Visual Direction (previous stage)
 
 Branch: `claude/visual-direction-0.4.2` (from `claude/interface-weapon-library`, which contains all
 earlier libraries: visual, character, underground, ocean, benchmark, interface, weapon WIP).

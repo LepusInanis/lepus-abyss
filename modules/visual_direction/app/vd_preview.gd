@@ -1,11 +1,14 @@
 class_name VDPreview
 extends Node
-## "Lepus: Abyss - Visual Preview": the owner's on-device viewer for the TASK-ART-008 prototypes.
-## One location in three art styles (A / B / C), day / night, four presets, the mobile HUD with a
+## "Lepus: Abyss - Visual Preview" v2: the owner's on-device viewer (TASK-ART-008 prototypes, TASK-ART-009 overhaul).
+## TASK-ART-009 (v2): the approved look B, the look C and Auto (C in the evening and at night) at any
+## preset, day / evening / night with smooth transitions; style A only as the development archive
+## (key 0 or the --archive argument). The mobile HUD with a
 ## movable hero, menu prototypes (inventory, building, farming, character, talents, creatures,
 ## tutorial), live FPS and an exportable diagnostics report.
 ##
-## Desktop keys: WASD / arrows move, 1 2 3 style, N day/night, Q preset, H hide UI, F1 diagnostics,
+## Desktop keys: WASD / arrows move, 1 2 3 look B / C / Auto (0 archive A), N time of day, Q preset,
+## H hide UI, F1 diagnostics,
 ## mouse wheel zoom. Android: joystick, pinch to zoom, the top pill for the preview controls.
 
 ## Menu prototypes: loaded only if their script exists, so the app works with any subset.
@@ -37,8 +40,10 @@ var location: VDLocation
 var camera: VDCamera
 var hud: VDHud
 var diag: VDDiagnostics
-var style: StringName = &"A"
+var style: StringName = &"B"
 var night := false
+var time_of_day: StringName = &"day"
+var archive := false   ## shows style A (development archive)
 var quality := VDQuality.MEDIUM
 
 var _ui_layer: CanvasLayer
@@ -74,10 +79,13 @@ func _ready() -> void:
 	location = VDLocation.new()
 	location.style = style
 	location.night = night
+	location.time_of_day = time_of_day
 	location.quality = quality
 	diag.mark_pending(_pending_info())
 	_pending_time = 0.0
 	add_child(location)
+	location.configure(style, night, quality, time_of_day)
+	location.smooth = true   # later look / time changes blend (no rebuild between B and C)
 	camera = VDCamera.new()
 	camera.target = location.hero
 	camera.distance = 21.0
@@ -96,18 +104,24 @@ func _ready() -> void:
 func _load_settings() -> void:
 	quality = VDQuality.MEDIUM if OS.has_feature("mobile") else VDQuality.HIGH
 	var cf := ConfigFile.new()
+	archive = "--archive" in OS.get_cmdline_user_args()
 	if cf.load(SETTINGS) == OK:
-		style = StringName(cf.get_value("preview", "style", "A"))
+		style = StringName(cf.get_value("preview", "style", "B"))
 		night = bool(cf.get_value("preview", "night", false))
+		time_of_day = StringName(cf.get_value("preview", "time", "night" if night else "day"))
 		quality = clampi(int(cf.get_value("preview", "quality", quality)), 0, 3)
-	if style not in VDStyle.IDS:
-		style = &"A"
+	if style not in VDStyle.LOOKS and not (archive and style == &"A"):
+		style = &"B"   # 0.1.0 settings may hold A: the owner approved B
+	if not VDLocation.DUSK.has(time_of_day):
+		time_of_day = &"day"
+	night = time_of_day == &"night"
 
 
 func _save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("preview", "style", String(style))
 	cf.set_value("preview", "night", night)
+	cf.set_value("preview", "time", String(time_of_day))
 	cf.set_value("preview", "quality", quality)
 	cf.save(SETTINGS)
 
@@ -119,15 +133,17 @@ func _pending_info() -> Dictionary:
 
 ## Changes the look. A new preset is recorded first (crash sentinel) and confirmed after a few
 ## seconds of rendering, so a driver crash on the owner's phone is reported on the next start.
-func set_look(p_style: StringName, p_night: bool, p_quality: int) -> void:
+## Look B / C / auto (or archive A) and time of day blend smoothly; only a preset change rebuilds.
+func set_look(p_style: StringName, p_night: bool, p_quality: int, p_time: StringName = &"") -> void:
 	var preset_changed := p_quality != quality
 	style = p_style
-	night = p_night
+	time_of_day = p_time if VDLocation.DUSK.has(p_time) else (&"night" if p_night else &"day")
+	night = time_of_day == &"night"
 	quality = p_quality
 	if preset_changed:
 		diag.mark_pending(_pending_info())
 		_pending_time = 0.0
-	location.configure(style, night, quality)
+	location.configure(style, night, quality, time_of_day)
 	_save_settings()
 	_refresh_toolbar()
 	diag.reset()
@@ -172,18 +188,18 @@ func _build_ui() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 4)
 	_pill.add_child(row)
-	for s in VDStyle.IDS:
-		var b := VDUI.chip(String(s))
+	for s in ((VDStyle.LOOKS + [&"A"]) if archive else VDStyle.LOOKS):
+		var b := VDUI.chip("Авто" if s == &"auto" else String(s))
 		b.tooltip_text = VDStyle.display_name(s)
 		var sid: StringName = s
-		b.pressed.connect(func() -> void: set_look(sid, night, quality))
+		b.pressed.connect(func() -> void: set_look(sid, night, quality, time_of_day))
 		row.add_child(b)
 		_style_chips.append(b)
 	_night_chip = VDUI.chip("День")
-	_night_chip.pressed.connect(func() -> void: set_look(style, not night, quality))
+	_night_chip.pressed.connect(func() -> void: set_look(style, false, quality, _next_time()))
 	row.add_child(_night_chip)
 	_preset_chip = VDUI.chip("MEDIUM")
-	_preset_chip.pressed.connect(func() -> void: set_look(style, night, (quality + 1) % 4))
+	_preset_chip.pressed.connect(func() -> void: set_look(style, night, (quality + 1) % 4, time_of_day))
 	row.add_child(_preset_chip)
 	_fps_label = VDUI.label("-- FPS", 14, VDUI.TEXT_DIM)
 	_fps_label.custom_minimum_size = Vector2(62, 0)
@@ -223,7 +239,7 @@ func _build_sheet() -> void:
 	col.add_theme_constant_override(&"separation", 8)
 	m.add_child(col)
 	col.add_child(VDUI.label("Lepus: Abyss — Visual Preview", 18, VDUI.TEXT, true))
-	col.add_child(VDUI.label("Прототипы интерфейса", 14, VDUI.TEXT_MUTE))
+	col.add_child(VDUI.label("v2 · %s · Прототипы интерфейса" % ProjectSettings.get_setting("application/config/version", "dev"), 14, VDUI.TEXT_MUTE))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override(&"h_separation", 8)
@@ -273,13 +289,18 @@ func _layout_top() -> void:
 
 
 func _refresh_toolbar() -> void:
+	var looks: Array = (VDStyle.LOOKS + [&"A"]) if archive else VDStyle.LOOKS
 	for i in _style_chips.size():
-		_style_chips[i].button_pressed = VDStyle.IDS[i] == style
-	_night_chip.text = "Ночь" if night else "День"
+		_style_chips[i].button_pressed = looks[i] == style
+	_night_chip.text = {&"day": "День", &"evening": "Вечер", &"night": "Ночь"}[time_of_day]
 	_preset_chip.text = VDQuality.NAMES[quality]
-	diag.extra = {"style": "%s %s" % [style, VDStyle.display_name(style)], "time_of_day": "night" if night else "day",
-		"preset": VDQuality.NAMES[quality]}
+	diag.extra = {"style": "%s %s" % [style, VDStyle.display_name(style)], "time_of_day": String(time_of_day),
+		"abyss_goal": VDLocation.abyss_goal(style, time_of_day), "preset": VDQuality.NAMES[quality]}
 	_layout_top.call_deferred()
+
+
+func _next_time() -> StringName:
+	return {&"day": &"evening", &"evening": &"night", &"night": &"day"}[time_of_day]
 
 
 func _toggle_sheet() -> void:
@@ -532,11 +553,13 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_1, KEY_2, KEY_3:
-				set_look(VDStyle.IDS[e.physical_keycode - KEY_1], night, quality)
+				set_look(VDStyle.LOOKS[e.physical_keycode - KEY_1], night, quality, time_of_day)
+			KEY_0:
+				set_look(&"A", night, quality, time_of_day)   # development archive
 			KEY_N:
-				set_look(style, not night, quality)
+				set_look(style, false, quality, _next_time())
 			KEY_Q:
-				set_look(style, night, (quality + 1) % 4)
+				set_look(style, night, (quality + 1) % 4, time_of_day)
 			KEY_H:
 				set_ui_hidden(not _ui_hidden)
 			KEY_F1:
