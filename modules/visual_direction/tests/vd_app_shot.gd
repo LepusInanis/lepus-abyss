@@ -16,7 +16,8 @@ func _initialize() -> void:
 	var app := VDPreview.new()
 	root.add_child(app)
 	await process_frame
-	app.set_look(StringName(args.get("style", "A")), args.has("night"), int(args.get("q", "2")))
+	app.set_look(StringName(args.get("style", "B")), args.has("night"), int(args.get("q", "2")), StringName(args.get("time", "")))
+	app.location.snap_look()
 	if args.has("diag"):
 		app._toggle_diag()
 	var fails := 0

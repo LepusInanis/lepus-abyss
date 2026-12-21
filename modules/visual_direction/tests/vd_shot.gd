@@ -32,6 +32,13 @@ func _initialize() -> void:
 		"quality":
 			for q in 4:
 				shots.append([StringName(args.get("style", "B")), false, q, 27.0, "quality_%s" % VDQuality.NAMES[q]])
+		"looks":
+			# TASK-ART-009A: looks B / C (+ auto) x day / evening / night, and B / C on LOW
+			for t in [&"day", &"evening", &"night"]:
+				for st in [&"B", &"C"]:
+					shots.append([st, t, VDQuality.HIGH, 27.0, "look_%s_%s" % [st, t]])
+			for st in [&"B", &"C"]:
+				shots.append([st, &"evening", VDQuality.LOW, 27.0, "look_%s_evening_LOW" % st])
 		"occlusion":
 			# hero behind the house / forge / inside the house: occlusion off vs on (same frame)
 			var st := StringName(args.get("style", "B"))
@@ -43,7 +50,10 @@ func _initialize() -> void:
 		_:
 			shots.append([StringName(args.get("style", "A")), args.has("night"), int(args.get("q", "2")), float(args.get("dist", "27")), args.get("name", "shot")])
 	for s in shots:
-		loc.configure(s[0], s[1], s[2])
+		if s[1] is StringName:
+			loc.configure(s[0], s[1] == &"night", s[2], s[1])
+		else:
+			loc.configure(s[0], s[1], s[2])
 		cam.target = loc.hero
 		cam.distance = s[3]
 		if s.size() > 5:

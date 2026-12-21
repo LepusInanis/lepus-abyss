@@ -9,8 +9,8 @@ Priority if limits run short: house flicker → see-through → trees → B/C st
 |---|---|---|
 | 009C occlusion / flicker | **done** (sandbox-verified, not yet on device) | see below |
 | 009B tree overhaul | **done** (B and C; A archived) | see below |
-| 009A B/C independent of quality, Auto C at night, smooth transitions | next | |
-| 009D talent filter + 12 tracks + large-graph performance | pending | |
+| 009A B/C independent of quality, Auto C at night, smooth transitions | **done** | see below |
+| 009D talent filter + 12 tracks + large-graph performance | next | |
 | 009E/F/G rework stage 1, perf, Visual Preview v2 APK, docs, PR | pending | |
 
 ### 009C — what was found (evidence, sandbox; not a proof of the device cause)
@@ -73,6 +73,25 @@ coplanar front faces in the building meshes.
 * Screenshots: `trees_variants_B.jpg`, `trees_A_vs_B.jpg`, `trees_lod_B.jpg`,
   `trees_location_before_after.jpg`. Gallery script: `tests/vd_tree_gallery.gd`.
 * Tests: 349 checks, 0 failed (tree checks: ages, budgets, LOD order, determinism, archive, canopy).
+
+### 009A — looks B / C / Auto
+
+* Geometry exists for B (main) and A (archive) only. C = B geometry + C light / fog / grading +
+  water and fire colours + an abyss layer (crystals, obsidian standing stone with runes, violet
+  light, motes) that dissolves in with `VDLocation.abyss` (dither via `vd_full`, no scaling).
+* `VDLocation.configure(look, night, preset, time)`, `set_look(look, time)`; looks `B`, `C`,
+  `auto` (C in the evening and at night), archive `A`; times `day`, `evening` (new light sets),
+  `night`. With `smooth = true` look and time changes blend over 1.6 s (sun, ambient, fog, glow,
+  material grading, lamps fading in at dusk, the abyss light and layer). B <-> C and time changes
+  never rebuild; only a preset change does. The look works on every preset.
+* Visual Preview: chips B / C / Авто, time chip День / Вечер / Ночь; A only with `--archive` or
+  key 0 (development archive); saved style A of 0.1.0 is mapped to B.
+* `VDMaterials.configure_look(geo, light, abyss, dusk, preset)`; `configure()` kept as wrapper.
+* Measured (llvmpipe, same frame, HIGH): draw calls B / C day 262 / 288, evening 249 / 260,
+  night 286 / 292; LOW evening 85 / 88. C adds the abyss layer (+3..26 draws).
+* Screenshots: `looks_B_C_day_evening_night.jpg`, `looks_B_C_LOW.jpg`.
+* Tests: 365 checks, 0 failed (look checks: no rebuild B <-> C on LOW and ULTRA, abyss layer
+  visibility, auto by time, transition length ~1.6 s, sun energy step < 0.05 per frame, archive A).
 
 ---
 

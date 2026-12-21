@@ -83,6 +83,7 @@ func _location_checks() -> void:
 	var b := loc.describe()
 	check(a.trees == b.trees and a.grass == b.grass and a.terrain_tris == b.terrain_tris, "deterministic rebuild")
 	await _occlusion_checks(loc)
+	await _look_checks(loc)
 	loc.queue_free()
 	await process_frame
 
@@ -120,6 +121,47 @@ func _tree_checks() -> void:
 			"%s style A archived" % kind)
 		var cano: Array = VDNature.canopy(kind, 2, &"B")
 		check(float(cano[1]) > 1.0 and (cano[0] as Vector3).y > 2.0, "%s canopy" % kind)
+
+
+## TASK-ART-009A: look independent of the preset, no rebuild between B and C, auto mode, smooth.
+func _look_checks(loc: VDLocation) -> void:
+	for q in [VDQuality.LOW, VDQuality.ULTRA]:
+		loc.smooth = false
+		loc.configure(&"B", false, q)
+		var content := loc.content
+		loc.configure(&"C", false, q)
+		check(loc.content == content and loc.geo == &"B", "B -> C without rebuild on %s" % VDQuality.NAMES[q])
+		check(is_equal_approx(loc.abyss, 1.0) and loc.describe().geo == &"B", "C look on %s" % VDQuality.NAMES[q])
+		var crystals := loc.content.find_children("crystals", "", false, false)
+		check(not crystals.is_empty() and (crystals[0] as Node3D).visible, "abyss layer visible in C on %s" % VDQuality.NAMES[q])
+		loc.configure(&"B", false, q)
+		check(not (crystals[0] as Node3D).visible, "abyss layer hidden in B on %s" % VDQuality.NAMES[q])
+	loc.set_look(&"auto", &"day")
+	check(loc.abyss == 0.0, "auto: B by day")
+	loc.set_look(&"auto", &"evening")
+	check(loc.abyss == 1.0 and is_equal_approx(loc.dusk, 0.5), "auto: C in the evening")
+	loc.set_look(&"auto", &"night")
+	check(loc.abyss == 1.0 and loc.night, "auto: C at night")
+	# smooth: B day -> C night over LOOK_SECONDS, monotonic, no jumps
+	loc.set_look(&"B", &"day")
+	loc.smooth = true
+	loc.set_look(&"C", &"night")
+	check(loc.abyss == 0.0 and loc.is_transitioning(), "transition starts from the current look")
+	var prev_e := loc.sun.light_energy
+	var max_step := 0.0
+	var steps := 0
+	while loc.is_transitioning() and steps < 400:
+		loc._process(1.0 / 60.0)
+		max_step = maxf(max_step, absf(loc.sun.light_energy - prev_e))
+		prev_e = loc.sun.light_energy
+		steps += 1
+	check(not loc.is_transitioning() and loc.abyss == 1.0, "transition ends")
+	check(steps >= 80 and steps <= 110, "transition takes about %.1f s (%d frames)" % [VDLocation.LOOK_SECONDS, steps])
+	check(max_step < 0.05, "sun energy changes smoothly (max %.3f per frame)" % max_step)
+	loc.smooth = false
+	loc.configure(&"A", false, VDQuality.MEDIUM)
+	check(loc.geo == &"A" and loc.abyss == 0.0, "style A archived geometry")
+	await process_frame
 
 
 ## TASK-ART-009C: buildings fade only when they cover the hero, with hysteresis, never scaled.

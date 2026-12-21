@@ -1,12 +1,19 @@
 class_name VDLocation
 extends Node3D
-## The prototype location: one composition shown in three art styles (A, B, C), day or night,
-## at four quality presets. Everything is procedural and deterministic.
+## The prototype location: one composition in the approved look B (Detailed Fantasy), the look C
+## (Abyss Fantasy) or the archived style A; day, evening or night; four quality presets. The look
+## is independent of the preset. Everything is procedural and deterministic.
 ##
 ##   var loc := VDLocation.new()
 ##   add_child(loc)
-##   loc.configure(&"B", false, VDQuality.HIGH)     # style, night, preset (rebuilds what changed)
+##   loc.configure(&"B", false, VDQuality.HIGH)     # look, night, preset (rebuilds what changed)
+##   loc.smooth = true                              # ease later look / time changes (1.6 s)
+##   loc.set_look(&"auto", &"evening")              # B / C / auto (C in the evening and at night)
 ##   loc.hero                                      # CLCharacter (character library)
+##
+## B and C share one geometry (geo = B); C is light, fog, grading, water and fire colours and an
+## abyss layer (crystals, runes on the standing stone, violet light, motes) that dissolves in with
+## `abyss` (0..1). Changing B <-> C or the time of day never rebuilds anything.
 ##
 ## Layout (metres, +X east, +Z south towards the default camera): clearing with the hero and a
 ## burning campfire at the centre, house (west), garden, small forge (north), lake with a fishing
@@ -37,9 +44,24 @@ const PATHS := [
 	[Vector2(-5.2, -0.1), Vector2(-7.6, 1.6), Vector2(-8.0, 2.0)],
 ]
 
+## Look: &"B", &"C", &"auto" (B by day, C in the evening and at night) or the archived &"A".
 @export var style: StringName = &"A"
-@export var night := false
+@export var night := false            ## true while time_of_day is night (0.4.2 API)
+@export var time_of_day: StringName = &"day"   ## day, evening, night
 @export var quality := VDQuality.HIGH
+## Ease look and time changes over LOOK_SECONDS (the app); false applies them at once (tests).
+var smooth := false
+const LOOK_SECONDS := 1.6
+const DUSK := {&"day": 0.0, &"evening": 0.5, &"night": 1.0}
+var geo: StringName = &"B"      ## geometry style: A (archive) or B (B and C)
+var abyss := 0.0                ## current B -> C blend (0..1, eased in _apply_look)
+var dusk := 0.0                 ## current day 0 -> evening 0.5 -> night 1
+var _abyss_goal := 0.0
+var _dusk_goal := 0.0
+var _abyss_layer := []          ## [{node, mats, on_c}] dissolved by abyss (vd_full)
+var _motes: CPUParticles3D
+var _motes_mat: StandardMaterial3D
+var _light_meta := []           ## light def per created OmniLight3D
 
 var preset: Dictionary
 var sun: DirectionalLight3D
@@ -67,21 +89,57 @@ func _ready() -> void:
 		configure(style, night, quality)
 
 
-## Applies a style / time / preset. Geometry is rebuilt only when the style or the preset's
-## geometry level changes; day / night only updates lights and materials.
-func configure(p_style: StringName, p_night: bool, p_quality: int) -> void:
+## Applies a look / time / preset. Geometry is rebuilt only when the geometry style (A or B) or
+## the preset changes; B <-> C and the time of day only update light, materials and the abyss layer
+## (eased when `smooth`). p_time overrides p_night (&"day", &"evening", &"night").
+func configure(p_style: StringName, p_night: bool, p_quality: int, p_time: StringName = &"") -> void:
 	style = p_style
-	night = p_night
+	time_of_day = p_time if DUSK.has(p_time) else (&"night" if p_night else &"day")
+	night = time_of_day == &"night"
 	quality = p_quality
 	preset = VDQuality.get_preset(quality)
 	_ensure_env()
-	var key := "%s|%d" % [style, quality]
-	if key != _built_key:
+	geo = VDStyle.geo(style)
+	var key := "%s|%d" % [geo, quality]
+	var fresh := key != _built_key
+	if fresh:
 		_build()
 		_built_key = key
-	_apply_light()
-	VDMaterials.configure(style, night, preset)
+		_make_lights()
+	VDQuality.apply(get_viewport(), sun, quality)
+	_abyss_goal = abyss_goal(style, time_of_day)
+	_dusk_goal = DUSK[time_of_day]
+	if not smooth or fresh:
+		abyss = _abyss_goal
+		dusk = _dusk_goal
+	_apply_look()
 	rebuilt.emit()
+
+
+## Look and time only (keeps the preset).
+func set_look(p_style: StringName, p_time: StringName) -> void:
+	configure(p_style, p_time == &"night", quality, p_time)
+
+
+## Finishes a running look transition at once.
+func snap_look() -> void:
+	abyss = _abyss_goal
+	dusk = _dusk_goal
+	_apply_look()
+
+
+func is_transitioning() -> bool:
+	return abyss != _abyss_goal or dusk != _dusk_goal
+
+
+## Abyss amount a look aims at: C 1, auto 1 in the evening and at night, else 0.
+static func abyss_goal(p_style: StringName, p_time: StringName) -> float:
+	match p_style:
+		&"C":
+			return 1.0
+		&"auto":
+			return 0.0 if p_time == &"day" else 1.0
+	return 0.0
 
 
 # ------------------------------------------------------------------ terrain function
@@ -135,16 +193,16 @@ static func height(x: float, z: float) -> float:
 
 
 func _splat(x: float, z: float, h: float, slope: float) -> Color:
-	var sh := VDStyle.shape(style)
+	var sh := VDStyle.shape(geo)
 	var tn: float = sh.terrain_noise
 	var n1 := _n(x * 0.7, z * 0.7, 0.21) * 0.5 + 0.5
 	var n2 := _n(x * 2.3 + 11.0, z * 2.1, 0.45) * 0.5 + 0.5
-	var c := VDStyle.c(style, "grass").lerp(VDStyle.c(style, "grass2"), smoothstep(0.3, 0.8, n1))
-	c = c.lerp(VDStyle.c(style, "grass_dark"), smoothstep(0.55, 0.95, 1.0 - n1) * 0.55 * tn)
-	c = c.lerp(VDStyle.c(style, "grass_dry"), smoothstep(0.72, 0.95, n2) * 0.45 * tn)
+	var c := VDStyle.c(geo, "grass").lerp(VDStyle.c(geo, "grass2"), smoothstep(0.3, 0.8, n1))
+	c = c.lerp(VDStyle.c(geo, "grass_dark"), smoothstep(0.55, 0.95, 1.0 - n1) * 0.55 * tn)
+	c = c.lerp(VDStyle.c(geo, "grass_dry"), smoothstep(0.72, 0.95, n2) * 0.45 * tn)
 	# forest floor: darker grass with leaf litter
 	var forest := smoothstep(11.0, 17.0, Vector2(x + 1.0, (z - 0.5) * 1.3).length())
-	c = c.lerp(VDStyle.c(style, "grass_dark").lerp(VDStyle.c(style, "dirt"), 0.25 * tn), forest * 0.55)
+	c = c.lerp(VDStyle.c(geo, "grass_dark").lerp(VDStyle.c(geo, "dirt"), 0.25 * tn), forest * 0.55)
 	# pads: packed earth around the forge and fires, trampled grass at the house and garden
 	for k in PLACES:
 		var pl: Array = PLACES[k]
@@ -154,17 +212,17 @@ func _splat(x: float, z: float, h: float, slope: float) -> Color:
 		var d := Vector2(x, z).distance_to(pl[0])
 		var amount := 0.85 if k in [&"forge", &"campfire", &"campfire_out"] else 0.35
 		var rr := r * (0.75 if k in [&"forge", &"campfire", &"campfire_out"] else 0.95)
-		c = c.lerp(VDStyle.c(style, "dirt"), (1.0 - smoothstep(rr * 0.6, rr + 0.4 * n2, d)) * amount)
+		c = c.lerp(VDStyle.c(geo, "dirt"), (1.0 - smoothstep(rr * 0.6, rr + 0.4 * n2, d)) * amount)
 	var pd := path_dist(x, z)
 	var w := 0.62 + 0.22 * n2
-	c = c.lerp(VDStyle.c(style, "dirt"), 1.0 - smoothstep(w, w + 0.35, pd))
-	c = c.lerp(VDStyle.c(style, "path"), (1.0 - smoothstep(w * 0.45, w * 0.9, pd)) * 0.85)
+	c = c.lerp(VDStyle.c(geo, "dirt"), 1.0 - smoothstep(w, w + 0.35, pd))
+	c = c.lerp(VDStyle.c(geo, "path"), (1.0 - smoothstep(w * 0.45, w * 0.9, pd)) * 0.85)
 	var u := lake_u(x, z)
 	var sand := 1.0 - smoothstep(1.0, 1.2 + 0.08 * n2, u)
-	c = c.lerp(VDStyle.c(style, "sand"), sand)
+	c = c.lerp(VDStyle.c(geo, "sand"), sand)
 	if h < WATER_Y + 0.12:
-		c = VDStyle.c(style, "sand_wet").lerp(VDStyle.c(style, "lakebed"), smoothstep(WATER_Y, WATER_Y - 1.2, h))
-	c = c.lerp(VDStyle.c(style, "rock"), smoothstep(0.35, 0.6, slope) * 0.7)
+		c = VDStyle.c(geo, "sand_wet").lerp(VDStyle.c(geo, "lakebed"), smoothstep(WATER_Y, WATER_Y - 1.2, h))
+	c = c.lerp(VDStyle.c(geo, "rock"), smoothstep(0.35, 0.6, slope) * 0.7)
 	return c
 
 
@@ -184,12 +242,15 @@ func _clear() -> void:
 		occlusion.name = "Occlusion"
 		add_child(occlusion)
 	occlusion.clear()
-	var ms := VDMaterials.get_set(style)
+	var ms := VDMaterials.get_set(geo)
 	occlusion.add_materials([ms.lit, ms.foliage, ms.trees, ms.trunks, ms.glow, ms.window, ms.ember])
 	VDMaterials.drop_copies()
 	_lights.clear()
+	_light_meta.clear()
 	_light_defs.clear()
 	_fires.clear()
+	_abyss_layer.clear()
+	_motes = null
 
 
 func _build() -> void:
@@ -239,7 +300,7 @@ func _build_terrain() -> void:
 			b.tri(a + 1, a + n + 2, a + n + 1)
 	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
-	mi.mesh = b.commit(null, VDMaterials.get_set(style).terrain)
+	mi.mesh = b.commit(null, VDMaterials.get_set(geo).terrain)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	content.add_child(mi)
 	stats.terrain_tris = b.tri_count()
@@ -274,7 +335,7 @@ func _build_water() -> void:
 				b.tri(ids[k[1]], ids[k[3]], ids[k[2]])
 	var mi := MeshInstance3D.new()
 	mi.name = "Lake"
-	mi.mesh = b.commit(null, VDMaterials.get_set(style).water)
+	mi.mesh = b.commit(null, VDMaterials.get_set(geo).water)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	content.add_child(mi)
 
@@ -333,7 +394,7 @@ func _place_trees() -> Array:
 		else:
 			kind = &"oak" if roll < 0.62 else (&"birch" if roll < 0.82 else &"pine")
 		var vroll := r.randi()
-		out.append({"kind": kind, "variant": vroll % 4 if style == &"A" else VDTrees.pick_variant(vroll >> 4), "pos": Vector3(p.x, height(p.x, p.y) - 0.05, p.y),
+		out.append({"kind": kind, "variant": vroll % 4 if geo == &"A" else VDTrees.pick_variant(vroll >> 4), "pos": Vector3(p.x, height(p.x, p.y) - 0.05, p.y),
 			"yaw": r.randf() * TAU, "scale": r.randf_range(0.85, 1.15), "tint": r.randf_range(-1.0, 1.0)})
 	return out
 
@@ -394,7 +455,7 @@ func _build_trees(trees: Array) -> void:
 		var p: Vector3 = t.pos
 		var ck := Vector2i(floori(p.x / chunk), floori(p.z / chunk))
 		# LOW / MEDIUM: the three adult shapes share one mesh (4 meshes per kind, as in 0.4.2)
-		var v: int = t.variant if style == &"A" or int(preset.lod) == 0 else VDTrees.lod_variant(t.variant)
+		var v: int = t.variant if geo == &"A" or int(preset.lod) == 0 else VDTrees.lod_variant(t.variant)
 		var key := "%s|%d|%d|%d" % [t.kind, v, ck.x, ck.y]
 		if not groups.has(key):
 			groups[key] = []
@@ -406,14 +467,14 @@ func _build_trees(trees: Array) -> void:
 		var kind := StringName(key.get_slice("|", 0))
 		var variant := int(key.get_slice("|", 1))
 		var center := Vector3((int(key.get_slice("|", 2)) + 0.5) * chunk, 0.0, (int(key.get_slice("|", 3)) + 0.5) * chunk)
-		var cano: Array = VDNature.canopy(kind, variant, style)
+		var cano: Array = VDNature.canopy(kind, variant, geo)
 		var mms := []
 		for li in (2 if lod1 != lod0 else 1):
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
 			mm.use_custom_data = true
-			mm.mesh = VDNature.get_mesh(kind, style, variant, lod0 if li == 0 else lod1)
+			mm.mesh = VDNature.get_mesh(kind, geo, variant, lod0 if li == 0 else lod1)
 			mm.instance_count = list.size()
 			var mmi := MultiMeshInstance3D.new()
 			mmi.name = "Trees_%s_L%d" % [key.replace("|", "_"), li]
@@ -447,7 +508,7 @@ func _mm(kind: StringName, variant: int, xfs: Array, mat_custom := false, shadow
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = mat_custom
-	mm.mesh = VDNature.get_mesh(kind, style, variant, mini(preset.lod, 1))
+	mm.mesh = VDNature.get_mesh(kind, geo, variant, mini(preset.lod, 1))
 	mm.instance_count = xfs.size()
 	for i in xfs.size():
 		var e: Array = xfs[i]
@@ -483,7 +544,7 @@ func _grass_ok(x: float, z: float) -> float:
 
 
 func _build_scatter() -> void:
-	var sh := VDStyle.shape(style)
+	var sh := VDStyle.shape(geo)
 	var r := RandomNumberGenerator.new()
 	r.seed = 4321
 	# grass: jittered grid in chunks of 12 m around the clearing
@@ -507,7 +568,7 @@ func _build_scatter() -> void:
 					var v := r.randi() % 3
 					var dry := smoothstep(0.7, 0.95, _n(px * 2.3 + 11.0, pz * 2.1, 0.45) * 0.5 + 0.5)
 					var tint := Color(1.0 + r.randf_range(-0.08, 0.08) + dry * 0.1, 1.0 + r.randf_range(-0.08, 0.08), 1.0 - dry * 0.1)
-					chunks[ck][v].append([_ground_xf(px, pz, r.randf() * TAU, r.randf_range(0.8, 1.3) * (1.25 if VDStyle.shape(style).grass > 1.2 else 1.0), 0.02), tint])
+					chunks[ck][v].append([_ground_xf(px, pz, r.randf() * TAU, r.randf_range(0.8, 1.3) * (1.25 if VDStyle.shape(geo).grass > 1.2 else 1.0), 0.02), tint])
 					grass_count += 1
 				z += spacing
 			x += spacing
@@ -567,18 +628,30 @@ func _build_scatter() -> void:
 			[&"log", 0, Vector2(-14.2, -2.0), 70.0], [&"menhir", 0, Vector2(-4.6, 8.6), 15.0]]:
 		var p: Vector2 = e[2]
 		var mi := MeshInstance3D.new()
-		mi.mesh = VDNature.get_mesh(e[0], style, e[1], mini(preset.lod, 1))
+		mi.mesh = VDNature.get_mesh(e[0], geo, e[1], mini(preset.lod, 1))
 		mi.transform = _ground_xf(p.x, p.y, deg_to_rad(e[3]), 1.0, 0.08)
 		mi.name = String(e[0])
 		content.add_child(mi)
-	if VDStyle.shape(style).abyss:
+		if e[0] == &"menhir" and geo != &"A":
+			# the C look turns the mossy stone into obsidian with violet runes (dissolve)
+			_abyss_layer.append({"node": mi, "mats": _private_materials(mi), "on_c": false})
+			var mc := MeshInstance3D.new()
+			mc.mesh = VDNature.get_mesh(&"menhir", &"C", 0, mini(preset.lod, 1))
+			mc.transform = mi.transform
+			mc.name = "menhir_abyss"
+			content.add_child(mc)
+			_abyss_layer.append({"node": mc, "mats": _own_glow(mc), "on_c": true})
+	if geo != &"A":
+		# abyss layer of the C look (B geometry): crystals and the stone's violet light
 		for e in [[Vector2(-3.4, 9.6), 0], [Vector2(-5.8, 7.9), 1], [Vector2(17.6, -4.6), 2], [Vector2(12.2, 8.6), 0]]:
 			var p: Vector2 = e[0]
 			var mi := MeshInstance3D.new()
-			mi.mesh = VDNature.get_mesh(&"crystals", style, e[1], 0)
+			mi.mesh = VDNature.get_mesh(&"crystals", &"C", e[1], 0)
 			mi.transform = _ground_xf(p.x, p.y, float(e[1]), 1.0, 0.05)
+			mi.name = "crystals"
 			content.add_child(mi)
-		_light_defs.append([Vector3(-4.6, height(-4.6, 8.6) + 1.6, 9.4), VDStyle.c(style, "abyss_glow"), 1.2, 5.0, false, 2])
+			_abyss_layer.append({"node": mi, "mats": _own_glow(mi), "on_c": true})
+		_light_defs.append([Vector3(-4.6, height(-4.6, 8.6) + 1.6, 9.4), VDStyle.c(&"C", "abyss_glow"), 1.2, 5.0, false, 2, true])
 
 
 # ------------------------------------------------------------------ buildings, actors, effects
@@ -593,8 +666,8 @@ func _build_buildings() -> void:
 		elif kind == &"boat":
 			y = WATER_Y - 0.28
 		var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(pl[1])), Vector3(p.x, y, p.y))
-		var parts := VDBuildings.get_parts(kind, style, preset.lod)
-		var ms := VDBuildings.meshes(parts, style)
+		var parts := VDBuildings.get_parts(kind, geo, preset.lod)
+		var ms := VDBuildings.meshes(parts, geo)
 		var nodes := []
 		var body := MeshInstance3D.new()
 		body.name = String(kind)
@@ -619,7 +692,7 @@ func _build_buildings() -> void:
 			_fadeables.append({"kind": kind, "id": id})
 		for l in parts.lights:
 			var prio := 0 if l[1] == "ember" else (1 if not l[4] else 3)
-			_light_defs.append([xf * (l[0] as Vector3), VDStyle.c(style, l[1]), l[2], l[3], l[4], prio])
+			_light_defs.append([xf * (l[0] as Vector3), VDStyle.c(geo, l[1]), l[2], l[3], l[4], prio])
 		for f in parts.fires:
 			_add_fire(xf * (f[0] as Vector3), float(f[1]))
 		if float(preset.motes) >= 1.0:
@@ -635,7 +708,7 @@ func _add_fire(at: Vector3, s: float) -> void:
 	var qm := QuadMesh.new()
 	qm.size = Vector2(0.62, 0.95)
 	qm.center_offset = Vector3(0, 0.47, 0)
-	qm.material = VDMaterials.get_set(style).fire
+	qm.material = VDMaterials.get_set(geo).fire
 	var n: int = preset.fire_cards
 	for i in n:
 		var mi := MeshInstance3D.new()
@@ -646,7 +719,7 @@ func _add_fire(at: Vector3, s: float) -> void:
 		mi.position = Vector3(cos(a), 0, sin(a)) * (0.0 if i == 0 else 0.14 * s)
 		mi.scale = Vector3.ONE * s * k
 		if i > 0:
-			mi.material_override = VDMaterials.get_set(style).fire_small
+			mi.material_override = VDMaterials.get_set(geo).fire_small
 		root.add_child(mi)
 	_fires.append(root)
 
@@ -691,6 +764,8 @@ func _add_smoke(at: Vector3, thin: bool) -> void:
 	p.mesh = qm
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	content.add_child(p)
+	_motes = p
+	_motes_mat = mat
 
 
 func _build_actors() -> void:
@@ -705,14 +780,14 @@ func _build_actors() -> void:
 	deer.position = Vector3(9.8, height(9.8, 6.6), 6.6)
 	deer.rotation.y = deg_to_rad(-120.0)
 	deer.play_state(&"eat")
-	slime = VDCreatures.create(&"slime", style) as VDCreature
+	slime = VDCreatures.create(&"slime", geo) as VDCreature
 	content.add_child(slime)
 	slime.position = Vector3(-3.6, height(-3.6, 5.6), 5.6)
 	slime.rotation.y = deg_to_rad(30.0)
 
 
 func _build_effects() -> void:
-	var count := int(float(VDStyle.shape(style).motes) * float(preset.motes))
+	var count := int(float(VDStyle.shape(&"C").motes) * float(preset.motes)) if geo != &"A" else 0
 	if count <= 0:
 		return
 	var p := CPUParticles3D.new()
@@ -735,14 +810,17 @@ func _build_effects() -> void:
 	sm.rings = 2
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = VDStyle.c(style, "abyss_glow")
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # alpha follows the C look
+	mat.albedo_color = VDStyle.c(&"C", "abyss_glow")
 	mat.emission_enabled = true
-	mat.emission = VDStyle.c(style, "abyss_glow")
+	mat.emission = VDStyle.c(&"C", "abyss_glow")
 	mat.emission_energy_multiplier = 2.0
 	sm.material = mat
 	p.mesh = sm
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	content.add_child(p)
+	_motes = p
+	_motes_mat = mat
 
 
 # ------------------------------------------------------------------ light and environment
@@ -759,57 +837,104 @@ func _ensure_env() -> void:
 		add_child(world_env)
 
 
-func _apply_light() -> void:
-	var l := VDStyle.light(style, night)
-	sun.light_color = Color.html(l.sun)
+func _apply_look() -> void:
+	var a := smoothstep(0.0, 1.0, abyss)
+	var l := VDStyle.look_light(geo, a, dusk)
+	sun.light_color = VDStyle.lc(l.sun)
 	sun.light_energy = l.sun_energy
 	var ang: Vector2 = l.sun_angle
 	sun.rotation_degrees = Vector3(ang.x, ang.y, 0)
 	sun.shadow_opacity = l.shadow_opacity
-	VDQuality.apply(get_viewport(), sun, quality)
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color.html(l.bg)
+	env.background_color = VDStyle.lc(l.bg)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color.html(l.ambient)
+	env.ambient_light_color = VDStyle.lc(l.ambient)
 	env.ambient_light_energy = l.ambient_energy
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = l.exposure
 	env.tonemap_white = 6.0
 	var fog_d: float = l.fog_density
-	env.fog_enabled = fog_d > 0.0 and quality >= VDQuality.MEDIUM
-	env.fog_light_color = Color.html(l.fog)
+	env.fog_enabled = fog_d > 0.0005 and quality >= VDQuality.MEDIUM
+	env.fog_light_color = VDStyle.lc(l.fog)
 	env.fog_density = fog_d
 	env.fog_sky_affect = 0.0
 	var glow: float = l.glow
-	env.glow_enabled = preset.glow and glow > 0.0
+	env.glow_enabled = preset.glow and glow > 0.01
 	env.glow_intensity = glow
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	_apply_lights()
+	_update_lights(a)
+	_update_abyss_layer(a)
+	VDMaterials.configure_look(geo, l, a, dusk, preset)
 
 
-func _apply_lights() -> void:
+## Creates the point lights once per build (budget of the preset, by priority); their energy
+## follows the look (night lamps fade in at dusk, the abyss light with the C look).
+func _make_lights() -> void:
 	for l in _lights:
 		l.queue_free()
 	_lights.clear()
-	var defs := _light_defs.filter(func(d: Array) -> bool: return night or not d[4])
+	_light_meta.clear()
+	var defs := _light_defs.duplicate()
 	defs.sort_custom(func(a: Array, b: Array) -> bool: return int(a[5]) < int(b[5]))
 	var budget: int = preset.lights
-	for d in defs:
+	for d: Array in defs:
 		if _lights.size() >= budget:
 			break
 		var o := OmniLight3D.new()
 		o.position = d[0]
 		o.light_color = d[1]
-		o.light_energy = float(d[2]) * (1.6 if night else 0.8)
-		o.omni_range = float(d[3]) * (1.3 if night else 0.8)
 		o.omni_attenuation = 1.4
 		o.shadow_enabled = false
 		content.add_child(o)
 		_lights.append(o)
-	stats.lights = _lights.size()
+		_light_meta.append(d)
+
+
+func _update_lights(a: float) -> void:
+	var lamp := smoothstep(0.25, 0.8, dusk)
+	var on := 0
+	for i in _lights.size():
+		var d: Array = _light_meta[i]
+		var e := float(d[2]) * lerpf(0.8, 1.6, dusk)
+		if d[4]:
+			e *= lamp
+		if d.size() > 6 and d[6]:
+			e *= a
+		var o := _lights[i]
+		o.light_energy = e
+		o.omni_range = float(d[3]) * lerpf(0.8, 1.3, dusk)
+		o.visible = e > 0.01
+		if o.visible:
+			on += 1
+	stats.lights = on
+
+
+## Dissolves the abyss layer in (C) and its B counterparts out (dither via vd_full, no scaling).
+func _update_abyss_layer(a: float) -> void:
+	for e: Dictionary in _abyss_layer:
+		var hide := 1.0 - a if e.on_c else a
+		for m: ShaderMaterial in e.mats:
+			m.set_shader_parameter(&"vd_full", hide)
+		(e.node as Node3D).visible = hide < 0.999
+	if _motes:
+		_motes.visible = a > 0.01
+		_motes_mat.albedo_color.a = a
+		_motes_mat.emission_energy_multiplier = 2.0 * a
+
+
+## Abyss-layer meshes built with the C palette get private copies of this geometry's glow
+## material (one material set for B and C; the copy keeps its own vd_full for the dissolve).
+func _own_glow(n: MeshInstance3D) -> Array:
+	var mats := []
+	var base: ShaderMaterial = VDMaterials.get_set(geo).glow
+	for i in n.mesh.get_surface_count():
+		var cp := VDMaterials.copy_of(base, [&"vd_fade", &"vd_full", &"vd_hole"])
+		n.set_surface_override_material(i, cp)
+		mats.append(cp)
+	return mats
 
 
 ## Gives a mesh instance private copies of its occlusion-aware materials (vd_lit / vd_foliage).
@@ -826,10 +951,15 @@ func _private_materials(n: MeshInstance3D) -> Array:
 
 # ------------------------------------------------------------------ see-through (VDOcclusion)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if is_transitioning() and env != null:
+		var st := delta / LOOK_SECONDS
+		abyss = move_toward(abyss, _abyss_goal, st)
+		dusk = move_toward(dusk, _dusk_goal, st)
+		_apply_look()
 	if hero == null or not is_inside_tree():
 		return
-	VDMaterials.set_push(style, hero.global_position)
+	VDMaterials.set_push(geo, hero.global_position)
 	occlusion.camera = get_viewport().get_camera_3d()
 	occlusion.target = hero
 
@@ -847,9 +977,13 @@ func occlusion_state(kind: StringName = &"house") -> Dictionary:
 func describe() -> Dictionary:
 	var d := stats.duplicate()
 	d.style = style
+	d.geo = geo
 	d.night = night
+	d.time = time_of_day
+	d.abyss = snappedf(abyss, 0.01)
+	d.dusk = snappedf(dusk, 0.01)
 	d.preset = VDQuality.NAMES[quality]
-	d.lights = _lights.size()
+	d.lights = stats.get("lights", 0)
 	if occlusion:
 		d.occluding = occlusion.stats.occluding
 	return d
