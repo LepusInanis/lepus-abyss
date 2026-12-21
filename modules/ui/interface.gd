@@ -233,7 +233,10 @@ func paused(note: String = "") -> void:
 var in_world := false
 var quick: Control
 var slots: Array[String] = []
-var offset := 0
+var drag_finger := -2
+var drag_index := -1
+var drag_start := Vector2.ZERO
+var dragging := false
 var quick_key := ""
 var use: Button
 var seeds: Button
@@ -270,40 +273,97 @@ func options(settings: Settings, note: String="") -> void:
 func wear_bar(cell: Button, tool: Dictionary, box: Rect2) -> void:
 	var bar := ProgressBar.new()
 	bar.mouse_filter = MOUSE_FILTER_IGNORE
-	bar.max_value = Journey.Data.GRADES[tool.grade].uses
+	bar.max_value = tool.limit if tool.has("limit") else Journey.Data.GRADES[tool.grade].uses
 	bar.value = tool.left
 	bar.show_percentage = false
 	bar.add_theme_stylebox_override("background",style(Color("612f36"),3))
 	bar.add_theme_stylebox_override("fill",style(Color("fd664d") if bar.ratio<=Journey.Balance.CRITICAL else Color("66e4a5"),3))
 	place(cell,bar,Vector2.ZERO,box)
 
+func show_wear(game: Journey, cell: Button, key: String, box: Rect2) -> void:
+	if key in game.workshop.tools:
+		wear_bar(cell,game.workshop.tools[key],box)
+	elif key in Journey.Data.Arsenal.LIFE:
+		wear_bar(cell,{"left":game.encounter.remaining(key),"limit":Journey.Data.Arsenal.LIFE[key]},box)
+
 func quick_refresh(game: Journey) -> void:
-	var items := game.equipment()
-	offset = 0 if offset>=items.size() else offset
-	var signature := str([game.hand,items,offset,game.workshop.tools])
+	var signature := str([game.hand,game.hotbar,game.workshop.tools,game.encounter.durability])
 	if quick_key==signature:
 		return
 	quick_key = signature
+	drag_finger = -2
 	for old in quick.get_children():
 		quick.remove_child(old)
 		old.queue_free()
-	slots = items.slice(offset,offset+5)
-	var count := slots.size()+int(items.size()>5)
-	var x := -count*38
-	for key in slots:
-		var cell := button(quick,"","hand/"+key,Rect2(x,0,68,68))
+	slots.assign(game.hotbar)
+	for i in slots.size():
+		var key := slots[i]
+		var cell := button(quick,"" if key else str(i+1),"hand/"+key,Rect2(-186+i*76,0,68,68))
 		cell.focus_mode = FOCUS_NONE
 		var edge := cell.get_theme_stylebox("normal") as StyleBoxFlat
 		edge.set_corner_radius_all(16)
 		if key==game.hand:
 			edge.set_border_width_all(3)
 			edge.border_color = GOLD
-		place(cell,preload("res://modules/ui/emblem.gd").new(key),Vector2.ZERO,Rect2(12,7,44,44))
-		if key in game.workshop.tools:
-			wear_bar(cell,game.workshop.tools[key],Rect2(9,54,50,6))
-		x += 76
-	if items.size()>5:
-		button(quick,"›","more",Rect2(x,0,68,68)).focus_mode = FOCUS_NONE
+		if key:
+			place(cell,preload("res://modules/ui/emblem.gd").new(key),Vector2.ZERO,Rect2(12,7,44,44))
+			show_wear(game,cell,key,Rect2(9,54,50,6))
+
+func slot_at(point: Vector2) -> int:
+	for cell: Button in quick.get_children():
+		if cell.get_global_rect().has_point(point):
+			return cell.get_index()
+	return -1
+
+func quick_input(event: InputEvent) -> bool:
+	var mouse := event is InputEventMouseButton or event is InputEventMouseMotion
+	if not mouse and not (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return false
+	if event is InputEventMouseButton and event.button_index!=MOUSE_BUTTON_LEFT:
+		return false
+	var finger_id: int = -1 if mouse else event.index
+	var motion := event is InputEventScreenDrag or event is InputEventMouseMotion
+	var point: Vector2 = event.position
+	if drag_finger==-2:
+		if motion or not event.pressed:
+			return false
+		drag_index = slot_at(point)
+		if drag_index<0:
+			return false
+		drag_finger = finger_id
+		drag_start = point
+		dragging = false
+		return true
+	if finger_id!=drag_finger:
+		return false if event is InputEventScreenTouch and not event.pressed else slot_at(point)>=0
+	var origin := quick.get_child(drag_index) as Button
+	if motion:
+		dragging = dragging or drag_start.distance_to(point)>14
+		if dragging:
+			origin.modulate = GOLD
+			for i in slots.size():
+				quick.get_child(i).self_modulate = GOLD if i==slot_at(point) else Color.WHITE
+		return true
+	drag_finger = -2
+	var dest := slot_at(point)
+	quick_key = ""
+	if dest>=0 and not event.canceled:
+		if dragging and dest!=drag_index:
+			command.emit("swap/%d/%d"%[drag_index,dest])
+		elif not dragging and dest==drag_index:
+			command.emit("hand/"+slots[dest] if slots[dest] else "pack")
+	return true
+
+func choose_slot(game: Journey, item: String) -> void:
+	var panel_slot := dialog("Быстрая панель",408)
+	text(panel_slot,"Назначить · "+str(Journey.Data.TOOLS.get(item,Journey.ITEMS.get(item,""))),Rect2(8,82,448,42),20,GOLD)
+	for i in game.SLOT_COUNT:
+		var cell := button(panel_slot,str(i+1) if not game.hotbar[i] else "","assign/"+str(i),Rect2(18+87*i,145,78,78),game.hotbar[i]==item)
+		if game.hotbar[i]:
+			place(cell,preload("res://modules/ui/emblem.gd").new(game.hotbar[i]),Vector2.ZERO,Rect2(12,8,54,54))
+			show_wear(game,cell,game.hotbar[i],Rect2(9,64,60,6))
+	button(panel_slot,"Убрать с панели","unpin",Rect2(18,240,426,62)).disabled = item not in game.hotbar
+	button(panel_slot,"Назад","back",Rect2(18,318,426,60))
 
 func play(settings: Settings=Settings.new()) -> void:
 	clear()
@@ -421,6 +481,8 @@ func refresh(game: Journey) -> void:
 	var farming := game.hand in ["hoe","spade"] or (game.hand=="fists" and plot_id>=0)
 	seeds.visible = farming and game.plot_action()=="sow"
 	if farming:
+		hint.show()
+		use.show()
 		var op := game.plot_action()
 		use.text = {"till":"Вскопать","sow":"Посадить","water":"Полить","harvest":"Собрать","dig":"Убрать грядку"}[op]
 		hint.text = "Мотыга · встаньте на ровную землю" if game.hand=="hoe" else "Лопата · встаньте на пустую грядку"
@@ -441,7 +503,7 @@ func refresh(game: Journey) -> void:
 	hint.show()
 	use.show()
 	if not id or game.hand not in ["axe","pick","fists"]:
-		hint.text = game.hand_name()+"   ·   Дерево %s   ·   Камень %s"%[short_count(game.inventory.wood),short_count(game.inventory.stone)]
+		hint.hide()
 		return
 	var tree: bool = game.island.objects[id].kind=="tree"
 	var size_id := game.size_of(id)

@@ -60,3 +60,5 @@ PROGRESS.md.
 - TASK-012A · Directional combat, durability, fatal damage and safe revival · 012B, ручной подбор.
 
 - TASK-012B · Persist manual harvest and hunting drops · 012C/D, панель и герой.
+
+- TASK-012C/D · Editable touch hotbar and character overview · 012E/F, обучение и камера.

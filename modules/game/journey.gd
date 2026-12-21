@@ -20,6 +20,8 @@ const COST := Balance.CAMP
 var work := {}
 var recovery := 0.0
 var hit := false
+const SLOT_COUNT := 5
+var hotbar: Array[String] = ["","","","",""]
 var hand := "fists"
 var warning := ""
 var reason := ""
@@ -271,7 +273,7 @@ func sheltered() -> bool:
 	return false
 
 func equipment() -> Array[String]:
-	var items: Array[String] = ["fists"]
+	var items: Array[String] = []
 	for key: String in Data.TOOLS:
 		if workshop.tools.has(key):
 			items.append(key)
@@ -280,6 +282,19 @@ func equipment() -> Array[String]:
 			if inventory.get(key,0)>0:
 				items.append(key)
 	return items
+
+func assign_slot(index: int, item: String) -> bool:
+	if index<0 or index>=SLOT_COUNT or (item and item not in equipment()):
+		return false
+	var other := hotbar.find(item) if item else -1
+	if other>=0:
+		hotbar[other] = hotbar[index]
+	hotbar[index] = item
+	return true
+
+func offer_slot(key: String) -> void:
+	if key not in hotbar and key in equipment() and "" in hotbar:
+		hotbar[hotbar.find("")] = key
 
 func equip(key: String) -> bool:
 	if encounter.target>=0 or encounter.guard>0 or line.fish!="":
@@ -298,6 +313,7 @@ func craft(key: String) -> String:
 		return "В этом мире охота отключена"
 	var reason := workshop.craft(key, inventory, by_bench(), by_fire())
 	if reason == "":
+		offer_slot(workshop.recipes[key][2])
 		skills.award("craft", 3)
 	return reason
 

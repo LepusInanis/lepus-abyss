@@ -21,7 +21,8 @@ func profile(look: Array) -> void:
 
 func break_menu(game: Journey, note: String) -> void:
 	var v := game.vitals
-	var card := dialog("Состояние",548)
+	var card := dialog("Герой",574)
+	button(card,"Навыки","char_skills",Rect2(22,14,164,56))
 	card.position.x -= 196
 	card.size.x = 856
 	card.get_child(0).position.x += 196
@@ -40,12 +41,23 @@ func break_menu(game: Journey, note: String) -> void:
 		place(card,bar,Vector2.ZERO,Rect2(222,y+12,132,18))
 		text(card,str(roundi(value)),Rect2(355,y,62,42),18)
 	text(card,"Температура   %d °C" % roundi(v.temperature),Rect2(20,365,386,42),20,GOLD)
-	text(card,v.MODES[v.mode],Rect2(432,82,396,62),23,GOLD)
+	text(card,v.MODES[v.mode]+" · "+game.encounter.MODES[game.encounter.mode],Rect2(432,82,396,62),17,GOLD)
 	button(card,"Выпить воды у берега","break/water",Rect2(432,155,396,62))
 	button(card,"Перекусить","break/eat",Rect2(432,228,396,62))
 	button(card,"Отдохнуть","break/rest",Rect2(432,301,396,62))
 	button(card,"Поспать" if game.sheltered() else "Сон · лагерь или огонь","break/sleep",Rect2(432,374,396,62))
-	text(card,game.encounter.MODES[game.encounter.mode],Rect2(22,480,388,56),19)
+	var effects := PackedStringArray()
+	if game.meals:
+		effects.append("Сытость ×%d"%game.meals)
+	if game.encounter.grace>2:
+		effects.append("Защита %d с"%ceili(game.encounter.grace))
+	if game.sheltered():
+		effects.append("Укрытие")
+	if game.by_fire():
+		effects.append("Тепло")
+	var status := " · ".join(effects) if effects else "нет"
+	text(card,"Работа инструментом ×%d · Забросы %d"%[game.uses,game.line.casts],Rect2(12,482,410,40),16)
+	text(card,"Эффекты · "+status,Rect2(12,520,410,44),15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var hint := "Потребности отключены" if v.mode==0 else "Холод усиливает голод. Костёр и крыша согревают."
 	text(card,note if note else hint,Rect2(16,440,824,40),18,GOLD)
 	button(card,"Вернуться","resume",Rect2(432,480,396,56),true)

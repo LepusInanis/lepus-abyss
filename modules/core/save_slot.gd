@@ -18,7 +18,7 @@ static func serialize(game: Journey) -> String:
 		locations.append([p.x, p.y])
 	var record := {
 		"version": VERSION, "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
-		"loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
+		"hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
@@ -166,6 +166,17 @@ func decode_text(data: String) -> Journey:
 	if d.version>=4:
 		if not d.get("weapon") is String or (d.weapon!="fists" and not game.equip(d.weapon)):
 			return null
+	if d.version>=6 and d.has("hotbar"):
+		if not d.hotbar is Array or d.hotbar.size()!=Journey.SLOT_COUNT:
+			return null
+		for i in Journey.SLOT_COUNT:
+			var item: Variant = d.hotbar[i]
+			if not item is String or (item!="" and (item in game.hotbar or not game.assign_slot(i,item))):
+				return null
+	else:
+		game.offer_slot(game.hand)
+		for item in game.equipment():
+			game.offer_slot(item)
 	game.line.casts = int(d.get("casts",0))
 	game.meals = int(d.get("meals",0))
 	game.position = Vector2(d.position[0], d.position[1])

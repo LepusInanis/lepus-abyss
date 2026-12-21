@@ -79,7 +79,7 @@ func refresh_guide(game: Journey) -> void:
 	task.text = g.STEPS[g.step][0]
 	var key: String = g.STEPS[g.step][1]
 	if key.begins_with("hand/") and key.get_slice("/",1) not in slots:
-		key = "more" if key.get_slice("/",1) in game.workshop.tools else "pack"
+		key = "pack"
 	if key=="stick":
 		highlight(stick)
 	elif key.begins_with("tab/") or key=="cast/plain":
@@ -106,6 +106,9 @@ func guide_book(game: Journey) -> void:
 		need = step.trim_prefix("hand_")+"0"
 	if need:
 		action = "tab/craft" if page!="craft" else ("craft" if selected==need else "pick/"+need)
+	elif step.begins_with("hand_") and step.trim_prefix("hand_") not in game.hotbar:
+		var tool := step.trim_prefix("hand_")
+		action = "equip/"+tool if selected==tool else "pick/"+tool
 	elif step in ["placed_camp","switch","placed_fire"]:
 		var kind := "camp" if step=="placed_camp" else "fire"
 		action = "tab/build" if page!="build" else ("preview" if selected==kind else "pick/"+kind)

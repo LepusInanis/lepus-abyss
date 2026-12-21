@@ -157,6 +157,7 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
+		"slots": book("pack",ui.selected)
 		"help":
 			ui.close_help()
 			screen = previous_screen
@@ -252,7 +253,9 @@ func permitted(action: String) -> bool:
 	if g.explaining:
 		return false
 	var op := action.get_slice("/",0)
-	if op in ["pause","back","help","resume","cancel","more","pack","filter","sort","all","pick","stop_fishing","repair"]:
+	if op=="char_skills":
+		return g.section()=="skills"
+	if op in ["pin","assign","unpin","swap","pause","back","help","resume","cancel","more","pack","filter","sort","all","pick","stop_fishing","repair"]:
 		return true
 	if op=="tab":
 		return action in ["tab/pack","tab/craft"] or action=="tab/"+g.section() or (action=="tab/build" and g.step in ["placed_camp","switch","placed_fire","fuel","light"])
@@ -310,6 +313,18 @@ func command(action: String) -> void:
 	prompt()
 
 func execute(action: String) -> void:
+	if screen=="slots":
+		if action=="back":
+			back()
+		elif action=="unpin" or action.begins_with("assign/"):
+			var key := ui.selected
+			var i := game.hotbar.find(key) if action=="unpin" else int(action.get_slice("/",1))
+			if game.assign_slot(i,"" if action=="unpin" else key):
+				book("pack",key,persist("Панель сохранена · перетащите значок для обмена"))
+		return
+	if action=="char_skills" and screen=="break":
+		book("skills")
+		return
 	if selecting_file or screen=="applying":
 		return
 	if screen=="help":
@@ -338,12 +353,17 @@ func execute(action: String) -> void:
 	if action in ["strike","evade","block"] and screen=="play":
 		fight(action)
 		return
+	if action=="break/open" and screen=="pack" and ui.page=="skills":
+		break_action("open")
+		return
 	if action.begins_with("break/") and screen in ["play","break"]:
 		break_action(action.get_slice("/",1))
 		return
 	if screen=="play":
 		if action.begins_with("hand/"):
 			var id := action.get_slice("/",1)
+			if id==game.hand:
+				id = "fists"
 			if game.equip(id):
 				scene.traveler.stop()
 				if id in ["hoe","rod"]:
@@ -358,9 +378,15 @@ func execute(action: String) -> void:
 				toast("Почините инструмент" if id in Journey.Data.TOOLS and game.workshop.grade(id)<0 else "Завершите действие")
 			refresh_hud()
 			return
-		if action=="more":
-			ui.offset += 5
-			refresh_hud()
+		if action.begins_with("swap/"):
+			var i := int(action.get_slice("/",1))
+			var j := int(action.get_slice("/",2))
+			if i>=0 and i<game.SLOT_COUNT and j>=0 and j<game.SLOT_COUNT:
+				var key := game.hotbar[i]
+				game.hotbar[i] = game.hotbar[j]
+				game.hotbar[j] = key
+				refresh_hud()
+				toast(persist("Панель изменена"))
 			return
 		if action=="seed":
 			var crops := game.garden.CROPS.keys()
@@ -869,6 +895,9 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if screen != "play" or game.guide.explaining:
 		return
+	if not ((event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index==controls.finger) and ui.quick_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if controls.touch(event, ui.stick.get_global_rect().get_center()):
 		ui.stick.offset = controls.stick
 		ui.stick.queue_redraw()
@@ -882,10 +911,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if screen=="play" and event is InputEventKey and event.pressed and not event.echo:
 		var index: int = event.physical_keycode-KEY_1
 		if index>=0 and index<ui.slots.size():
-			command("hand/"+ui.slots[index])
+			command("hand/"+ui.slots[index] if ui.slots[index] else "pack")
 			return
 		if event.physical_keycode in [KEY_TAB,KEY_G]:
-			command("more" if event.physical_keycode==KEY_TAB else "seed")
+			command("pack" if event.physical_keycode==KEY_TAB else "seed")
 			return
 	if screen=="play" and game.encounter.mode:
 		if event.is_action_pressed("block"):
@@ -1012,6 +1041,7 @@ func _physics_process(delta: float) -> void:
 	if combat.broken:
 		if not game.inventory[combat.broken]:
 			game.hand = "fists"
+			game.assign_slot(game.hotbar.find(combat.broken),"")
 		result += " · Сломано · "+Journey.ITEMS[combat.broken]
 	if game.vitals.health<=0:
 		death()
@@ -1060,6 +1090,11 @@ func book_action(action: String) -> void:
 	var clip := &"interact"
 	var site := game.site
 	match op:
+		"pin":
+			if ui.selected in game.equipment():
+				screen = "slots"
+				ui.choose_slot(game,ui.selected)
+			return
 		"group":
 			ui.build_group = (ui.build_group+1)%ui.GROUPS.size()
 			book("build")

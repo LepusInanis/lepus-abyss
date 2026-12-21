@@ -36,10 +36,35 @@ func run() -> void:
 				if b.visible:
 					assert(app.ui.frame.get_global_rect().encloses(b.get_global_rect()),str(b.get_meta("action","")))
 					assert(not app.ui.stick.get_global_rect().intersects(b.get_global_rect()))
-	tap("more")
+	var origin: Vector2 = app.ui.quick.get_child(0).get_global_rect().get_center()
+	var dest: Vector2 = app.ui.quick.get_child(1).get_global_rect().get_center()
+	for state in [true,false]:
+		var touch := InputEventScreenTouch.new()
+		touch.pressed = state
+		touch.position = origin if state else dest
+		root.push_input(touch,true)
+		if state:
+			var drag := InputEventScreenDrag.new()
+			drag.position = dest
+			root.push_input(drag,true)
+	assert(g.hotbar[0]=="pick" and g.hotbar[1]=="axe" and g.hand=="fists")
+	assert(app.slot.read_game().hotbar==g.hotbar)
+	app.book("pack","axe")
+	tap("pin")
+	tap("unpin")
+	assert(g.hotbar[1]=="" and g.workshop.tools.has("axe"))
+	tap("pin")
+	tap("assign/1")
+	assert(g.hotbar[1]=="axe")
+	app.command("resume")
+	tap("break/open")
+	tap("char_skills")
+	assert(app.ui.page=="skills")
+	app.command("resume")
 	tap("hand/rod")
 	assert(g.hand=="rod")
-	tap("more")
+	tap("hand/rod")
+	assert(g.hand=="fists")
 	tap("hand/hoe")
 	assert(g.hand=="hoe")
 	for x in [0,1]:
@@ -59,7 +84,7 @@ func run() -> void:
 				p.water = 1
 	tap("collect")
 	assert(g.inventory.berry==2 and g.uses==2 and app.screen=="play")
-	print("Touch HUD · 3 aspect ratios, both sides, quick pages, field loop OK")
+	print("Touch HUD · 3 aspect ratios, both sides, assign, clear, swap and toggle, field loop OK")
 	app.queue_free()
 	await process_frame
 	quit()

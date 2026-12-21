@@ -17,7 +17,7 @@ var panel: Panel
 var details: Label
 var primary: Button
 var mode: Button
-var tabs := {"pack":"Рюкзак", "build":"Стройка", "craft":"Ремесло", "farm":"Огород", "fish":"Рыбалка", "skills":"Навыки"}
+var tabs := {"pack":"Рюкзак", "build":"Стройка", "craft":"Ремесло", "farm":"Огород", "fish":"Рыбалка"}
 
 func open_book(game: Journey, tab: String, pick: String = "", note: String = "") -> void:
 	if page != tab or pick == "":
@@ -39,7 +39,9 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	panel.add_theme_stylebox_override("panel", style(DARK, 24))
 	place(frame, panel, Vector2(0.5,0.5), Rect2(-518,-286,1036,572))
 	var x := 22
-	for key: String in tabs:
+	if page=="skills":
+		button(panel,"♥  Герой","break/open",Rect2(22,18,220,62))
+	for key: String in ([] if page=="skills" else tabs.keys()):
 		var tab_button := button(panel, tabs[key], "tab/" + key, Rect2(x,18,132,62), page == key)
 		tab_button.add_theme_font_size_override("font_size", 18)
 		x += 139
@@ -162,11 +164,13 @@ func inventory_page(game: Journey) -> void:
 	choices(names)
 	for cell: Button in list.get_children():
 		var id: String = cell.get_meta("item")
-		if id in game.workshop.tools:
-			wear_bar(cell,game.workshop.tools[id],Rect2(12,107,138,6))
+		show_wear(game,cell,id,Rect2(12,107,138,6))
 	if selected in Journey.Data.Arsenal.WEAPONS:
 		var w: Dictionary = Journey.Data.Arsenal.WEAPONS[selected]
-		describe(w.name,Journey.Data.Arsenal.describe(selected))
+		var life := " · %d/%d"%[game.encounter.remaining(selected),Journey.Data.Arsenal.LIFE[selected]] if selected!="fists" else ""
+		describe(w.name+life,Journey.Data.Arsenal.describe(selected))
+		if selected!="fists":
+			act("На панель","pin",1)
 		var equipped := game.hand==selected
 		act("В руках" if equipped else "Экипировать","equip/"+selected,0,-1,not equipped and (selected=="fists" or game.encounter.mode!=0))
 	elif selected in Journey.ITEMS:
@@ -192,7 +196,8 @@ func inventory_page(game: Journey) -> void:
 		describe(Journey.Data.TOOLS[selected], "%s · III уровень максимум\nПрочность %d/%d\nРемонт · %s"%[grade.name,tool.left,grade.uses,repair])
 		act("В руках" if game.hand==selected else "Экипировать","equip/"+selected,0,0,tool.left>0 and game.hand!=selected)
 		act("Починить","repair/"+selected,0,1,tool.left<grade.uses)
-		act("К рецептам","tab/craft",1)
+		act("К рецептам","tab/craft",1,0)
+		act("На панель","pin",1,1)
 	elif selected == "storage":
 		var i := game.site.closest(game.position, ["chest"])
 		if i < 0:
