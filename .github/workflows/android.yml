@@ -6,7 +6,7 @@ on:
         description: Source branch in this repository
         type: string
         required: true
-        default: codex/living-world-0.4.0
+        default: codex/gameplay-quality-0.4.1
   push:
     branches: [codex/android-artifacts]
     paths: [.github/android/branch.txt]
@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       update: ${{ steps.version.outputs.update }}
+      version: ${{ steps.version.outputs.version }}
       commit: ${{ steps.source.outputs.commit }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -47,7 +48,8 @@ jobs:
           echo "Game commit: $COMMIT" >> "$GITHUB_STEP_SUMMARY"
           code=$(sed -n 's/^version\/code=\([0-9]*\)$/\1/p' game/export_presets.cfg | head -1)
           [[ "$code" =~ ^[1-9][0-9]{0,8}$ && "$code" -ge 4 ]]
-          if [[ "$code" == 4 ]]; then
+          if [[ "$code" == 4 || "$code" == 5 ]]; then
+            echo "version=0.4.$((code-4))" >> "$GITHUB_OUTPUT"
             echo 'update=false' >> "$GITHUB_OUTPUT"
           else
             echo 'update=true' >> "$GITHUB_OUTPUT"
@@ -56,17 +58,17 @@ jobs:
         working-directory: game
         run: bash ../.github/android/export.sh
       - if: steps.version.outputs.update == 'false'
-        name: Reproduce verified v0.4.0
+        name: Reproduce verified signed APK
         run: |
-          python3 .github/android/restore.py game/build/lepus-debug.apk
-          bash .github/android/verify.sh lepus-0.4.0.apk "$RUNNER_TEMP/sdk/build-tools/36.0.0"
+          python3 .github/android/restore.py game/build/lepus-debug.apk --version "${{ steps.version.outputs.version }}"
+          bash .github/android/verify.sh lepus-${{ steps.version.outputs.version }}.apk "$RUNNER_TEMP/sdk/build-tools/36.0.0"
       - if: steps.version.outputs.update == 'false'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         id: original
         with:
-          name: lepus-0.4.0-android
+          name: lepus-${{ steps.version.outputs.version }}-android
           path: |
-            lepus-0.4.0.apk
+            lepus-${{ steps.version.outputs.version }}.apk
             SHA256SUMS
           if-no-files-found: error
           compression-level: 0
@@ -136,9 +138,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: lepus-0.4.0-android
+          name: lepus-${{ needs.export.outputs.version }}-android
       - name: Verify the downloaded artifact on a second runner
+        env:
+          VERSION: ${{ needs.export.outputs.version }}
         run: |
-          echo 'b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552  lepus-0.4.0.apk' | sha256sum -c -
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs lepus-0.4.0.apk > "$RUNNER_TEMP/certs"
+          case "$VERSION" in
+            0.4.0) sha=b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552 ;;
+            0.4.1) sha=92fc4eeb4621df4691bbbee972f01b6251c508ff1f959f364b48971cc1bfcd11 ;;
+            *) exit 1 ;;
+          esac
+          echo "$sha  lepus-$VERSION.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "lepus-$VERSION.apk" > "$RUNNER_TEMP/certs"
           grep -Fx 'Signer #1 certificate SHA-256 digest: 569b3c7f7749f5367d4bb557c1943280054cb7cf87d9c7445c37572ac5d5a410' "$RUNNER_TEMP/certs"

@@ -1,4 +1,4 @@
-"""Reproduce the *one* verified 0.4.0 file. No signing keys or APK payload in Git.
+"""Reproduce verified, previously signed builds. No signing keys or APK payload in Git.
 
 Godot 4.7.2 randomizes the main node ID. Restore that ID and its sparse PCK
 checksum, ZIP timestamps and detached Android signatures. A different export
@@ -13,8 +13,10 @@ import zipfile
 import zlib
 from pathlib import Path
 
-EXPECTED = "b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552"
-SIGNATURE = Path(__file__).with_name("0.4.0.signature.json")
+DIGESTS = {
+    "0.4.0": "b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552",
+    "0.4.1": "92fc4eeb4621df4691bbbee972f01b6251c508ff1f959f364b48971cc1bfcd11",
+}
 META = ["META-INF/ANDROIDD.SF", "META-INF/ANDROIDD.RSA", "META-INF/MANIFEST.MF"]
 SCENE = "assets/.godot/exported/133200997/export-3070c538c03ee49b7677ff960a3f5195-main.scn"
 PCK = "assets/assets.sparsepck"
@@ -22,7 +24,7 @@ PCK = "assets/assets.sparsepck"
 
 def check(data):
     if hashlib.sha256(data).hexdigest() != EXPECTED:
-        raise SystemExit("Not the verified Living World APK. Refusing publication.")
+        raise SystemExit("Not the verified APK. Refusing publication.")
 
 
 def encode(data):
@@ -144,12 +146,16 @@ def process(path, record):
         output.extend(directory)
         output.extend(decode(manifest["v1_directory_and_end"]))
         check(output)
-        Path("lepus-0.4.0.apk").write_bytes(output)
+        Path(f"lepus-{VERSION}.apk").write_bytes(output)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     parser.add_argument("--record", action="store_true")
+    parser.add_argument("--version", choices=DIGESTS, default="0.4.0")
     args = parser.parse_args()
+    VERSION = args.version
+    EXPECTED = DIGESTS[VERSION]
+    SIGNATURE = Path(__file__).with_name(f"{VERSION}.signature.json")
     process(args.apk, args.record)
