@@ -18,10 +18,10 @@ func tint(p: Vector3) -> Color:
 	var moss := island.noise(pos / 3.4, 40)
 	var green := Color("569053").lerp(Color("aac75d"), moss)
 	if island.version == 2:
-		match island.biome(pos):
-			"Лес": green = green.lerp(Color("397658"),0.56)
-			"Горы": green = Color("888b9c").lerp(Color("d7e3e2"),smoothstep(2.5,5.5,p.y))
-			"Побережье": green = green.lerp(Color("efd48a"),0.52)
+		green = green.lerp(Color("397658"),0.56 * smoothstep(0.36,0.72,island.noise(pos / 9.0,21)))
+		green = green.lerp(Color("efd48a"),0.48 * (1 - smoothstep(0.27,0.53,p.y)))
+		var rock := Color("888b9c").lerp(Color("d7e3e2"),smoothstep(2.5,5.5,p.y))
+		green = green.lerp(rock,smoothstep(1.9,2.85,p.y))
 		return Color("f5d692").lerp(green,smoothstep(0.16,0.51,p.y))
 	if p.y > 1.25:
 		green = green.lerp(Color("418567"), 0.45)

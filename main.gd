@@ -163,6 +163,13 @@ func command(action: String) -> void:
 				resume()
 			elif screen == "play":
 				book("pack")
+		"nearby":
+			match ui.nearest_action:
+				"door": book("pack","gate")
+				"chest": book("pack","storage")
+				"farm": book("farm")
+				"bench", "fire": book("craft")
+				_: book("pack")
 		"build":
 			book("build")
 		"collect", "camp":
@@ -237,12 +244,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			cursor = scene.aim(event.position)
 			refresh_ghost()
-		elif event is InputEventKey and event.pressed:
-			match event.physical_keycode:
-				KEY_R: placement("rotate")
-				KEY_G: placement("snap")
-				KEY_ENTER: placement("confirm")
-	elif screen == "play" and event is InputEventKey and event.pressed and event.physical_keycode == KEY_B:
+		elif event.is_action_pressed("rotate_piece"):
+			placement("rotate")
+		elif event.is_action_pressed("toggle_grid"):
+			placement("snap")
+		elif event.is_action_pressed("place_piece"):
+			placement("confirm")
+	elif screen == "play" and event.is_action_pressed("nearby"):
+		command("nearby")
+	elif screen == "play" and event.is_action_pressed("build"):
 		book("build")
 	elif event.is_action_pressed("pack"):
 		command("pack")
@@ -260,9 +270,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				scene.zoom = minf(16, scene.zoom + 1)
 
 func _physics_process(delta: float) -> void:
+	if screen == "place":
+		var axis := Input.get_vector("west","east","north","south")
+		if not axis.is_zero_approx():
+			cursor = game.position + (cursor - game.position + axis.rotated(-PI/4) * delta * 4).limit_length(game.build_range())
+			refresh_ghost()
+		return
 	if screen == "fish":
 		var caught := game.line.fish
-		var result := game.reel(delta,ui.reeling or Input.is_physical_key_pressed(KEY_SPACE))
+		var result := game.reel(delta,ui.reeling or Input.is_action_pressed("reel"))
 		ui.gauge.queue_redraw()
 		ui.details.text = "Держите метку в зелёной зоне   ·   %d с" % ceili(14 - game.line.elapsed)
 		if result != 0:

@@ -149,7 +149,11 @@ func craft_page(game: Journey) -> void:
 	var shop := game.workshop
 	var names := {}
 	for key: String in shop.recipes:
-		names[key] = shop.label(key)
+		if shop.recipes[key].size() == 5:
+			names[key] = shop.label(key)
+	for key: String in shop.recipes:
+		if not names.has(key):
+			names[key] = shop.label(key) + "  ·  " + str(Journey.ITEMS[shop.recipes[key][0].keys()[0]])
 	choices(names)
 	var recipe: Array = shop.recipes[selected]
 	var info := costs(game.inventory, recipe[0]) + "\n" + str(Journey.Data.STATIONS[recipe[1]])

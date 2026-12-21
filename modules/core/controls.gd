@@ -28,6 +28,12 @@ func setup() -> void:
 		axis.axis = JOY_AXIS_LEFT_X if i < 2 else JOY_AXIS_LEFT_Y
 		axis.axis_value = -1 if i % 2 == 0 else 1
 		InputMap.action_add_event(MOVE[i], axis)
+	bind(&"build", KEY_B, JOY_BUTTON_LEFT_STICK)
+	bind(&"rotate_piece", KEY_R, JOY_BUTTON_X)
+	bind(&"toggle_grid", KEY_G, JOY_BUTTON_Y)
+	bind(&"place_piece", KEY_ENTER, JOY_BUTTON_A)
+	bind(&"reel", KEY_SPACE, JOY_BUTTON_LEFT_SHOULDER)
+	bind(&"nearby", KEY_F, JOY_BUTTON_RIGHT_STICK)
 	bind(&"collect", KEY_E, JOY_BUTTON_X)
 	bind(&"camp", KEY_C, JOY_BUTTON_Y)
 	bind(&"pack", KEY_I, JOY_BUTTON_RIGHT_SHOULDER)

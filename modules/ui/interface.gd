@@ -16,6 +16,8 @@ var field: LineEdit
 var stick: Glyph
 var clock: Label
 var phase: Glyph
+var nearest_action := "pack"
+var nearby: Button
 var stock: Button
 var hint: Label
 var message: Label
@@ -95,6 +97,8 @@ func button(parent: Control, title: String, action: String, box: Rect2, primary:
 			panel.border_color = CREAM
 			panel.shadow_size = 0
 		b.add_theme_stylebox_override(state, panel)
+	b.add_theme_stylebox_override("disabled",style(Color("27404c"),radius))
+	b.add_theme_color_override("font_disabled_color",Color("ced9dc"))
 	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(key, DARK if primary else CREAM)
 	b.add_theme_font_size_override("font_size", 21)
@@ -176,6 +180,7 @@ func options(settings: Settings) -> void:
 func play() -> void:
 	clear()
 	button(frame, "Стройка", "build", Rect2(-168,94,144,55), false, Vector2.RIGHT)
+	nearby = button(frame, "Рюкзак", "nearby", Rect2(-168,160,144,55), false, Vector2.RIGHT)
 	clock = text(frame, "", Rect2(24, 22, 136, 56), 21)
 	clock.add_theme_stylebox_override("normal", style(GLASS, 28))
 	phase = Glyph.new("sun")
@@ -198,6 +203,14 @@ func play() -> void:
 		place(frame, meter, Vector2.ZERO, Rect2(24, 90, 315, 62))
 
 func refresh(game: Journey) -> void:
+	var i := game.site.closest(game.position,["door","chest","bench","fire"])
+	nearest_action = game.site.parts[i].kind if i >= 0 else "pack"
+	if game.garden.index(game.position) >= 0:
+		nearest_action = "farm"
+	match nearest_action:
+		"farm": nearby.text = "Огород"
+		"pack": nearby.text = "Рюкзак"
+		_: nearby.text = Journey.Settlement.PIECES[nearest_action][0]
 	var minutes := int(game.clock * 1440)
 	clock.text = "      %02d:%02d" % [minutes / 60, minutes % 60]
 	var symbol := "sun" if minutes >= 360 and minutes < 1080 else "moon"

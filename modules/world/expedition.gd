@@ -4,6 +4,7 @@ const Journey := preload("res://modules/game/journey.gd")
 const Landscape := preload("res://modules/world/landscape.gd")
 const Island := Journey.Island
 const CAMERA := Vector3(12, 14, 12)
+var preset := 1
 var terrain: Landscape
 var chunks: Dictionary[Vector2i, Node3D] = {}
 var anchor := Vector2.INF
@@ -86,8 +87,18 @@ func setup(state: Journey, quality: int) -> void:
 	update_view(0.0, false)
 
 func set_quality(level: int) -> void:
+	preset = level
+	kit.matte.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	kit.matte.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX if level == 0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	for chunk in chunks.values():
+		terrain_shadows(chunk)
+
 	sun.shadow_enabled = level > 0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if level < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+
+func terrain_shadows(chunk: Node3D) -> void:
+	# Keep contact shadows from actors and props. Skip terrain self shadows on mobile presets.
+	chunk.get_child(0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if preset >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func spawn(id: String) -> void:
 	var obj := game.island.objects[id]
@@ -143,6 +154,9 @@ func update_view(delta: float, moving: bool) -> void:
 	for node: Node3D in structures.get_children():
 		if node.has_meta("roof"):
 			node.visible = game.position.distance_to(Vector2(node.position.x, node.position.z)) > 1.65
+		elif node.has_meta("wall"):
+			var relative := (Vector2(node.position.x,node.position.z) - game.position).rotated(PI/4)
+			node.scale.y = 0.28 if absf(relative.x) < 0.97 and relative.y > 0.2 and relative.y < 2.0 else 1.0
 	var id := game.nearest()
 	target.visible = models.has(id)
 	if target.visible:
@@ -196,6 +210,7 @@ func stream() -> void:
 	while not pending.is_empty():
 		var cell: Vector2i = pending.pop_front()
 		var chunk := terrain.chunk(cell)
+		terrain_shadows(chunk)
 		chunks[cell] = chunk
 		add_child(chunk)
 		for id: String in game.island.regions.get(cell,{}):
@@ -221,6 +236,8 @@ func sync_site() -> void:
 		model.rotation.y = part.turn * PI/2
 		if part.kind == "roof":
 			model.set_meta("roof", true)
+		if part.kind in ["wall","window","door"]:
+			model.set_meta("wall",true)
 		structures.add_child(model)
 	last_cell = Vector2.INF
 
@@ -231,8 +248,8 @@ func aim(pixel: Vector2) -> Vector2:
 	var p := Vector2.ZERO
 	for i in 4:
 		var hit := origin + ray * ((height - origin.y) / ray.y)
-		p = Vector2(hit.x, hit.z).limit_length(32)
-		height = clampf(game.island.ground(p), 0, 4)
+		p = Vector2(hit.x, hit.z).limit_length(64)
+		height = clampf(game.island.ground(p), 0, 8)
 	return p
 
 func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:

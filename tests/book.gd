@@ -22,8 +22,11 @@ func run() -> void:
 	app.command("build")
 	app.command("pick/chest")
 	app.command("preview")
-	app.command("rotate")
-	app.command("snap")
+	for key: Key in [KEY_R, KEY_G]:
+		var press := InputEventKey.new()
+		press.physical_keycode = key
+		press.pressed = true
+		root.push_input(press,true)
 	check(app.turn == 1 and app.free_mode and app.scene.ghost != null, "rotate free preview")
 	app.cursor = Vector2(-1.3, 0.35)
 	app.command("confirm")

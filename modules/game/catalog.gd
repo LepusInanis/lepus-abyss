@@ -34,8 +34,8 @@ static func recipes() -> Dictionary:
 	var result := RECIPES.duplicate(true)
 	for fish: String in preload("res://modules/game/angling.gd").SPECIES:
 		result["soup_" + fish] = [{fish:1},"fire","supper",2 if fish == "moonfish" else 1]
-	for tool: String in TOOLS:
-		for grade in GRADES.size():
+	for grade in GRADES.size():
+		for tool: String in TOOLS:
 			var cost: Dictionary = GRADES[grade].extra.duplicate()
 			cost["wood"] = 1
 			var key := tool + str(grade)
