@@ -17,6 +17,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	check_legacy_world()
+	check_settlement_fixture()
 	var island := Island.new("Берег",1)
 	island.populate()
 	var other := Island.new("Берег",1)
@@ -75,3 +76,15 @@ func check_legacy_world() -> void:
 	var rock: Dictionary = saved.island.objects.get("-6,8", {})
 	check(rock.get("kind") == "stone" and rock.at.is_equal_approx(Vector2(-5.306595, 9.256124)), "v1 anchor rock")
 	check(is_equal_approx(saved.island.ground(Vector2(-9, 10)), 1.182), "v1 terrain")
+
+func check_settlement_fixture() -> void:
+	var state := SaveSlot.new("res://tests/fixtures/island-v2.json").read_game()
+	check(state != null, "load v2 fixture")
+	if not state:
+		return
+	check(state.island.version == 2 and state.removed.size() == 2 and state.site.parts.size() == 3, "v2 world")
+	check(state.site.parts[1].open and state.site.parts[2].stock.wood == 1, "v2 door and chest")
+	check(state.garden.plots[0].crop == "wheat" and state.garden.plots[0].traits.vigor == 2
+		and is_equal_approx(state.garden.plots[0].water,0.91), "v2 garden")
+	check(state.workshop.tools.hoe.left == 17 and state.skills.record == 3 and state.uses == 1, "v2 wear and record")
+	check(state.inventory.trout == 1 and state.line.casts == 3 and state.meals == 2 and state.skills.xp.fish == 11, "v2 fishing")
