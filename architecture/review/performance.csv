@@ -1,0 +1,7 @@
+profile,time,lights,draw_calls,primitives,median_ms,p95_ms,static_MiB,video_MiB
+HIGH,day,1,109,259614,193.40,258.77,35.4,30.1
+HIGH,evening,4,116,259628,207.07,221.28,36.0,30.1
+HIGH,night,4,116,259628,217.36,249.12,36.0,30.1
+ULTRA,day,1,109,459926,287.75,327.67,36.0,30.1
+ULTRA,evening,5,116,459940,304.46,316.10,36.0,30.1
+ULTRA,night,5,116,459940,308.89,334.15,36.0,30.1
