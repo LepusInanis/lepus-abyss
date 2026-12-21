@@ -17,6 +17,8 @@ func _initialize() -> void:
 	root.add_child(app)
 	await process_frame
 	app.set_look(StringName(args.get("style", "B")), args.has("night"), int(args.get("q", "2")), StringName(args.get("time", "")))
+	while app.is_warming():
+		await process_frame
 	app.location.snap_look()
 	if args.has("diag"):
 		app._toggle_diag()

@@ -87,13 +87,26 @@ var _dash_t := 0.0
 var _blocking := false
 var _ui_hidden := false
 var _context: StringName = &"?"   ## "?" forces a refresh
-## Auto safe mode (TASK-ART-010): after SAFE_SECONDS below SAFE_FPS the night load steps down.
+## Auto safe mode: a protection, not the fix. It reacts only to a frame rate that STAYS low
+## (SAFE_FRAMES slow frames over SAFE_SECONDS); one long frame never counts (in v3 a single
+## compile stall triggered it, and each step then caused the next stall). Every step's shader
+## variants are warmed before it is applied.
 const SAFE_FPS := 10
 const SAFE_SECONDS := 3.0
-const SAFE_STEPS := [{}, {"omni": 0, "glow": false}, {"omni": 0, "glow": false, "msaa": 0, "scale": 0.75},
-	{"omni": 0, "glow": false, "msaa": 0, "scale": 0.75, "sun_shadow": false}]
+const SAFE_FRAMES := 12
+const SAFE_STEPS := [{}, {"omni": 0, "glow": false, "shadow_dist": 18.0},
+	{"omni": 0, "glow": false, "shadow_dist": 18.0, "msaa": 0},
+	{"omni": 0, "glow": false, "msaa": 0, "scale": 0.7, "sun_shadow": false}]
 var safe_step := 0
 var _low_t := 0.0
+var _low_n := 0
+var _warming := false
+var _warm_runs := 0
+var _skip_warm := false
+var _cover: ColorRect        ## "Подготовка графики" while shader variants compile
+var _cover_label: Label
+var _cover_bar: ProgressBar
+signal warmed
 var _grace := 6.0
 
 
@@ -120,6 +133,7 @@ func _ready() -> void:
 	location.hero_look = hero_look
 	diag.mark_pending(_pending_info())
 	_pending_time = 0.0
+	get_viewport().disable_3d = true   # nothing is drawn before its shaders are ready
 	add_child(location)
 	location.configure(style, night, quality, time_of_day)
 	location.smooth = true   # later look / time changes blend (no rebuild between B and C)
@@ -135,6 +149,7 @@ func _ready() -> void:
 	_refresh_toolbar()
 	if note != "":
 		hud.toast(note)
+	warm("start", location.preset)
 
 
 # ------------------------------------------------------------------ settings
@@ -193,17 +208,92 @@ func set_look(p_style: StringName, p_night: bool, p_quality: int, p_time: String
 		session.event("look", {"style": String(style), "time": String(time_of_day), "preset": VDQuality.NAMES[quality],
 			"overrides": VDQuality.overrides})
 	_grace = 6.0
+	var p := VDQuality.get_preset(quality)
+	var cold := not _skip_warm and (preset_changed or VDShaderWarmup.missing(location, VDShaderWarmup.play_states(p)) > 0)
+	if cold:
+		_set_warming(true)   # hide the world first: the new state must not be drawn cold
 	location.configure(style, night, quality, time_of_day)
 	_save_settings()
 	_refresh_toolbar()
 	diag.reset()
+	if cold:
+		warm("look", p)
+
+
+## Compiles every light state of preset `p` behind a cover, a few milliseconds per frame, then
+## shows the world again. The log gets an event before and after, so a crash here is visible too.
+func warm(why: String, p: Dictionary, extra_states: Array = []) -> void:
+	_warm_runs += 1
+	_set_warming(true)
+	var states := VDShaderWarmup.play_states(p) + extra_states
+	session.event("warmup", {"why": why, "states": states.map(VDShaderWarmup.state_key), "missing": VDShaderWarmup.missing(location, states)})
+	var w := VDShaderWarmup.new()
+	add_child(w)
+	w.progress.connect(func(i: int, n: int, _l: String) -> void:
+		_cover_bar.max_value = n
+		_cover_bar.value = i)
+	var t0 := Time.get_ticks_msec()
+	await w.run(location, location.sun, location.env, states)
+	session.event("warmup_done", {"why": why, "compiled": w.compiled, "worst_ms": int(w.worst_ms), "total_ms": Time.get_ticks_msec() - t0})
+	w.queue_free()
+	_warm_runs -= 1
+	if _warm_runs > 0:
+		return   # a newer request still runs and will show the world
+	_set_warming(false)
+	_grace = 6.0
+	diag.reset()
+	warmed.emit()
+
+
+func is_warming() -> bool:
+	return _warming
+
+
+func _set_warming(on: bool) -> void:
+	_warming = on
+	if _cover == null and on:
+		var layer := CanvasLayer.new()
+		layer.layer = 20
+		add_child(layer)
+		_cover = ColorRect.new()
+		_cover.color = VDUI.PANEL
+		_cover.color.a = 1.0
+		_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(_cover)
+		var v := VBoxContainer.new()
+		v.set_anchors_preset(Control.PRESET_CENTER)
+		v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		v.grow_vertical = Control.GROW_DIRECTION_BOTH
+		v.add_theme_constant_override(&"separation", 12)
+		_cover.add_child(v)
+		_cover_label = VDUI.label("Подготовка графики", 18, VDUI.TEXT, true)
+		_cover_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(_cover_label)
+		_cover_bar = ProgressBar.new()
+		_cover_bar.show_percentage = false
+		_cover_bar.custom_minimum_size = Vector2(300, 6)
+		_cover_bar.add_theme_stylebox_override(&"background", VDUI.box(Color(1, 1, 1, 0.08), 3))
+		_cover_bar.add_theme_stylebox_override(&"fill", VDUI.box(VDUI.ACCENT, 3))
+		v.add_child(_cover_bar)
+	if _cover:
+		_cover.visible = on
+		_cover_bar.value = 0
+	_update_world_draw()
+
+
+## The main viewport draws 3D unless a full-screen menu covers it or shaders are being prepared.
+func _update_world_draw() -> void:
+	get_viewport().disable_3d = _warming or _backdrop != null
 
 
 ## Diagnostic / safe-mode overrides over the preset (VDQuality.overrides), applied at `time`.
-func apply_overrides(o: Dictionary, time: StringName, why: String) -> void:
-	session.event("overrides", {"why": why, "overrides": o})
+## `cold` skips the shader warm-up: only the night test uses it, to repeat the v3 behaviour.
+func apply_overrides(o: Dictionary, time: StringName, why: String, cold := false) -> void:
+	session.event("overrides", {"why": why, "overrides": o, "cold": cold})
 	VDQuality.overrides = o
+	_skip_warm = cold
 	set_look(style, time == &"night", quality, time)
+	_skip_warm = false
 
 
 func _probe() -> Dictionary:
@@ -226,19 +316,30 @@ func _probe() -> Dictionary:
 func _watch_fps(delta: float) -> void:
 	_grace -= delta
 	var testing := _panel != null and _panel.has_method(&"run")
-	if _grace > 0.0 or testing or safe_step >= SAFE_STEPS.size() - 1 or VDDiagnostics.is_software():
+	if _grace > 0.0 or testing or _warming or safe_step >= SAFE_STEPS.size() - 1 or VDDiagnostics.is_software():
 		_low_t = 0.0
+		_low_n = 0
 		return
-	_low_t = _low_t + delta if Engine.get_frames_per_second() < SAFE_FPS else 0.0
-	if _low_t < SAFE_SECONDS:
+	if not is_low_frame(delta):
+		_low_t = 0.0
+		_low_n = 0
 		return
+	_low_t += minf(delta, 0.5)
+	_low_n += 1
+	if _low_t < SAFE_SECONDS or _low_n < SAFE_FRAMES:
+		return
+	_low_n = 0
 	_low_t = 0.0
 	safe_step += 1
 	var o: Dictionary = (SAFE_STEPS[safe_step] as Dictionary).duplicate()
 	session.event("safe_mode", {"step": safe_step, "fps": Engine.get_frames_per_second(), "overrides": o})
 	apply_overrides(o, time_of_day, "safe_mode %d" % safe_step)
 	hud.toast("Низкий FPS: безопасный режим %d (%s). Сброс — «Ночной тест»." % [safe_step,
-		{1: "без точечного света и glow", 2: "+ без MSAA, масштаб 0.75", 3: "+ без теней"}[safe_step]])
+		{1: "без точечного света, короткие тени", 2: "+ без MSAA", 3: "+ масштаб 0.7, без теней"}[safe_step]])
+
+
+static func is_low_frame(delta: float) -> bool:
+	return delta > 1.0 / SAFE_FPS
 
 
 func _on_rebuilt() -> void:
@@ -420,6 +521,9 @@ func _export() -> void:
 		diag.extra.night_test = night_results
 	if not session.previous.is_empty():
 		diag.extra.previous_session = session.previous
+	var crash := VDSessionLog.last_crash()
+	if not crash.is_empty():
+		diag.extra.last_crash_session = crash
 	session.event("export")
 	var paths := diag.export()
 	hud.toast("Отчёт скопирован в буфер" + ("" if paths.is_empty() else "; сохранено: %d" % paths.size()), &"action_confirm")
@@ -472,12 +576,10 @@ func _freeze_world(on: bool) -> void:
 			_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_panel_layer.add_child(_backdrop)
 			_panel_layer.move_child(_backdrop, 0)
-		get_viewport().disable_3d = true
-	else:
-		get_viewport().disable_3d = false
-		if _backdrop:
-			_backdrop.queue_free()
-			_backdrop = null
+	elif _backdrop:
+		_backdrop.queue_free()
+		_backdrop = null
+	_update_world_draw()
 
 
 func close_panel(keep_backdrop := false) -> void:

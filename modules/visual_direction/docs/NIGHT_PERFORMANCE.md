@@ -1,4 +1,53 @@
-# Night performance — TASK-ART-010 priority fix (Visual Preview v3)
+# Night performance
+
+## 0. TASK-ART-011: the "no moonlight" drop and crash of v3
+
+**Owner's report (Pixel 10 Pro XL, v3):** a normal ULTRA night shows 60 FPS, but "checking the
+graphics without moonlight" the frame rate falls again and the app closes.
+
+**Which test step it was.** «Ночной тест», step 3 «без теней луны» = `{"sun_shadow": false}`: the
+only v3 step that took moon work away. The auto safe mode used the same switch as its last step,
+so it could also trigger it.
+
+**What the sandbox shows** (llvmpipe, ULTRA with mobile caps, driver shader cache off; ratios only,
+**not** phone numbers; `tests/vd_warm_probe.gd`, data in `docs/perf_transitions_*.json`):
+
+| Same scene, night B | first frame, cold (as v3) | first frame, warmed (now) | steady | draw calls |
+|---|---|---|---|---|
+| moon with shadows (normal) | 217 ms | 232 ms | ~210 ms | 273 |
+| **moon shadows off** | **3396 ms** | 385 ms | 84 ms | 106 |
+| moon hidden | 2629 ms | 125 ms | ~100 ms | 106 |
+| no point lights | 1509 ms | 237 ms | ~190 ms | 273 |
+| 3D scale 0.75 | 4281 ms | 521 ms | ~170 ms | 273 |
+| world at app start | 7473 ms | 774 ms | ~180 ms | 258 |
+
+* The state without moon shadows is **cheaper** than the normal night, uses the same memory, and
+  the second switch to it is instant. So it is not light count, load, memory or a leak.
+* Dumping every GL program the driver compiles gives the reason: that switch builds **13 new
+  programs in one frame** (0 on repeating it). With shadows the Compatibility renderer draws the
+  moon in a pass of its own; without them the moon moves into the base pass and every material
+  needs another program. Dusk had the same problem with fog (+16 programs), glow +18.
+* 30 mixed switches (B / C / auto x day / evening / night x shadows on / off): nodes, resources
+  and video memory unchanged on all presets.
+
+**Conclusion.** Proven in the sandbox: v3 compiled a whole set of shader programs inside one frame
+at this switch. **Not proven for the phone:** that this stall (or the driver failing under it) is
+what closed the app. It matches the report (only at the switch, only that mode), and the new log
+can confirm or refute it: look for `stall` after `overrides ... без теней луны`.
+
+**Fix**
+
+| Change | File |
+|---|---|
+| **VDShaderWarmup**: compiles each material x light-state combination in a 32 px offscreen view, one per frame, behind a cover «Подготовка графики», before the state is used: at start, on a preset change, before each diagnostic or safe-mode step. 44 combinations on HIGH / ULTRA, 38 MEDIUM, 17 LOW; done once per app run. Game Core can call it per biome / town / dungeon. | `core/vd_shader_warmup.gd` |
+| Fog is on by day too (density 0) from MEDIUM up: dusk needs no new programs (16 -> 0). | `world/vd_location.gd` |
+| Safe mode reacts to a rate that stays low (12+ slow frames over 3 s), not to one long frame, first shortens moon shadows, and turns them off only last, after a warm-up. It is a protection, not the fix. | `app/vd_preview.gd` |
+| Session log: every frame over 700 ms is a `stall` event with what it followed; `warmup` before / after; the last abnormal session stays in `session_crash.json` over later normal starts and is part of «Экспорт». | `app/vd_session_log.gd`, `app/vd_diagnostics.gd` |
+| «Ночной тест»: separates the worst frame of the *switch* from the steady frame; adds moon hidden, 12 shadow flips, 4 day cycles, a 45 s night; each result is logged at once. «Повторить v3» makes the old switch without a warm-up. | `app/vd_night_test.gd` |
+
+---
+
+## TASK-ART-010 priority fix (Visual Preview v3)
 
 **Owner's report (Pixel 10 Pro XL, Visual Preview v2):** day HIGH and ULTRA run normally; in the
 evening and at night the frame rate falls to about 5 FPS and then the app closes.

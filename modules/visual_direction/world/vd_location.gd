@@ -870,7 +870,9 @@ func _apply_look() -> void:
 	env.tonemap_exposure = l.exposure * (1.0 + 0.28 * glow_lift)
 	env.tonemap_white = 6.0
 	var fog_d: float = l.fog_density
-	env.fog_enabled = fog_d > 0.0005 and quality >= VDQuality.MEDIUM
+	# always on from MEDIUM up (density 0 by day): switching fog at dusk would make every material
+	# need another shader variant in that frame (TASK-ART-011)
+	env.fog_enabled = quality >= VDQuality.MEDIUM
 	env.fog_light_color = VDStyle.lc(l.fog)
 	env.fog_density = fog_d
 	env.fog_sky_affect = 0.0

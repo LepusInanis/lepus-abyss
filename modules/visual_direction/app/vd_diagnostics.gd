@@ -140,9 +140,14 @@ func text_report() -> String:
 		var sm := VDSessionLog.summary(d.previous_session)
 		if sm != "":
 			lines.append(sm)
+	if d.has("last_crash_session"):
+		var c: Dictionary = d.last_crash_session
+		lines.append("Last abnormal session: %s, version %s" % [c.get("started", "?"), c.get("version", "?")])
+		for e: Dictionary in (c.get("events", []) as Array).slice(-14):
+			lines.append("  %s s %s %s" % [e.get("t", "?"), e.get("kind", "?"), JSON.stringify(e.get("info", {})).left(220)])
 	for r: Dictionary in d.get("night_test", []):
-		lines.append("Night test «%s»: FPS %.1f, frame %.1f ms, p95 %.1f ms, draw %d, video %.0f MB" % [r.step,
-			r.get("fps_avg", 0.0), r.get("ms_avg", 0.0), r.get("ms_p95", 0.0), r.get("draw_max", 0), r.get("video_mb", 0.0)])
+		lines.append("Night test «%s»: FPS %.1f, switch %.0f ms, frame %.1f ms, p95 %.1f ms, draw %d, video %.0f MB" % [r.step,
+			r.get("fps_avg", 0.0), r.get("switch_ms", 0.0), r.get("ms_avg", 0.0), r.get("ms_p95", 0.0), r.get("draw_max", 0), r.get("video_mb", 0.0)])
 	if d.has("light_budget"):
 		lines.append("Light budget: %s" % JSON.stringify(d.light_budget))
 	lines.append("Not available through the engine API: temperature, battery, power, GPU load")

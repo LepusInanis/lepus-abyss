@@ -14,7 +14,11 @@ extends Node
 const DIR := "user://diagnostics"
 const CURRENT := "user://diagnostics/session_current.json"
 const PREVIOUS := "user://diagnostics/session_previous.json"
+## The last run that ended abnormally; kept until the next abnormal end, so a normal start in
+## between does not lose it before the owner exports it.
+const CRASH := "user://diagnostics/session_crash.json"
 const EVERY := 2.0
+const STALL_MS := 700.0   ## a single frame longer than this is logged as an event
 const KEEP := 90      ## samples (3 minutes)
 const EVENTS := 60
 
@@ -30,6 +34,9 @@ var _uptime := 0.0
 var _state := "running"
 var _started := ""
 var _dir_ok := false
+var _tick := 0
+var _last_change := ""   ## last non-stall event: what the stall followed
+var stalls := 0
 
 
 func _ready() -> void:
@@ -48,6 +55,8 @@ static func read_previous() -> Dictionary:
 			prev.abnormal = prev.get("state", "") == "running"
 			prev.background = prev.get("state", "") == "paused"
 			_write(PREVIOUS, JSON.stringify(prev))
+			if prev.abnormal:
+				_write(CRASH, JSON.stringify(prev))
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(CURRENT))
 			return prev
 	if FileAccess.file_exists(PREVIOUS):
@@ -59,8 +68,22 @@ static func read_previous() -> Dictionary:
 	return {}
 
 
+## The last abnormal session on disk (any earlier start), or {}.
+static func last_crash() -> Dictionary:
+	if not FileAccess.file_exists(CRASH):
+		return {}
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(CRASH))
+	return d if d is Dictionary else {}
+
+
 func _process(delta: float) -> void:
 	_uptime += delta
+	var now := Time.get_ticks_usec()
+	var ms := (now - _tick) / 1000.0 if _tick > 0 else 0.0
+	_tick = now
+	if ms > STALL_MS and _state == "running":
+		stalls += 1
+		event("stall", {"ms": int(ms), "after": _last_change})
 	_t -= delta
 	if _t <= 0.0:
 		_t = EVERY
@@ -93,6 +116,8 @@ func sample() -> void:
 
 ## Written at once: if the change crashes the app, the next start still sees it.
 func event(kind: String, info: Dictionary = {}) -> void:
+	if kind != "stall":
+		_last_change = kind + (" " + String(info.get("why", "")) if info.has("why") else "")
 	_events.append({"t": snappedf(_uptime, 0.1), "kind": kind, "info": info,
 		"clock": Time.get_time_string_from_system()})
 	if _events.size() > EVENTS:
@@ -132,6 +157,7 @@ func _notification(what: int) -> void:
 			event("paused")
 		NOTIFICATION_APPLICATION_RESUMED:
 			_state = "running"
+			_tick = 0
 			event("resumed")
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			close()

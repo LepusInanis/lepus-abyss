@@ -1,26 +1,42 @@
 extends Control
-## "Ночной тест" (TASK-ART-010 diagnostic mode): measures the night scene on the phone with one
-## suspect changed at a time, so the owner's device tells which part of the night frame is
-## expensive. Steps run from safest to riskiest; each step is written to the session log before
-## it starts, so if the phone closes the app the next start names the step. The last steps
-## re-create the v2 night (post glow + many point lights) and are marked as risky.
-## Results: user://diagnostics/night_test-*.json / .txt (+ Documents where allowed), and the
-## diagnostics export. No numbers are invented: only engine frame times are recorded.
+## "Ночной тест" (diagnostic mode; TASK-ART-010, reworked in TASK-ART-011).
+##
+## Which v3 step was the owner's "no moonlight" crash: «без теней луны» (overrides
+## {sun_shadow: false}) — the only v3 step that took moonlight work away. It is CHEAPER per frame
+## than the normal night, but it makes the Compatibility renderer move the moon from its own pass
+## into the base pass, i.e. every material needs another shader program, and v3 compiled all of
+## them inside one frame. See docs/NIGHT_PERFORMANCE.md.
+##
+## Now every step first warms its shader variants (VDShaderWarmup, one per frame, behind a cover)
+## and records the worst frame of the SWITCH separately from the steady frame time, so "expensive
+## state" and "expensive transition" can be told apart on the phone. Each step is written to the
+## session log before it starts and its result right after it, so a crash keeps all finished
+## steps. «Повторить v3» makes the same switch without the warm-up (risky, once per app start:
+## a program that was compiled already stays compiled).
+## No numbers are invented: only engine frame times are recorded.
 
 signal closed
 
-const SETTLE := 2.5
-const MEASURE := 5.0
-## [title, overrides, risky]
+const SETTLE := 2.0
+const MEASURE := 4.0
+## [title, overrides, special]; special: "" | "flip" (repeated switches) | "stay" (long stay)
 const STEPS := [
-	["v3 ночь, как есть", {}, false],
-	["без точечных источников", {"omni": 0}, false],
-	["без теней луны", {"sun_shadow": false}, false],
-	["масштаб 3D 0.75", {"scale": 0.75}, false],
-	["без MSAA", {"msaa": 0}, false],
-	["8 точечных источников", {"omni": 8}, true],
-	["glow как в v2", {"glow": true}, true],
-	["v2: glow + 8 источников", {"glow": true, "omni": 8}, true],
+	["ночь как есть", {}, ""],
+	["без точечных источников", {"omni": 0}, ""],
+	["без теней луны", {"sun_shadow": false}, ""],
+	["луна выключена", {"sun": false}, ""],
+	["масштаб 3D 0.75", {"scale": 0.75}, ""],
+	["без MSAA", {"msaa": 0}, ""],
+	["8 точечных источников", {"omni": 8}, ""],
+	["тени луны вкл/выкл ×12", {"sun_shadow": false}, "flip"],
+	["день-вечер-ночь ×4", {}, "times"],
+	["долгая ночь 45 с", {}, "stay"],
+]
+## The v3 switch without preparation, then the v2 one (glow).
+const COLD_STEPS := [
+	["ночь как есть", {}, ""],
+	["v3: без теней луны, без прогрева", {"sun_shadow": false}, "cold"],
+	["v2: glow, без прогрева", {"glow": true}, "cold"],
 ]
 
 var allows_movement := true
@@ -49,7 +65,7 @@ func _ready() -> void:
 	col.add_theme_constant_override(&"separation", 6)
 	m.add_child(col)
 	col.add_child(VDUI.label("Ночной тест · диагностика", 17, VDUI.TEXT, true))
-	col.add_child(VDUI.label("%d шагов по %.0f с ночью на текущем пресете. Последние шаги повторяют ночь v2 и могут\nснова вызвать падение — шаг записывается заранее и будет показан после перезапуска." % [STEPS.size(), SETTLE + MEASURE], 12, VDUI.TEXT_MUTE))
+	col.add_child(VDUI.label("%d шагов, около 2 минут, на текущем пресете и стиле. Каждый шаг пишется в журнал до начала.\n«Повторить v3» включает те же режимы без подготовки шейдеров: возможны пауза или вылет." % STEPS.size(), 12, VDUI.TEXT_MUTE))
 	_status = VDUI.label("Готов", 14, VDUI.ACCENT_HI)
 	col.add_child(_status)
 	_table = VDUI.label("", 13, VDUI.TEXT_DIM)
@@ -64,10 +80,10 @@ func _ready() -> void:
 			_cancel = true
 		else:
 			run())
-	var safe := VDUI.button("Без рискованных")
+	var safe := VDUI.button("Повторить v3")
 	safe.pressed.connect(func() -> void:
 		if not _running:
-			run(false))
+			run(true))
 	var reset := VDUI.button("Сбросить безопасный режим")
 	reset.pressed.connect(func() -> void:
 		if not _running and app:
@@ -89,28 +105,40 @@ func _ready() -> void:
 		_show()
 
 
-func run(with_risky := true) -> void:
+func run(cold := false) -> void:
 	if app == null:
 		return
+	var steps: Array = COLD_STEPS if cold else STEPS
 	_running = true
 	_cancel = false
 	_start.text = "Остановить"
 	results.clear()
 	var keep_over: Dictionary = VDQuality.overrides.duplicate()
 	var keep_time: StringName = app.get(&"time_of_day")
-	var steps := STEPS.filter(func(s: Array) -> bool: return with_risky or not s[2])
 	for i in steps.size():
 		if _cancel or not is_inside_tree():
 			break
 		var s: Array = steps[i]
-		_status.text = "Шаг %d/%d: %s%s" % [i + 1, steps.size(), s[0], "  (рискованный)" if s[2] else ""]
-		app.call(&"apply_overrides", (s[1] as Dictionary).duplicate(), &"night", "night_test %d %s" % [i + 1, s[0]])
-		await _wait(SETTLE)
-		var r := await _measure(MEASURE)
+		var o: Dictionary = s[1]
+		_status.text = "Шаг %d/%d: %s" % [i + 1, steps.size(), s[0]]
+		var why := "night_test %d %s" % [i + 1, s[0]]
+		# several frames before the switch: the label is on screen and the log on disk
+		await _wait(0.3)
+		var switch_ms := 0.0
+		if s[2] == "times":
+			for k in 12:
+				switch_ms = maxf(switch_ms, await _switch({}, [&"day", &"evening", &"night"][k % 3], why, false, 0.5))
+		elif s[2] == "flip":
+			for k in 24:
+				switch_ms = maxf(switch_ms, await _switch(o if k % 2 == 0 else {}, &"night", why, false, 0.25))
+		switch_ms = maxf(switch_ms, await _switch(o, &"night", why, s[2] == "cold", SETTLE))
+		var r := await _measure(45.0 if s[2] == "stay" else MEASURE)
 		r.step = s[0]
-		r.overrides = s[1]
-		r.risky = s[2]
+		r.overrides = o
+		r.cold = s[2] == "cold"
+		r.switch_ms = snappedf(switch_ms, 0.1)
 		results.append(r)
+		app.session.event("night_step", r)
 		_show()
 	app.call(&"apply_overrides", keep_over, keep_time, "night_test end")
 	_running = false
@@ -119,6 +147,24 @@ func run(with_risky := true) -> void:
 	if app:
 		app.set(&"night_results", results.duplicate())
 	_save()
+
+
+## Switches the look and returns the worst frame from the moment the world is visible again.
+func _switch(o: Dictionary, time: StringName, why: String, cold: bool, settle: float) -> float:
+	app.call(&"apply_overrides", o.duplicate(), time, why, cold)
+	while app.call(&"is_warming") and is_inside_tree():
+		await get_tree().process_frame
+	var worst := 0.0
+	var t := 0.0
+	var last := Time.get_ticks_usec()
+	while t < settle and not _cancel and is_inside_tree():
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var ms := (now - last) / 1000.0
+		last = now
+		worst = maxf(worst, ms)
+		t += ms / 1000.0
+	return worst
 
 
 func _wait(sec: float) -> void:
@@ -164,9 +210,9 @@ func _measure(sec: float) -> Dictionary:
 
 func _show() -> void:
 	var lines := PackedStringArray()
-	lines.append("%-26s %6s %8s %8s %5s %6s" % ["шаг", "FPS", "мс ср", "P95", "draw", "видео"])
+	lines.append("%-34s %6s %9s %7s %7s %5s %6s" % ["шаг", "FPS", "перех,мс", "мс ср", "P95", "draw", "видео"])
 	for r: Dictionary in results:
-		lines.append("%-26s %6.1f %8.1f %8.1f %5d %6.0f" % [r.step, r.get("fps_avg", 0.0), r.get("ms_avg", 0.0),
+		lines.append("%-34s %6.1f %9.0f %7.1f %7.1f %5d %6.0f" % [r.step, r.get("fps_avg", 0.0), r.get("switch_ms", 0.0), r.get("ms_avg", 0.0),
 			r.get("ms_p95", 0.0), r.get("draw_max", 0), r.get("video_mb", 0.0)])
 	if VDDiagnostics.is_software():
 		lines.append("Программный рендер: не замер устройства")

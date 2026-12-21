@@ -9,6 +9,7 @@ extends RefCounted
 
 enum { LOW, MEDIUM, HIGH, ULTRA }
 const NAMES := ["LOW", "MEDIUM", "HIGH", "ULTRA"]
+const MSAA := {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X}
 
 ## lod: geometry level of trees / buildings (0 = finest); grass / flowers: density factors;
 ## shadow: atlas size (0 = no shadows); shadow_dist: metres; lights: dynamic OmniLight budget;
@@ -31,7 +32,10 @@ const PRESETS := [
 
 
 ## Diagnostic / safe-mode overrides laid over every preset (TASK-ART-010 night test). Keys:
-## glow (bool), msaa (0/2/4), scale (float), omni (int, real point lights), sun_shadow (bool).
+## glow (bool), msaa (0/2/4), scale (float), omni (int, real point lights), sun_shadow (bool),
+## sun (bool, the sun / moon itself), shadow_dist (metres). Every key except omni count and
+## shadow_dist selects other shader variants: warm them first (VDShaderWarmup), or the switch
+## compiles 13-18 programs in one frame (the night crash case of TASK-ART-011).
 static var overrides := {}
 ## Desktop runs that should use the mobile caps (screenshots, probes: --mobile).
 static var simulate_mobile := false
@@ -45,6 +49,7 @@ static func get_preset(level: int, mobile: bool = OS.has_feature("mobile")) -> D
 	var p: Dictionary = (PRESETS[clampi(level, 0, 3)] as Dictionary).duplicate()
 	mobile = mobile or simulate_mobile
 	p.sun_shadow = true
+	p.sun = true
 	if mobile:
 		p.shadow = mini(p.shadow, 2048)
 		p.msaa = mini(p.msaa, 2)
@@ -65,8 +70,9 @@ static func apply(view: Viewport, sun: DirectionalLight3D, level: int) -> Dictio
 	var p := get_preset(level)
 	if view:
 		view.scaling_3d_scale = p.scale
-		view.msaa_3d = {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X}[int(p.msaa)]
+		view.msaa_3d = MSAA[int(p.msaa)]
 	if sun:
+		sun.visible = bool(p.sun)
 		sun.shadow_enabled = p.shadow > 0 and bool(p.sun_shadow)
 		if p.shadow > 0:
 			RenderingServer.directional_shadow_atlas_set_size(p.shadow, true)

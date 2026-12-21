@@ -16,20 +16,61 @@ func check(ok: bool, what: String) -> void:
 		printerr("FAIL: ", what)
 
 
+## Sections; --only=night,app runs some of them (independent, so they can run in parallel with
+## separate XDG_DATA_HOME folders).
 func _initialize() -> void:
-	_static_checks()
-	_tree_checks()
-	_flora_checks()
-	await _hero_checks()
-	_gear_checks()
-	_inv_checks()
-	_station_checks()
-	_bestiary_checks()
-	await _location_checks()
-	await _talent_checks()
-	await _app_checks()
+	var only := PackedStringArray()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.trim_prefix("--only=").split(",")
+	var sections := [
+		["static", _static_checks], ["trees", _tree_checks], ["flora", _flora_checks], ["heroes", _hero_checks],
+		["gear", _gear_checks], ["inventory", _inv_checks], ["stations", _station_checks], ["bestiary", _bestiary_checks],
+		["render", _render_state_checks], ["location", _location_checks], ["talents", _talent_checks], ["app", _app_checks]]
+	await process_frame   # nodes added before the first frame are not ready yet
+	for s: Array in sections:
+		if only.is_empty() or s[0] in only:
+			await (s[1] as Callable).call()
 	print("vd tests: %d checks, %d failed" % [_checks, _fails])
 	quit(_fails)
+
+
+## TASK-ART-011: shader warm-up bookkeeping, safe mode, crash log retention.
+func _render_state_checks() -> void:
+	for q in 4:
+		var p := VDQuality.get_preset(q, true)
+		var st := VDShaderWarmup.play_states(p)
+		check(st.size() == (2 if int(p.omni) > 0 else 1), "%s mobile: %d play states" % [VDQuality.NAMES[q], st.size()])
+		check(st[0].shadow == (int(p.shadow) > 0) and int(st[0].msaa) == int(p.msaa), "%s: states follow the preset" % VDQuality.NAMES[q])
+	var keys := {}
+	for o in [{}, {"sun_shadow": false}, {"sun": false}, {"scale": 0.75}, {"msaa": 0}, {"glow": true}]:
+		VDQuality.overrides = o
+		keys[str(VDShaderWarmup.play_states(VDQuality.get_preset(3, true)).map(VDShaderWarmup.state_key))] = true
+	VDQuality.overrides = {}
+	check(keys.size() == 6, "every pipeline-changing override is a warm-up state of its own")
+	var root3 := Node3D.new()
+	for i in 3:
+		var mi := MeshInstance3D.new()
+		mi.mesh = BoxMesh.new()
+		mi.material_override = VDMaterials.get_set(&"B").lit if i < 2 else VDMaterials.get_set(&"B").foliage
+		mi.visible = i != 2
+		root3.add_child(mi)
+	check(VDShaderWarmup.collect(root3).size() == 2, "same shader and format collected once, hidden nodes included")
+	check(VDShaderWarmup.missing(root3, VDShaderWarmup.play_states(VDQuality.get_preset(3, true))) == 4, "missing = combinations x states")
+	root3.free()
+	check(VDPreview.is_low_frame(0.2) and not VDPreview.is_low_frame(0.03), "safe mode: slow frame test")
+	check(VDPreview.SAFE_FRAMES * 1.0 / VDPreview.SAFE_FPS <= VDPreview.SAFE_SECONDS, "safe mode reachable at 5 FPS")
+	# an abnormal session survives a later normal start
+	var log := VDSessionLog.new()
+	log.event("overrides", {"why": "probe"})
+	VDSessionLog.read_previous()
+	log.close()
+	VDSessionLog.read_previous()
+	var c := VDSessionLog.last_crash()
+	check(c.get("abnormal", false) and String((c.events as Array)[-1].info.why) == "probe", "crash session kept after a normal session, with its last event")
+	log.free()
+	for f in [VDSessionLog.PREVIOUS, VDSessionLog.CRASH]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 
 
 func _static_checks() -> void:
