@@ -19,7 +19,7 @@ uniform float fade_start = 0.0;          // grass: fade out between fade_start a
 uniform float fade_end = 0.0;
 uniform vec3 push_center = vec3(0.0, -100.0, 0.0);   // the hero bends the grass around him
 uniform float push_radius = 0.7;
-uniform float vd_fade = 0.0;   // see vd_lit: per-object copies, not instance uniforms
+uniform float vd_fade = 0.0;   // see vd_lit: per-object material copies
 
 varying float v_fade;
 

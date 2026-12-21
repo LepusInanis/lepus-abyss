@@ -77,7 +77,9 @@ static func configure(style: StringName, night: bool, preset: Dictionary) -> voi
 		(s[k] as ShaderMaterial).set_shader_parameter(&"rim", preset.rim * 0.6)
 		(s[k] as ShaderMaterial).set_shader_parameter(&"backlight", 0.3 if preset.lod == 0 else 0.15)
 	s.window.set_shader_parameter(&"glow_strength", 2.4 if night else 0.0)
-	s.glow.set_shader_parameter(&"glow_strength", (2.6 if night else 1.1) if VDStyle.shape(style).abyss else (0.9 if night else 0.0))
+	# without the glow post effect strong emission clips to white: keep the hue on LOW / MEDIUM
+	var bloom: bool = bool(preset.glow)
+	s.glow.set_shader_parameter(&"glow_strength", ((2.6 if bloom else 1.2) if night else 1.1) if VDStyle.shape(style).abyss else (0.9 if night else 0.0))
 	s.terrain.set_shader_parameter(&"detail_strength", VDStyle.shape(style).detail if preset.detail else 0.0)
 	s.water.set_shader_parameter(&"wave_detail", preset.water)
 	s.grass.set_shader_parameter(&"fade_start", preset.fade_grass * 0.7)

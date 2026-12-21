@@ -1,0 +1,51 @@
+; Export presets of the standalone Visual Preview app (copied to <build>/export_presets.cfg).
+; No keystore is stored here: debug builds use the key given by the CI secrets
+; PREVIEW_DEBUG_KEYSTORE_* or a disposable key created on the build machine.
+
+[preset.0]
+
+name="Android Preview"
+platform="Android"
+runnable=true
+export_filter="all_resources"
+include_filter=""
+exclude_filter="*/tests/*,*/docs/*,*/tools/*,*/ci/*,modules/*/README.md,modules/*/PROGRESS.md,modules/*/LICENSES.md"
+export_path="build/lepus-abyss-visual-preview-debug.apk"
+
+[preset.0.options]
+
+gradle_build/use_gradle_build=false
+architectures/armeabi-v7a=false
+architectures/arm64-v8a=true
+architectures/x86=false
+architectures/x86_64=false
+keystore/debug=""
+keystore/debug_user=""
+keystore/debug_password=""
+keystore/release=""
+keystore/release_user=""
+keystore/release_password=""
+package/unique_name="org.lepusinanis.abyss.preview"
+package/name="Lepus Abyss Preview"
+package/signed=true
+version/code=1
+version/name="0.1.0"
+screen/immersive_mode=true
+permissions/internet=false
+
+[preset.1]
+
+name="Windows Preview"
+platform="Windows Desktop"
+runnable=true
+export_filter="all_resources"
+include_filter=""
+exclude_filter="*/tests/*,*/docs/*,*/tools/*,*/ci/*,modules/*/README.md,modules/*/PROGRESS.md,modules/*/LICENSES.md"
+export_path="build/LepusAbyssVisualPreview.exe"
+
+[preset.1.options]
+
+binary_format/architecture="x86_64"
+binary_format/embed_pck=true
+application/modify_resources=false
+application/product_name="Lepus Abyss Visual Preview"
