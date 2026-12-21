@@ -1,4 +1,161 @@
-# Lepus: Abyss — Visual Direction 0.4.2 (TASK-ART-008)
+# Lepus: Abyss — Visual Direction 0.4.3 (TASK-ART-009, Visual Preview v2)
+
+The owner tested Visual Preview 0.1.0 on a Pixel 10 Pro XL and approved **B — Detailed Fantasy**
+as the main style and **C — Abyss Fantasy** as a selectable look; **A** stays as the development
+archive. Branch `claude/visual-overhaul-0.4.3` (from `claude/visual-direction-0.4.2`, PR #11).
+Nothing here is wired into the game; Codex integrates. Progress, measurements and the
+continuation point: `PROGRESS.md`.
+
+## What changed in 0.4.3
+
+| Part | Change | Screenshots |
+|---|---|---|
+| 009C house flicker / see-through | `core/vd_occlusion.gd`: only objects really between camera and hero fade, with hysteresis; only the part over the hero opens (soft screen-space hole, only fragments nearer than the hero); the roof hides while the hero is inside; nothing is scaled; small things are never registered. Coplanar duplicate faces removed (`VDMesh.dedupe`, lowered house foundation core). | `occlusion_before_after.jpg` |
+| 009B trees | `world/vd_trees.gd`: skeleton-grown oak, pine, birch; bark grooves, root flare, surface roots, visible branches, leaf-plate clumps, needle sprays; young / adult / old / damaged / unusual variants; same tree count; 3 LODs from one skeleton; wind shared by trunks and leaves. | `trees_variants_B.jpg`, `trees_A_vs_B.jpg`, `trees_lod_B.jpg`, `trees_location_before_after.jpg` |
+| 009A looks | Look (B, C, Auto = C in the evening and at night) is independent of the preset; day / evening / night; 1.6 s blends of light, fog, grading, water, fire, lamps and the abyss layer; no rebuild on a look change. | `looks_B_C_day_evening_night.jpg`, `looks_B_C_LOW.jpg` |
+| 009D talents | Filter bug fixed; 12 directions with different structures in the TASK-013 data shape; labelled synthetic 3000-talent graph; culling, batched edges, pan without redraw; path, alternatives, back. | `ui_talents.jpg`, `talents_filters_path.jpg`, `talents_structures.jpg`, `talents_synthetic_3000.jpg` |
+| 009G app | Visual Preview **v2** (0.2.0, version code 2), same package `org.lepusinanis.abyss.preview`; chips B / C / Авто and День / Вечер / Ночь; A only with key 0 or `--archive`. | |
+
+## Contracts for Codex
+
+### Looks (009A)
+
+```gdscript
+location.configure(&"B", night, VDQuality.HIGH, &"day")   # builds once per geometry|preset
+location.smooth = true                                      # blend later changes over 1.6 s
+location.set_look(&"C", &"evening")                         # look: B, C, auto (A = archive)
+VDLocation.abyss_goal(look, time)                           # 0..1: how much of C is shown
+VDMaterials.configure_look(geo, light, abyss, dusk, preset)   # shared materials only
+```
+
+C is B's geometry plus light, fog, colour grading, water / fire colours and an "abyss layer"
+(crystals, rune stone, violet light, motes) dissolved in by `abyss`. A second style therefore
+costs no duplicated models or textures. Changing the preset rebuilds the scene; changing the look
+or the time never does.
+
+### Camera occlusion (009C)
+
+* Works with the game's **orthogonal** camera (`modules/world/expedition.gd`, offset (12, 14, 12)):
+  the ray origin is the hero point moved back along the camera's forward axis.
+* Register only large objects: `add_building(body_mats, roof_mats, shape_xf, half, footprint_xf,
+  footprint_half)` (tight box of walls and roof, not props), `add_tree(multimeshes, index, crown,
+  crown_r, trunk_base, trunk_r)` (amount in `INSTANCE_CUSTOM.x`, MultiMesh needs
+  `use_custom_data` and `use_colors`), `add_sphere(mats, center, r)`; shared materials that use
+  the hole go to `add_materials`. Set `camera` and `target`; `update(delta)` runs in `_process`.
+* Shaders: include `shaders/vd_common.gdshaderinc` and call `vd_cut(fade, full, hole, SCREEN_UV,
+  VIEWPORT_SIZE, -VERTEX.z)`; uniforms `vd_fade`, `vd_full`, `vd_hole`. Buildings need **private
+  material copies** (`VDMaterials.copy_of`): plain uniforms, no `instance uniform` (below).
+* Timing: on after 0.12 s of hits, off after 0.35 s without, easing 3.2 / s; hole radius 2.3 × the
+  hero's on-screen height. Small objects (resources, animals, grass) must not be registered.
+
+### Trees (009B)
+
+`VDTrees.build(kind, style, variant, lod, bark_mesh, leaf_mesh)`, `VDTrees.pick_variant(roll)`,
+`VDTrees.lod_variant(v)` (LOW / MEDIUM merge adult shapes to save meshes), `VDTrees.height(kind,
+variant)`, `VDTrees.canopy(kind, variant)` (crown spheres for occlusion and shading). Kinds `oak`,
+`pine`, `birch` = the existing ids; style A keeps the archived generator in `VDNature`.
+
+### Talents (009D)
+
+`VDTalentCatalog.build(track)` returns `{track, title, color, talents, layout}` where a talent is
+`{schema, id, revision, track, topic, tags, title_key, icon_id, ranks:[{cost, requires:{all|any:
+[{talent, rank}]}, effects}]}` and the layout is separate `{schema, track, revision, positions,
+topics}` — the TASK-013 format. `VDTalentView.load_track(dict)` accepts Codex's real data in the
+same shape (only `title` is needed in addition to `title_key` until localisation is wired).
+The demo names and effects are placeholders; Codex owns the progression.
+
+### Compatibility renderer: instance uniforms
+
+Observed in the sandbox (TASK-008): on the Compatibility renderer every instance of a material
+with an `instance uniform` reserves 16 of the 4096 slots of the instance-uniform buffer; about 400
+MultiMesh chunks overflowed it ("Too many instances using shader instance variables"). The shaders
+here use none. **This is not shown to be the cause of the game's crashes**; it is worth checking
+whether the game's shaders use instance uniforms on many objects.
+
+## Rework stages (009E)
+
+Order agreed with the owner, one stage at a time, old resources kept in git, ids unchanged
+(adapter if needed):
+
+| # | Stage | State |
+|---|---|---|
+| 1 | Trees and nature | **trees done** (B/C); bushes, flowers, stumps next |
+| 2 | Ground, grass, rocks, water | not started (look C already changes water colours) |
+| 3 | Houses | occlusion and flicker fixed; models not yet reworked |
+| 4 | Character and equipment | not started |
+| 5 | Tools and weapons | not started |
+| 6 | Animals | not started |
+| 7 | UI and VFX | talents done; the rest from 0.4.2 |
+| 8 | Underground and ocean libraries | not started |
+
+## Persistent signing of the preview (owner's action)
+
+The workflow reads three optional repository secrets. Without them each build is signed with a
+new disposable key, and a new APK does not install over the old one. To make every later build
+install as an update (once; nothing secret goes into the repository):
+
+```sh
+keytool -genkeypair -v -keystore preview-debug.keystore -alias lepuspreview \
+  -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Lepus Abyss Preview"
+gh secret set PREVIEW_DEBUG_KEYSTORE_BASE64 --repo LepusInanis/lepus-abyss < <(base64 -w0 preview-debug.keystore)
+gh secret set PREVIEW_DEBUG_KEYSTORE_USER --repo LepusInanis/lepus-abyss --body lepuspreview
+gh secret set PREVIEW_DEBUG_KEYSTORE_PASSWORD --repo LepusInanis/lepus-abyss   # asks for the password
+```
+
+Keep the keystore file offline. Builds made before the secrets exist still need an uninstall
+once. The CI writes the certificate fingerprint to `signing.txt` in the artifact so two builds
+can be compared.
+
+## Performance 0.4.3 (sandbox, llvmpipe — relative only, not Android)
+
+`tests/vd_perf.gd` → `docs/perf_llvmpipe.json`, 1496×672, Compatibility renderer on the Mesa
+software rasteriser. Frame times only rank the cases against each other; on the phone use the
+app's diagnostics (FPS, 1 % low, P95 / P99, draw calls, memory) and «Экспорт».
+
+| Look | Time | Preset | Draw calls | Triangles | Lights | Grass | Trees | Video MB | Static MB | Build ms | Frame ms |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| B | day | LOW | 60 | 39k | 1 | 0 | 202 | 21 | 45 | 492 | 24.8 |
+| B | day | MEDIUM | 172 | 158k | 2 | 1307 | 202 | 24 | 50 | 624 | 54.9 |
+| B | day | HIGH | 219 | 407k | 2 | 2901 | 202 | 37 | 55 | 1399 | 193.8 |
+| B | day | ULTRA | 254 | 507k | 2 | 4995 | 202 | 53 | 56 | 1690 | 260.8 |
+| C | day | LOW | 62 | 39k | 1 | 0 | 202 | 23 | 53 | 360 | 27.2 |
+| C | day | MEDIUM | 174 | 159k | 3 | 1307 | 202 | 26 | 55 | 554 | 64.2 |
+| C | day | HIGH | 244 | 431k | 3 | 2901 | 202 | 37 | 55 | 1316 | 192.3 |
+| C | day | ULTRA | 282 | 544k | 3 | 4995 | 202 | 53 | 56 | 1374 | 273.2 |
+| A (archive) | day | LOW | 56 | 34k | 1 | 0 | 202 | 23 | 53 | 239 | 30.8 |
+| A (archive) | day | ULTRA | 252 | 348k | 2 | 1862 | 202 | 53 | 62 | 1379 | 189.5 |
+| B | evening | HIGH | 217 | 399k | 5 | 2901 | 202 | 46 | 63 | — | 212.8 |
+| B | night | HIGH | 269 | 477k | 5 | 2901 | 202 | 46 | 63 | — | 244.1 |
+| C | evening | HIGH | 214 | 400k | 6 | 2901 | 202 | 46 | 63 | — | 218.3 |
+| C | night | HIGH | 268 | 471k | 6 | 2901 | 202 | 46 | 63 | — | 257.7 |
+
+| Switch | Preset | Rebuild | Worst frame during the switch (ms) | Normal frame (ms) |
+|---|---|---|---:|---:|
+| look B → C, C → B (1.6 s blend) | LOW | no | 37 / 42 | 25–27 |
+| look B → C, C → B | HIGH | no | 255 / 252 | 192–194 |
+| preset LOW → ULTRA | — | yes | 1680 (one pause) | — |
+| preset ULTRA → MEDIUM / MEDIUM → LOW | — | yes | 773 / 370 | — |
+
+Against 0.4.2 (same camera): B triangles rose with the new trees (LOW 35k → 39k, ULTRA
+472k → 507k) while draw calls stayed close (LOW 56 → 60, ULTRA 262 → 254); the number and
+placement of trees did not change (202), only the shapes and the variant mix. Shadows: one directional light, mobile caps unchanged (≤ 2048 atlas, MSAA ≤ 2×, ≤ 8 lights).
+Transparency: the see-through is dithered alpha-scissor in opaque materials (no sorting, no
+extra pass). The owner's 60 FPS screenshot on ULTRA is one moment, not a sustained measurement.
+
+## Known limitations of 0.4.3
+
+* No measurement on a phone by us; every number above is from the software renderer.
+* Dither of the see-through hole at 3D render scale < 1 (LOW / MEDIUM on Android) may shimmer;
+  not verified on a device.
+* Stage 1 covers trees only; bushes, stumps, flowers and all later stages still use 0.4.2 shapes.
+* Talents: names and effects are placeholders; a full redraw of the synthetic 3000 graph takes
+  15–26 ms of CPU in the sandbox (one-frame hitch when the view leaves the drawn margin); panning
+  itself does not redraw.
+* Signing stays disposable until the owner adds the three secrets.
+
+---
+
+# 0.4.2 — TASK-ART-008 (previous stage, kept for reference)
 
 Art-direction prototypes for the large RPG sandbox direction of Lepus: Abyss. They are
 **waiting for the owner's decision**: nothing here is wired into the game, and the existing
@@ -187,7 +344,7 @@ not available through Godot and are reported as such.
 ### Build
 
 CI: `.github/workflows/visual-preview.yml` runs on every push to `claude/visual-direction-0.4.2`
-that touches this module, the interface or the character library: verified Godot 4.7.2 and export
+or `claude/visual-overhaul-0.4.3` that touches this module, the interface or the character library: verified Godot 4.7.2 and export
 templates (SHA-512), headless tests, verified Android build-tools (SHA-256), debug APK (arm64),
 `apksigner verify`, package and permission check, artifact `lepus-abyss-visual-preview-Android-N`
 kept 14 days. `workflow_dispatch` (Android or Windows) appears once the workflow is on the default

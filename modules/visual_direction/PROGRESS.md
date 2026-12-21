@@ -11,7 +11,9 @@ Priority if limits run short: house flicker → see-through → trees → B/C st
 | 009B tree overhaul | **done** (B and C; A archived) | see below |
 | 009A B/C independent of quality, Auto C at night, smooth transitions | **done** | see below |
 | 009D talent filter + 12 tracks + large-graph performance | **done** | see below |
-| 009E/F/G rework stage 1, perf, Visual Preview v2 APK, docs, PR | next | |
+| 009E rework stages | stage 1 trees done; stages 2–8 planned (README) | |
+| 009F performance re-check | **done** (sandbox) | README «Performance 0.4.3» |
+| 009G Visual Preview v2, docs, PR | **done** — see «Delivery» | |
 
 ### 009C — what was found (evidence, sandbox; not a proof of the device cause)
 
@@ -143,6 +145,40 @@ reset clears state and every chip, missing path to a keystone and learning it un
 back button, spatial grid holds every talent, zoomed view walks < 25 % of 3000.
 Screenshots: `ui_talents.jpg`, `talents_filters_path.jpg`, `talents_structures.jpg`,
 `talents_synthetic_3000.jpg` (`tests/vd_talent_shot.gd`).
+
+### 009E / 009F / 009G
+
+* 009E: rework order and state per stage in README «Rework stages»; only stage 1 (trees) is done.
+  Stages 2–8 wait for the owner's go after looking at v2.
+* 009F: `tests/vd_perf.gd` now covers looks B / C / A × 4 presets by day, B and C at evening and
+  night, look switches (no rebuild, worst frame ≈ normal frame) and preset switches (rebuild
+  0.4–1.7 s, one pause), static and video memory. Results: `docs/perf_llvmpipe.json`, README
+  table. Software renderer only — not Android numbers.
+* 009G: version 0.2.0 / code 2, same package `org.lepusinanis.abyss.preview`; the workflow now
+  also triggers on `claude/visual-overhaul-0.4.3` (only change in `.github/workflows/visual-preview.yml`).
+  Signing: no secret was created (not authorised); README «Persistent signing» has the owner's
+  one-time procedure. Until then each CI APK has a disposable key → uninstall v1 before v2.
+
+**Fixed bugs (0.4.2 → 0.4.3):**
+1. Houses flickered on approach: the whole house dithered whenever a loose box around it touched
+   the camera ray, toggling every few frames at its edges (20 toggles on a zigzag walk; now 0).
+2. Coplanar duplicate faces (house 216 → 204 pairs; foundation core lowered, `dedupe`).
+3. Roof did not fade when the hero was behind the house (`vd_fade` reached walls only).
+4. In 0.4.2 the whole house dithered (~70 %) even with the hero in front of it; now only objects
+   really between camera and hero fade, and only around the hero.
+5. Talent filter did not highlight matches (only dimmed the rest); specialization chips never reset.
+
+**Known limitations:** README «Known limitations of 0.4.3».
+
+**Next step:** owner tests Visual Preview v2 on the phone (house approach / behind / inside,
+trees, B / C / Авто at evening and night, talents filter). Then rework stage 1 continues (bushes,
+stumps, flowers, fallen trees in the new bark / leaf language), then stage 2 (ground, grass,
+rocks, water).
+
+**How to continue (Codex or Claude):** branch `claude/visual-overhaul-0.4.3`; sandbox recipe at the
+end of this file; run `tests/vd_test_runner.gd` (1332 checks), screenshots with `vd_shot.gd`,
+`vd_tree_gallery.gd`, `vd_app_shot.gd`, `vd_talent_shot.gd`, perf with `vd_perf.gd`. Integration
+contracts: README «Contracts for Codex».
 
 ---
 

@@ -10,7 +10,7 @@
 name: Visual Preview
 on:
   push:
-    branches: [claude/visual-direction-0.4.2]
+    branches: [claude/visual-direction-0.4.2, claude/visual-overhaul-0.4.3]
     paths:
       - .github/workflows/visual-preview.yml
       - modules/visual_direction/**
