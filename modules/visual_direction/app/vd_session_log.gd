@@ -29,6 +29,7 @@ var _t := 0.0
 var _uptime := 0.0
 var _state := "running"
 var _started := ""
+var _dir_ok := false
 
 
 func _ready() -> void:
@@ -110,6 +111,8 @@ func log_data() -> Dictionary:
 func flush() -> void:
 	if not enabled:
 		return
+	if not _dir_ok:
+		_dir_ok = DirAccess.make_dir_recursive_absolute(DIR) == OK or DirAccess.dir_exists_absolute(DIR)
 	var tmp := CURRENT + ".tmp"
 	if _write(tmp, JSON.stringify(log_data())):
 		DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(CURRENT))
