@@ -23,6 +23,8 @@ var row := HBoxContainer.new()
 var saved := false
 var sanctuary := Label.new()
 var exit_label := Label.new()
+var stair_badge := Label.new()
+var station_badge := Label.new()
 var stripe := Line2D.new()
 var chevron := Polygon2D.new()
 const MINT := Color("87f3cd")
@@ -80,7 +82,19 @@ func _ready():
 	buttons.exit.add_theme_stylebox_override("normal", style(AMBER, 12, PALE))
 	buttons.exit.add_theme_color_override("font_color", INK)
 	buttons.exit.add_theme_stylebox_override("hover", style(Color("226353"), 12, MINT))
+	button(bar, "angle", "45°", 84, cycle_angle)
 	setup_exit()
+	for badge in [stair_badge, station_badge]:
+		root.add_child(badge)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.add_theme_font_size_override("font_size", 17)
+		badge.add_theme_color_override("font_color", GOLD)
+		badge.add_theme_stylebox_override("normal", style(INK, 10, GOLD))
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.size = Vector2(153, 38)
+		badge.hide()
+		root.move_child(badge, 0)
 	button(selector, "prev", "‹", 76, func(): browse(-1))
 	selector.add_child(title)
 	title.custom_minimum_size = Vector2(397, 58)
@@ -239,6 +253,13 @@ func refresh():
 	buttons.roof.visible = not city and app.kits[0].inside != null
 	buttons.door.visible = buttons.roof.visible
 	var inside: bool = city and not app.walk.room.is_empty()
+	buttons.angle.visible = city and app.walk.approach != ""
+	buttons.angle.text = "%d°" % roundi(app.pitch)
+	if not city and app.open and app.walk.plans[app.kits[0].id].floors.size() > 1:
+		buttons.angle.visible = true
+		buttons.angle.text = "Этаж %d" % (app.gallery_level + 1)
+	stair_badge.visible = inside and app.walk.current.plan.has("stairs")
+	station_badge.visible = false
 	sanctuary.visible = city
 	buttons.reset.visible = city and not inside
 	buttons.exit.visible = inside
@@ -261,6 +282,11 @@ func refresh():
 	help.text = "Слева — шаг  •  Справа — поворот  •  FPS — журнал"
 	if app.walk.approach != "":
 		help.text = ("Внутри  ·  " if app.walk.room != "" else "Вход  ·  ") + app.NAMES[app.walk.approach]
+	if inside:
+		help.text = (
+			"%s   ·   Этаж %d / %d"
+			% [app.NAMES[app.walk.room], app.walk.level + 1, app.walk.current.plan.floors.size()]
+		)
 	if app.guard_message != "":
 		help.text = app.guard_message
 		buttons.quality.text = "LOW · защита"
@@ -292,6 +318,8 @@ func cycle_quality():
 func home():
 	app.walk.position = app.START
 	app.walk.locate()
+	app.last_approach = ""
+	app.marker_y = 0.
 	app.azimuth = 7
 	app.pitch = 42
 	app.zoom = 19
@@ -300,7 +328,7 @@ func home():
 
 func visit():
 	var id: String = app.ids[app.page]
-	if not app.walk.PLANS.has(id):
+	if not app.walk.plans.has(id):
 		return
 	app.select(0)
 	for house in app.walk.homes:
@@ -309,6 +337,7 @@ func visit():
 		var front: Transform3D = house.inv.affine_inverse()
 		app.walk.position = front * Vector3(0, 0, house.half.y + 1.78)
 		app.walk.locate()
+		app.step_city(0.)
 		app.azimuth = rad_to_deg(front.basis.orthonormalized().get_euler().y)
 		app.zoom = 12.8
 		app.pitch = 35
@@ -327,14 +356,27 @@ func browse(step: int):
 	app.select(posmod(app.page - 1 + step, 27) + 1)
 
 
+func cycle_angle():
+	if app.page != 0:
+		app.gallery_level = 1 - app.gallery_level
+		app.update_cut()
+		refresh()
+		return
+	app.pitch = 60 if app.pitch < 60 else (80 if app.pitch < 80 else 45)
+	app.save_camera()
+	refresh()
+
+
 func magnify(factor: float):
 	app.zoom = clampf(app.zoom * factor, 6 if app.page == 0 else .55, 25 if app.page == 0 else 64)
 	app.camera.size = app.zoom
+	app.save_camera()
 	app.update_lods()
 
 
 func roof():
 	if app.page != 0 and app.kits[0].inside:
+		app.gallery_level = 0
 		app.open = not app.open
 		app.distant = false
 		app.update_lods()
@@ -343,6 +385,7 @@ func roof():
 
 func lod():
 	if app.page != 0:
+		app.gallery_level = 0
 		app.distant = not app.distant
 		app.open = false
 		app.update_lods()
@@ -374,7 +417,9 @@ func drag(index: int, pos: Vector2, rel: Vector2):
 		nub.position = Vector2(52, 52) + movement * 55
 	elif orbit == index:
 		app.azimuth -= rel.x * .31
-		app.pitch = clampf(app.pitch + rel.y * .23, 18, 78)
+		app.pitch = clampf(app.pitch + rel.y * .23, 30 if app.walk.approach != "" else 18, 80)
+		if app.page == 0:
+			buttons.angle.text = "%d°" % roundi(app.pitch)
 		if app.page != 0:
 			app.orient()
 
@@ -398,6 +443,7 @@ func release(index: int):
 		movement = Vector2.ZERO
 		nub.position = Vector2(52, 52)
 	if index == orbit:
+		app.save_camera()
 		orbit = -1
 
 
@@ -505,10 +551,67 @@ func setup_exit():
 		root.move_child(part, 0)
 
 
+const STATIONS = {
+	"registration": "Приём",
+	"orders": "Заказы",
+	"archive": "Архив",
+	"maps": "Карты",
+	"service": "Бар",
+	"cooking": "Кухня",
+	"lodging": "Ночлег",
+	"writing": "Стол",
+	"smelting": "Горн",
+	"smithing": "Наковальня",
+	"tempering": "Закалка",
+	"fabrication": "Верстак",
+	"drafting": "Чертежи",
+	"tackle": "Снасти",
+	"rod_repair": "Ремонт",
+	"inventory": "Учёт",
+	"loading": "Погрузка"
+}
+
+
 func guide_exit():
 	var walk = app.walk
 	var cam: Camera3D = app.camera
-	var center := cam.unproject_position(walk.doorway(0.))
+	var target: Vector3 = walk.doorway(0.)
+	var upper: bool = walk.level > 0
+	if stair_badge.visible:
+		var stairs: Vector3 = walk.stair_target()
+		stair_badge.text = "↓  Вниз · выход" if upper else "↑  На этаж 2"
+		stair_badge.position = (cam.unproject_position(stairs) - Vector2(76, 60)).clamp(
+			Vector2(15, 95), root.size - Vector2(165, 160)
+		)
+		if upper:
+			target = stairs
+	stripe.visible = not upper
+	exit_label.visible = not upper
+	chevron.visible = not upper
+	station_badge.hide()
+	var nearest := 3.5
+	for st in walk.current.plan.floors[walk.level].stations:
+		var a: Array = st.anchor
+		var local: Vector3 = walk.current.inv * walk.position
+		var dist := Vector2(a[0] - local.x, a[2] - local.z).length_squared()
+		if dist >= nearest:
+			continue
+		nearest = dist
+		var origin: Vector3 = (
+			walk.current.inv.affine_inverse() * Vector3(a[0], a[1] + walk.current.plan.base, a[2])
+		)
+		station_badge.position = (
+			cam.unproject_position(origin + Vector3.UP * walk.elevation) - Vector2(76, 48)
+		)
+		station_badge.text = "◆  " + STATIONS.get(st.profession, "Рабочее место")
+		station_badge.visible = (
+			station_badge.position.y > 85 and station_badge.position.y < root.size.y - 155
+		)
+		if stair_badge.visible and stair_badge.get_rect().intersects(station_badge.get_rect()):
+			station_badge.hide()
+	if upper:
+		return
+	var center := cam.unproject_position(target)
 	var direction: Vector2 = cam.unproject_position(walk.doorway(1.)) - center
 	direction = direction.normalized()
 	var span := 1.12 if walk.room in ["guild", "warehouse"] else .72

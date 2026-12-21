@@ -13,6 +13,7 @@ on:
       - 'architecture/*.tscn'
       - 'architecture/project.godot'
       - 'architecture/models/**'
+      - 'architecture/rooms/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,8 +47,12 @@ jobs:
         run: |
           set -o pipefail
           python3 source/check.py
+          # Physics check runs after the asset import below.
           godot --headless --import > "$RUNNER_TEMP/import.log" 2>&1
           if grep -E 'ERROR:|SCRIPT ERROR' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          timeout 60 godot --headless --script res://tests/clearance.gd 2>&1 | tee "$RUNNER_TEMP/clearance.log"
+          grep -F "C02 capsule positions clear" "$RUNNER_TEMP/clearance.log"
+          if grep "ERROR:" "$RUNNER_TEMP/clearance.log"; then exit 1; fi
           timeout 120 godot --headless -- preview-check 2>&1 | tee "$RUNNER_TEMP/check.log"
           grep -F 'Architecture Preview checks passed' "$RUNNER_TEMP/check.log"
           if grep 'ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi

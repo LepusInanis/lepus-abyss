@@ -1,8 +1,8 @@
 {
   "cottage": {
     "near": {
-      "triangles": 19076,
-      "surfaces": 4
+      "triangles": 14048,
+      "surfaces": 3
     },
     "far": {
       "triangles": 3508,
@@ -11,8 +11,8 @@
   },
   "townhouse": {
     "near": {
-      "triangles": 26236,
-      "surfaces": 4
+      "triangles": 21208,
+      "surfaces": 3
     },
     "far": {
       "triangles": 6132,
@@ -21,8 +21,8 @@
   },
   "tavern": {
     "near": {
-      "triangles": 33630,
-      "surfaces": 4
+      "triangles": 28308,
+      "surfaces": 3
     },
     "far": {
       "triangles": 6524,
@@ -31,8 +31,8 @@
   },
   "guild": {
     "near": {
-      "triangles": 37694,
-      "surfaces": 4
+      "triangles": 32372,
+      "surfaces": 3
     },
     "far": {
       "triangles": 5856,
@@ -41,8 +41,8 @@
   },
   "forge": {
     "near": {
-      "triangles": 21922,
-      "surfaces": 4
+      "triangles": 16456,
+      "surfaces": 3
     },
     "far": {
       "triangles": 4228,
@@ -51,8 +51,8 @@
   },
   "workshop": {
     "near": {
-      "triangles": 19982,
-      "surfaces": 4
+      "triangles": 14516,
+      "surfaces": 3
     },
     "far": {
       "triangles": 3720,
@@ -61,8 +61,8 @@
   },
   "warehouse": {
     "near": {
-      "triangles": 34872,
-      "surfaces": 4
+      "triangles": 28560,
+      "surfaces": 3
     },
     "far": {
       "triangles": 4340,
@@ -71,8 +71,8 @@
   },
   "fishery": {
     "near": {
-      "triangles": 22234,
-      "surfaces": 4
+      "triangles": 16912,
+      "surfaces": 3
     },
     "far": {
       "triangles": 4354,
@@ -211,21 +211,21 @@
   },
   "produce": {
     "near": {
-      "triangles": 3616,
+      "triangles": 3876,
       "surfaces": 1
     },
     "far": {
-      "triangles": 1156,
+      "triangles": 1416,
       "surfaces": 1
     }
   },
   "apothecary": {
     "near": {
-      "triangles": 3240,
+      "triangles": 3412,
       "surfaces": 1
     },
     "far": {
-      "triangles": 1156,
+      "triangles": 1260,
       "surfaces": 1
     }
   },

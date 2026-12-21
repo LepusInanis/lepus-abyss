@@ -128,9 +128,12 @@ assets = {
 }
 assets.update(extra)
 for index, (name, func) in enumerate(assets.items()):
-    if "--only" not in sys.argv or name in sys.argv:
+    if "--rooms" not in sys.argv and ("--only" not in sys.argv or name in sys.argv):
         bake(name, func, index)
 if "--only" not in sys.argv:
+    exec(compile((ROOT / "source/interiors.py").read_text(), "interiors.py", "exec"))
+if "--only" not in sys.argv and "--rooms" not in sys.argv:
+    (ROOT / "rooms/exteriors.json").write_text(json.dumps(list(catalog), indent=2) + "\n")
     (ROOT / "source" / "catalog.json").write_text(json.dumps(catalog, indent=2) + "\n")
     if "--quick" not in sys.argv:
         for area in bpy.context.screen.areas:
@@ -139,4 +142,4 @@ if "--only" not in sys.argv:
                 area.spaces.active.region_3d.view_distance = 68
                 area.spaces.active.region_3d.view_location = (36, -32, 2)
         bpy.context.preferences.filepaths.save_version = 0
-        bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "source" / "C01.blend"), compress=True)
+        bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "source" / "C02.blend"), compress=True)

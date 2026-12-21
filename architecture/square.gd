@@ -25,6 +25,7 @@ const LIGHT := [
 	[Color("ff9455"), 1.05, Color("cc9ed2"), .42, -23.0, -64.0],
 	[Color("91aaff"), .46, Color("948cdd"), .34, -56.0, 35.0]
 ]
+var architecture := preload("res://architecture.gd").new()
 var halo := ShaderMaterial.new()
 var amethyst: ShaderMaterial
 var camera := Camera3D.new()
@@ -39,6 +40,7 @@ var lights: Array[OmniLight3D] = []
 var kits: Array[Dictionary] = []
 var clock := 0.0
 var target := 0.0
+var gallery_level := 0
 var cut := 0.0
 var open := false
 var page := 0
@@ -65,11 +67,12 @@ func place(id: String, x: float, z: float, yaw := 0.0, scale_factor := 1.0, fixe
 			obj.material_override = paint
 			if id == "plaza":
 				obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if "_Roof" in obj.name or "_Front" in obj.name:
+			if lod == "near" and architecture.catalog.homes.has(id):
 				kit.parts.append(obj)
-			if "_Inside" in obj.name:
-				kit.inside = obj
-				obj.visible = false
+	if fixed == "" and architecture.catalog.homes.has(id):
+		kit.inside = Node3D.new()
+		node.add_child(kit.inside)
+		kit.inside.hide()
 	if fixed == "":
 		kits.append(kit)
 	return node
@@ -232,7 +235,7 @@ func update_cut():
 	for kit in kits:
 		if not kit.inside:
 			continue
-		kit.inside.visible = cut > 0
+		architecture.sync(kit, gallery_level if cut > 0 else -1, quality > 0, paint)
 		for obj in kit.parts:
 			obj.visible = cut < 1
 			obj.material_override = cutaway if cut > 0 else paint

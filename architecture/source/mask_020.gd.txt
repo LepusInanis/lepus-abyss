@@ -1,0 +1,45 @@
+extends SceneTree
+func _initialize(): run.call_deferred()
+func snap(app,id):
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://review/"+id+".png")
+func run():
+	var a=load("res://preview.tscn").instantiate()
+	root.add_child(a)
+	a.set_process(false)
+	a.hud.root.hide()
+	a.pointer.hide()
+	a.quality=3
+	a.apply_quality()
+	a.walk.position=Vector3(.4,0,-12.)
+	a.walk.locate()
+	a.azimuth=0
+	a.pitch=45.
+	a.zoom=7
+	for i in 14: a.advance_view(.09)
+	for b in a.blockers:
+		if b.mesh.is_visible_in_tree() and b.mesh.material_override==a.aperture:print(b.mesh.name," ",b.mesh.cast_shadow)
+	for q in [3,0]:
+		a.quality=q
+		a.apply_quality()
+		for hole in [1.,0.]:
+			a.aperture.set_shader_parameter("hole",hole)
+			await snap(a,"desk%d%d"%[q,hole])
+	a.hud.home()
+	a.quality=3
+	a.apply_quality()
+	a.walk.position=Vector3(-3.6,0,-5.3)
+	a.walk.locate()
+	a.azimuth=0
+	a.zoom=8.
+	for i in 14:a.advance_view(.09)
+	a.pose(Vector3(-3.6,1.,-4.9),7,0,40)
+	for hole in [1.,0.]:
+		a.aperture.set_shader_parameter("hole",hole)
+		await snap(a,"lamp%d"%hole)
+	a.sun.shadow_enabled=false
+	for hole in [1.,0.]:
+		a.aperture.set_shader_parameter("hole",hole)
+		await snap(a,"flat%d"%hole)
+	quit()

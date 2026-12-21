@@ -2,7 +2,7 @@ extends RefCounted
 ## An append-only crash trail. Rotation happens on next launch, never on pause.
 const CURRENT := "user://architecture.csv"
 const LAST := "user://previous.csv"
-const HEADER := "utc,elapsed_ms,event,view,mode,target_time,blend,quality,fps,p95_ms,worst_ms,calls,primitives,static_mib,video_mib,scale,shadows,x,z"
+const HEADER := "utc,elapsed_ms,event,view,mode,target_time,blend,quality,fps,p95_ms,worst_ms,calls,primitives,static_mib,video_mib,scale,shadows,x,z,storey,stair_rise_m,pitch_deg"
 var file: FileAccess
 var history: Array[String] = []
 var samples: Array[float] = []
@@ -58,7 +58,7 @@ func record(app, event: String):
 	var point: Vector3 = app.walk.position
 	store(
 		(
-			"%s,%d,%s,%s,%s,%s,%.2f,%s,%.1f,%.2f,%.2f,%d,%d,%.1f,%.1f,%.2f,%d,%.2f,%.2f"
+			"%s,%d,%s,%s,%s,%s,%.2f,%s,%.1f,%.2f,%.2f,%d,%d,%.1f,%.1f,%.2f,%d,%.2f,%.2f,%d,%.2f,%.1f"
 			% [
 				Time.get_datetime_string_from_system(true),
 				Time.get_ticks_msec() - started,
@@ -78,7 +78,14 @@ func record(app, event: String):
 				app.get_viewport().scaling_3d_scale,
 				int(app.sun.shadow_enabled),
 				point.x,
-				point.z
+				point.z,
+				(
+					(app.walk.level + 1 if app.walk.room != "" else 0)
+					if app.page == 0
+					else app.gallery_level + 1 if app.open else 0
+				),
+				app.walk.elevation,
+				-app.camera.rotation_degrees.x
 			]
 		)
 	)

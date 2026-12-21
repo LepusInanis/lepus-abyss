@@ -1,16 +1,13 @@
 extends RefCounted
 ## Local floor plans, X/Z in metres. The door faces local +Z.
-const PLANS := {
-	"cottage": Vector2(5.9, 5.1),
-	"townhouse": Vector2(5.44, 5.75),
-	"guild": Vector2(8.4, 7.55),
-	"tavern": Vector2(7.88, 6.22),
-	"forge": Vector2(5.83, 5.24),
-	"fishery": Vector2(6.72, 5.16),
-	"workshop": Vector2(5.89, 5.09),
-	"warehouse": Vector2(7.67, 7.87)
-}
-const PAD := .185
+var plans: Dictionary
+var level := 0
+var elevation := 0.
+var climbing := false
+var progress := 0.
+var radius := .32
+var stature := 2.2
+var current: Dictionary = {}
 var homes: Array[Dictionary] = []
 var posts: Array[Vector3] = []
 var counters: Array[Transform3D] = []
@@ -20,14 +17,17 @@ var approach := ""
 
 
 func register(id: String, root: Node3D):
-	if PLANS.has(id):
-		var half: Vector2 = PLANS[id] * .5
+	if plans.has(id):
+		var plan: Dictionary = plans[id]
+		var half: Vector2 = Vector2(plan.width, plan.depth) * .5
 		homes.append(
 			{
 				"id": id,
 				"inv": root.transform.affine_inverse(),
 				"half": half,
-				"door": 1.19 if id in ["warehouse", "guild"] else .77
+				"door": plan.door / 2,
+				"plan": plan,
+				"scale": root.scale.x
 			}
 		)
 	elif id in ["produce", "apothecary"]:
@@ -52,29 +52,42 @@ func blocked(p: Vector3) -> bool:
 		var z := q.z
 		var w: float = home.half.x
 		var d: float = home.half.y
-		if absf(z) < d + .32 and absf(absf(x) - w) < .33:
+		var pad: float = radius / home.scale
+		var margin := pad + .124
+		if absf(z) < d + margin and absf(absf(x) - w) < margin:
 			return true
-		if absf(x) < w + .31:
-			if absf(z + d) < .35:
+		if absf(x) < w + margin:
+			if absf(z + d) < margin:
 				return true
-			if absf(z - d) < .34 and absf(x) > home.door - PAD:
+			var storey: int = level if room == home.id else 0
+			if (
+				absf(z - d) < margin
+				and (
+					storey != 0
+					or absf(x) > home.door - pad - .055
+					or stature > home.plan.lintel * home.scale
+				)
+			):
 				return true
 			if absf(z) < d:
-				# Dining table and benches, shelves, bedding and shop counters.
-				if absf(x) < 1.12 and absf(z - .32) < 1.18:
+				var plan: Dictionary = home.plan.floors[storey]
+				if stature > plan.ceiling * home.scale:
 					return true
-				if x < -w + 2.74 and z < -d + 1.0:
-					return true
-				if Vector2(x + .7 * w, z - .75).length() < .54:
-					return true
-				if home.id in ["townhouse", "cottage"]:
-					if x > w - 2.25 and z < 3.15 - d:
+				for item in plan.solids:
+					var rect: Array = item.rect
+					if absf(x - rect[0]) < rect[2] * .5 + pad and absf(z - rect[1]) < rect[3] * .5 + pad:
 						return true
-				elif home.id == "warehouse":
-					if x > -.05 and absf(z + .68 * d) < .61:
+				if home.plan.has("stairs"):
+					var st: Dictionary = home.plan.stairs
+					var dx: float = absf(x - st.x)
+					# Enclose both sides of the stairwell. Each landing has a single entry.
+					if absf(z) < st.front + pad + .045 and absf(dx - st.width / 2) < pad + .05:
 						return true
-				elif x > .04 * w and x < .94 * w and absf(z + .4 * d) < .69:
-					return true
+					if dx < st.width / 2 and not climbing:
+						if storey == 0 and z < st.front - .14 and z > st.back - pad:
+							return true
+						if storey == 1 and z > st.back + .14 and z < st.front + pad:
+							return true
 			elif z < d + 1.93 and x < -1.0 and home.id != "fishery":
 				return true
 			elif home.id == "fishery" and absf(z - d - 1.86) < .75 and x < -.68:
@@ -99,13 +112,30 @@ func move(delta: Vector3):
 		var along_x := position + Vector3(step.x, 0, 0)
 		if not blocked(along_x):
 			position = along_x
+			track_flight()
 		var along_z := position + Vector3(0, 0, step.z)
 		if not blocked(along_z):
 			position = along_z
+			track_flight()
 	locate()
 
 
+func track_flight():
+	if current.is_empty() or not current.plan.has("stairs"):
+		return
+	var q: Vector3 = current.inv * position
+	var st: Dictionary = current.plan.stairs
+	if absf(q.x - st.x) > st.width * .5:
+		return
+	if climbing or (q.z < st.front and q.z > st.back):
+		progress = clampf((st.front - q.z) / (st.front - st.back), 0., 1.)
+		climbing = progress > 0. and progress < 1.
+		level = int(progress >= .83)
+		elevation = progress * st.rise * current.scale
+
+
 func locate():
+	var previous := room
 	var last_approach := approach
 	room = ""
 	approach = ""
@@ -114,10 +144,34 @@ func locate():
 		if absf(q.x) < home.half.x and absf(q.z) <= home.half.y:
 			room = home.id
 			approach = room
+			current = home
+			if previous != room:
+				reset_floor()
+			track_flight()
 			return
 		var reach := 1.34 if last_approach != home.id else 1.54
 		if absf(q.x) < home.door + .28 and q.z > home.half.y and q.z < home.half.y + reach:
 			approach = home.id
+
+	current = {}
+	reset_floor()
+
+
+func reset_floor():
+	level = 0
+	elevation = 0
+	climbing = false
+	progress = 0
+
+
+func stair_target() -> Vector3:
+	var st: Dictionary = current.plan.stairs
+	return (
+		current.inv.affine_inverse()
+		* Vector3(
+			st.x, current.plan.base + level * st.rise, st.front + .42 if level == 0 else st.back - .42
+		)
+	)
 
 
 # Draw the threshold and place the visitor using the same scaled transform as collisions.

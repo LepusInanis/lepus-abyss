@@ -3,6 +3,14 @@ extends RefCounted
 
 ## Test real mesh groups, camera and input state. Use the same scene on CI.
 func run(app):
+	assert(app.architecture.create_visual("tree", .2) == null)
+	app.architecture.shared_material = app.paint
+	for id in ["guild", "forge.far", "roof", "vault", "balcony", "oriel", "portal", "tower_flight"]:
+		var part = app.architecture.create_visual("arch." + id, .6)
+		assert(part.get_parent() == null and part.find_children("*", "Light3D", true, false).is_empty())
+		part.free()
+	var connection: Transform3D = app.architecture.join(Transform3D.IDENTITY, "vault", 1, "vault", 0)
+	assert(connection.origin.is_equal_approx(Vector3(0, 0, -6)))
 	var models := 0
 	for name in DirAccess.get_files_at("res://models"):
 		if name.ends_with(".glb"):
@@ -13,7 +21,7 @@ func run(app):
 	assert(not app.walk.blocked(app.START))
 	assert(app.hud.sanctuary.visible)
 	for item in app.blockers:
-		assert("fountain_" not in item.mesh.name)
+		assert(item.inside != null)
 	assert(routes(app) == 8)
 	print("All 8 doors reached from the fountain")
 	var visible_before: int = app.get_tree().get_node_count()
@@ -21,16 +29,10 @@ func run(app):
 		app.quality = q
 		app.apply_quality()
 		assert(app.sun.shadow_enabled == (q >= 2))
-		for kit in app.kits:
-			if kit.id == "cottage":
-				assert(kit.get("proxy", false) == (q >= 2))
-				for obj in kit.far_model.find_children("*", "MeshInstance3D"):
-					assert(
-						(
-							(obj.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
-							== (q >= 2)
-						)
-					)
+		for kit in app.blockers:
+			assert(kit.inside.get_child_count() == 0)
+			for obj in kit.shell:
+				assert(obj.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 		for b in [false, true]:
 			app.abyss = b
 			for t in [0, 1, 2, 1, 0]:
@@ -46,6 +48,7 @@ func run(app):
 				assert(app.town.find_children("*", "Light3D", true, false).is_empty())
 				assert(app.get_tree().get_node_count() == visible_before)
 	print("40 mode/time/profile states without extra light nodes")
+	check_storeys(app)
 	for i in range(1, 28):
 		app.select(i)
 		var kit = app.kits[0]
@@ -58,6 +61,10 @@ func run(app):
 			for step in 6:
 				app._process(.1)
 			assert(kit.near.visible and kit.inside.visible and app.cut == 1)
+			if app.walk.plans[kit.id].has("stairs"):
+				app.hud.cycle_angle()
+				assert(kit.inside.get_child_count() == 2 and app.gallery_level == 1)
+				app.hud.cycle_angle()
 			app.hud.roof()
 			for step in 6:
 				app._process(.1)
@@ -172,3 +179,79 @@ func routes(app) -> int:
 		for part in kit.parts:
 			assert(part.visible)
 	return walk.homes.size()
+
+
+func check_storeys(app):
+	var walk = app.walk
+	assert(app.architecture.protected_at(Vector3(26, 0, 0)))
+	assert(not app.architecture.protected_at(Vector3(32, 0, 0)))
+	var saved_indoor: Vector3 = app.indoor
+	app.indoor = Vector3(0, 45, 9.6)
+	var visits := 0
+	var climbs := 0
+	for profile in [Vector2(.285, 1.92), Vector2(.34, 2.19), Vector2(.425, 2.58)]:
+		walk.radius = profile.x
+		walk.stature = profile.y
+		for home in walk.homes:
+			var pose: Transform3D = home.inv.affine_inverse()
+			walk.position = pose * Vector3(0, 0, home.half.y + 1.78)
+			walk.locate()
+			app.azimuth = home.id.length() * 19.
+			app.pitch = 37.
+			app.zoom = 14.
+			var exterior := Vector3(app.azimuth, app.pitch, app.zoom)
+			walk.move(pose.basis * Vector3(0, 0, -2.42))
+			assert(walk.room == home.id, home.id)
+			for i in 5:
+				app.advance_view(.1)
+			assert(is_equal_approx(app.pitch, 45.))
+			if visits == 0:
+				for expected in [60., 80., 45.]:
+					app.hud.cycle_angle()
+					app.step_city(.1)
+					assert(is_equal_approx(app.camera_state().pitch_deg, expected))
+					app.indoor = Vector3.ZERO
+					app.read_camera()
+					assert(app.indoor.y == expected and app.outdoor == exterior)
+			var kit = app.blockers.filter(func(k): return k.id == home.id)[0]
+			assert(kit.inside.get_child_count() == 1 and kit.resident == 0)
+			for node in kit.inside.find_children("*", "MeshInstance3D", true, false):
+				assert(node.material_override == app.room_paint)
+			for floor_id in home.plan.floors.size():
+				var solid = app.architecture.make_collision(kit.root, kit.id, floor_id)
+				assert(solid.get_child_count() > 5)
+				solid.free()
+			visits += 1
+			if home.plan.has("stairs"):
+				var st = home.plan.stairs
+				var run: float = home.plan.depth - 1.28
+				walk.move(pose.basis * Vector3(st.x, 0, 0))
+				for sign_value in [-1, 1]:
+					for j in 40:
+						var before: float = walk.elevation
+						walk.move(pose.basis * Vector3(0, 0, sign_value * run / 40))
+						assert(absf(before - walk.elevation) < .22)
+						assert((walk.elevation - before) * sign_value <= .0001)
+						app.advance_view(.04)
+					assert(walk.level == int(sign_value < 0) and not walk.climbing, home.id)
+					assert(kit.resident == walk.level)
+					assert(kit.inside.get_child_count() == walk.level + 1)
+					if sign_value < 0:
+						assert(is_equal_approx(walk.elevation, st.rise * home.scale))
+						walk.move(pose.basis * Vector3(-1.4, 0, 0))
+						assert((home.inv * walk.position).x < st.x - 1.3, home.id)
+						walk.move(pose.basis * Vector3(1.4, 0, 0))
+				walk.move(pose.basis * Vector3(-st.x, 0, 0))
+				climbs += 1
+			walk.move(pose.basis * Vector3(0, 0, 2.42))
+			for j in 6:
+				app.advance_view(.1)
+			assert(walk.room == "" and walk.approach == "" and kit.inside.get_child_count() == 0, home.id)
+			assert(exterior.is_equal_approx(Vector3(app.azimuth, app.pitch, app.zoom)))
+	assert(visits == 24 and climbs == 12)
+	print("24 entries and exits, 12 round-trip stair climbs, physical proxy and camera checks passed")
+	walk.radius = .32
+	walk.stature = 2.2
+	app.indoor = saved_indoor
+	app.hud.home()
+	app.step_city(0.)

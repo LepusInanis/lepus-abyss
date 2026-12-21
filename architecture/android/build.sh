@@ -30,11 +30,13 @@ unset SIGN_PASS
 "$tools/zipalign" -c -P 16 4 "$apk"
 "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$out/signature.txt"
 "$tools/aapt" dump badging "$apk" > "$out/manifest.txt"
-grep "^package: name='org.lepusinanis.abyss.architecture' versionCode='2' versionName='0.2.0'" "$out/manifest.txt"
+grep "^package: name='org.lepusinanis.abyss.architecture' versionCode='3' versionName='0.3.0'" "$out/manifest.txt"
 grep -F "application-label:'Lepus: Abyss — Architecture Preview'" "$out/manifest.txt"
 grep "native-code: 'arm64-v8a'" "$out/manifest.txt"
 if grep -q 'android.permission.INTERNET' "$out/manifest.txt"; then exit 1; fi
 unzip -Z1 "$apk" > "$scratch/files.txt"
 test "$(grep -c '^assets/models/.*\.glb.import$' "$scratch/files.txt")" -eq 54
+test "$(grep -c '^assets/rooms/.*\.glb.import$' "$scratch/files.txt")" -eq 22
+for data in manifest district exteriors; do grep -Fxq "assets/rooms/$data.json" "$scratch/files.txt"; done
 if grep -E '^assets/(source|review|android)/' "$scratch/files.txt"; then exit 1; fi
 (cd "$out" && sha256sum Lepus-Architecture-Preview.apk | tee SHA256SUMS.txt)

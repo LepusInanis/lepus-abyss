@@ -505,18 +505,18 @@ def window(x, y, z, shutters=True):
 
 def door(w=1.54):
     r = w / 2
-    z = 1.86
-    block(0, 0, 1.11, w + 0.05, 0.19, 1.98, "dark")
+    z = 2.48
+    block(0, 0, 1.36, w + 0.05, 0.19, 2.42, "dark")
     if far:
         block(0, -0.136, 1.19, w, 0.08, 2.2, "oak")
         return
     for i in range(10):
         x = (i - 4.5) * w / 10
-        top = z + 0.57 * sqrt(1 - (x / r) ** 2)
+        top = z + 0.45 * sqrt(1 - (x / r) ** 2)
         block(x, -0.109, (top + 0.16) / 2, w * 0.096, 0.096, top - 0.16, "oak", t=rnd(0.75, 1.15))
-    arch(0, -0.08, z, r, 0.22, 0.43, "salt", 9, 0.57)
+    arch(0, -0.08, z, r, 0.22, 0.43, "salt", 9, 0.45)
     for s in sides:
-        block(s * (r + 0.107), 0, 1, 0.21, 0.37, 1.77, "heart")
+        block(s * (r + 0.107), 0, 1.3, 0.21, 0.37, 2.39, "heart")
         for k in [0.32, 1.73]:
             block(s * (r + 0.116), -0.036, k, 0.31, 0.47, 0.18, "salt", 0.035)
         for k in [0.55, 1.5]:
@@ -557,70 +557,6 @@ def banner(x, y, z, c="wine", length=2.2):
             poly([(-w, 0), (w, 0), (w, -length + 0.35), (0, -length), (-w, -length + 0.35)], a, 0.051, k)
         with at(0, -0.09, -0.82, scale=0.84):
             crest("guild")
-
-
-def room(kind, w, d):
-    # The fitted room stays on the ground floor, below the roof cut.
-    for i in range(1, 4):
-        length, depth = (w, d) if i % 2 == 0 else (d, w)
-        with at(angle=i * pi / 2):
-            with at(0, -depth / 2 + 0.19):
-                block(0, 0, 0.37, length - 0.32, 0.13, 0.36, "oak")
-                block(0, 0, 3.33, length - 0.32, 0.18, 0.24, "heart")
-                for x in (-length / 2 + 0.23, 0, length / 2 - 0.23):
-                    block(x, 0, 1.78, 0.145, 0.16, 3.1, "oak")
-                if i != 2:
-                    with at(0, 0.06, 1.96, pi, 0.91):
-                        window(0, 0, 0, False)
-                else:
-                    with at(-0.88, 0.08, 3, pi, 0.89):
-                        banner(0, 0, 0, "wine", 1.81)
-    for i in range(14):
-        block(w * (i - 6.5) / 14, 0, 0.132, w / 14 - 0.009, d - 0.32, 0.072, "cedar", t=rnd(0.65, 1))
-    block(0, 0, 0.178, 2.36, 3.21, 0.018, "wine")
-    for s in sides:
-        block(s * 1.07, 0, 0.191, 0.05, 3.15, 0.012, "gilt")
-        block(0, s * 1.49, 0.191, 2.21, 0.05, 0.012, "gilt")
-    with at(-w / 2 + 0.67, d / 2 - 0.54, 0.17):
-        for z in [0.17, 0.78, 1.38, 1.98]:
-            block(0.79, 0, z, 2.08, 0.49, 0.077, "oak")
-            if z < 1.9:
-                for i in range(6):
-                    bottle(i * 0.297, 0, z + 0.04, pick(["wine", "patina", "leaf", "brass"]))
-        for s in sides:
-            block(0.79 + s * 0.98, 0, 1.02, 0.11, 0.46, 2.04, "heart")
-    if kind in ("cottage", "townhouse"):
-        with at(w / 2 - 1.24, d / 2 - 1.73, 0.17):
-            block(0, 0, 0.29, 1.68, 2.52, 0.52, "heart", 0.08)
-            block(0, 0, 0.59, 1.59, 2.42, 0.26, "flax", 0.126)
-            block(0, -0.36, 0.72, 1.63, 1.73, 0.15, "patina", 0.069)
-            block(0, 0.82, 0.79, 1.18, 0.6, 0.23, "chalk", 0.1)
-            block(0, 1.22, 0.64, 1.71, 0.14, 1.14, "oak", 0.05)
-    elif kind == "warehouse":
-        for i in range(3):
-            for j in range(3 - i):
-                with at(w * 0.32 - i * 0.9, d * 0.34, 0.17 + j * 0.84):
-                    crate()
-    else:
-        with at(w * 0.24, d * 0.2, 0.17):
-            table(w * 0.39, 1, 1.01)
-            for x in [-0.7, -0.4, 0.59]:
-                bottle(x, 0, 1.01)
-            if kind in ("forge", "workshop"):
-                with at(0, -0.13, 1.01):
-                    hammer()
-    with at(0, -0.32, 0.2):
-        table()
-        for s in sides:
-            with at(0, s * 0.82):
-                table(1.66, 0.41, 0.46)
-        for i in range(2):
-            bottle(-0.39 + i * 0.29, 0, 0.85)
-        block(0.46, 0, 0.87, 0.63, 0.45, 0.03, "flax")
-        with at(-0.74, 0.17, 0.86, 0.07, 0.66):
-            lamp(0, 0, 0.36)
-    with at(-w * 0.35, -0.75, 0.17):
-        barrel()
 
 
 def gable(w, d, h, rise, c):
@@ -724,9 +660,6 @@ def shop(kind, w, d, levels, rise, c):
     H = 3.44
     h = H + (levels - 1) * 2.63
     block(0, 0, 0.074, w + 0.28, d + 0.28, 0.148, "ash", 0.046)
-    if not far:
-        with at(part="Inside"):
-            room(kind, w, d)
     for i in range(4):
         length, depth = (w, d) if i % 2 == 0 else (d, w)
         with at(angle=i * pi / 2):
@@ -748,7 +681,7 @@ def shop(kind, w, d, levels, rise, c):
                                 "lime" if not floor else "chalk",
                             )
                         if opening:
-                            block(0, 0, (a + 1.93) / 2, opening, 0.24, a - 1.93, "lime")
+                            block(0, 0, (a + 2.53) / 2, opening, 0.24, a - 2.53, "lime")
                             door(opening)
                             lamp(-opening / 2 - 0.54, -0.36, 2.22)
                             block(-opening / 2 - 0.54, -0.17, 2.72, 0.1, 0.6, 0.12, "heart")
@@ -1234,6 +1167,15 @@ def stall(c="wine"):
                     bottle(x - 0.21 + j * 0.22, -0.22, 1.02, ["patina", "wine", "leaf", "brass"][i])
                 with at(x, 0.22, 1.26, scale=0.64):
                     fish()
+    with at(1.41, -1.47, 2.13, scale=.56):
+        if c == "wine":
+            hoop(0, 0, 0, .6, .08, .1, "gilt", 10)
+            for i in range(3):
+                gem((i-1)*.34,0,.03 if i==1 else -.2,.27,"rose",n=7)
+            beam((0,0,.25),(.33,0,.52),.23,"leaf",end=.04)
+            beam((0,0,.2),(0,0,1.02),.06,"heart")
+        else:
+            sign("fishery")
     lamp(-1.45, 1, 2.41)
     with at(-1.09, 0.65, 0):
         crate()

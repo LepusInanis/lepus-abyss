@@ -32,7 +32,6 @@ const NAMES := {
 	"grove": "Дерево",
 	"bunting": "Гирлянда"
 }
-const HOUSE_SCALE := 1.12
 # Columns transform B vertex colours to the C palette. Mixed once per style step.
 const MOON_PALETTE := Basis(Vector3(.65, .10, .64), Vector3(-.29, .80, .34), Vector3(.42, .05, .16))
 const MOON_LIGHT := [
@@ -40,16 +39,7 @@ const MOON_LIGHT := [
 	[Color("f89bea"), .83, Color("939cea"), .47],
 	[Color("ad9eff"), .50, Color("9890e1"), .38],
 ]
-const PLACEMENT := [
-	["guild", 0, -11.45, 0],
-	["tavern", -12.14, -5.96, 52],
-	["forge", 10.74, -7.18, -39],
-	["fishery", 15.45, 4.87, -80],
-	["cottage", -13.53, 5.36, 80],
-	["townhouse", -9.2, 14.4, 151],
-	["warehouse", 7.45, 16.25, -162],
-	["workshop", -15.6, -17.8, 0]
-]
+var placements: Array = architecture.zones.buildings
 const START := Vector3(0, 0, 3.73)
 var ids := NAMES.keys()
 var walk := preload("res://walk.gd").new()
@@ -58,7 +48,15 @@ var hud
 var pointer := Node3D.new()
 var pool_amber := ShaderMaterial.new()
 var pool_violet: ShaderMaterial
-var aperture := ShaderMaterial.new()
+var room_paint: ShaderMaterial
+var indoor := Vector3(0, 45, 9.6)
+var outdoor := Vector3(7, 42, 19)
+var camera_yaw := 7.
+var framing := Vector3.ZERO
+var last_level := -1
+var camera_config := ConfigFile.new()
+var camera_file := "user://architecture_camera.cfg"
+
 var abyss := false
 var blend := 0.0
 var zoom := 16.0
@@ -89,9 +87,13 @@ func _ready():
 	pool_amber.shader = preload("res://lamplight.gdshader")
 	pool_violet = pool_amber.duplicate()
 	pool_violet.set_shader_parameter("tint", Vector3(.46, .18, .95))
-	aperture.shader = preload("res://passage.gdshader")
-	aperture.set_shader_parameter("grain", load("res://grain.png"))
-	aperture.set_shader_parameter("hole", 1.0)
+	walk.plans = architecture.catalog.homes
+	room_paint = paint.duplicate()
+	room_paint.set_shader_parameter("bounce", .62)
+	if args.has("preview-check"):
+		camera_file = "user://c02_camera_test.cfg"
+	else:
+		read_camera()
 	logbook.begin()
 	make_cursor()
 	hud = preload("res://controls.gd").new()
@@ -169,11 +171,11 @@ func build_city():
 	walk.posts.clear()
 	walk.counters.clear()
 	install("plaza", 0, 0)
-	for loc in PLACEMENT:
-		install(loc[0], loc[1], loc[2], loc[3], HOUSE_SCALE)
+	for loc in placements:
+		install(loc[0], loc[1], loc[2], loc[3], architecture.zones.building_scale)
 	install("fountain", 0, 0)
-	install("produce", -6.5, 2.3, 24)
-	install("apothecary", 6.7, 2.94, -28)
+	for stall in architecture.zones.market:
+		install(stall.id, stall.position_xz[0], stall.position_xz[1], stall.yaw_deg)
 	install("bunting", -5.24, -4.25, -5, .97, "near")
 	install("watchtower", 6.7, -17.7, 0, .87, "far")
 	for loc in [[-5, 5.4, 18], [5, 5.8, 162], [-3.6, -4.46, 0], [4, -4.85, 180]]:
@@ -188,10 +190,10 @@ func build_city():
 	for loc in [
 		[-17.4, .0],
 		[8.15, -13.5],
-		[-6.75, -12],
+		[-6.9, -13.7],
 		[14, -15],
 		[20, -5],
-		[-18, -9],
+		[-20, -10],
 		[15, -18],
 		[-2, -19],
 		[9, -21],
@@ -213,6 +215,7 @@ func build_city():
 		install("grove", loc[0], loc[1], loc[0] * 41, 1.12, "far")
 	glow(Vector3(0, 3.13, .47), 3.85, true)
 	tile(0, 0, 7.75, true)
+	last_approach = ""
 	walk.locate()
 	azimuth = saved_pose.x
 	pitch = saved_pose.y
@@ -228,7 +231,7 @@ func select(index: int):
 		return
 	busy = true
 	if page == 0 and not kits.is_empty():
-		saved_pose = Vector3(azimuth, pitch, zoom)
+		saved_pose = outdoor if marker_y > 0. else Vector3(azimuth, pitch, zoom)
 	page = posmod(index, ids.size())
 	hud.cancel_input()
 	last_focus = Vector3.INF
@@ -238,6 +241,7 @@ func select(index: int):
 		for child in parent.get_children():
 			child.free()
 	cut = 0
+	gallery_level = 0
 	open = false
 	distant = false
 	pointer.visible = page == 0
@@ -264,17 +268,19 @@ func select(index: int):
 		zoom = 40.0 if id == "plaza" else view
 		pose(box.get_center() - Vector3.UP * span.y * .04, zoom, 26, 56 if id == "plaza" else 26)
 		update_cut()
-	if page == 0:
-		for obj in town.find_children("*", "MeshInstance3D", true, false):
-			# Structural masonry and water must never be perforated by the
-			# camera aperture. The player cannot enter the fountain.
-			if "plaza_" in obj.name or "fountain_" in obj.name:
-				continue
-			blockers.append({"mesh": obj, "bounds": (obj.global_transform * obj.get_aabb()).grow(2.9)})
 	for kit in kits:
 		kit.fade = 0.0
+		kit.occlusion = 0.
+		kit.resident = -1
 		if kit.inside:
 			kit.fade_mat = cutaway.duplicate()
+			kit.shell = kit.far_model.find_children("*", "MeshInstance3D")
+			if page == 0:
+				# The inexpensive shell is always the caster, independent of visibility and LOD.
+				for part in kit.parts:
+					part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				blockers.append(kit)
+	update_lods()
 	illuminate()
 	hud.refresh()
 	logbook.record(self, "view")
@@ -296,39 +302,32 @@ func update_lods():
 		if (
 			kit.inside
 			and (
-				(page == 0 and (walk.approach == kit.id or kit.get("fade", 0.0) > 0.0))
+				(
+					page == 0
+					and (
+						walk.approach == kit.id
+						or kit.get("fade", 0.0) > 0.0
+						or kit.get("occlusion", 0.) > 0.
+					)
+				)
 				or (page != 0 and cut > 0)
 			)
 		):
 			far = false
 		kit.far = far
 		kit.near.visible = not far
-		# Closed buildings across the square reuse LOD 1 for the shadow map.
-		# Keep full detail when approaching, including during the roof transition.
-		var proxy: bool = (
-			page == 0
-			and quality >= 2
-			and not far
-			and kit.inside != null
-			and dist > 10.
-			and walk.approach != kit.id
-			and kit.get("fade", 0.) == 0.
-		)
-		if proxy != kit.get("proxy", false):
-			kit.proxy = proxy
-			for mesh in kit.near.find_children("*", "MeshInstance3D"):
-				mesh.cast_shadow = (
-					GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					if proxy
-					else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if page == 0 and kit.inside and kit.has("shell"):
+			kit.far_model.visible = far or quality >= 2
+			for obj in kit.shell:
+				obj.cast_shadow = (
+					GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					if far
+					else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				)
-			for mesh in kit.far_model.find_children("*", "MeshInstance3D"):
-				mesh.cast_shadow = (
-					GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-					if proxy
-					else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				)
-		kit.far_model.visible = far or proxy
+			if kit.inside.visible:
+				architecture.sync(kit, kit.resident, quality > 0, room_paint)
+		else:
+			kit.far_model.visible = far
 	last_focus = walk.position
 
 
@@ -366,7 +365,7 @@ func illuminate():
 	pool_amber.set_shader_parameter("strength", dusk * .42)
 	pool_violet.set_shader_parameter("strength", dusk * blend * .38)
 	var materials: Array = [paint, cutaway]
-	materials.append(aperture)
+	materials.append(room_paint)
 	for kit in kits:
 		if kit.has("fade_mat"):
 			materials.append(kit.fade_mat)
@@ -381,66 +380,138 @@ func illuminate():
 		mat.set_shader_parameter("abyss", blend)
 
 
+func read_camera():
+	if camera_config.load(camera_file) == OK:
+		indoor = camera_config.get_value("camera", "indoor", indoor)
+		outdoor = camera_config.get_value("camera", "outdoor", outdoor)
+	saved_pose = outdoor
+
+
+func save_camera():
+	if page != 0:
+		return
+	if not walk.approach.is_empty():
+		indoor = Vector3(wrapf(azimuth - outdoor.x, -180., 180.), pitch, zoom)
+	else:
+		outdoor = Vector3(azimuth, pitch, zoom)
+	camera_config.set_value("camera", "outdoor", outdoor)
+	camera_config.set_value("camera", "indoor", indoor)
+	camera_config.save(camera_file)
+
+
 func step_city(dt: float):
 	var axis: Vector2 = hud.axis()
-	var movement := Vector3(axis.x, 0, axis.y).rotated(Vector3.UP, deg_to_rad(azimuth))
+	var movement := Vector3(axis.x, 0, axis.y).rotated(Vector3.UP, deg_to_rad(camera_yaw))
 	if movement.length_squared() > .001:
 		walk.move(movement * dt * (2.65 if walk.room != "" else 4.7))
 		pointer.rotation.y = atan2(-movement.x, -movement.z)
-	if last_room != walk.room or last_approach != walk.approach:
+	var entering := not walk.approach.is_empty()
+	if last_approach != walk.approach:
+		if entering:
+			if last_approach == "":
+				outdoor = Vector3(azimuth, pitch, zoom)
+			azimuth = outdoor.x + indoor.x
+			pitch = indoor.y
+			zoom = indoor.z
+		else:
+			azimuth = outdoor.x
+			pitch = outdoor.y
+			zoom = outdoor.z
+	if last_room != walk.room or last_approach != walk.approach or last_level != walk.level:
 		last_room = walk.room
 		last_approach = walk.approach
+		last_level = walk.level
 		update_lods()
 		hud.refresh()
 		logbook.record(self, "threshold")
 	if walk.position.distance_squared_to(last_focus) > .25:
 		update_lods()
-	var entering := not walk.approach.is_empty()
-	pointer.position = walk.position + Vector3.UP * (.305 if entering else .087)
-	focus = walk.position + Vector3.UP * lerpf(minf(3.5, zoom * .19), .62, marker_y)
-	var angle := lerpf(pitch, maxf(pitch, 56), marker_y)
-	var boom := Vector3.BACK.rotated(Vector3.RIGHT, -deg_to_rad(angle)).rotated(
-		Vector3.UP, deg_to_rad(azimuth)
+	marker_y = move_toward(marker_y, float(entering), dt * 2.7)
+	var mix_value := smoothstep(0., 1., marker_y)
+	var outside := outdoor if entering or marker_y > 0 else Vector3(azimuth, pitch, zoom)
+	var inside := (
+		Vector3(azimuth, pitch, zoom) if entering else Vector3(outdoor.x + indoor.x, indoor.y, indoor.z)
 	)
-	camera.position = focus + boom * 48
+	var pose_now := outside.lerp(inside, mix_value)
+	camera_yaw = pose_now.x
+	pointer.position = walk.position + Vector3.UP * ((.32 if entering else .087) + walk.elevation)
+	focus = (
+		walk.position + Vector3.UP * (lerpf(minf(3.5, outside.z * .19), 1.12, mix_value) + walk.elevation)
+	)
+	if entering or marker_y > 0:
+		if entering:
+			for house in walk.homes:
+				if house.id == walk.approach:
+					var center: Vector3 = house.inv.affine_inverse().origin
+					framing = (center - walk.position).limit_length(minf(2., inside.z * .186))
+					break
+		focus += framing * mix_value
+	# Keep the orthographic camera outside the entire architectural envelope.
+	var boom := Vector3.BACK.rotated(Vector3.RIGHT, -deg_to_rad(pose_now.y)).rotated(
+		Vector3.UP, deg_to_rad(camera_yaw)
+	)
+	camera.position = focus + boom * 64.
 	camera.look_at(focus)
-	camera.size = lerpf(zoom, minf(zoom, 9.4 * HOUSE_SCALE), marker_y)
-	marker_y = move_toward(marker_y, float(entering), dt * 2.35)
+	camera.size = pose_now.z
 	if not walk.room.is_empty():
 		hud.guide_exit()
 
 
 func fade_city(dt: float):
-	var eye: Vector3 = pointer.position + Vector3.UP * .05
-	aperture.set_shader_parameter("observer", eye)
-	aperture.set_shader_parameter("radius", maxf(1.36, camera.size * .124))
-	for kit in kits:
-		if not kit.inside:
-			continue
+	var eye := pointer.position + Vector3.UP * .54
+	for kit in blockers:
+		var own: bool = walk.approach == kit.id
 		var old: float = kit.fade
-		var amount := move_toward(old, float(walk.approach == kit.id), dt * 2.8)
-		if old != amount:
-			kit.fade = amount
-			kit.fade_mat.set_shader_parameter("cut", amount)
-			kit.inside.visible = amount > 0
-			if amount == 0:
-				update_lods()
+		kit.fade = move_toward(old, float(own), dt * 4.)
+		var floor_id := walk.level if own else (0 if kit.fade > 0 else -1)
+		var changed: bool = floor_id != kit.resident
+		if changed:
+			architecture.sync(kit, floor_id, quality > 0, room_paint)
+			kit.resident = floor_id
+		# Only exterior shells can enter the short alpha pass. Never apply it to room meshes.
+		var plan: Dictionary = walk.plans[kit.id]
+		var inv: Transform3D = kit.root.global_transform.affine_inverse()
+		var h := 9.8 if plan.floors.size() > 1 else 6.1
+		var bounds := (
+			AABB(Vector3(-plan.width / 2., 0, -plan.depth / 2.), Vector3(plan.width, h, plan.depth))
+			. grow(.31)
+		)
+		var covers: bool = not own and bounds.intersects_segment(inv * eye, inv * camera.position) != null
+		if not own and not walk.room.is_empty():
+			# A neighbour's eaves may cover a corner even when the centre line is clear.
+			var wide := bounds.grow(1.55)
+			var middle: Vector3 = (
+				walk.current.inv.affine_inverse().origin + Vector3.UP * (walk.elevation + .75)
+			)
+			var shift := camera.position - focus
+			for edge in [-1., 1.]:
+				var origin: Vector3 = middle + camera.global_basis.x * edge * walk.current.half.x * .84
+				if wide.intersects_segment(inv * origin, inv * (origin + shift)) != null:
+					covers = true
+					break
+		var previous: float = kit.occlusion
+		kit.occlusion = move_toward(previous, float(own or covers), dt * 4.)
+		if previous != kit.occlusion or old != kit.fade or changed:
+			kit.fade_mat.set_shader_parameter("cut", kit.occlusion)
 			for obj in kit.parts:
-				obj.visible = amount < 1
-				obj.material_override = kit.fade_mat if amount > 0 else paint
-	# Apply the same screen-space aperture to any visible mesh on the view ray.
-	# World-space depth keeps the room floor and objects behind the cursor intact.
-	for item in blockers:
-		var obj: MeshInstance3D = item.mesh
-		if (
-			not obj.is_visible_in_tree()
-			or (obj.material_override != paint and obj.material_override != aperture)
-		):
-			continue
-		var obstructs: bool = item.bounds.intersects_segment(eye, camera.position) != null
-		var material: ShaderMaterial = aperture if obstructs else paint
-		if obj.material_override != material:
-			obj.material_override = material
+				var base_wall: bool = floor_id == 1 and "_Roof" not in obj.name
+				obj.visible = base_wall or kit.occlusion < 1.
+				obj.material_override = kit.fade_mat if kit.occlusion > 0. and not base_wall else paint
+			if old > 0. and kit.fade == 0. or (previous > 0. and kit.occlusion == 0.):
+				update_lods()
+			if kit.far and kit.occlusion > 0.:
+				update_lods()
+
+
+func camera_state() -> Dictionary:
+	return architecture.camera_hint(
+		walk.room,
+		walk.level,
+		pointer.position - Vector3.UP * .08,
+		camera_yaw,
+		-camera.rotation_degrees.x,
+		camera.size
+	)
 
 
 func reset_timer():
@@ -486,6 +557,7 @@ func _notification(what):
 	if not loaded:
 		return
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		save_camera()
 		paused = true
 		hud.cancel_input()
 		logbook.record(self, "paused")

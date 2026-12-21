@@ -38,13 +38,11 @@ func run():
 			await settle(app)
 			assert(app.blend == float(look == "C"))
 			app.pose(Vector3(0, 5.82, -5.81), 25, 5, 37)
-			app.aperture.set_shader_parameter("hole", 0.0)
 			await app.shot("square_" + look + "_" + app.TIMES[t])
 			if look == "B":
 				app.pose(Vector3(0, 1.56, 0), 7, 18, 46)
 				app.fade_city(.1)
 				await app.shot("basin_" + app.TIMES[t])
-	app.aperture.set_shader_parameter("hole", 1.0)
 	app.hud.root.show()
 	app.pointer.show()
 	app.hud.home()
@@ -54,7 +52,7 @@ func run():
 	app.hud.toggle_style()
 	await settle(app, 32)
 	await app.shot("preview_city")
-	for house in app.PLACEMENT:
+	for house in app.placements:
 		app.select(app.ids.find(house[0]))
 		app.hud.visit()
 		app.hud.movement = Vector2.UP
