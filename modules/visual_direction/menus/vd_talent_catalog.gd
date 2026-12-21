@@ -18,7 +18,7 @@ const SCHEMA := 1
 
 ## Fifteen directions (12 from TASK-ART-009 + naturalist, hunter, butchering), each with its own structure (layout kind) so the trees read differently.
 const TRACKS := [
-	{"id": "adventurer", "title": "Искатель приключений", "color": "e0605a", "icon": "skill_combat", "layout": "radial",
+	{"id": "adventurer", "title": "Искатель приключений", "color": "e0605a", "icon": "weapon.sword_iron", "layout": "radial",
 		"topics": [["blade", "Клинок", "e0605a", ["Выпад", "Рассечение", "Стойка", "Парирование", "Вихрь"]],
 			["bow", "Стрелок", "7fcf6a", ["Меткость", "Залп", "Тетива", "Ловушка", "Ветер"]],
 			["guard", "Страж", "5aa8f0", ["Щит", "Твердыня", "Опора", "Отражение", "Бастион"]],
@@ -36,7 +36,7 @@ const TRACKS := [
 			["sea", "Море", "4a7fe0", ["Прибой", "Шторм", "Риф", "Отлив", "Косяк"]],
 			["deep", "Бездна вод", "b07cf6", ["Мрак", "Свечение", "Давление", "Эхо", "Левиафан"]],
 			["gear", "Снасти", "e2b85a", ["Леска", "Крючок", "Катушка", "Наживка", "Сеть"]]]},
-	{"id": "trader", "title": "Торговец", "color": "e2b85a", "icon": "item_coin", "layout": "clusters",
+	{"id": "trader", "title": "Торговец", "color": "e2b85a", "icon": "bag.pouch", "layout": "clusters",
 		"topics": [["market", "Рынок", "e2b85a", ["Прилавок", "Цена", "Спрос", "Торг", "Ярмарка"]],
 			["caravan", "Караван", "e08a4a", ["Обоз", "Охрана", "Привал", "Тропа", "Верблюд"]],
 			["contract", "Контракты", "7fcf6a", ["Договор", "Залог", "Печать", "Поставка", "Гарантия"]],
@@ -59,13 +59,13 @@ const TRACKS := [
 			["stone", "Камень", "b8b0a0", ["Тёсаный камень", "Арка", "Свод", "Колонна", "Башня"]],
 			["roof", "Кровля", "8f4d3a", ["Черепица", "Конёк", "Водосток", "Мансарда", "Шпиль"]],
 			["decor", "Убранство", "b07cf6", ["Витраж", "Фонарь", "Гобелен", "Камин", "Герб"]]]},
-	{"id": "alchemist", "title": "Алхимик", "color": "6fd6b0", "icon": "item_potion", "layout": "hex",
+	{"id": "alchemist", "title": "Алхимик", "color": "6fd6b0", "icon": "potion_heal", "layout": "hex",
 		"topics": [["fire", "Огонь", "e0605a", ["Сера", "Пламя", "Кальцинация", "Пепел", "Феникс"]],
 			["water", "Вода", "5aaee0", ["Раствор", "Дистилляция", "Роса", "Ртуть", "Эликсир"]],
 			["earth", "Земля", "c8a070", ["Соль", "Минерал", "Коагуляция", "Пыль", "Камень мудрецов"]],
 			["air", "Воздух", "cfe8f0", ["Пар", "Возгонка", "Эфир", "Дым", "Дуновение"]],
 			["aether", "Квинтэссенция", "b07cf6", ["Абиссит", "Трансмутация", "Ребис", "Синтез", "Великое делание"]]]},
-	{"id": "cook", "title": "Повар", "color": "f0a060", "icon": "item_stew", "layout": "clusters",
+	{"id": "cook", "title": "Повар", "color": "f0a060", "icon": "stew", "layout": "clusters",
 		"topics": [["fire", "Огонь и жар", "e0605a", ["Жарка", "Гриль", "Копчение", "Угли", "Вертел"]],
 			["bake", "Выпечка", "e2c84a", ["Тесто", "Хлеб", "Пирог", "Закваска", "Печь"]],
 			["brew", "Напитки", "8fb4c8", ["Отвар", "Чай", "Сидр", "Настой", "Медовуха"]],
@@ -109,6 +109,43 @@ const TRACKS := [
 			["meat", "Мясо", "e08a6a", ["Свежесть", "Вяление", "Копчение мяса", "Соль", "Кладовая"]],
 			["trophy", "Трофеи", "b07cf6", ["Чучело", "Рога-трофей", "Редкая шкура", "Зал трофеев", "Реликвия"]]]},
 ]
+
+## Demo icons per topic (existing item / action / skill icons; the game sends icon_id per talent).
+const TOPIC_ICONS := {
+	"adventurer.blade": ["weapon.sword_iron", "action_attack", "weapon.dagger_copper"], "adventurer.bow": ["weapon.bow_wood", "action_shoot", "bag.quiver"],
+	"adventurer.guard": ["weapon.shield_iron", "action_block", "armor.helm_iron"], "adventurer.path": ["skill_explore", "action_evade", "outfit_traveler"],
+	"adventurer.abyss": ["gem_abyssite", "ore_abyssite", "outfit_abyss"],
+	"smith.smelt": ["ingot_copper", "ore_coal", "ingot_iron"], "smith.weapon": ["weapon.sword_iron", "weapon.axe_iron", "tool_hammer"],
+	"smith.armor": ["armor.cuirass_iron", "armor.helm_iron", "nails"], "smith.tool": ["tool_axe_1", "tool_pick_1", "tool_hammer"], "smith.rune": ["gem_abyssite", "gem_amethyst", "ore_crystal"],
+	"fisher.river": ["trout", "action_fish", "perch"], "fisher.lake": ["carp", "catfish", "action_water"], "fisher.sea": ["mullet", "shell", "outfit_fisher"],
+	"fisher.deep": ["moonfish", "gem_moonstone", "ore_abyssite"], "fisher.gear": ["tool_rod_1", "bait", "bag.creel"],
+	"trader.market": ["bag.pouch", "action_talk", "piece_chest"], "trader.caravan": ["bag.frame", "action_map", "rope"], "trader.contract": ["action_quest", "action_confirm", "action_lock"],
+	"trader.bank": ["ore_gold", "piece_chest", "action_lock"], "trader.guild": ["action_talk", "skill_building", "gem_ruby"],
+	"engineer.mech": ["action_settings", "tool_hammer", "nails"], "engineer.steam": ["ore_coal", "action_water", "piece_fire"], "engineer.auto": ["action_rotate", "action_settings", "piece_bench"],
+	"engineer.belt": ["action_split", "piece_chest", "board"], "engineer.power": ["ore_crystal", "gem_sapphire", "gear_lantern"],
+	"farmer.spring": ["seed_wheat", "action_sow", "tool_watering_can"], "farmer.summer": ["radish", "action_water", "skill_farm"], "farmer.autumn": ["wheat", "action_harvest", "seed_berry"],
+	"farmer.winter": ["need_temperature", "tool_hoe_1", "piece_window"],
+	"builder.base": ["piece_base", "stone", "tool_spade_1"], "builder.wood": ["board", "wood", "piece_wall"], "builder.stone": ["piece_wall_stone", "stone", "tool_pick_1"],
+	"builder.roof": ["piece_roof", "nails", "piece_floor"], "builder.decor": ["piece_lantern", "piece_window", "cloth"],
+	"alchemist.fire": ["piece_fire", "ore_coal", "potion_heal"], "alchemist.water": ["need_water", "potion_heal", "action_water"], "alchemist.earth": ["quartz", "stone", "ore_copper"],
+	"alchemist.air": ["feather", "need_temperature", "action_evade"], "alchemist.aether": ["gem_abyssite", "ore_crystal", "gem_moonstone"],
+	"cook.fire": ["roast_meat", "piece_fire", "action_camp"], "cook.bake": ["wheat", "need_food", "supper"], "cook.brew": ["berry", "need_water", "potion_heal"],
+	"cook.preserve": ["mushroom_brown", "radish", "meat"], "cook.feast": ["supper", "stew", "action_eat"],
+	"logistician.road": ["action_map", "stone", "tool_spade_1"], "logistician.cart": ["bag.frame", "board", "rope"], "logistician.river": ["action_water", "rope", "action_map"],
+	"logistician.store": ["piece_chest", "action_pack", "action_put"], "logistician.route": ["skill_explore", "action_split", "action_quest"],
+	"mage.fire": ["piece_fire", "gem_ruby", "ore_coal"], "mage.frost": ["gem_sapphire", "need_temperature", "quartz"], "mage.storm": ["ore_crystal", "need_stamina", "action_attack"],
+	"mage.life": ["seed_berry", "potion_heal", "need_health"], "mage.void": ["gem_abyssite", "ore_abyssite", "outfit_abyss"],
+	"miner.shaft": ["tool_pick_1", "gear_lantern", "board"], "miner.ore": ["ore_iron", "ore_copper", "ore_gold"], "miner.gem": ["gem_amethyst", "gem_sapphire", "gem_ruby"],
+	"miner.deep": ["stone", "action_dig", "outfit_miner"], "miner.abyss": ["ore_abyssite", "gem_abyssite", "ore_crystal"],
+	"naturalist.observe": ["skill_explore", "action_info", "action_rest"], "naturalist.herb": ["bag.herbalist", "seed_berry", "action_collect"],
+	"naturalist.fauna": ["antler", "pelt_fox", "feather"], "naturalist.grow": ["action_sow", "seed_wheat", "berry"], "naturalist.myst": ["mushroom_glow", "gem_moonstone", "gem_emerald"],
+	"hunter.track": ["skill_explore", "action_map", "antler"], "hunter.bow": ["weapon.bow_wood", "action_shoot", "bag.quiver"], "hunter.trap": ["rope", "bait", "action_dig"],
+	"hunter.big": ["hide_deer", "weapon.spear_iron", "bone"], "hunter.ethic": ["action_quest", "feather", "need_food"],
+	"butcher.cut": ["weapon.dagger_copper", "action_harvest", "meat"], "butcher.hide": ["hide_deer", "pelt_fox", "leather"], "butcher.bone": ["bone", "antler", "sinew"],
+	"butcher.meat": ["meat", "roast_meat", "need_food"], "butcher.trophy": ["antler", "pelt_fox", "gem_amethyst"],
+}
+## Smallest distance between talents of a readable layout (icons are ~40 units wide).
+const MIN_GAP := 64.0
 
 const ROMAN := ["", " II", " III", " IV", " V", " VI", " VII", " VIII", " IX", " X"]
 
@@ -242,15 +279,47 @@ static func _assemble(td: Dictionary, nodes: Array, rng: RandomNumberGenerator, 
 			ranks.append(rr)
 		talents.append({"schema": SCHEMA, "id": tid, "revision": 1, "track": track, "topic": "%s.%s" % [track, tp[0]],
 			"tags": [kind] + (["synthetic"] if synth else []), "title_key": "talent.%s" % tid.replace(".", "_"),
-			"title": title, "icon_id": td.icon, "ranks": ranks})
+			"title": title, "icon_id": _icon(td, String(tp[0]), kind, k), "ranks": ranks})
 		var p: Vector2 = n.pos
 		positions[tid] = [snappedf(p.x, 0.1), snappedf(p.y, 0.1)]
+	if not synth:
+		_spread(positions)
 	var tops := []
 	for tp: Array in topics:
 		tops.append({"id": "%s.%s" % [track, tp[0]], "title": tp[1], "color": tp[2]})
 	return {"track": track, "title": td.title, "color": td.color, "icon": td.icon, "layout_kind": td.layout,
 		"synthetic": synth, "talents": talents,
 		"layout": {"schema": SCHEMA, "track": track, "revision": 1, "positions": positions, "topics": tops}}
+
+
+static func _icon(td: Dictionary, topic: String, kind: String, k: int) -> String:
+	var set: Array = TOPIC_ICONS.get("%s.%s" % [td.id, topic], [td.icon])
+	return set[0] if kind == "keystone" else set[k % set.size()]
+
+
+## Pushes talents apart until no two are closer than MIN_GAP (deterministic; the root stays).
+static func _spread(positions: Dictionary) -> void:
+	var ids := positions.keys()
+	for pass_n in 60:
+		var moved := false
+		for i in ids.size():
+			for j in range(i + 1, ids.size()):
+				var a := Vector2(positions[ids[i]][0], positions[ids[i]][1])
+				var b := Vector2(positions[ids[j]][0], positions[ids[j]][1])
+				var d := b - a
+				var l := d.length()
+				if l >= MIN_GAP - 0.5:
+					continue
+				var dir := d / l if l > 0.01 else Vector2.from_angle(float(i * 7 + j))
+				var push := dir * (MIN_GAP - l) * (1.0 if i == 0 else 0.5)
+				b += push
+				positions[ids[j]] = [snappedf(b.x, 0.1), snappedf(b.y, 0.1)]
+				if i > 0:
+					a -= push
+					positions[ids[i]] = [snappedf(a.x, 0.1), snappedf(a.y, 0.1)]
+				moved = true
+		if not moved:
+			return
 
 
 static func _effect(track: String, topic: String, kind: String, k: int, rank: int) -> Dictionary:

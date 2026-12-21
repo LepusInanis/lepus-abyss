@@ -1,12 +1,17 @@
 class_name VDTalents
 extends VDMenu
-## Talent tree prototype (TASK-ART-009D): twelve directions with different tree structures plus a
-## separately labelled synthetic graph for performance checks. Search and filters are ONE combined
-## group (type + state + cost + topic + text) with a reset that clears every chip; every matching
-## talent gets the aqua halo whatever its state, and "Найдено N" / "Следующий" walk the matches.
-## The card shows requirements (all / one of), alternatives, missing steps with path cost, ranks
-## and effects; "Назад" walks the selection history. Learning only changes the demo state: the
-## real progression (TASK-013) belongs to Codex.
+## Talent trees (TASK-ART-009D, simplified in TASK-ART-011). On the screen by default: the current
+## direction (a button that opens the picker), search, a filter button, the graph and the card of
+## the selected talent. Filters unfold on demand; the picker shows every direction as a tile with
+## progress. View buttons on the graph: + / -, «Обзор», «К выбранному».
+##
+## Data comes from a talent source (Game Core); without one the labelled demo catalogue is used:
+##   tracks() -> [{id, title, icon, color}]         directions the player may see
+##   track(id) -> track in the TASK-013 shape, plus "progress": {talent id: ranks}
+##   points(id) -> int                              free points
+##   learn(id, talent_id) -> {ok: bool, reason: String}   the game decides; then track() is re-read
+## The app hands it over as app.talent_source() (see docs/INTEGRATION_011.md). The synthetic graph
+## for load checks is offered only in developer mode (app.dev_mode).
 
 const SYNTH_COUNT := 3000
 const TYPES := [["", "Все типы"], ["passive", "Пассивные"], ["active", "Активные"], ["keystone", "Ключевые"]]
@@ -28,12 +33,33 @@ var _topic_row: HBoxContainer
 var _search: LineEdit
 var _found: Label
 var _card: VBoxContainer
-var _track_chips := {}
+var _card_actions: HBoxContainer
+var _dir_button: Button
+var _filter_button: Button
+var _filter_panel: Control
+var _picker: Control
+var _nav: Control
+var source: Object = null              ## talent source, null = demo
 
 
 func _init() -> void:
 	title = "Таланты"
 	icon_id = &"skill_explore"
+
+
+func setup(p_app: Node) -> void:
+	super.setup(p_app)
+	if p_app.has_method(&"talent_source"):
+		source = p_app.call(&"talent_source")
+
+
+func _tracks() -> Array:
+	if source:
+		return source.call(&"tracks")
+	var out := VDTalentCatalog.track_ids().map(func(id: String) -> Dictionary: return VDTalentCatalog.track_def(id))
+	if app and app.get(&"dev_mode") == true:
+		out.append({"id": "synthetic", "title": "Синтетика %d (тест)" % SYNTH_COUNT, "icon": "action_settings", "color": "8a8494"})
+	return out
 
 
 static func track_data(id: String) -> Dictionary:
@@ -43,90 +69,155 @@ static func track_data(id: String) -> Dictionary:
 
 
 func _build_tab(_id: StringName) -> void:
-	var col := vbox(6)
+	var col := vbox(8)
 	fill(col)
 	body.add_child(col)
-	# --- directions strip (12 + synthetic), scrolls sideways on a phone
-	var ts := ScrollContainer.new()
-	ts.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	ts.custom_minimum_size.y = 46
-	_track_row = hbox(4)
-	ts.add_child(_track_row)
-	col.add_child(ts)
-	for id: String in VDTalentCatalog.track_ids():
-		var td := VDTalentCatalog.track_def(id)
-		_add_track_chip(id, td.title, Color(td.color))
-	_add_track_chip("synthetic", "Синтетика %d (тест)" % SYNTH_COUNT, VDUI.TEXT_MUTE)
-	# --- search and filters (one group)
-	var fs := ScrollContainer.new()
-	fs.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	fs.custom_minimum_size.y = 46
-	var tools := hbox(6)
-	fs.add_child(tools)
-	col.add_child(fs)
+	# --- one row: direction, search, filters
+	var bar := hbox(8)
+	col.add_child(bar)
+	_dir_button = VDUI.button("", false, 16)
+	_dir_button.custom_minimum_size = Vector2(230, 48)
+	_dir_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_dir_button.expand_icon = true
+	_dir_button.add_theme_constant_override(&"icon_max_width", 30)
+	_dir_button.pressed.connect(_toggle_picker)
+	bar.add_child(_dir_button)
 	_search = LineEdit.new()
 	_search.placeholder_text = "Поиск таланта"
-	_search.custom_minimum_size = Vector2(180, 40)
-	_search.add_theme_stylebox_override(&"normal", VDUI.box(Color(1, 1, 1, 0.05), 20, VDUI.RIM))
-	_search.add_theme_stylebox_override(&"focus", VDUI.box(Color(1, 1, 1, 0.08), 20, VDUI.ACCENT_HI))
-	_search.add_theme_font_size_override(&"font_size", 14)
+	_search.clear_button_enabled = true
+	_search.custom_minimum_size = Vector2(200, 48)
+	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_search.add_theme_stylebox_override(&"normal", VDUI.box(Color(1, 1, 1, 0.05), 10, VDUI.RIM))
+	_search.add_theme_stylebox_override(&"focus", VDUI.box(Color(1, 1, 1, 0.08), 10, VDUI.ACCENT_HI))
+	_search.add_theme_font_size_override(&"font_size", 15)
 	_search.text_changed.connect(func(t: String) -> void: view.set_search(t))
 	_search.text_submitted.connect(func(_t: String) -> void: view.next_match())
-	tools.add_child(_search)
-	_type_row = _group(tools, TYPES, "type")
-	_state_row = _group(tools, STATES, "state")
-	_cost_row = _group(tools, COSTS, "cost")
+	bar.add_child(_search)
+	_nav = hbox(4)
+	_nav.visible = false
+	bar.add_child(_nav)
+	for d in [["‹", -1], ["›", 1]]:
+		var b := VDUI.button(d[0], false, 20)
+		b.custom_minimum_size = Vector2(48, 48)
+		var dir: int = d[1]
+		b.pressed.connect(func() -> void: view.next_match(dir))
+		_nav.add_child(b)
+	_found = VDUI.label("", 14, VDTalentView.MATCH)
+	_nav.add_child(_found)
+	_nav.move_child(_found, 1)
+	_filter_button = VDUI.button("Фильтры", false, 15)
+	_filter_button.custom_minimum_size = Vector2(120, 48)
+	_filter_button.pressed.connect(func() -> void:
+		_filter_panel.visible = not _filter_panel.visible
+		_sync_chips())
+	bar.add_child(_filter_button)
+	# --- filters, folded
+	_filter_panel = card(VDUI.PANEL_2, 12)
+	_filter_panel.visible = false
+	col.add_child(_filter_panel)
+	var fv := vbox(6)
+	_filter_panel.add_child(fv)
+	_type_row = _filter_row(fv, "Тип", TYPES, "type")
+	_state_row = _filter_row(fv, "Состояние", STATES, "state")
+	_cost_row = _filter_row(fv, "Цена", COSTS, "cost")
+	_topic_row = _filter_row(fv, "Ветвь", [], "topic")
 	var reset := VDUI.button("Сбросить", false, 13)
-	reset.custom_minimum_size = Vector2(0, 40)
 	reset.pressed.connect(reset_filters)
-	tools.add_child(reset)
+	_type_row.get_parent().get_parent().add_child(reset)
 	# --- graph + card
 	var row := hbox(10)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(row)
-	var left := vbox(6)
-	row.add_child(expand(left, 2.7))
 	view = VDTalentView.new()
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.node_selected.connect(func(_i: int) -> void: _show())
 	view.matches_changed.connect(_on_matches)
-	left.add_child(view)
-	var bottom := hbox(6)
-	left.add_child(bottom)
-	var tsc := ScrollContainer.new()
-	tsc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	tsc.custom_minimum_size.y = 44
-	tsc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_topic_row = hbox(4)
-	tsc.add_child(_topic_row)
-	bottom.add_child(tsc)
-	_found = VDUI.label("", 13, Color("5fe0d0"))
-	bottom.add_child(_found)
-	var nx := VDUI.button("Следующий", false, 13)
-	nx.custom_minimum_size = Vector2(0, 40)
-	nx.pressed.connect(func() -> void: view.next_match())
-	bottom.add_child(nx)
-	var fit := VDUI.button("Обзор", false, 13)
-	fit.custom_minimum_size = Vector2(0, 40)
-	fit.pressed.connect(func() -> void: view.fit_all())
-	bottom.add_child(fit)
+	row.add_child(expand(view, 2.7))
+	_view_buttons()
 	var c := card()
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	c.add_child(sc)
+	var cv := vbox(8)
+	c.add_child(cv)
 	_card = vbox(7)
-	_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(_card)
+	cv.add_child(vscroll(_card))
+	_card_actions = hbox(6)
+	cv.add_child(_card_actions)
 	row.add_child(expand(c, 1.0))
 	set_track(track_id)
 
 
-func _add_track_chip(id: String, text: String, col: Color) -> void:
-	var b := VDUI.chip(text, id == track_id, 13)
-	b.add_theme_color_override(&"font_color", col.lightened(0.15))
-	b.pressed.connect(func() -> void: set_track(id))
-	_track_row.add_child(b)
-	_track_chips[id] = b
+## Zoom, overview and "back to the selected talent", in the thumb corner of the graph.
+func _view_buttons() -> void:
+	var v := hbox(6)
+	v.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	v.position = Vector2(10, -10)
+	view.add_child(v)
+	for e: Array in [["+", func() -> void: view.zoom_at(1.35, view.size * 0.5)], ["−", func() -> void: view.zoom_at(1.0 / 1.35, view.size * 0.5)],
+			["Обзор", func() -> void: view.fit_all()], ["К выбранному", func() -> void: view.center_selected()]]:
+		var b := VDUI.button(e[0], false, 13 if String(e[0]).length() > 1 else 20)
+		b.custom_minimum_size = Vector2(48, 48)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		b.pressed.connect(e[1])
+		v.add_child(b)
+	view.node_selected.connect(func(i: int) -> void: v.get_child(3).visible = i >= 0)
+	v.get_child(3).visible = false
+
+
+func _filter_row(parent: Control, name_ru: String, options: Array, group: String) -> HBoxContainer:
+	var line := hbox(8)
+	parent.add_child(line)
+	var l := VDUI.label(name_ru, 13, VDUI.TEXT_MUTE)
+	l.custom_minimum_size.x = 82
+	line.add_child(l)
+	var sc := ScrollContainer.new()
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(sc)
+	return _group(sc, options, group)
+
+
+# ------------------------------------------------------------------ direction picker
+
+func _toggle_picker() -> void:
+	if _picker:
+		_picker.queue_free()
+		_picker = null
+		return
+	_picker = card(VDUI.PANEL, 14)
+	_picker.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_picker.offset_top = 56
+	body.add_child(_picker)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override(&"h_separation", 10)
+	grid.add_theme_constant_override(&"v_separation", 10)
+	_picker.add_child(vscroll(grid))
+	for t: Dictionary in _tracks():
+		var b := VDUI.button("", t.id == track_id, 16)
+		b.custom_minimum_size = Vector2(0, 76)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var id: String = t.id
+		b.pressed.connect(func() -> void:
+			_toggle_picker()
+			set_track(id))
+		grid.add_child(b)
+		var h := hbox(12)
+		fill(h)
+		h.offset_left = 12
+		h.offset_right = -12
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(h)
+		var ic := icon_rect(t.icon, 48)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+		var tx := vbox(0)
+		tx.alignment = BoxContainer.ALIGNMENT_CENTER
+		tx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tx.add_child(VDUI.label(t.title, 16, Color(String(t.color)).lightened(0.25), true))
+		if t.has("learned"):
+			tx.add_child(VDUI.label("Изучено %d из %d" % [t.learned, t.get("total", 0)], 12, VDUI.TEXT_MUTE))
+		h.add_child(expand(tx))
 
 
 func _group(parent: Control, options: Array, group: String) -> HBoxContainer:
@@ -155,8 +246,9 @@ func _sync_chips() -> void:
 		(_cost_row.get_child(i) as Button).button_pressed = COSTS[i][0] == view.f_cost
 	for i in _topic_row.get_child_count():
 		(_topic_row.get_child(i) as Button).button_pressed = (i - 1) == view.f_topic
-	for k: String in _track_chips:
-		(_track_chips[k] as Button).button_pressed = k == track_id
+	var n := int(view.f_type != "") + int(view.f_state >= 0) + int(view.f_cost > 0) + int(view.f_topic >= 0)
+	_filter_button.text = "Фильтры" + (" · %d" % n if n > 0 else "")
+	_filter_button.add_theme_color_override(&"font_color", VDTalentView.MATCH if n > 0 or _filter_panel.visible else VDUI.TEXT)
 
 
 func reset_filters() -> void:
@@ -167,8 +259,10 @@ func reset_filters() -> void:
 
 func set_track(id: String) -> void:
 	track_id = id
-	view.load_track(track_data(id))
-	view.free_points = 12 if id != "synthetic" else 999
+	view.load_track(source.call(&"track", id) if source else track_data(id))
+	view.free_points = int(source.call(&"points", id)) if source else (12 if id != "synthetic" else 999)
+	_dir_button.text = String(view.track.get("title", id)) + "  ▾"
+	_dir_button.icon = VDUI.icon(view.track.get("icon", ""))
 	for c in _topic_row.get_children():
 		c.queue_free()
 		_topic_row.remove_child(c)
@@ -189,37 +283,42 @@ func set_track(id: String) -> void:
 
 
 func _on_matches(n: int) -> void:
-	if _found:
-		_found.text = ("Найдено: %d" % n) if view.filtering() else ""
+	if _found and view:
+		_nav.visible = view.filtering()
+		_found.text = str(n) if n > 0 else "нет"
 
 
 # ------------------------------------------------------------------ card
 
 func _show() -> void:
-	for c in _card.get_children():
-		c.queue_free()
+	for box: Container in [_card, _card_actions]:
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
+	_card_actions.visible = false
 	var td := view.track
-	var head := hbox(8)
-	head.add_child(expand(VDUI.label(td.get("title", ""), 15, Color(td.get("color", "ffffff")).lightened(0.2), true)))
-	_card.add_child(head)
 	var pts := hbox(8)
 	pts.add_child(expand(VDUI.label("Свободные очки", 13, VDUI.TEXT_DIM)))
 	pts.add_child(VDUI.label(str(view.free_points), 18, VDUI.GOLD, true))
 	_card.add_child(pts)
-	_card.add_child(VDUI.label("Изучено %d из %d" % [view.learned_count(), view.count - 1], 12, VDUI.TEXT_MUTE))
 	if td.get("synthetic", false):
 		_card.add_child(_wrap("Синтетический граф для проверки производительности: не игровой контент.", 12, VDUI.BAD))
-	_card.add_child(HSeparator.new())
 	var i := view.selected
 	if i < 0:
-		_card.add_child(_wrap("Коснитесь таланта. Один палец — перемещение, два — масштаб. Поиск и фильтры подсвечивают все совпадения бирюзовым кольцом.", 12, VDUI.TEXT_DIM))
+		_card.add_child(VDUI.label("Изучено %d из %d" % [view.learned_count(), view.count - 1], 13, VDUI.TEXT_DIM))
+		_card.add_child(_wrap("Коснитесь таланта. Один палец — перемещение, два — масштаб.", 13, VDUI.TEXT_DIM))
 		_legend()
 		return
 	var col: Color = view.colors[view.topic[i]] if view.topic[i] >= 0 else VDUI.ACCENT_HI
 	var tname: String = view.topics[view.topic[i]].title if view.topic[i] >= 0 else "Корень"
-	_card.add_child(VDUI.label("%s · %s" % [tname, KIND_RU[view.kind[i]]], 12, col.lightened(0.2)))
-	_card.add_child(_wrap(view.titles[i], 18, VDUI.TEXT, true))
 	var d: Dictionary = td.talents[i]
+	var head := hbox(10)
+	head.add_child(icon_rect(d.get("icon_id", ""), 52))
+	var hv := vbox(0)
+	hv.add_child(_wrap(view.titles[i], 18, VDUI.TEXT, true))
+	hv.add_child(_wrap("%s · %s" % [tname, KIND_RU[view.kind[i]]], 12, col.lightened(0.2)))
+	head.add_child(expand(hv))
+	_card.add_child(head)
 	var st_col: Color = [VDUI.TEXT_MUTE, VDUI.TEXT, VDUI.ACCENT_HI][view.state[i]]
 	_card.add_child(_kv("Состояние", STATE_RU[view.state[i]], st_col))
 	if view.ranks[i] > 1:
@@ -242,21 +341,41 @@ func _show() -> void:
 	if miss.size() > 1:
 		_card.add_child(_kv("Не хватает шагов", str(miss.size() - 1), VDUI.GOLD))
 		_card.add_child(_kv("Стоимость пути", "%d очк." % view.path_cost_of(Array(miss)), VDUI.GOLD))
-	var btns := hbox(6)
-	var learn := VDUI.button("Изучить", true, 15)
+	_card_actions.visible = true
+	var maxed := view.rank[i] >= view.ranks[i]
+	var learn := VDUI.button("Изучено" if maxed else ("Изучить" if view.rank[i] == 0 else "Следующий ранг"), true, 15)
 	learn.disabled = not view.can_learn(i)
-	learn.pressed.connect(func() -> void:
-		view.learn(i)
-		_show())
-	btns.add_child(expand(learn))
+	learn.pressed.connect(_learn.bind(i))
+	_card_actions.add_child(expand(learn))
 	if miss.size() > 1:
 		var step := VDUI.button("Путь", false, 14)
 		step.pressed.connect(func() -> void: view.focus(_first_step(miss)))
-		btns.add_child(step)
-	var back := VDUI.button("Назад", false, 14)
-	back.pressed.connect(func() -> void: view.back())
-	btns.add_child(back)
-	_card.add_child(btns)
+		_card_actions.add_child(step)
+	if not view.history.is_empty():
+		var back := VDUI.button("Назад", false, 14)
+		back.pressed.connect(func() -> void: view.back())
+		_card_actions.add_child(back)
+
+
+func _learn(i: int) -> void:
+	if source == null:
+		view.learn(i)
+		_show()
+		return
+	var id := view.ids[i]
+	var r: Dictionary = source.call(&"learn", track_id, id)
+	if not bool(r.get("ok", false)):
+		_card.add_child(_wrap(String(r.get("reason", "Нельзя изучить")), 13, VDUI.BAD))
+		return
+	# the game changed its data: read it again, keep the camera and the selection
+	var o := view.offset
+	var z := view.zoom
+	view.load_track(source.call(&"track", track_id))
+	view.free_points = int(source.call(&"points", track_id))
+	view.offset = o
+	view.zoom = z
+	view.redraw()
+	view.select(view.ids.find(id), false)
 
 
 ## First missing step that can be learned now (the start of the gold path).
@@ -283,7 +402,7 @@ func _req_line(j: int) -> Control:
 func _wrap(t: String, s: int, c: Color, bold := false) -> Label:
 	var l := VDUI.label(t, s, c, bold)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = 200
+	l.custom_minimum_size.x = 120
 	return l
 
 

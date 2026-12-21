@@ -1,22 +1,32 @@
 class_name VDTalentView
 extends Control
-## Talent graph view (TASK-ART-009D), for trees of hundreds of talents and catalogues of thousands.
-## Data: a track from VDTalentCatalog (TASK-013 shape: talents + separate layout + state).
+## Talent graph view (TASK-ART-009D, reworked in TASK-ART-011), for trees of hundreds of talents
+## and catalogues of thousands. Data: a track in the TASK-013 shape (talents + separate layout),
+## optionally with "progress": {talent id: learned ranks}.
 ##
-## Visual channels (each state has its own channel, so they never hide each other):
-##   shape  = type      circle passive, diamond active, hexagon keystone, ring root
-##   fill   = learning  learned: filled with the topic colour; available: dark fill + white rim
-##                      + soft glow; locked: grey fill, dim rim
-##   ranks  = small pips under multi-rank talents (filled = learned ranks)
-##   gold double ring   = selected; gold edges and dots = path of missing steps to the selection
-##   aqua halo          = matches the active search / filters (every match, any state);
-##                        non-matching talents fade to 18 % while a search or filter is active
-## Drawing: only talents and edges in grid cells (200 units) that touch the visible rectangle; edges are
-## batched by class into a few draw_multiline calls; overview (zoomed out) draws dots and topic
-## titles, names and costs appear when zoomed in, only for visible talents.
-## Input (TASK-013): one touch selects on release; moving past 12 px pans; two fingers zoom
-## around their midpoint, and a second touch cancels the pending select. Mouse: drag, wheel,
-## keys: arrows / WASD pan, + / - zoom, F fit, Backspace back.
+## Reading a talent (each state has its own channel, so they never hide each other):
+##   icon   = what it is (icon_id of the talent)
+##   shape  = type      circle passive, cut square with a double rim active, big hexagon keystone
+##   fill   = learning  learned: filled with the topic colour, bright icon; available: dark fill,
+##                      white rim, soft glow; locked: grey, dim icon
+##   ring   = ranks     one arc per rank around multi-rank talents, filled when learned
+##   gold   = selection: double ring, links and dots of the missing steps to it
+##   violet = links to talents that the selected one opens
+##   aqua   = matches the search / filters (any state); the rest fades to 18 %
+##   links  : solid = required, dashed = one of several alternatives
+##
+## Why it can no longer end up empty (v3 lost all nodes while zooming / panning):
+##   1. Godot culls a Control's drawing by the Control's RECT. The cached canvas had size 0, so as
+##      soon as it was moved left or up by one pixel its rect left the screen and everything drawn
+##      in it disappeared until the next redraw. The canvas now covers exactly what it draws.
+##   2. Panning had no limits: the graph could be thrown away. The screen centre now stays inside
+##      the graph's bounds, and when a gesture ends over an empty spot the nearest talent slides
+##      into view (recover()). Broken numbers (NaN / INF) fall back to the overview.
+##   3. A finger whose release never arrived (focus lost, menu hidden) stayed "down" and turned
+##      later pans into zooms: fingers are dropped on focus loss and hiding.
+## Input: one touch selects on release, moving past 12 px pans with inertia; two fingers zoom and
+## pan around their midpoint. Mouse: drag, wheel. Keys: arrows / WASD, + / -, F overview,
+## C selected, Backspace back.
 
 signal node_selected(i: int)
 signal matches_changed(count: int)
@@ -29,6 +39,10 @@ const ST_LEARNED := 2
 const MATCH := Color("5fe0d0")
 const OVERVIEW_ZOOM := 0.42
 const LABEL_ZOOM := 0.85
+const NODE_R := 19.0       ## radius of a passive talent in layout units
+const MIN_ZOOM := 0.05
+const MAX_ZOOM := 2.2
+const FOCUS_ZOOM := 1.15
 const MARGIN := 0.5        ## drawn area around the screen, as a share of the view size
 
 var track: Dictionary = {}
@@ -60,6 +74,9 @@ var f_state := -1                      ## -1 all, ST_*
 var f_topic := -1
 var f_cost := 0                        ## 0 all, 1, 2, 3 (= 3+)
 var match_count := 0
+var smooth := true                     ## animate focus / overview / recovery
+var icons: Array[Texture2D] = []
+var icon_of := PackedInt32Array()      ## index into icons
 var stats := {"nodes_drawn": 0, "edges_drawn": 0, "draw_ms": 0.0}
 
 var _edges := PackedInt32Array()       ## pairs (from, to)
@@ -80,6 +97,12 @@ var _d_zoom := 1.0
 var _d_lod := -1
 var _d_rect := Rect2()
 var _settle := 0.0
+var _bounds := Rect2()                 ## of all talents, layout units
+var _overview := true                  ## showing the overview, the player has not moved the view
+var _vel := Vector2.ZERO               ## pan inertia, px/s
+var _samples: Array = []
+var _goal := []                        ## [offset, zoom] of a running camera move
+var _kids: Array[PackedInt32Array] = []   ## talents that require talent i
 var _pending := false
 
 
@@ -91,10 +114,28 @@ func _ready() -> void:
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_graph)
 	add_child(_canvas)
-	resized.connect(func() -> void:
-		if _needs_fit:
-			fit_all()
-		_view_changed())
+	resized.connect(_on_resized)
+
+
+func _on_resized() -> void:
+	_goal = []
+	if _needs_fit or _overview:   # not moved by the player yet: keep the whole graph in view
+		var sm := smooth
+		smooth = false
+		fit_all()
+		smooth = sm
+	_clamp_view()
+	redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_EXIT_TREE:
+		_touches.clear()
+		_drag = false
+		_vel = Vector2.ZERO
+		if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
+			redraw()
 
 
 # ------------------------------------------------------------------ data
@@ -117,6 +158,12 @@ func load_track(t: Dictionary) -> void:
 	cost.resize(count)
 	state.resize(count)
 	hit.resize(count)
+	icon_of.resize(count)
+	icons.clear()
+	var icon_index := {}
+	_kids.clear()
+	for i in count:
+		_kids.append(PackedInt32Array())
 	req_all.clear()
 	req_any.clear()
 	topics.clear()
@@ -135,6 +182,11 @@ func load_track(t: Dictionary) -> void:
 		titles_lc[i] = String(d.title).to_lower()
 		var p: Array = t.layout.positions[d.id]
 		pos[i] = Vector2(p[0], p[1])
+		var iid := String(d.get("icon_id", ""))
+		if not icon_index.has(iid):
+			icon_index[iid] = icons.size()
+			icons.append(VDUI.icon(iid) if iid != "" else null)
+		icon_of[i] = icon_index[iid]
 		var tags: Array = d.tags
 		kind[i] = KIND.get(tags[0], 0)
 		topic[i] = tindex.get(d.topic, -1)
@@ -153,22 +205,34 @@ func load_track(t: Dictionary) -> void:
 		for j in a:
 			_edges.append_array([j, i])
 			_edge_any.append(0)
+			_kids[j].append(i)
 		for j in y:
 			_edges.append_array([j, i])
 			_edge_any.append(1)
+			_kids[j].append(i)
 		if topic[i] >= 0:
 			topics[topic[i]].center += pos[i]
 			topics[topic[i]].n += 1
 	for tp: Dictionary in topics:
 		tp.center /= maxf(float(tp.n), 1.0)
-	_demo_progress()
+	if t.has("progress"):
+		for i in count:
+			rank[i] = clampi(int((t.progress as Dictionary).get(ids[i], rank[i])), 0, ranks[i])
+	else:
+		_demo_progress()
+	_bounds = Rect2(pos[0], Vector2.ZERO) if count > 0 else Rect2()
+	for q in pos:
+		_bounds = _bounds.expand(q)
 	_build_grid()
 	selected = -1
 	history.clear()
 	path = PackedInt32Array()
 	reset_filters(false)
 	refresh_states()
+	var sm := smooth
+	smooth = false
 	fit_all()
+	smooth = sm
 
 
 ## A few learned talents near the root so every state is visible in the demo.
@@ -357,11 +421,11 @@ func _refresh_matches(redraw := true) -> void:
 
 
 ## Next match after the current selection (search results are walked with this).
-func next_match() -> int:
+func next_match(dir := 1) -> int:
 	if match_count == 0:
 		return -1
 	for k in count:
-		var i := (maxi(selected, -1) + 1 + k) % count
+		var i := posmod((selected if selected >= 0 else (-1 if dir > 0 else 0)) + dir * (k + 1), count)
 		if hit[i] == 1:
 			focus(i)
 			return i
@@ -370,35 +434,107 @@ func next_match() -> int:
 
 # ------------------------------------------------------------------ view
 
+## The whole graph on the screen.
 func fit_all() -> void:
 	if count == 0 or size.x < 10.0:
 		_needs_fit = true
 		return
 	_needs_fit = false
-	var r := Rect2(pos[0], Vector2.ZERO)
-	for p in pos:
-		r = r.expand(p)
-	r = r.grow(120.0)
-	zoom = clampf(minf(size.x / r.size.x, size.y / r.size.y), 0.05, 2.6)
-	offset = size * 0.5 - r.get_center() * zoom
-	_view_changed()
+	var r := _bounds.grow(70.0)
+	var z := clampf(minf(size.x / r.size.x, size.y / r.size.y), MIN_ZOOM, MAX_ZOOM)
+	_go(size * 0.5 - r.get_center() * z, z)
+	_overview = true
+
+
+## Centres the view on the selected talent (or shows everything when nothing is selected).
+func center_selected() -> void:
+	if selected < 0:
+		fit_all()
+		return
+	var z := maxf(zoom, FOCUS_ZOOM)
+	_go(size * 0.5 - pos[selected] * z, z)
 
 
 func zoom_at(factor: float, at: Vector2) -> void:
-	var nz := clampf(zoom * factor, 0.05, 2.6)
+	_goal = []
+	_overview = false
+	_vel = Vector2.ZERO
+	var nz := clampf(zoom * factor, MIN_ZOOM, MAX_ZOOM)
 	offset = at + (offset - at) * (nz / zoom)
 	zoom = nz
+	_clamp_view()
 	_view_changed()
+
+
+func _go(o: Vector2, z: float) -> void:
+	_overview = false
+	_vel = Vector2.ZERO
+	if smooth and is_visible_in_tree():
+		_goal = [o, z]
+		return
+	_goal = []
+	offset = o
+	zoom = z
+	_clamp_view()
+	_view_changed()
+
+
+## Keeps the screen centre inside the graph and the numbers finite.
+func _clamp_view() -> void:
+	if count == 0 or size.x < 1.0:
+		return
+	if not (is_finite(zoom) and is_finite(offset.x) and is_finite(offset.y)) or zoom <= 0.0:
+		push_warning("VDTalentView: broken view state, back to the overview")
+		var r := _bounds.grow(70.0)
+		zoom = clampf(minf(size.x / r.size.x, size.y / r.size.y), MIN_ZOOM, MAX_ZOOM)
+		offset = size * 0.5 - r.get_center() * zoom
+		return
+	var c := (size * 0.5 - offset) / zoom
+	var k := c.clamp(_bounds.position, _bounds.end)
+	if k != c:
+		offset = size * 0.5 - k * zoom
+		_vel = Vector2.ZERO
+
+
+## Index of a talent on the screen, -1 if there is none.
+func any_visible(inset := 0.0) -> int:
+	var r := Rect2(Vector2.ZERO, size).grow(-inset)
+	for c: Vector2i in _visible_cells():
+		if _grid.has(c):
+			for i in (_grid[c] as PackedInt32Array):
+				if r.has_point(to_screen(pos[i])):
+					return i
+	return -1
+
+
+## Never leave an empty screen: brings the nearest talent in when the view rests on a gap.
+func recover() -> bool:
+	if count == 0 or size.x < 10.0 or any_visible(12.0) >= 0:
+		return false
+	var c := (size * 0.5 - offset) / zoom
+	var best := 0
+	var bd := INF
+	for i in count:
+		var d := pos[i].distance_squared_to(c)
+		if d < bd:
+			bd = d
+			best = i
+	_go(size * 0.5 - pos[best] * zoom, zoom)
+	return true
 
 
 ## Full redraw of the graph (data, filters, selection or level of detail changed).
 func redraw() -> void:
-	if _canvas:
-		_settle = 0.0
-		_pending = true   # content will be drawn with the offset and zoom of the draw moment
-		_canvas.position = Vector2.ZERO
-		_canvas.scale = Vector2.ONE
-		_canvas.queue_redraw()
+	if _canvas == null:
+		return
+	_settle = 0.0
+	_pending = true   # content will be drawn with the offset and zoom of the draw moment
+	_d_rect = Rect2(Vector2.ZERO, size).grow_individual(size.x * MARGIN, size.y * MARGIN, size.x * MARGIN, size.y * MARGIN)
+	# the canvas covers what it draws: Godot culls a Control's drawing by the Control's rect
+	_canvas.scale = Vector2.ONE
+	_canvas.position = _d_rect.position
+	_canvas.size = _d_rect.size
+	_canvas.queue_redraw()
 
 
 func _lod() -> int:
@@ -411,9 +547,10 @@ func _view_changed() -> void:
 	if _canvas == null or _pending:
 		return
 	var k := zoom / _d_zoom
+	var base := offset - _d_off * k
 	_canvas.scale = Vector2(k, k)
-	_canvas.position = offset - _d_off * k
-	var seen := Rect2(-_canvas.position / k, size / k)
+	_canvas.position = base + _d_rect.position * k
+	var seen := Rect2(-base / k, size / k)
 	if _lod() != _d_lod or k < 0.8 or k > 1.25 or not _d_rect.encloses(seen):
 		redraw()
 	else:
@@ -421,6 +558,29 @@ func _view_changed() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _goal.is_empty():
+		var t := 1.0 - exp(-14.0 * delta)
+		var z0 := zoom
+		zoom = lerpf(zoom, _goal[1], t)
+		# move the layout point under the screen centre, not the raw offset: no swinging while zooming
+		var c0 := (size * 0.5 - offset) / z0
+		var c1: Vector2 = (size * 0.5 - _goal[0]) / float(_goal[1])
+		offset = size * 0.5 - c0.lerp(c1, t) * zoom
+		if absf(zoom - _goal[1]) < 0.002 * zoom and offset.distance_to(_goal[0]) < 1.0:
+			offset = _goal[0]
+			zoom = _goal[1]
+			_goal = []
+		_clamp_view()
+		_view_changed()
+	elif _vel != Vector2.ZERO:
+		offset += _vel * delta
+		_vel *= exp(-4.5 * delta)
+		if _vel.length() < 20.0:
+			_vel = Vector2.ZERO
+		_clamp_view()
+		_view_changed()
+		if _vel == Vector2.ZERO:
+			recover()
 	if _settle > 0.0:
 		_settle -= delta
 		if _settle <= 0.0 and _canvas.scale != Vector2.ONE:
@@ -457,9 +617,8 @@ func _update_path() -> void:
 func focus(i: int, remember := true) -> void:
 	if i < 0:
 		return
-	zoom = maxf(zoom, 1.0)
-	offset = size * 0.5 - pos[i] * zoom
 	select(i, remember)
+	center_selected()
 
 
 # ------------------------------------------------------------------ drawing
@@ -491,10 +650,11 @@ func _draw_graph() -> void:
 	_d_off = offset
 	_d_zoom = zoom
 	_d_lod = _lod()
-	_d_rect = Rect2(Vector2.ZERO, size).grow_individual(size.x * MARGIN, size.y * MARGIN, size.x * MARGIN, size.y * MARGIN)
+	stats.nodes_drawn = 0
 	if count == 0:
 		return
 	var ci := _canvas
+	ci.draw_set_transform(-_d_rect.position)   # below: screen coordinates of this moment
 	var overview := zoom < OVERVIEW_ZOOM
 	var filt := filtering()
 	var cells := _visible_cells(_d_rect)
@@ -506,6 +666,7 @@ func _draw_graph() -> void:
 	var b_cross := PackedVector2Array()
 	var b_any := PackedVector2Array()
 	var b_path := PackedVector2Array()
+	var b_kids := PackedVector2Array()
 	var b_faded := PackedVector2Array()
 	var in_path := {}
 	for j in path:
@@ -525,10 +686,15 @@ func _draw_graph() -> void:
 			var pb := to_screen(pos[b])
 			if (in_path.has(b) or b == selected) and (in_path.has(a) or rank[a] > 0) and selected >= 0:
 				b_path.append_array([pa, pb])
+			elif a == selected and selected >= 0:
+				b_kids.append_array([pa, pb])
 			elif filt and hit[a] == 0 and hit[b] == 0:
 				b_faded.append_array([pa, pb])
 			elif _edge_any[e] == 1:
-				b_any.append_array([pa, pb])
+				if overview:
+					b_any.append_array([pa, pb])
+				else:
+					_dash(b_any, pa, pb)
 			elif topic[a] != topic[b] and kind[a] != KIND.root:
 				b_cross.append_array([pa, pb])
 			elif state[a] == ST_LEARNED and state[b] == ST_LEARNED:
@@ -537,15 +703,16 @@ func _draw_graph() -> void:
 				b_open.append_array([pa, pb])
 			else:
 				b_lock.append_array([pa, pb])
-	var w := clampf(zoom * 2.4, 1.0, 3.2)
-	for pair in [[b_faded, Color(1, 1, 1, 0.04), 1.0], [b_lock, Color(1, 1, 1, 0.13), w * 0.6], [b_open, Color(1, 1, 1, 0.34), w * 0.7],
-			[b_cross, Color(VDUI.ACCENT_HI, 0.38), w * 0.7], [b_any, Color(MATCH.lerp(VDUI.ACCENT_HI, 0.5), 0.32), w * 0.6],
-			[b_learn, Color(VDUI.ACCENT_HI, 0.9), w], [b_path, VDUI.GOLD, w * 1.3]]:
+	var w := clampf(zoom * 3.0, 1.0, 4.0)
+	for pair in [[b_faded, Color(1, 1, 1, 0.05), 1.0], [b_lock, Color(1, 1, 1, 0.17), w * 0.6], [b_open, Color(1, 1, 1, 0.5), w * 0.8],
+			[b_cross, Color(1, 1, 1, 0.2), w * 0.6], [b_any, Color(1, 1, 1, 0.34), w * 0.7],
+			[b_learn, Color(VDUI.ACCENT_HI, 0.9), w], [b_kids, VDUI.ACCENT_HI, w * 1.1], [b_path, VDUI.GOLD, w * 1.3]]:
 		if not (pair[0] as PackedVector2Array).is_empty():
 			ci.draw_multiline(pair[0], pair[1], pair[2])
 	# --- nodes
 	var font := VDUI.font()
-	var r0 := clampf(13.0 * zoom, 2.5, 24.0)
+	var r0 := clampf(NODE_R * zoom, 2.5, 42.0)
+	var icon_draws := {}   ## icon index -> [[rect, colour]], drawn together: one texture, one batch
 	var screen := _d_rect.grow(30)
 	var nn := 0
 	var labels := 0
@@ -570,11 +737,19 @@ func _draw_graph() -> void:
 					ci.draw_arc(p, rr + 4.0, 0, TAU, 16, VDUI.GOLD, 2.0)
 				continue
 			_draw_node(ci, i, p, r0, col, m, fade, in_path.has(i))
+			if icons[icon_of[i]] != null and r0 >= 8.0:
+				var s := _radius(i, r0) * 1.42
+				var a: float = [0.34, 0.92, 1.0][state[i]] * fade
+				if not icon_draws.has(icon_of[i]):
+					icon_draws[icon_of[i]] = []
+				icon_draws[icon_of[i]].append([Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), Color(1, 1, 1, a)])
 			if zoom >= LABEL_ZOOM and fade > 0.5 and labels < 260:
 				labels += 1
-				var tx := titles[i] + ("" if kind[i] == KIND.root else "  ·  %d" % cost[i])
-				ci.draw_string(font, p + Vector2(-80, _radius(i, r0) + 16), tx, HORIZONTAL_ALIGNMENT_CENTER, 160, 12,
-					Color(VDUI.TEXT_DIM, 0.95 * fade))
+				ci.draw_string(font, p + Vector2(-80, _radius(i, r0) + 20), titles[i], HORIZONTAL_ALIGNMENT_CENTER, 160, 13,
+					Color(VDUI.TEXT if i == selected else VDUI.TEXT_DIM, 0.95 * fade))
+	for k: int in icon_draws:
+		for e: Array in icon_draws[k]:
+			ci.draw_texture_rect(icons[k], e[0], false, e[1])
 	# --- topic titles (overview and mid zoom)
 	if zoom < LABEL_ZOOM:
 		var bold := VDUI.font(true)
@@ -601,8 +776,16 @@ func _draw_graph() -> void:
 	stats.draw_ms = (Time.get_ticks_usec() - t0) / 1000.0
 
 
+## Dashes of ~7 px for links that are alternatives.
+static func _dash(out: PackedVector2Array, a: Vector2, b: Vector2) -> void:
+	var n := clampi(int(a.distance_to(b) / 14.0), 1, 60)
+	for k in n:
+		out.append(a.lerp(b, (k + 0.2) / n))
+		out.append(a.lerp(b, (k + 0.75) / n))
+
+
 func _radius(i: int, r0: float) -> float:
-	return r0 * [1.0, 1.3, 1.75, 1.6][kind[i]]
+	return r0 * [1.0, 1.12, 1.5, 1.4][kind[i]]
 
 
 func _draw_node(ci: Control, i: int, p: Vector2, r0: float, col: Color, m: bool, fade: float, on_path: bool) -> void:
@@ -611,41 +794,50 @@ func _draw_node(ci: Control, i: int, p: Vector2, r0: float, col: Color, m: bool,
 	var rim: Color
 	match state[i]:
 		ST_LEARNED:
-			fill_c = col
-			rim = col.lightened(0.45)
+			fill_c = col.darkened(0.28)
+			rim = col.lightened(0.5)
 		ST_AVAILABLE:
-			fill_c = col.darkened(0.62)
+			fill_c = col.darkened(0.74)
 			rim = Color(1, 1, 1, 0.95)
 		_:
-			fill_c = Color(0.17, 0.16, 0.2)
-			rim = Color(1, 1, 1, 0.22)
-	fill_c.a *= fade
+			fill_c = Color(0.13, 0.12, 0.155)
+			rim = Color(1, 1, 1, 0.2)
 	rim.a *= fade
 	if m:
-		ci.draw_circle(p, r + 9.0, Color(MATCH, 0.16))
-		ci.draw_arc(p, r + 6.0, 0, TAU, 32, MATCH, 2.4, true)
+		ci.draw_circle(p, r + 10.0, Color(MATCH, 0.18))
+		ci.draw_arc(p, r + 7.0, 0, TAU, 32, MATCH, 2.6, true)
 	elif state[i] == ST_AVAILABLE and fade > 0.5:
-		ci.draw_circle(p, r * 1.55, Color(col, 0.13))
+		ci.draw_circle(p, r * 1.4, Color(col, 0.16))
 	var pts := shape(kind[i], p, r)
-	ci.draw_colored_polygon(pts, fill_c)
+	# opaque under the fill: links never show through a faded or locked talent
+	ci.draw_colored_polygon(pts, Color("110e16").lerp(fill_c, fade))
 	pts.append(pts[0])
-	ci.draw_polyline(pts, rim, 1.8, true)
-	if kind[i] == KIND.root:
-		ci.draw_arc(p, r * 0.6, 0, TAU, 24, Color(VDUI.ACCENT_HI, fade), 2.0, true)
-	if ranks[i] > 1 and zoom > 0.6:
+	ci.draw_polyline(pts, rim, clampf(r0 * 0.1, 1.4, 3.0), true)
+	if kind[i] == KIND.active or kind[i] == KIND.keystone:   # abilities carry a second rim
+		var inner := shape(kind[i], p, r * 0.86)
+		inner.append(inner[0])
+		ci.draw_polyline(inner, Color(rim, rim.a * 0.55), 1.2, true)
+	if ranks[i] > 1 and r0 > 9.0:
+		var step := TAU / ranks[i]
 		for k in ranks[i]:
-			var q := p + Vector2((k - (ranks[i] - 1) * 0.5) * 7.0, r + 5.0)
-			ci.draw_circle(q, 2.4, Color(col.lightened(0.3) if k < rank[i] else Color(1, 1, 1, 0.25), fade))
+			var a0 := -PI * 0.5 + step * k + 0.12
+			ci.draw_arc(p, r + 4.0, a0, a0 + step - 0.24, 12, Color(col.lightened(0.35), fade) if k < rank[i] else Color(1, 1, 1, 0.2 * fade), 3.0, true)
 	if on_path and i != selected:
-		ci.draw_circle(p + Vector2(r * 0.75, -r * 0.75), 4.0, VDUI.GOLD)
+		ci.draw_circle(p + Vector2(r * 0.78, -r * 0.78), 5.0, VDUI.GOLD)
 	if i == selected:
-		ci.draw_arc(p, r + 6.0 + (4.0 if m else 0.0), 0, TAU, 40, VDUI.GOLD, 3.0, true)
-		ci.draw_arc(p, r + 11.0 + (4.0 if m else 0.0), 0, TAU, 40, Color(VDUI.GOLD, 0.45), 1.5, true)
+		ci.draw_arc(p, r + 9.0 + (4.0 if m else 0.0), 0, TAU, 40, VDUI.GOLD, 3.0, true)
+		ci.draw_arc(p, r + 14.0 + (4.0 if m else 0.0), 0, TAU, 40, Color(VDUI.GOLD, 0.45), 1.5, true)
 
 
 static func shape(k: int, c: Vector2, r: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	var n: int = [18, 4, 6, 24][k]
+	if k == 1:   # cut square
+		var s := r * 0.96
+		var q := r * 0.34
+		for v in [Vector2(-s + q, -s), Vector2(s - q, -s), Vector2(s, -s + q), Vector2(s, s - q), Vector2(s - q, s), Vector2(-s + q, s), Vector2(-s, s - q), Vector2(-s, -s + q)]:
+			pts.append(c + v)
+		return pts
+	var n: int = [24, 4, 6, 28][k]
 	var rot := PI / 6.0 if k == 2 else 0.0
 	for i in n:
 		var a := TAU * i / n + rot
@@ -659,33 +851,46 @@ func _gui_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			_touches[e.index] = e.position
+			_goal = []
+			_vel = Vector2.ZERO
 			if _touches.size() == 1:
 				_moved = 0.0
 				_cancel_select = false
+				_samples = [[Time.get_ticks_msec(), e.position]]
 			else:
 				_cancel_select = true   # a second finger: zoom, never a select
 		else:
 			_touches.erase(e.index)
-			if _touches.is_empty() and _moved < 12.0 and not _cancel_select:
-				pick(e.position)
+			_samples = [] if _cancel_select else _samples
+			if _touches.is_empty():
+				if e.canceled:
+					recover()
+				elif _moved < 12.0 and not _cancel_select:
+					pick(e.position)
+				else:
+					_fling()
 		_pinch = _span()
 		accept_event()
 	elif e is InputEventScreenDrag:
+		if not _touches.has(e.index):
+			return   # its press went elsewhere, or it was dropped with the focus
+		var before := _center() if _touches.size() >= 2 else Vector2.ZERO
 		_touches[e.index] = e.position
 		if _touches.size() >= 2:
 			var s := _span()
-			if _pinch > 0.0 and s > 0.0:
+			offset += _center() - before
+			if _pinch > 8.0 and s > 8.0:
 				zoom_at(s / _pinch, _center())
 			_pinch = s
 		else:
 			_moved += e.relative.length()
 			if _moved >= 12.0:
-				offset += e.relative
-				_view_changed()
+				_pan(e.relative, e.position)
 		accept_event()
 	elif e is InputEventMouseButton:
 		if e.device == InputEvent.DEVICE_ID_EMULATION:
 			return   # touch already handled
+		_goal = []
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
 			zoom_at(1.12, e.position)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
@@ -694,14 +899,21 @@ func _gui_input(e: InputEvent) -> void:
 			_drag = e.pressed
 			if e.pressed:
 				_moved = 0.0
+				_vel = Vector2.ZERO
+				_samples = [[Time.get_ticks_msec(), e.position]]
 				grab_focus()
 			elif _moved < 8.0:
 				pick(e.position)
+			else:
+				_fling()
 		accept_event()
 	elif e is InputEventMouseMotion and _drag and e.device != InputEvent.DEVICE_ID_EMULATION:
-		offset += e.relative
+		if (e.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_drag = false   # released outside
+			recover()
+			return
 		_moved += e.relative.length()
-		_view_changed()
+		_pan(e.relative, e.position)
 	elif e is InputEventMagnifyGesture:
 		zoom_at(e.factor, e.position)
 	elif e is InputEventKey and e.pressed:
@@ -721,12 +933,35 @@ func _gui_input(e: InputEvent) -> void:
 				zoom_at(1.0 / 1.2, size * 0.5)
 			KEY_F:
 				fit_all()
+			KEY_C:
+				center_selected()
 			KEY_BACKSPACE:
 				back()
 			_:
 				return
+		_clamp_view()
 		_view_changed()
 		accept_event()
+
+
+func _pan(d: Vector2, at: Vector2) -> void:
+	_overview = false
+	offset += d
+	_clamp_view()
+	_view_changed()
+	_samples.append([Time.get_ticks_msec(), at])
+	while _samples.size() > 2 and _samples[-1][0] - _samples[0][0] > 90:
+		_samples.pop_front()
+
+
+## End of a pan: inertia after a quick swipe, otherwise make sure something is on the screen.
+func _fling() -> void:
+	var now := Time.get_ticks_msec()
+	if _samples.size() > 1 and now - _samples[-1][0] < 60 and _samples[-1][0] > _samples[0][0]:
+		_vel = ((_samples[-1][1] - _samples[0][1]) / ((now - _samples[0][0]) / 1000.0)).limit_length(4000.0)
+	if _vel.length() < 60.0:
+		_vel = Vector2.ZERO
+		recover()
 
 
 func _span() -> float:

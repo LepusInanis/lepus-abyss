@@ -876,6 +876,23 @@ func _occlusion_checks(loc: VDLocation) -> void:
 
 
 ## 009D: catalog shape (TASK-013), filters highlight exactly the matching set, reset, paths.
+class TalentSource:
+	var asked := ""
+	var got := {}
+	func tracks() -> Array:
+		return [{"id": "mage", "title": "Маг", "icon": "skill_explore", "color": "b07cf6"}]
+	func track(id: String) -> Dictionary:
+		var t := VDTalentCatalog.build(id).duplicate()
+		t.progress = got
+		return t
+	func points(_id: String) -> int:
+		return 5 - got.size()
+	func learn(_track: String, id: String) -> Dictionary:
+		asked = id
+		got[id] = 1
+		return {"ok": true, "reason": ""}
+
+
 func _talent_checks() -> void:
 	var all_ids := {}
 	var total := 0
@@ -989,6 +1006,91 @@ func _talent_checks() -> void:
 		v.select(5)
 		v.back()
 		check(v.selected == 3, "%s: back returns to the previous talent" % id)
+	# TASK-ART-011: the graph can never be lost
+	v.smooth = false
+	menu.set_track("adventurer")
+	root.size = Vector2i(1496, 672)
+	await process_frame
+	await process_frame
+	v.fit_all()
+	await process_frame
+	var cr: Rect2 = Rect2(v._canvas.position, v._canvas.size * v._canvas.scale)
+	check(cr.encloses(Rect2(Vector2.ZERO, v.size)), "canvas rect covers the view (Godot culls by it)")
+	v._pan(Vector2(-60, -40), Vector2.ZERO)
+	cr = Rect2(v._canvas.position, v._canvas.size * v._canvas.scale)
+	check(cr.encloses(Rect2(Vector2.ZERO, v.size)) and (v._canvas.position + v.size * 0.5) != Vector2.ZERO, "canvas still covers the view after a pan left / up")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var lost := 0
+	var uncovered := 0
+	var gp := v.global_position
+	for g in 150:
+		var a := gp + Vector2(rng.randf_range(90, v.size.x - 20), rng.randf_range(20, v.size.y - 20))
+		if g % 3 == 0:   # pinch
+			_touch(1, a, true)
+			_touch(2, a + Vector2(120, 0), true)
+			var out := 60.0 if rng.randf() < 0.7 else -10.0
+			for k in 4:
+				for f in [[1, a - Vector2(out * (k + 1), 0)], [2, a + Vector2(120 + out * (k + 1), 0)]]:
+					var d := InputEventScreenDrag.new()
+					d.index = f[0]
+					d.position = f[1]
+					root.push_input(d, true)
+			_touch(2, a, false)
+			_touch(1, a, false)
+		else:
+			await _swipe(1, a, a + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(100, 900), 3, 0)
+		for k in 200:
+			v._process(0.05)
+			if v._vel == Vector2.ZERO:
+				break
+		if v.any_visible() < 0:
+			lost += 1
+		var r2 := Rect2(v._canvas.position, v._canvas.size * v._canvas.scale)
+		if not v._pending and not r2.grow(1.0).encloses(Rect2(Vector2.ZERO, v.size)):
+			uncovered += 1
+	check(lost == 0 and uncovered == 0, "150 random pans / pinches: never an empty graph (%d), canvas always covers the view (%d uncovered)" % [lost, uncovered])
+	check(v._touches.is_empty(), "no finger left behind")
+	_touch(3, gp + Vector2(300, 200), true)
+	v.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(v._touches.is_empty(), "lost focus drops fingers")
+	_touch(3, gp + Vector2(300, 200), false)
+	v.offset = Vector2(NAN, 0)
+	v._clamp_view()
+	check(is_finite(v.offset.x) and v.any_visible() >= 0, "broken view numbers recover to the overview")
+	v.focus(7)
+	check(v.to_screen(v.pos[7]).distance_to(v.size * 0.5) < 60.0 and v.selected == 7, "focus centres the talent")
+	v.fit_all()
+	v.center_selected()
+	check(v.to_screen(v.pos[7]).distance_to(v.size * 0.5) < 60.0, "«К выбранному» returns to the selection")
+	menu._search.text = v.titles[20]
+	v.set_search(v.titles[20])
+	var found := v.next_match()
+	check(found >= 0 and v.titles[found].contains(v.titles[20]) and v.any_visible() >= 0 and menu._nav.visible, "search jumps to a match")
+	menu.reset_filters()
+	check(not menu._filter_panel.visible and not menu._nav.visible, "filters folded by default")
+	for id: String in VDTalentCatalog.track_ids():
+		var tt := VDTalentCatalog.build(id)
+		var ps := (tt.layout.positions as Dictionary).values().map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))
+		var gap := INF
+		for i in ps.size():
+			for j in i:
+				gap = minf(gap, (ps[i] as Vector2).distance_to(ps[j]))
+		var noicon := (tt.talents as Array).filter(func(d: Dictionary) -> bool: return VDUI.icon(d.icon_id) == ILIcons.get_icon(&"unknown"))
+		check(gap >= VDTalentCatalog.MIN_GAP - 1.0 and noicon.is_empty(), "%s: talents %.0f apart, %d without an icon" % [id, gap, noicon.size()])
+	# a game source replaces the demo
+	var src := TalentSource.new()
+	menu.source = src
+	menu.set_track("mage")
+	check(v.free_points == 5 and menu._tracks().size() == 1, "talent source: tracks and points from the game")
+	var av := -1
+	for i in v.count:
+		if v.state[i] == VDTalentView.ST_AVAILABLE and v.cost[i] <= 5:
+			av = i
+	v.select(av)
+	menu._learn(av)
+	check(src.asked == v.ids[av] and v.rank[av] == 1 and v.selected == av, "talent source: learning goes through the game")
+	menu.source = null
 	# synthetic: only visible cells are walked when zoomed in
 	menu.set_track("synthetic")
 	check(v.count == 3001, "synthetic 3000 loaded")
