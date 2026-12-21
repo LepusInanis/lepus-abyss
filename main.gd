@@ -16,6 +16,9 @@ var settings := Settings.new()
 const Worlds := preload("res://modules/core/worlds.gd")
 var slot := SaveSlot.new()
 var worlds: Worlds
+var sleeping := false
+var rest_left := 0.0
+var next_climate := 0.0
 var selection := 0
 var draft: Array[int] = []
 var journal_clip: StringName = &""
@@ -114,6 +117,10 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
+		"rest":
+			scene.traveler.stop()
+			resume()
+		"break": resume()
 		"look":
 			scene.replace_hero(game.look)
 			resume()
@@ -158,6 +165,9 @@ func back() -> void:
 
 func command(action: String) -> void:
 	if selecting_file:
+		return
+	if action.begins_with("break/") and screen in ["play","break"]:
+		break_action(action.get_slice("/",1))
 		return
 	if action.begins_with("look/") and screen in ["play","look"]:
 		customize(action.get_slice("/",1))
@@ -252,6 +262,43 @@ func command(action: String) -> void:
 		_:
 			if screen == "pack":
 				book_action(action)
+
+func break_action(key: String) -> void:
+	controls.reset()
+	screen = "break"
+	game.update_temperature(settings.weather)
+	var note := ""
+	match key:
+		"mode":
+			game.vitals.mode = (game.vitals.mode+1)%3
+			if slot.write(game)!=OK:
+				note = "Ошибка сохранения"
+		"water":
+			if game.drink():
+				resume()
+				scene.traveler.act(&"interact")
+				toast(persist("Запас воды восстановлен"))
+				return
+			note = "Подойдите ближе к берегу"
+		"eat":
+			for item: String in ["supper","stew","radish","berry"]:
+				if game.eat(item):
+					resume()
+					scene.traveler.act(&"interact")
+					toast(persist("Съедено   ·   "+str(Journey.ITEMS[item])))
+					return
+			note = "Нет еды. Соберите урожай или приготовьте уху у огня."
+		"rest","sleep":
+			sleeping = key=="sleep"
+			if sleeping and not game.by_fire():
+				note = "Для сна нужен лагерь или костёр рядом"
+			else:
+				screen = "rest"
+				rest_left = 5.0 if sleeping else 2.5
+				scene.traveler.act(&"sleep" if sleeping else &"sit",0,Vector2.ZERO,rest_left+1)
+				ui.resting(sleeping)
+				return
+	ui.break_menu(game,note)
 
 func customize(key: String) -> void:
 	if key == "apply":
@@ -395,6 +442,9 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if game:
+			if screen == "rest":
+				scene.traveler.stop()
+				pause_game()
 			if screen == "fish":
 				finish_fishing("Леска смотана")
 			var error := slot.write(game)
@@ -429,6 +479,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			placement("snap")
 		elif event.is_action_pressed("place_piece"):
 			placement("confirm")
+	elif screen == "play" and event.is_action_pressed("rest_menu"):
+		command("break/open")
 	elif screen == "play" and event.is_action_pressed("nearby"):
 		command("nearby")
 	elif screen == "play" and event.is_action_pressed("build"):
@@ -449,6 +501,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				scene.zoom = minf(16, scene.zoom + 1)
 
 func _physics_process(delta: float) -> void:
+	if screen == "rest":
+		rest_left -= delta
+		game.advance_time(delta*(12 if sleeping else 2),false)
+		scene.update_view(delta,false)
+		if rest_left <= 0:
+			game.vitals.recover(sleeping)
+			scene.traveler.stop()
+			resume()
+			toast(persist("Силы восстановлены"))
+		return
 	if screen == "place":
 		var axis := Input.get_vector("west","east","north","south")
 		if not axis.is_zero_approx():
@@ -469,9 +531,11 @@ func _physics_process(delta: float) -> void:
 	var axis := controls.movement(view.get_mouse_position() - view.get_visible_rect().size / 2)
 	var previous := game.position
 	game.walk(axis, delta)
-	game.clock = fposmod(game.clock + delta / 480.0, 1.0)
-	game.ecology.advance(delta,game.clock,game.position,game.site)
-	game.garden.advance(delta * (1 + game.skills.effect("farm") * 0.4), game.clock, game.island)
+	next_climate -= delta
+	if next_climate<=0 and game.vitals.mode:
+		game.update_temperature(settings.weather)
+		next_climate = 1.0
+	game.advance_time(delta,previous!=game.position)
 	scene.update_view(delta, previous != game.position)
 	refresh_time -= delta
 	if refresh_time <= 0:
@@ -523,9 +587,7 @@ func book_action(action: String) -> void:
 			refresh_ghost()
 			return
 		"eat":
-			if ui.selected in ["supper","stew"] and game.inventory.get(ui.selected,0) > 0:
-				game.inventory[ui.selected] -= 1
-				game.meals += 3
+			if game.eat(ui.selected):
 				journal_clip = &"interact"
 				journal_grade = 0
 				note = persist("Бонус к добыче   × %d" % game.meals)

@@ -15,6 +15,7 @@ var meter: Meter
 var field: LineEdit
 var stick: Glyph
 var clock: Label
+var condition: Label
 var phase: Glyph
 var nearest_action := "pack"
 var nearby: Button
@@ -188,6 +189,9 @@ func play() -> void:
 	button(frame, "Стройка", "build", Rect2(-184,100,160,64), false, Vector2.RIGHT)
 	nearby = button(frame, "Рюкзак", "nearby", Rect2(-184,176,160,64), false, Vector2.RIGHT)
 	button(frame, "Герой", "look/open", Rect2(174,22,128,60))
+	button(frame, "Привал", "break/open", Rect2(316,22,132,60))
+	condition = text(frame,"",Rect2(25,95,308,48),17,CREAM)
+	condition.add_theme_stylebox_override("normal",style(GLASS,18))
 	clock = text(frame, "", Rect2(24, 22, 136, 56), 21)
 	clock.add_theme_stylebox_override("normal", style(GLASS, 28))
 	phase = Glyph.new("sun")
@@ -209,9 +213,14 @@ func play() -> void:
 	message.hide()
 	if diagnostics:
 		meter = Meter.new()
-		place(frame, meter, Vector2.ZERO, Rect2(24, 94, 300, 86))
+		place(frame, meter, Vector2.ZERO, Rect2(24, 153, 300, 86))
 
 func refresh(game: Journey) -> void:
+	var v := game.vitals
+	condition.visible = v.mode!=0
+	condition.text = "Здоровье %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
+	if v.water<15 or v.food<15 or v.fatigue>90:
+		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
 	var i := game.site.closest(game.position,["door","chest","bench","fire"])
 	nearest_action = game.site.parts[i].kind if i >= 0 else "pack"
 	if game.garden.index(game.position) >= 0:

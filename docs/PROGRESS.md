@@ -139,3 +139,4 @@ Godot Linux headless в отдельном профиле. Удалось заг
 - 009A. main, art/traveler, world/expedition, game/journey, core/save_slot, ui/living и тесты. 12/12 персонаж, 42/42 графика, 31/31 цикл, 20/20 перенос. Проверена смена экипировки, отмена и запись облика, леска, ходьба.
 - 009B, логика. game/ecology, journey, main, core/save_slot и tests/ecology. 26/26 на обоих генераторах по 250 секунд игрового времени, 20/20 слоты. Исправлено расхождение после JSON при сравнении дробных потребностей.
 - 009B. world/wildlife, expedition, main, tests и кадры herd, angler. Лимиты 9/14/20/26 животных. Пройдены visuals 46, play 31, book 12, layout 41, characters 13. Устаревшая проверка лески обновлена на фактический узел CLCharacter.
+- 009C. game/vitals, journey, island, climate, интерфейс привала, main, controls и save_slot. Survival 15/15, visuals 46/46, layout 41/41. При создании и миграции мир спокойный.

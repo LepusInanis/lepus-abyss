@@ -19,6 +19,8 @@ const RADIUS := 0.29
 const REACH := 2.25
 const Ecology := preload("res://modules/game/ecology.gd")
 var ecology: Ecology
+const Vitals := preload("res://modules/game/vitals.gd")
+var vitals := Vitals.new()
 var island: Island
 var look: Array[int] = [0,0,0]
 var position := Vector2.ZERO
@@ -39,7 +41,7 @@ func walk(axis: Vector2, delta: float) -> void:
 		return
 	var v := axis.limit_length().rotated(-PI / 4)
 	direction = v.normalized()
-	var step := v * minf(delta, 0.05) * 3.7
+	var step := v * minf(delta, 0.05) * 3.7 * vitals.pace()
 	for offset: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
 		if island.clear_at(position + offset, RADIUS) and not site.blocked(position + offset, RADIUS):
 			position += offset
@@ -199,3 +201,31 @@ func construct(kind: String, p: Vector2, turn: int) -> String:
 	if reason == "":
 		skills.structure(site.parts.size() + camps.size())
 	return reason
+
+func update_temperature(weather: int) -> void:
+	var covered := site.closest(position,["roof"],1.4)>=0
+	vitals.climate(clock,island.ground(position),island.forecast(position,clock,weather),by_fire(),covered)
+
+func eat(item: String) -> bool:
+	var cooked := item in ["supper","stew"]
+	if not (cooked or item in ["radish","berry"]) or inventory.get(item,0)<=0:
+		return false
+	inventory[item] -= 1
+	if cooked:
+		meals += 3
+	vitals.eat(cooked)
+	return true
+
+func drink() -> bool:
+	# Fresh water can be collected from shoreline springs.
+	for i in 12:
+		if island.ground(position+Vector2.RIGHT.rotated(i*TAU/12)*2.6)<0:
+			vitals.water = 100
+			return true
+	return false
+
+func advance_time(delta: float, moving: bool) -> void:
+	clock = fposmod(clock+delta/480.0,1.0)
+	ecology.advance(delta,clock,position,site)
+	garden.advance(delta*(1+skills.effect("farm")*0.4),clock,island)
+	vitals.advance(delta,moving)
