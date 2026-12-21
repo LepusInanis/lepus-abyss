@@ -82,7 +82,7 @@ func show_world(state: Journey) -> void:
 func show_home(note: String = "") -> void:
 	screen = "home"
 	game = null
-	show_world(Journey.new("Лагуна"))
+	show_world(Journey.new("Лагуна",3,true))
 	scene.target.hide()
 	scene.camera.position += Vector3(-2.5, 0, 2.5)
 	scene.camera.size = 9.0
@@ -254,7 +254,7 @@ func command(action: String) -> void:
 			var key := ui.field.text.strip_edges()
 			if key.is_empty():
 				key = str(randi())
-			var state := Journey.new(key)
+			var state := Journey.new(key,Journey.Island.VERSION,ui.lessons)
 			state.vitals.mode = ui.needs
 			state.encounter.mode = ui.hunting
 			state.guide.configure(ui.lessons)

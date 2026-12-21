@@ -56,7 +56,17 @@ var far_count := 0
 
 func _init(source: Island) -> void:
 	world = source
-	for group in GROUPS:
+	var groups := GROUPS
+	if world.version>=3:
+		var predator := "wolf" if world.sample(0,0,510)<0.5 else "boar"
+		var bird := "gull" if world.sample(1,0,510)<0.5 else "robin"
+		var fish := "trout" if world.sample(2,0,510)<0.5 else "perch"
+		groups = [["rabbit",2,Vector2(-10,6)],["deer",2,Vector2(-18,-12)],
+			[bird,1,Vector2(16,6)],[fish,1,Vector2(12,-5)],["fox",1,Vector2(19,15)],
+			[predator,1,Vector2(0,27)]]
+		if world.start_point.distance_to(groups.back()[2])<20:
+			groups.back()[2] = Vector2(-18,-20)
+	for group in groups:
 		var first := animals.size()
 		var center: Vector2 = group[2]
 		if world.version == 1 and center.length() > 15:
@@ -95,6 +105,10 @@ func habitat(a: Creature, center: Vector2) -> Vector2:
 	for i in 40:
 		var angle := world.sample(a.id,i,310)*TAU
 		var p := center + Vector2.RIGHT.rotated(angle)*(0.5+0.21*i)
+		if world.version>=3:
+			var zone := 15.0 if a.kind in ["wolf","boar"] else (7.5 if world.prepared else 4.0)
+			if p.distance_to(world.start_point)<zone:
+				continue
 		if not allowed(a,p) or p.length() < 2.6:
 			continue
 		var value := p.distance_to(center)

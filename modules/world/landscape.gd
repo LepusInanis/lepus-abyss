@@ -18,7 +18,7 @@ func tint(p: Vector3) -> Color:
 	var pos := Vector2(p.x, p.z)
 	var moss := island.noise(pos / 3.4, 40)
 	var green := Color("569053").lerp(Color("aac75d"), moss)
-	if island.version == 2:
+	if island.version >= 2:
 		green = green.lerp(Color("397658"),0.56 * smoothstep(0.36,0.72,island.noise(pos / 9.0,21)))
 		green = green.lerp(Color("efd48a"),0.48 * (1 - smoothstep(0.27,0.53,p.y)))
 		var rock := Color("888b9c").lerp(Color("d7e3e2"),smoothstep(2.5,5.5,p.y))
@@ -45,7 +45,7 @@ func tile(land: Facets, water: Facets, a: Vector3, b: Vector3, c: Vector3, color
 
 func scatter(m: Facets, x: int, z: int) -> void:
 	var p := island.point(Vector2(x + island.sample(x, z, 10), z + island.sample(x, z, 11)))
-	if p.y < 0.25 or p.length() < 1.0 or (island.version == 2 and p.y > 2.4):
+	if p.y < 0.25 or p.length() < 1.0 or (island.version >= 2 and p.y > 2.4):
 		return
 	var t := island.sample(x, z, 12)
 	if t < 0.078 and p.length() > 2.8:
@@ -107,6 +107,10 @@ func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
 		var h := source.ground(p)
 		if h < 0.25 or h > 2.5 or p.length_squared() < (9 if species == &"bush_round" else 1):
 			return 0.0
+		if source.version>=3:
+			if source.prepared and p.length()<6:
+				return 0.0 if species==&"bush_round" else 0.22
+			return 0.45 if species==&"bush_round" else 0.74
 		return 1.0
 	batch.add_rule(&"grass_tuft",76,{"max_variants":1,"y_offset":-0.025})
 	batch.add_rule(&"bush_round",4,{"max_variants":1,"scale_max":0.8,"scale_min":0.55})

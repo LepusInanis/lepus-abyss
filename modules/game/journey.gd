@@ -37,9 +37,10 @@ var inventory: Dictionary = {"wood": 0, "stone": 0}
 var removed: Array[String] = []
 var camps: Array[Vector2] = []
 
-func _init(world_key: String, version: int = Island.VERSION) -> void:
-	island = Island.new(world_key, version)
+func _init(world_key: String, version: int = Island.VERSION, clearing: bool=false) -> void:
+	island = Island.new(world_key, version, clearing)
 	island.populate()
+	position = island.start_point
 	ecology = Ecology.new(island)
 
 func walk(axis: Vector2, delta: float) -> void:

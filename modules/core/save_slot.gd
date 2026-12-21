@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 4
+const VERSION := 5
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -17,7 +17,7 @@ static func serialize(game: Journey) -> String:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
-		"version": VERSION, "generator": game.island.version, "seed": game.island.key,
+		"version": VERSION, "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
 		"weapon":game.encounter.weapon, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
@@ -94,7 +94,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != VERSION) or (d.generator != 1 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -109,7 +109,11 @@ func decode_text(data: String) -> Journey:
 		return null
 	if d.version >= 2 and not d.has_all(["parts","tools","garden","casts","meals","skills","uses"]):
 		return null
-	var game := Journey.new(d.seed,int(d.generator))
+	if d.version>=5 and not d.get("clearing") is bool:
+		return null
+	if d.generator==3 and d.version<5:
+		return null
+	var game := Journey.new(d.seed,int(d.generator),d.get("clearing",false) if d.version>=5 else false)
 	if d.version >= 4:
 		if not game.guide.restore(d.get("guide")):
 			return null
