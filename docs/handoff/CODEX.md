@@ -56,6 +56,31 @@ tests/mobile и версия в project.godot, export_presets.cfg, scripts/expor
   Переиспользовать проверенную подпись можно только для идентичного файла.
   Не публиковать keystore. Инструкция повторной выдачи артефакта в README.
 
+## Передача TASK-013 · актуальная постановка
+
+Ветка `codex/grand-rpg-design-013` и [PR №12](https://github.com/LepusInanis/lepus-abyss/pull/12)
+содержат документацию от a2537c9. Игровая база ушла вперёд. Не копировать
+исходники проектной ветки в игровую. Сверять diff через общий предок
+и проверять конфликты трёхсторонним сравнением без слияния.
+
+1. TASK-012 восстановлена владельцем. Использовать [PR №10](https://github.com/LepusInanis/lepus-abyss/pull/10),
+   `codex/world-rework-0.4.2`, актуальный код 5552722 для dev.3. [Сборка dev.3](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876) и [ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50894321876/artifacts/17478386690). Сверить [маршруты](../GAME_DESIGN.md#путь-к-рабочему-месту)
+   и [контракт](../ARCHITECTURE.md#занятия-и-станции) с тестом workshops в игровой ветке.
+   Изменены GAME_DESIGN, ARCHITECTURE, TASKS, PROGRESS и эта передача. Сначала
+   проверить удобство на телефоне. Архив dev.2 — код 471f06f, передача ba466de.
+   [Сборка dev.2](https://github.com/LepusInanis/lepus-abyss/actions/runs/50883579422) и [ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50883579422/artifacts/17474296405).
+   Запускать на телефоне после сохранения экспорта старых миров. См. TESTING.md
+   игровой ветки. Следующий шаг — приёмка Pixel 10 Pro XL, затем проверка
+   обновлений Claude TASK-ART-009 через [контракты](../ARCHITECTURE.md#визуальные-контракты).
+   Проверить восемь сочетаний B/C и качества, ночь и восстановление Ultra.
+2. В проектной ветке обновлены [GDD](../GAME_DESIGN.md), [архитектура и граф](../ARCHITECTURE.md#граф-зависимостей),
+   [решения](../DECISIONS.md), [план](../ROADMAP.md), TASKS, PROGRESS и этот файл.
+   Проверки [в журнале](../PROGRESS.md#сводная-директива). Без изменений библиотек.
+3. Сверить с Claude оболочку v1, готовность моделей трёх рас, профиль костей,
+   экипировку и обработку перекрытий. После приёмки и разрешения владельца
+   начинать с [переноса в копию](../ROADMAP.md#первый-этап-rpg-фундамента).
+   До этого не выдавать ретроактивный XP и не запускать массовое наполнение.
+
 ## История и журнал этапов
 
 # 0.4.2-dev · codex/world-rework-0.4.2 от 898557d
