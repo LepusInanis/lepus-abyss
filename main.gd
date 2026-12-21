@@ -44,7 +44,7 @@ func _ready() -> void:
 	slot = worlds.current()
 	settings.read()
 	guard.boot(settings)
-	if OS.has_feature("android") and settings.quality>1 and not guard.begin(settings):
+	if OS.has_feature("android") and settings.quality>1 and not guard.validated(settings) and not guard.begin(settings):
 		settings.quality = 0
 		settings.detailed = false
 	apply_settings()
@@ -267,7 +267,7 @@ func permitted(action: String) -> bool:
 	if op=="break":
 		return g.section()=="survival" and action in ["break/open","break/"+("water" if g.step=="drink" else "rest")]
 	if op=="farm":
-		return false
+		return g.section()=="farm" and action=="farm/"+g.step and g.step in ["till","sow","water","harvest"]
 	if op=="cast":
 		return g.step in ["cast","catch"]
 	return {"guard":"block","dodge":"evade","strike":"strike","seed":"seed","sow":"seed"}.get(g.step,"")==op
@@ -301,6 +301,8 @@ func execute(action: String) -> void:
 		return
 	if action.begins_with("rule/") and screen=="new":
 		ui.change_rule(action.get_slice("/",1))
+		return
+	if screen=="play" and action=="collect" and game.hand in ["hoe","rod","spade"] and offer_lesson("fish" if game.hand=="rod" else "farm"):
 		return
 	if screen=="play" and action in ["strike","evade","block","break/open"] and offer_lesson("survival" if action=="break/open" else "combat"):
 		return
@@ -463,7 +465,12 @@ func hearth(key: String) -> void:
 		resume()
 		return
 	if key=="cook":
-		book("craft")
+		var recipe := "stew"
+		for id: String in game.workshop.recipes:
+			if game.workshop.recipes[id][1]=="fire" and not game.workshop.problem(id,game.inventory,game.by_bench(),game.by_fire()):
+				recipe = id
+				break
+		book("craft",recipe)
 		return
 	screen = "fire"
 	var note := ""
@@ -647,14 +654,16 @@ func mark_destination() -> void:
 		if step=="animal" and best<=4:
 			learn("animal")
 			return
-	elif step in ["sow","water","harvest"]:
+	elif step in ["seed","sow","water","harvest"]:
 		for plot in game.garden.plots:
-			if (plot.crop=="")!=(step=="sow"):
+			if (plot.crop=="")!=(step in ["seed","sow"]):
 				continue
 			if game.position.distance_to(plot.at)<best:
 				point = plot.at
 				best = game.position.distance_to(point)
 	elif step in ["cast","catch","drink"]:
+		if game.ecology.shores.is_empty():
+			game.ecology.water_source(game.position)
 		for shore in game.ecology.shores:
 			if game.position.distance_squared_to(shore)<best:
 				point = shore
@@ -808,7 +817,7 @@ func _notification(what: int) -> void:
 			if screen == "fish":
 				finish_fishing("Леска смотана")
 			var error := slot.write(game)
-			if screen == "play" or error != OK:
+			if screen!="applying" and (screen == "play" or error != OK):
 				pause_game("" if error == OK else "Ошибка сохранения")
 
 func _input(event: InputEvent) -> void:
@@ -1014,6 +1023,7 @@ func book_action(action: String) -> void:
 				scene.traveler.stop()
 				learn("hand_"+key)
 				if key!="fists" and key in Journey.Data.Arsenal.WEAPONS:
+					offer_lesson("combat")
 					learn("equip")
 				note = persist("В руках   ·   "+game.hand_name())
 			else:

@@ -56,6 +56,12 @@ func boot(settings: Settings, config: String=Settings.PATH) -> void:
 	if settings.write(config)==OK:
 		finish()
 
+func signature(settings: Settings) -> String:
+	return "%s|%d|%s|%d"%[ProjectSettings.get_setting("application/config/version"),settings.quality,settings.detailed,settings.weather]
+
+func validated(settings: Settings) -> bool:
+	return FileAccess.file_exists(path+".ok") and FileAccess.get_file_as_string(path+".ok")==signature(settings)
+
 func begin(settings: Settings) -> bool:
 	pending = save_note(path+".pending",snapshot(settings,"applying"))
 	remaining = 15
@@ -68,6 +74,10 @@ func tick(dt: float, settings: Settings, world: Node) -> void:
 	remaining -= minf(dt,0.1)
 	next_sample -= dt
 	if remaining<=0:
+		var stamp := FileAccess.open(path+".ok",FileAccess.WRITE)
+		if stamp:
+			stamp.store_string(signature(settings))
+			stamp.close()
 		finish()
 	elif next_sample<=0:
 		save_note(path+".pending",snapshot(settings,"trial",world))

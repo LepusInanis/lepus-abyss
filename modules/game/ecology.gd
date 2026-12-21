@@ -124,6 +124,12 @@ func habitat(a: Creature, center: Vector2) -> Vector2:
 			score = value
 			if score < 1.2:
 				break
+	if world.version>=3 and score==INF:
+		# Keep the safe radius even if the entire home area was unsuitable.
+		for i in 480:
+			var p := Vector2.RIGHT.rotated(world.sample(a.id,i,358)*TAU)*(8.0+float(i%28))
+			if p.distance_to(world.start_point)>=15 and allowed(a,p):
+				return p
 	return best
 
 func water_source(p: Vector2) -> Vector2:
@@ -131,7 +137,7 @@ func water_source(p: Vector2) -> Vector2:
 		# Sample the coast and the inland bay only on the first thirsty animal.
 		for i in 32:
 			var ray := Vector2.RIGHT.rotated(i*TAU/32)
-			var outer := (38 if world.version==2 else 18) + 6
+			var outer := (38 if world.version>=2 else 18) + 6
 			for j in 18:
 				var q := ray*(outer-0.5*j)
 				if world.clear_at(q,0.35):

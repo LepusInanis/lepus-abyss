@@ -46,6 +46,8 @@ func run() -> void:
 	for kind: String in Main.Journey.Settlement.PIECES:
 		view.preview(kind,Vector2.ZERO,1,true)
 		var meshes := view.ghost.find_children("*","MeshInstance3D",true,false)
+		if view.ghost is MeshInstance3D:
+			meshes.append(view.ghost)
 		check(meshes.size()>0 and meshes[0].material_override == view.preview_mat and view.ghost.find_children("*","OmniLight3D",true,false).is_empty(),"preview "+kind)
 	view.preview("",Vector2.ZERO,0,false)
 	for key: String in view.models:

@@ -18,8 +18,11 @@ func _initialize() -> void:
 	assert(g.begin(config))
 	for i in 155:
 		g.tick(0.1,config,null)
+	assert(g.validated(config))
+	config.quality = 3
+	assert(not g.validated(config))
 	assert(not g.pending and not FileAccess.file_exists(path+".pending"))
-	for suffix in ["",".failed"]:
+	for suffix in ["",".failed",".ok"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
 	print("4 budgets, interrupted trial and healthy trial OK")
 	quit()
