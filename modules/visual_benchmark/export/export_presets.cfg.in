@@ -1,0 +1,51 @@
+; Export presets of the standalone benchmark app (copied to <build>/export_presets.cfg).
+; No keystore is stored here: debug builds are signed with a disposable key that Godot creates
+; on the build machine. Never commit release keystores or passwords.
+
+[preset.0]
+
+name="Android Benchmark"
+platform="Android"
+runnable=true
+export_filter="all_resources"
+include_filter=""
+exclude_filter="*/tests/*,*/docs/*,*/tools/*,*/ci/*,modules/*/README.md,modules/*/PROGRESS.md,modules/*/LICENSES.md"
+export_path="build/lepus-abyss-benchmark-debug.apk"
+
+[preset.0.options]
+
+gradle_build/use_gradle_build=false
+architectures/armeabi-v7a=true
+architectures/arm64-v8a=true
+architectures/x86=false
+architectures/x86_64=false
+keystore/debug=""
+keystore/debug_user=""
+keystore/debug_password=""
+keystore/release=""
+keystore/release_user=""
+keystore/release_password=""
+package/unique_name="org.lepusinanis.abyss.benchmark"
+package/name="Lepus Abyss Benchmark"
+package/signed=true
+version/code=1
+version/name="0.1.0"
+screen/immersive_mode=true
+permissions/internet=false
+
+[preset.1]
+
+name="Windows Benchmark"
+platform="Windows Desktop"
+runnable=true
+export_filter="all_resources"
+include_filter=""
+exclude_filter="*/tests/*,*/docs/*,*/tools/*,*/ci/*,modules/*/README.md,modules/*/PROGRESS.md,modules/*/LICENSES.md"
+export_path="build/LepusAbyssBenchmark.exe"
+
+[preset.1.options]
+
+binary_format/architecture="x86_64"
+binary_format/embed_pck=true
+application/modify_resources=false
+application/product_name="Lepus Abyss Visual Benchmark"
