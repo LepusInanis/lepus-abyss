@@ -71,10 +71,13 @@ func break_menu(game: Journey, note: String, section: String="stats") -> void:
 	button(card,"Перекусить","break/eat",Rect2(432,228,396,62))
 	button(card,"Отдохнуть","break/rest",Rect2(432,301,396,62))
 	button(card,"Поспать" if game.sheltered() else "Сон · лагерь или огонь","break/sleep",Rect2(432,374,396,62))
-	var visit := button(card,"В трактир" if game.sheltered() else "Трактир · нужен лагерь или огонь","visit",Rect2(16,480,397,56))
-	visit.add_theme_font_size_override("font_size",17)
+	var visit := button(card,"В трактир","visit",Rect2(16,480,194,56))
+	var city := button(card,"В город","city",Rect2(219,480,194,56))
 	visit.disabled = not game.sheltered() or game.guide.active
+	city.disabled = visit.disabled
 	var hint := "Потребности отключены" if v.mode==0 else "Холод усиливает голод. Костёр и крыша согревают."
+	if visit.disabled:
+		hint = "Для поездки подойдите к лагерю или огню после обучения"
 	text(card,note if note else hint,Rect2(16,440,824,40),18,GOLD)
 	button(card,"Уровень %d  ·  Очки %d  →"%[game.skills.rpg.level(),game.skills.rpg.available()],"rpg/stats",Rect2(432,480,396,56),true)
 

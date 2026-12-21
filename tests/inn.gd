@@ -23,7 +23,12 @@ func run() -> void:
 	var g := Main.Journey.new("Дом",3,true)
 	g.guide.configure(false)
 	g.inventory.meat = 1
-	g.site.add("camp",Vector2(2,0),0)
+	for i in 16:
+		var spot := Vector2(1.95,0).rotated(i*PI/8)
+		if not g.site.problem(g.island,g.position,"camp",spot,0):
+			g.site.add("camp",spot,0)
+			break
+	assert(g.sheltered())
 	app.start(g)
 	app.command("break/open")
 	app.command("visit")
@@ -34,6 +39,11 @@ func run() -> void:
 	go(2.99,2.5)
 	go(2.99,-2.43)
 	assert(app.inn.loaded==1 and app.inn.walk.elevation>3 and not g.station_ready("fire"))
+	app._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	g = app.slot.read_game()
+	assert(g and g.visit and not g.visit.city and g.visit.walk.level==1)
+	app.start(g)
+	assert(app.screen=="visit" and app.inn.loaded==1 and not app.ui.door_marker.visible)
 	go(2.99,2.5)
 	go(1.6,2.5)
 	go(1.6,-0.93)

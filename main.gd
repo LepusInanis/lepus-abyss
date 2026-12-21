@@ -104,7 +104,10 @@ func start(state: Journey) -> void:
 		death()
 		return
 	auto_time = 0
-	resume()
+	if game.visit:
+		enter_visit()
+	else:
+		resume()
 
 func resume() -> void:
 	if screen == "pack" and journal_clip != &"":
@@ -191,7 +194,12 @@ func back() -> void:
 			ui.visit_hud(settings)
 			visit_step(0)
 		"visit":
-			game.visit_station = Callable()
+			game.visit = null
+			if slot.write(game)!=OK:
+				game.visit = inn.state
+				visit_error = true
+				visit_step(0)
+				return
 			controls.reset()
 			inn.hide()
 			inn.queue_free()
@@ -209,8 +217,13 @@ func back() -> void:
 			scene.traveler.stop()
 			resume()
 		"working":
+			work_recipe = ""
 			game.cancel_order()
-			resume()
+			if game.visit:
+				screen = "kitchen"
+				ui.kitchen(game,"Работа отменена")
+			else:
+				resume()
 		"view":
 			settings.write()
 			resume()
@@ -540,35 +553,34 @@ func execute(action: String) -> void:
 		screen = "help"
 		ui.show_help(game,previous_screen,build_kind)
 		return
-	if action=="visit" and screen=="break" and game.sheltered() and not game.guide.active:
-		inn = preload("res://modules/world/inn.gd").new()
-		scene.add_child(inn)
-		inn.setup(settings.budget(),scene.active_style()=="C",game.clock)
-		game.visit_station = inn.station
-		scene.traveler.stop()
-		controls.reset()
-		screen = "visit"
-		ui.visit_hud(settings)
-		visit_step(0)
+	if action in ["visit","city"] and screen=="break" and game.sheltered() and not game.guide.active:
+		game.visit = Journey.District.new(action=="city")
+		enter_visit()
+		save_visit()
 		return
 	if screen in ["visit","kitchen"]:
 		if action=="back":
 			back()
-		elif action=="oven" and inn.station("fire"):
+		elif action=="oven" and game.visit.can_work():
 			screen = "kitchen"
 			controls.reset()
 			ui.kitchen(game,"")
 		elif screen=="kitchen" and action.begins_with("cook/"):
 			var key := action.get_slice("/",1)
-			if key in game.workshop.recipes and game.workshop.recipes[key][1]=="fire":
-				var result := game.craft(key)
-				if not result:
-					result = "Готово" if slot.write(game)==OK else "Ошибка сохранения"
-				ui.kitchen(game,result)
-		elif action in ["ccw","cw","down","up"]:
+			if key in game.workshop.recipes and game.workshop.recipes[key][1] in game.visit.workplaces():
+				if game.begin_order(key):
+					work_recipe = key
+					work_duration = game.remaining_work
+					screen = "working"
+					ui.working("Кузница")
+					return
+				finish_visit_work(game.craft(key))
+		elif screen=="visit" and action in ["ccw","cw","down","up","tilt_up","tilt_down"]:
 			var v := scene.profile
 			if action in ["ccw","cw"]:
 				v.x = wrapf(v.x+(30 if action=="cw" else -30),-180,180)
+			elif action.begins_with("tilt_"):
+				v.y = clampf(v.y+(5 if action=="tilt_up" else -5),26,58)
 			else:
 				v.z = clampf(v.z+(1 if action=="down" else -1),7,16)
 			settings.views[int(scene.indoor)] = v
@@ -1055,7 +1067,11 @@ func open_slot(entry: SaveSlot) -> void:
 	worlds.remember(slot)
 	start(state)
 	if slot.recovered:
-		toast("Загружена резервная копия")
+		if game.visit:
+			visit_notice = 3
+			ui.inn_hint.text = "Загружена резервная копия"
+		else:
+			toast("Загружена резервная копия")
 
 func world_action(action: String) -> void:
 	var op := action.get_slice("/",1)
@@ -1173,7 +1189,10 @@ func _notification(what: int) -> void:
 			back()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if game and slot.write(game) != OK:
-			pause_game("Ошибка сохранения")
+			if game.visit:
+				visit_error = true
+			else:
+				pause_game("Ошибка сохранения")
 		else:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -1185,6 +1204,11 @@ func _notification(what: int) -> void:
 				pause_game()
 			if screen == "fish":
 				finish_fishing("Леска смотана")
+			if game.visit:
+				controls.reset()
+				settings.write()
+				save_visit()
+				return
 			var error := slot.write(game)
 			if screen not in ["applying","death"] and (screen == "play" or error != OK):
 				pause_game("" if error == OK else "Ошибка сохранения")
@@ -1269,6 +1293,38 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				command("zoom_out")
 
+var visit_notice := 0.0
+var visit_error := false
+var visit_idle := -1.0
+
+func enter_visit() -> void:
+	inn = Inn.new()
+	scene.add_child(inn)
+	inn.setup(settings.budget(),scene.active_style()=="C",game.clock,game.visit)
+	scene.traveler.stop()
+	controls.reset()
+	screen = "visit"
+	visit_error = false
+	visit_notice = 0
+	visit_idle = -1
+	auto_time = 0
+	Engine.max_fps = settings.cap
+	ui.in_world = true
+	ui.visit_hud(settings)
+	visit_step(0)
+
+func save_visit() -> void:
+	visit_error = slot.write(game)!=OK
+	visit_idle = -1
+	auto_time = 0
+
+func finish_visit_work(note: String) -> void:
+	if not note:
+		save_visit()
+		note = "Ошибка сохранения" if visit_error else "Готово"
+	screen = "kitchen"
+	ui.kitchen(game,note)
+
 func visit_step(delta: float) -> void:
 	var view := get_viewport()
 	var axis := controls.movement(view.get_mouse_position()-view.get_visible_rect().size/2)
@@ -1277,8 +1333,27 @@ func visit_step(delta: float) -> void:
 	scene.traveler.move(inn.spot,inn.facing,delta,old!=inn.walk.position)
 	scene.traveler.hold(game.hand,game.workshop.grade(game.hand))
 	scene.follow(inn.spot,delta,int(inn.loaded>=0))
-	ui.oven.visible = inn.station("fire")
-	ui.inn_hint.text = inn.hint()
+	var w := inn.walk
+	ui.oven.visible = game.visit.can_work()
+	ui.oven.text = "Приготовить" if game.visit.station("fire") else "Мастерская"
+	ui.door_marker.visible = not w.room.is_empty() and w.level==0
+	ui.stair_marker.visible = not w.room.is_empty() and w.current.plan.has("stairs")
+	if w.room:
+		if w.level==0:
+			ui.project_marker(ui.door_marker,scene.camera,inn.to_global(w.doorway(0)))
+		if w.current.plan.has("stairs"):
+			ui.stair_marker.text = "↑ 2 этаж" if w.level==0 else "↓ 1 этаж"
+			ui.project_marker(ui.stair_marker,scene.camera,inn.to_global(w.stair_target()))
+	auto_time += delta
+	if old!=w.position:
+		visit_idle = 0
+	elif visit_idle>=0:
+		visit_idle += delta
+	if visit_idle>=0 and (visit_idle>=0.6 or auto_time>=10):
+		save_visit()
+	visit_notice = maxf(0,visit_notice-delta)
+	if visit_error or not visit_notice:
+		ui.inn_hint.text = "Не удалось сохранить визит" if visit_error else inn.hint()
 
 func _physics_process(delta: float) -> void:
 	if screen=="visit":
@@ -1315,6 +1390,9 @@ func _physics_process(delta: float) -> void:
 			ui.work_bar.value = 100*(1-game.remaining_work/work_duration)
 			if not game.order:
 				work_recipe = ""
+				if game.visit:
+					finish_visit_work(note)
+					return
 				if not note:
 					learn(game.workshop.recipes[key][2])
 					learn("recipe")

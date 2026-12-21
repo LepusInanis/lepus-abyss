@@ -24,8 +24,10 @@ func allowed(action: String, target: Vector2) -> bool:
 			return false
 	return true
 
-func at_station(kind: String, position: Vector2, floor_id: int=0) -> bool:
+func at_station(kind: String, position: Vector2, floor_id: int=0, building: String="") -> bool:
 	for station in stations:
+		if building and station.get("building","")!=building:
+			continue
 		if station.kind==kind and station.floor==floor_id and position.distance_to(station.at)<=station.radius:
 			return true
 	return false

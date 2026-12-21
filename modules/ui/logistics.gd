@@ -142,6 +142,21 @@ func working(title: String) -> void:
 
 var inn_hint: Label
 var oven: Button
+var door_marker: Label
+var stair_marker: Label
+
+func visit_tag(title: String) -> Label:
+	var tag := text(frame,title,Rect2(0,0,98,36),17,GOLD)
+	tag.add_theme_stylebox_override("normal",style(GLASS,12))
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.hide()
+	return tag
+
+func project_marker(tag: Label, camera: Camera3D, target: Vector3) -> void:
+	var pixel := camera.unproject_position(target)
+	var p := frame.get_global_transform_with_canvas().affine_inverse()*pixel
+	tag.position = (p-tag.size/2).clamp(Vector2(4,98),frame.size-tag.size-Vector2(4,4))
+
 
 func visit_hud(settings: Settings) -> void:
 	clear()
@@ -151,25 +166,31 @@ func visit_hud(settings: Settings) -> void:
 	button(frame,"?","help",Rect2(210,22,66,64))
 	inn_hint = text(frame,"",Rect2(-296,26,592,56),17,CREAM,Vector2(0.5,0))
 	inn_hint.add_theme_stylebox_override("normal",style(GLASS,18))
-	for i in 4:
-		button(frame,["↶","↷","−","+"][i],["ccw","cw","down","up"][i],Rect2(-172+76*(i%2),24+76*(i/2),68,66),false,Vector2.RIGHT)
+	door_marker = visit_tag("Выход")
+	stair_marker = visit_tag("")
+	for i in 6:
+		button(frame,["↶","↷","−","+","↗","↘"][i],["ccw","cw","down","up","tilt_up","tilt_down"][i],Rect2(-172+76*(i%2),24+76*(i/2),68,66),false,Vector2.RIGHT)
 	oven = button(frame,"Приготовить","oven",Rect2(-254 if not settings.lefty else 30,-128,222,80),true,Vector2.ONE if not settings.lefty else Vector2.DOWN)
 
 func kitchen(game: Journey, note: String) -> void:
-	var card := dialog("Кухня трактира",564)
+	var card := dialog("Кулинария" if game.station_ready("fire") else "Мастерская",564)
 	var area := ScrollContainer.new()
 	place(card,area,Vector2.ZERO,Rect2(22,88,420,306))
 	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var stack := VBoxContainer.new()
 	area.add_child(stack)
 	area.add_child(Swipe.new())
+	var workplaces := game.visit.workplaces()
 	for key: String in game.workshop.recipes:
 		var r: Array = game.workshop.recipes[key]
-		if r[1]!="fire":
+		if r[1] not in workplaces:
 			continue
 		var dish := button(stack,game.workshop.label(key)+"  ·  "+costs(game.inventory,r[0]),"cook/"+key,Rect2())
-		dish.custom_minimum_size = Vector2(394,68)
+		var problem := game.craft_problem(key)
+		dish.disabled = not problem.is_empty()
+		dish.text += "\n"+(problem if problem else game.work_label(key))
+		dish.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dish.custom_minimum_size = Vector2(394,82)
 		dish.add_theme_font_size_override("font_size",16)
-		dish.disabled = game.craft_problem(key)!=""
-	text(card,note if note else "Нужны продукты и место в сумке",Rect2(14,401,436,58),17,GOLD)
+	text(card,note if note else "Выберите доступный рецепт",Rect2(14,401,436,58),17,GOLD)
 	button(card,"К залу","back",Rect2(30,472,404,62))

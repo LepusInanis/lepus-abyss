@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 7
+const VERSION := 8
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -17,6 +17,7 @@ static func serialize(game: Journey) -> String:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
+		"visit": game.visit.encode() if game.visit else null,
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
 		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
@@ -94,7 +95,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != 7 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -226,6 +227,13 @@ func decode_text(data: String) -> Journey:
 	if not number(uses) or uses != floorf(uses) or uses < 0 or uses > 1e15:
 		return null
 	game.uses = int(uses)
+	if d.version>=8:
+		if not d.has("visit"):
+			return null
+		if d.visit!=null:
+			game.visit = Journey.District.restore(d.visit)
+			if not game.visit or game.guide.active or game.vitals.health<=0 or not game.sheltered():
+				return null
 	if not game.island.clear_at(game.position, Journey.RADIUS):
 		return null
 	return game

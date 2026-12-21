@@ -1,5 +1,7 @@
 # Реестр задач · RPG Foundation
 
+TASK-014 · Игровая интеграция C02 06b4ba9. В main.gd, modules/game/district.gd, journey.gd, regions.gd, world/inn.gd и UI подключены площадь и отдельный трактир. SaveSlot 8 сохраняет визит и точку возврата независимо. Linux Godot 4.7.2 прошёл district, inn, workshops, integration5, identity, property, worlds и play. Четыре отдельных запуска восстановили склад на обоих этажах и лестнице. Проверка на Pixel остаётся в плане следующей общей сборки. Сборка code 9 этих изменений не содержит.
+
 TASK-014 · C02 06b4ba9. Перенесены foundation.gd, полный каталог, исходный тест architecture_contract и метаданные импорта для Game Core. Godot 4.7.2 Linux проверил 8 домов, 12 этажей, 4 марша, 20 станций и оба контура охраны. Дальше подключение района и сохранение визита. APK не запускать до общей сборки.
 
 TASK-014 E · 0.5.0-dev, игровая ревизия 1e348d4. [Скачать ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50927146345/artifacts/17492495992) · [Проверки Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50927146345). Пакет org.lepusinanis.abyss, код 9, прежний сертификат, подпись v2/v3, ARMv7 и ARM64, без INTERNET. APK 61 899 649 байт, SHA-256 b9dcd338aa9aba4fe8d285d4e16ff079865e32c4dc2f0a76ce433bc5f29377da. Второй runner скачал и проверил артефакт. Linux по этапам — 620 проверок и 12 сценариев, включая повтор после исправления теста масштаба. Продолжить с физической приёмки по docs/TESTING.md. Не закрывать TASK-014 до проверки на устройствах и устранения ограничений интеграции.

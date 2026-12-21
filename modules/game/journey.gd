@@ -253,8 +253,8 @@ func cut(id: String) -> String:
 
 func gather() -> String:
 	hit = false
-	if visit_station.is_valid():
-		reason = "Город находится под охраной"
+	if visit:
+		reason = "Город находится под охраной" if not visit.rules.allowed("gather",visit.point()) else "Здесь нет ресурсов"
 		return ""
 	reason = ""
 	var id := nearest()
@@ -409,11 +409,12 @@ func equip(key: String) -> bool:
 	encounter.weapon = "fists" if key in Data.TOOLS else key
 	return true
 
-var visit_station: Callable
+const District := preload("res://modules/game/district.gd")
+var visit: District
 
 func station_ready(id: String) -> bool:
-	if visit_station.is_valid():
-		return visit_station.call(id)
+	if visit:
+		return visit.station(id)
 	if id=="hand":
 		return true
 	if id=="fire":
@@ -537,6 +538,8 @@ func farm(action: String, crop: String) -> String:
 	return ""
 
 func cast(bait: bool) -> String:
+	if visit:
+		return "Здесь рыбалка запрещена" if not visit.rules.allowed("fish",visit.point()) else "Нет водоёма"
 	if bait and inventory.get("bait",0) <= 0:
 		return "Создайте наживку"
 	if needs_tool("rod"):
