@@ -160,8 +160,8 @@ func _layout() -> void:
 		var a := deg_to_rad(float(e[1]))
 		btn.position = main_c + Vector2(cos(a), sin(a)) * float(e[2]) - btn.size * 0.5
 	interact_button.position = main_c + Vector2(-48, -168) - interact_button.size * 0.5
-	_toast_box.position = Vector2(r - 300, t + 60)
-	_toast_box.size = Vector2(300, 200)
+	_toast_box.position = Vector2(r - 380, t + 60)
+	_toast_box.size = Vector2(380, 200)
 
 
 func refresh() -> void:
@@ -187,6 +187,15 @@ func _on_slot(s: VDSlot) -> void:
 	slot_changed.emit(active_slot)
 
 
+## Compact mode (building): only the stick, the heart and the bars stay; the rest makes room
+## for the mode's own controls.
+func set_compact(on: bool) -> void:
+	for c in [hotbar, use_button, pickup_button, dodge_button, block_button, top_buttons, effects]:
+		(c as CanvasItem).visible = not on
+	if on:
+		interact_button.visible = false
+
+
 ## Short notification (pick-ups, results). Fades out by itself; identical ones merge.
 func toast(text: String, icon_id: StringName = &"") -> void:
 	var row := HBoxContainer.new()
@@ -204,7 +213,11 @@ func toast(text: String, icon_id: StringName = &"") -> void:
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		h.add_child(tr)
-	h.add_child(VDUI.label(text, 16))
+	var l := VDUI.label(text, 16)
+	if text.length() > 30:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 300
+	h.add_child(l)
 	pc.add_child(h)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.add_child(pc)

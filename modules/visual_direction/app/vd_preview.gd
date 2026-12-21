@@ -23,6 +23,11 @@ const PANEL_NAMES := {
 	&"inventory": "Инвентарь", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
 	&"talents": "Дерево талантов", &"creatures": "Галерея существ", &"tutorial": "Обучение",
 }
+## Context action of the interact button: nearest place within its radius -> [icon, radius].
+const CONTEXT := {
+	&"garden": [&"action_harvest", 5.2], &"campfire": [&"action_sit", 2.8], &"dock": [&"action_fish", 3.2],
+	&"forge": [&"action_craft", 4.6], &"house": [&"action_door", 5.6],
+}
 const SETTINGS := "user://preview.cfg"
 const STABLE_SECONDS := 6.0
 const WALK := 1.5
@@ -53,6 +58,7 @@ var _dash := Vector3.ZERO
 var _dash_t := 0.0
 var _blocking := false
 var _ui_hidden := false
+var _context: StringName = &"?"   ## "?" forces a refresh
 
 
 func _ready() -> void:
@@ -316,8 +322,10 @@ func open_panel(id: StringName) -> void:
 	if p.has_signal(&"closed"):
 		p.connect(&"closed", close_panel)
 	_panel = p
-	hud.visible = false
-	_pill.visible = id == &"build"
+	var keeps_world: bool = p.get(&"allows_movement") == true
+	hud.visible = keeps_world and not _ui_hidden
+	hud.set_compact(keeps_world)
+	_pill.visible = keeps_world
 
 
 func close_panel() -> void:
@@ -326,7 +334,9 @@ func close_panel() -> void:
 	_panel = null
 	if hud:
 		hud.visible = not _ui_hidden
+		hud.set_compact(false)
 		_pill.visible = true
+		_context = &"?"
 
 
 func _on_open_menu(id: StringName) -> void:
@@ -374,7 +384,39 @@ func _on_pick_up() -> void:
 
 
 func _on_interact() -> void:
-	location.hero.do_action(&"sit")
+	var hero := location.hero
+	match _context:
+		&"garden":
+			open_panel(&"farm")
+		&"campfire":
+			hero.do_action(&"sit")
+		&"dock":
+			hero.do_action(&"fish_cast")
+		&"forge":
+			hero.do_action(&"build")
+			hud.toast("Кузница: ремесло в прототип не входит", &"action_craft")
+		&"house":
+			hero.do_action(&"interact")
+			hud.toast("Дверь открыта", &"action_door")
+
+
+## Shows the interact button only near something to interact with, with that thing's icon.
+func _update_context() -> void:
+	var hp := Vector2(location.hero.position.x, location.hero.position.z)
+	var best: StringName = &""
+	var best_d := INF
+	for k in CONTEXT:
+		var d := hp.distance_to(VDLocation.PLACES[k][0]) - float(CONTEXT[k][1])
+		if d < 0.0 and d < best_d:
+			best = k
+			best_d = d
+	if best == _context:
+		return
+	_context = best
+	hud.interact_button.visible = best != &""
+	if best != &"":
+		hud.interact_button.icon = VDUI.icon(CONTEXT[best][0])
+		hud.interact_button.queue_redraw()
 
 
 func _on_dodge() -> void:
@@ -426,6 +468,8 @@ func _process(delta: float) -> void:
 	var hero := location.hero
 	if hero == null or _panel_blocks_move():
 		return
+	if _panel == null:
+		_update_context()
 	var v := _move_input()
 	var y := deg_to_rad(camera.yaw_deg)
 	var fwd := Vector3(-sin(y), 0, -cos(y))

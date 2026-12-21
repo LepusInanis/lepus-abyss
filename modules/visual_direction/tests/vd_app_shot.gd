@@ -11,7 +11,8 @@ func _initialize() -> void:
 		var kv := a.trim_prefix("--").split("=")
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	DirAccess.make_dir_recursive_absolute(args.out)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(VDPreview.SETTINGS))
+	for f in [VDPreview.SETTINGS, VDDiagnostics.PENDING, VDDiagnostics.CRASHED]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	var app := VDPreview.new()
 	root.add_child(app)
 	await process_frame
