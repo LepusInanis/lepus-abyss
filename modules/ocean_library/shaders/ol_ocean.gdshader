@@ -28,7 +28,8 @@ uniform vec4 abyss : source_color = vec4(0.02, 0.22, 0.40, 1.0);
 uniform vec4 foam_color : source_color = vec4(0.97, 0.99, 1.0, 1.0);
 uniform vec4 sky : source_color = vec4(0.70, 0.86, 0.95, 1.0);
 uniform float clarity = 6.0;          // depth (m) where the water becomes opaque
-uniform float alpha_min = 0.22;
+uniform float alpha_min = 0.3;
+uniform float surface_alpha = 1.0;   // < 1: see-through "dive" view of the seabed from above
 uniform float shore_foam = 1.0;
 uniform float crest_foam = 0.0;       // 0 calm .. 1 storm whitecaps
 uniform float detail = 1.0;           // ripple normal detail (0 on LOW)
@@ -116,5 +117,5 @@ void fragment() {
 	col = mix(col, ol_albedo(foam_color.rgb), foam);
 	ALBEDO = col;
 	EMISSION = e + col * 0.04;
-	ALPHA = max(alpha, foam);
+	ALPHA = max(alpha, foam) * surface_alpha;
 }

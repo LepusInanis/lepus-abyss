@@ -43,9 +43,10 @@ float ol_caustic(vec2 p, float t) {
 void ol_underwater(vec3 wpos, inout vec3 albedo, inout vec3 emission) {
 	float d = water_level - wpos.y;
 	if (d > 0.0) {
-		float k = 1.0 - exp(-d * uw_absorb * 4.0);
+		float k = 1.0 - exp(-d * uw_absorb * 7.0);
 		vec3 uw = ol_albedo(uw_color.rgb);
-		albedo = mix(albedo, uw, k * 0.85);
+		// capped: silhouettes stay readable from the game camera even 10-15 m down
+		albedo = mix(albedo, uw, k * 0.62);
 		emission += (albedo * 0.5 + uw * 0.3) * ol_caustic(wpos.xz, TIME) * caustics * 0.6 * smoothstep(0.0, 0.6, d) * exp(-d * 0.12);
 		emission += uw * 0.08 * k;
 	}

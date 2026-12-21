@@ -68,7 +68,7 @@ static func C(h: String) -> Color:
 
 const _DATA := {
 	# Turquoise lagoons, white sand, lush palms, bright corals.
-	&"tropical": {"water_shallow": Color(0.36, 0.86, 0.80), "water_deep": Color(0.06, 0.50, 0.62), "water_abyss": Color(0.02, 0.22, 0.40), "foam": Color(0.97, 0.99, 1.0),
+	&"tropical": {"water_shallow": Color(0.26, 0.80, 0.76), "water_deep": Color(0.06, 0.50, 0.62), "water_abyss": Color(0.02, 0.22, 0.40), "foam": Color(0.97, 0.99, 1.0),
 		"sky_top": Color(0.24, 0.52, 0.86), "sky_horizon": Color(0.70, 0.86, 0.95), "sun_color": Color(1.0, 0.95, 0.84), "sun_energy": 1.15, "ambient": Color(0.62, 0.74, 0.82), "ambient_energy": 0.7,
 		"fog": Color(0.78, 0.88, 0.94), "fog_density": 0.002, "underwater": Color(0.05, 0.42, 0.52), "underwater_density": 0.05,
 		"sand": Color(0.95, 0.88, 0.70), "sand_wet": Color(0.80, 0.70, 0.52), "seabed": Color(0.86, 0.80, 0.62), "rock": Color(0.52, 0.48, 0.44), "rock_dark": Color(0.30, 0.28, 0.27), "rock_light": Color(0.70, 0.66, 0.60),
@@ -100,7 +100,7 @@ const _DATA := {
 		"coral1": Color(1.0, 0.40, 0.30), "coral2": Color(1.0, 0.64, 0.24), "coral3": Color(0.86, 0.30, 0.56), "wood": Color(0.46, 0.32, 0.22), "wood_dark": Color(0.24, 0.16, 0.12), "metal": Color(0.40, 0.36, 0.34),
 		"cloth": Color(0.86, 0.80, 0.70), "cloth2": Color(0.20, 0.20, 0.22), "paint": Color(0.90, 0.46, 0.18), "glow": Color(1.0, 0.55, 0.20), "glow2": Color(1.0, 0.80, 0.40)},
 	# Pink-sand atoll, very clear aqua water, rainbow reef.
-	&"coral": {"water_shallow": Color(0.52, 0.92, 0.88), "water_deep": Color(0.10, 0.60, 0.74), "water_abyss": Color(0.04, 0.28, 0.52), "foam": Color(1.0, 1.0, 1.0),
+	&"coral": {"water_shallow": Color(0.30, 0.84, 0.82), "water_deep": Color(0.10, 0.60, 0.74), "water_abyss": Color(0.04, 0.28, 0.52), "foam": Color(1.0, 1.0, 1.0),
 		"sky_top": Color(0.30, 0.56, 0.90), "sky_horizon": Color(0.86, 0.86, 0.94), "sun_color": Color(1.0, 0.94, 0.88), "sun_energy": 1.15, "ambient": Color(0.70, 0.74, 0.84), "ambient_energy": 0.75,
 		"fog": Color(0.86, 0.88, 0.96), "fog_density": 0.0015, "underwater": Color(0.08, 0.50, 0.62), "underwater_density": 0.04,
 		"sand": Color(0.98, 0.86, 0.80), "sand_wet": Color(0.86, 0.68, 0.62), "seabed": Color(0.94, 0.84, 0.76), "rock": Color(0.66, 0.58, 0.56), "rock_dark": Color(0.40, 0.34, 0.34), "rock_light": Color(0.84, 0.78, 0.74),
@@ -110,8 +110,8 @@ const _DATA := {
 	# The Abyss sea: ink water, bone-white sand, violet bioluminescence (Lepus Inanis colours).
 	&"abyss": {"water_shallow": Color(0.30, 0.26, 0.52), "water_deep": Color(0.10, 0.07, 0.24), "water_abyss": Color(0.02, 0.01, 0.07), "foam": Color(0.88, 0.84, 1.0),
 		"sky_top": Color(0.10, 0.08, 0.20), "sky_horizon": Color(0.42, 0.32, 0.58), "sun_color": Color(0.86, 0.78, 1.0), "sun_energy": 0.7, "ambient": Color(0.44, 0.36, 0.62), "ambient_energy": 0.85,
-		"fog": Color(0.30, 0.24, 0.44), "fog_density": 0.008, "underwater": Color(0.06, 0.03, 0.16), "underwater_density": 0.08,
-		"sand": Color(0.90, 0.88, 0.92), "sand_wet": Color(0.62, 0.58, 0.68), "seabed": Color(0.30, 0.26, 0.40), "rock": Color(0.18, 0.16, 0.22), "rock_dark": Color(0.06, 0.05, 0.09), "rock_light": Color(0.40, 0.36, 0.48),
+		"fog": Color(0.30, 0.24, 0.44), "fog_density": 0.008, "underwater": Color(0.11, 0.07, 0.26), "underwater_density": 0.08,
+		"sand": Color(0.66, 0.64, 0.72), "sand_wet": Color(0.42, 0.39, 0.50), "seabed": Color(0.30, 0.26, 0.40), "rock": Color(0.18, 0.16, 0.22), "rock_dark": Color(0.06, 0.05, 0.09), "rock_light": Color(0.40, 0.36, 0.48),
 		"grass": Color(0.36, 0.30, 0.52), "jungle": Color(0.20, 0.16, 0.32), "plant": Color(0.30, 0.22, 0.48), "plant2": Color(0.20, 0.36, 0.46),
 		"coral1": Color(0.62, 0.38, 1.0), "coral2": Color(0.95, 0.94, 0.98), "coral3": Color(0.30, 0.80, 0.92), "wood": Color(0.30, 0.27, 0.32), "wood_dark": Color(0.14, 0.12, 0.16), "metal": Color(0.80, 0.78, 0.88),
 		"cloth": Color(0.92, 0.90, 0.96), "cloth2": Color(0.10, 0.08, 0.14), "paint": Color(0.52, 0.30, 0.86), "glow": Color(0.66, 0.45, 1.0), "glow2": Color(0.62, 1.0, 0.96)},

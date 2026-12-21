@@ -38,6 +38,11 @@ const HORIZON := 1600.0
 @export var follow: Node3D
 @export var depth_scale := 40.0        ## metres represented by the depth map's full range
 @export var default_depth := 40.0      ## depth outside the depth map
+## 1 = normal sea; lower values fade the surface for a see-through "dive" view from above.
+@export_range(0.0, 1.0) var surface_alpha := 1.0:
+	set(v):
+		surface_alpha = v
+		OLMaterials.ocean_material().set_shader_parameter(&"surface_alpha", v)
 
 var time := 0.0
 var mesh_instance: MeshInstance3D

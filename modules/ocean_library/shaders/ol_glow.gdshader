@@ -1,7 +1,8 @@
 // Additive light: underwater light shafts, lighthouse beam, bioluminescent glow, sparkles.
 // Vertex RGB = intensity colour. UV2.x = shimmer weight, UV2.y = fade along the shape (1 = invisible).
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+// fog_disabled: fog on an additive surface would ADD the fog colour and turn beams into slabs
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "ol_common.gdshaderinc"
 
 uniform float intensity = 1.0;

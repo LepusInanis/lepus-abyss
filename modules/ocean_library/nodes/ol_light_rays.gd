@@ -10,6 +10,11 @@ extends MeshInstance3D
 @export var depth := 14.0
 @export var sea: StringName = &"tropical"
 @export var seed_value := 7
+## Game code can switch the rays off (e.g. only show them while the camera is under water).
+@export var enabled := true:
+	set(v):
+		enabled = v
+		_on_quality(OLQuality.level)
 
 
 func _ready() -> void:
@@ -24,7 +29,7 @@ func _exit_tree() -> void:
 
 
 func _on_quality(_l: int) -> void:
-	visible = bool(OLQuality.get_setting("rays"))
+	visible = enabled and bool(OLQuality.get_setting("rays"))
 
 
 func rebuild() -> void:
@@ -37,7 +42,7 @@ static func build(n: int, size: Vector2, d: float, pal: OLPalette, seed_v := 7) 
 	b.use(&"glow")
 	b.shade = 0.0
 	var slant := Vector3(0.35, -1.0, 0.2).normalized()
-	var col := pal.sun_color.lerp(pal.water_shallow, 0.35) * Color(0.22, 0.22, 0.22)
+	var col := pal.sun_color.lerp(pal.water_shallow, 0.35) * Color(0.09, 0.09, 0.09)
 	for i in n:
 		var top := Vector3(b.rng.randf_range(-0.5, 0.5) * size.x, 0.0, b.rng.randf_range(-0.5, 0.5) * size.y)
 		var w := b.rng.randf_range(0.6, 1.8)
@@ -45,7 +50,10 @@ static func build(n: int, size: Vector2, d: float, pal: OLPalette, seed_v := 7) 
 		var side := Vector3(1, 0, -1).normalized().rotated(Vector3.UP, b.rng.randf_range(-0.5, 0.5)) * w
 		var bot := top + slant * l
 		var c := col * b.rng.randf_range(0.6, 1.2)
-		b.anim_fn = func(p: Vector3) -> Vector2: return Vector2(0.8, clampf(-p.y / l, 0.0, 1.0) * 0.95 + 0.05)
+		# fade in below the surface, fade out towards the seabed
+		b.anim_fn = func(p: Vector3) -> Vector2:
+			var t := clampf(-p.y / l, 0.0, 1.0)
+			return Vector2(0.8, 1.0 - sin(PI * clampf(t * 1.1 + 0.05, 0.0, 1.0)) * 0.9)
 		b.quad(top - side, top + side, bot + side * 1.6, bot - side * 1.6, c)
 	b.anim_fn = Callable()
 	return b.commit()

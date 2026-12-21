@@ -37,6 +37,11 @@ const STORM_GREY := Color(0.36, 0.39, 0.43)
 @export var sun_rotation := Vector3(-48.0, -35.0, 0.0)
 ## Multiplies the palette's sea-mist density. Exponential fog grows with the camera distance, so
 ## a far isometric camera (60-90 m) wants ~0.3; a close third-person camera can use 1.0.
+## Same for the underwater fog (the camera of an isometric view stays above the water).
+@export var underwater_fog_scale := 0.15:
+	set(v):
+		underwater_fog_scale = v
+		_dirty = true
 @export var fog_scale := 0.3:
 	set(v):
 		fog_scale = v
@@ -139,11 +144,11 @@ func apply() -> void:
 		env.background_mode = Environment.BG_COLOR
 		env.background_color = uw.darkened(0.25 + dark * 0.3)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = uw.lightened(0.35).lerp(ambient, 0.3)
+		env.ambient_light_color = uw.lightened(0.5).lerp(ambient, 0.35)
 		env.ambient_light_energy = amb_e * (1.0 - dark * 0.5)
 		env.fog_light_color = uw.darkened(dark * 0.3)
 		env.fog_light_energy = 1.0
-		env.fog_density = float(_mix("underwater_density")) * (1.0 + dark)
+		env.fog_density = float(_mix("underwater_density")) * (1.0 + dark) * underwater_fog_scale
 		env.fog_sky_affect = 1.0
 		env.fog_enabled = true    # underwater distance fade is part of the look on every tier
 		sun.light_color = sun_col.lerp(uw.lightened(0.5), 0.55)

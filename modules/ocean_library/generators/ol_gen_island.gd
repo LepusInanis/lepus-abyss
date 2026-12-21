@@ -75,9 +75,11 @@ static func depth(x: float, z: float, origin: Vector3, kind: int, radius: float,
 
 
 ## Deterministic land spots with heights in [min_h, max_h] and gentle slope (palms, huts, props).
-static func land_points(kind: int, radius: float, seed_value: int, count: int, min_h := 0.5, max_h := 6.0, max_slope := 0.45) -> PackedVector3Array:
+## seed_value is the island's shape seed (as passed to height / the "seed" option);
+## pick_seed draws a different set of spots on the same island.
+static func land_points(kind: int, radius: float, seed_value: int, count: int, min_h := 0.5, max_h := 6.0, max_slope := 0.45, pick_seed := 0) -> PackedVector3Array:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([kind, radius, seed_value, "pts"])
+	rng.seed = hash([kind, radius, seed_value, pick_seed, "pts"])
 	var out := PackedVector3Array()
 	var tries := 0
 	while out.size() < count and tries < count * 40:

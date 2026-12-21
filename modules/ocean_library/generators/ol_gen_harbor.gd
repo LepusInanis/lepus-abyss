@@ -126,16 +126,16 @@ static func lighthouse(b: OLMeshBuilder, pal: OLPalette, lod: int, v: int, _o: D
 ## (OLGenHarbor.lighthouse_top()) and rotate it around Y in game code; it is a separate mesh so
 ## the rotation is a single transform update.
 static func lighthouse_beam(b: OLMeshBuilder, pal: OLPalette, _lod: int, _v: int, o: Dictionary) -> void:
-	var length: float = float(o.get("length", 26.0))
+	var length: float = float(o.get("length", 20.0))
 	b.use(&"glow")
-	var col := pal.glow.lightened(0.4).lerp(Color(1, 1, 0.9), 0.3) * Color(0.55, 0.55, 0.55)
+	var col := pal.glow.lightened(0.4).lerp(Color(1, 1, 0.9), 0.3) * Color(0.3, 0.3, 0.3)
 	for sgn: float in [-1.0, 1.0]:
 		var sides := 6
 		for i in sides:
 			var a0 := TAU * i / sides
 			var a1 := TAU * (i + 1) / sides
 			var tip := Vector3(sgn * length, 0, 0)
-			var r := length * 0.09
+			var r := length * 0.055
 			var p0 := tip + Vector3(0, cos(a0) * r, sin(a0) * r)
 			var p1 := tip + Vector3(0, cos(a1) * r, sin(a1) * r)
 			b.anim_fn = func(p: Vector3) -> Vector2: return Vector2(0.2, clampf(absf(p.x) / length, 0.0, 1.0))
