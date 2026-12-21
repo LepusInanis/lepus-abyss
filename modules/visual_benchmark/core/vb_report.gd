@@ -72,9 +72,18 @@ static func build(mode: String, timing: Dictionary, segments: Array, viewport: V
 	}
 
 
-static func _cell(v: Variant, w: int) -> String:
-	var s := "n/a" if v == null else (("%.1f" % v) if v is float else str(v))
+static func _cell(v: Variant, w: int, whole := false) -> String:
+	var s := "n/a"
+	if v is float:
+		s = str(int(round(v))) if whole else "%.1f" % v
+	elif v != null:
+		s = str(v)
 	return s.lpad(w)
+
+
+## JSON turns integers into floats; print whole numbers without ".0".
+static func _n(v: Variant) -> String:
+	return str(int(v)) if v is float and v == floorf(v) else str(v)
 
 
 static func to_text(r: Dictionary) -> String:
@@ -86,11 +95,11 @@ static func to_text(r: Dictionary) -> String:
 		s.append("Per segment: %.1f s warm-up + %.1f s measured" % [float(t.get("warmup_s", 0)), float(t.get("measure_s", 0))])
 	var sy: Dictionary = r.get("system", {})
 	s.append("")
-	s.append("Device:   %s %s, %s, %s threads" % [sy.get("os", ""), sy.get("os_version", ""), sy.get("model", ""), sy.get("cpu_threads", "")])
+	s.append("Device:   %s %s, %s, %s threads" % [sy.get("os", ""), sy.get("os_version", ""), sy.get("model", ""), _n(sy.get("cpu_threads", ""))])
 	s.append("CPU:      %s" % sy.get("cpu", ""))
 	s.append("GPU:      %s (%s), %s" % [sy.get("gpu", ""), sy.get("gpu_vendor", ""), sy.get("graphics_api", "")])
 	s.append("Renderer: %s / %s   Godot %s%s" % [sy.get("renderer", ""), sy.get("driver", ""), sy.get("godot", ""), "  (debug build)" if sy.get("debug_build", false) else ""])
-	s.append("Display:  screen %s, window %s, rendering %s, %s Hz, vsync %s, max_fps %s" % [sy.get("screen", ""), sy.get("window", ""), sy.get("render_resolution", ""), sy.get("refresh_hz", ""), sy.get("vsync", ""), sy.get("max_fps", "")])
+	s.append("Display:  screen %s, window %s, rendering %s, %s Hz, vsync %s, max_fps %s" % [sy.get("screen", ""), sy.get("window", ""), sy.get("render_resolution", ""), _n(sy.get("refresh_hz", "")), sy.get("vsync", ""), _n(sy.get("max_fps", ""))])
 	s.append("")
 	var head := "%-24s %-7s %7s %7s %7s %7s %8s %8s %8s %7s %9s %7s %8s %8s %7s" % ["Scene", "Preset", "FPS", "min", "1%low", "ms", "P95 ms", "P99 ms", "max ms", "draws", "tris", "objects", "mem MB", "load ms", "switch"]
 	s.append(head)
@@ -100,7 +109,7 @@ static func to_text(r: Dictionary) -> String:
 			str(seg.get("title", seg.get("scene", ""))).left(24), seg.get("preset", ""),
 			_cell(seg.get("fps_avg"), 7), _cell(seg.get("fps_min"), 7), _cell(seg.get("fps_1pct_low"), 7), _cell(seg.get("frame_ms_avg"), 7),
 			_cell(seg.get("frame_ms_p95"), 8), _cell(seg.get("frame_ms_p99"), 8), _cell(seg.get("frame_ms_max"), 8),
-			_cell(seg.get("draw_calls_avg"), 7), _cell(seg.get("triangles_avg"), 9), _cell(seg.get("rendered_objects_avg"), 7),
+			_cell(seg.get("draw_calls_avg"), 7), _cell(seg.get("triangles_avg"), 9, true), _cell(seg.get("rendered_objects_avg"), 7),
 			_cell(seg.get("memory_static_mb_peak"), 8), _cell(seg.get("load_ms"), 8), _cell(seg.get("stop_switch_ms_max"), 7)])
 	s.append("")
 	s.append("FPS = average, min = slowest frame, 1%low = average of the slowest 1% of frames, ms = average frame time.")

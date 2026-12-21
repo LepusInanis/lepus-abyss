@@ -57,6 +57,7 @@ func _process(_d: float) -> bool:
 		check(_main.menu.visible and not _main.overlay.visible, "back to the menu")
 		# 3) a very short automatic run: 2 scenes x 2 presets
 		_runner = _main.runner
+		_main.save_results = false
 		_runner.time_scale = 0.02
 		_runner.finished.connect(func(r): _report = r)
 		_main._show(_main.run_panel)

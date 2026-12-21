@@ -36,6 +36,7 @@ var _status: Label
 var _route_button: Button
 var _demo_ui_on := false
 var _cli := {}
+var save_results := true          ## tests switch this off so they leave no files behind
 var _theme: Theme
 
 
@@ -123,12 +124,13 @@ func _button(text: String, cb: Callable, min_w := 0.0, toggle := false) -> Butto
 	return b
 
 
-func _label(text: String, size := 22, col := Color(0.92, 0.91, 0.98)) -> Label:
+func _label(text: String, size := 22, col := Color(0.92, 0.91, 0.98), wrap := true) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
 
@@ -159,18 +161,23 @@ func _build_menu() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	margin.add_child(v)
-	v.add_child(_label("LEPUS: ABYSS", 40, ACCENT.lightened(0.3)))
-	v.add_child(_label("Visual Benchmark %s" % VERSION, 26))
+	var title := HBoxContainer.new()
+	title.add_theme_constant_override("separation", 18)
+	v.add_child(title)
+	title.add_child(_label("LEPUS: ABYSS", 36, ACCENT.lightened(0.3), false))
+	var sub := _label("Visual Benchmark %s" % VERSION, 24, Color(0.92, 0.91, 0.98), false)
+	sub.size_flags_vertical = Control.SIZE_SHRINK_END
+	title.add_child(sub)
 	var sy := VBReport.system_info()
-	v.add_child(_label("%s / %s  ·  %s  ·  %s" % [sy.renderer, sy.driver, sy.gpu, sy.os], 18, Color(0.7, 0.68, 0.8)))
+	v.add_child(_label("%s / %s  ·  %s  ·  %s %s" % [sy.renderer, sy.driver, sy.gpu, sy.os, sy.model], 17, Color(0.7, 0.68, 0.8)))
 	v.add_child(_label("Demo scenes", 24, ACCENT.lightened(0.2)))
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	v.add_child(grid)
 	for s in VBScenes.SCENES:
-		var b := _button(s.title, open_demo.bind(s.id), 300)
+		var b := _button(s.title, open_demo.bind(s.id), 200)
 		b.name = "Demo_%s" % s.id
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 84
@@ -215,12 +222,12 @@ func _build_menu() -> void:
 	vs.button_pressed = DisplayServer.get_name() != "headless" and DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED
 	vs.toggled.connect(func(on): DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if on else DisplayServer.VSYNC_DISABLED))
 	opts.add_child(vs)
-	v.add_child(_label("All four presets: 4 scenes × 4 presets = 16 segments. Loading time comes on top. Results are saved as JSON and text.", 17, Color(0.7, 0.68, 0.8)))
-	var bh := HBoxContainer.new()
-	bh.add_theme_constant_override("separation", 12)
-	v.add_child(bh)
-	bh.add_child(_button("Saved results", _show_saved, 220))
-	bh.add_child(_button("Quit", func(): get_tree().quit(), 140))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opts.add_child(spacer)
+	opts.add_child(_button("Saved results", _show_saved, 200))
+	opts.add_child(_button("Quit", func(): get_tree().quit(), 120))
+	v.add_child(_label("All presets: 4 scenes × 4 presets = 16 segments (scene loading comes on top). Results are saved as JSON and text.", 16, Color(0.7, 0.68, 0.8)))
 
 
 func _build_demo_bar() -> void:
@@ -265,7 +272,7 @@ func _build_run_panel() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
-	_run_label = _label("", 20)
+	_run_label = _label("", 20, Color(0.92, 0.91, 0.98), false)
 	_run_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(_run_label)
 	h.add_child(_button("Stop", stop_run, 140))
@@ -324,7 +331,8 @@ func _show(screen: Control) -> void:
 func set_preset(i: int) -> void:
 	preset = clampi(i, 0, 3)
 	VBPresets.apply(preset)
-	overlay.preset_name = VBPresets.name_of(preset)
+	if overlay:
+		overlay.preset_name = VBPresets.name_of(preset)
 	_sync_preset_buttons()
 
 
@@ -413,7 +421,7 @@ func _on_segment_started(i: int, total: int, scene: StringName, p: int) -> void:
 func _on_run_finished(report: Dictionary) -> void:
 	VBPresets.apply(preset)
 	last_report = report
-	var saved := VBReport.save(report)
+	var saved := VBReport.save(report) if save_results else {}
 	if _cli.has("out"):
 		VBReport.save(report, String(_cli.out))
 	print(VBReport.to_text(report))
