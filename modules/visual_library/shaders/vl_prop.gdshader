@@ -33,7 +33,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 base = COLOR.rgb;
+	vec3 base = vl_vertex_albedo(COLOR.rgb);
 	base *= 1.0 + (v_rand - 0.5) * 2.0 * variation;
 	vec2 puv = vl_planar_uv(v_wpos, v_wnormal) * detail_scale;
 	vec4 n = texture(noise_tex, puv);

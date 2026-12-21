@@ -19,8 +19,8 @@ void vertex() {
 void fragment() {
 	float pulse = 1.0 - pulse_amount * (0.5 + 0.5 * sin(TIME * pulse_speed + v_rand * 6.2831));
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
-	ALBEDO = COLOR.rgb * 0.55;
+	ALBEDO = vl_vertex_albedo(COLOR.rgb) * 0.55;
 	ROUGHNESS = roughness;
 	SPECULAR = 0.6;
-	EMISSION = COLOR.rgb * emission_strength * pulse * (0.7 + fres * fresnel_boost);
+	EMISSION = vl_vertex_albedo(COLOR.rgb) * emission_strength * pulse * (0.7 + fres * fresnel_boost);
 }

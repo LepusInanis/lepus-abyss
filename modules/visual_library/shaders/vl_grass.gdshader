@@ -47,7 +47,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 base = COLOR.rgb * (1.0 + (v_rand - 0.5) * 2.0 * variation);
+	vec3 base = vl_vertex_albedo(COLOR.rgb) * (1.0 + (v_rand - 0.5) * 2.0 * variation);
 	base = mix(base, cover_color.rgb, smoothstep(0.2, 1.0, v_h) * cover_amount * COLOR.a);
 	ALBEDO = base;
 	ROUGHNESS = roughness;

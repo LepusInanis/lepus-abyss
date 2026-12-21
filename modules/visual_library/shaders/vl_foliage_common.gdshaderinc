@@ -28,7 +28,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 base = COLOR.rgb;
+	vec3 base = vl_vertex_albedo(COLOR.rgb);
 	// per-object hue / brightness shift keeps forests from looking cloned
 	float r = v_rand - 0.5;
 	base *= 1.0 + r * 2.0 * variation;

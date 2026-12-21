@@ -36,3 +36,13 @@ vec3 vl_wind_offset(vec3 wpos, vec3 obj, float sway, float flutter, float time,
 	off += vec3(f, f * 0.5, -f) * flutter * flutter_strength * (0.5 + 0.5 * gust);
 	return off;
 }
+
+// Vertex colours are authored as sRGB (VLPalette). Godot uploads them untouched, so convert
+// before lighting: this keeps Forward+/Mobile identical to the Compatibility look.
+vec3 vl_vertex_albedo(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return c;
+#else
+	return mix(pow((c + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), c * (1.0 / 12.92), lessThan(c, vec3(0.04045)));
+#endif
+}
