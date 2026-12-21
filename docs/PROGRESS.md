@@ -120,3 +120,4 @@ Godot Linux headless в отдельном профиле. Удалось заг
 - Объединены опубликованные ветки в codex/integration-0.3.0. Сверен исходный каталог с a6671ff, экспорт исключает демо и тесты.
 - main.gd, modules/art/climate.gd, world/expedition, core/settings и ui/interface. Проверены импорт и 12 сценариев book с провайдером. Встроенный FieldKit остаётся доступным.
 - world/landscape, expedition, ui/meter, tests/compare и docs/screenshots. MultiMesh по чанкам, отсечение дальних моделей, расчистка площадок и предпросмотр. Play 22/22, layout 35/35. Mesa Medium 224 → 186 вызовов на контрольном кадре.
+- core/worlds и save_slot, tests/worlds и stability, scripts/test.sh. Миры, .bak, перенос JSON с SHA-256. 20/20 слоты, 29/29 базовые, 39/39 стабильность. Тест повреждений теперь начинается с отдельного слота, предыдущая отличающаяся версия сохраняется.

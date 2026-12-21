@@ -52,6 +52,10 @@ func run() -> void:
 				and saved.garden.plots == game.garden.plots and saved.position == game.position
 				and saved.inventory == game.inventory and saved.skills.encode() == game.skills.encode(),
 				"identical state " + key)
+	# Corruption tests start with an independent slot. Unchanged writes now
+	# preserve the previous distinct state instead of rotating it away.
+	for suffix: String in ["",".bak",".tmp"]:
+		DirAccess.remove_absolute(slot.path + suffix)
 	var valid := Journey.new("Запас")
 	check(slot.write(valid) == OK and slot.write(valid) == OK,"backup ready")
 	var baseline: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(slot.path))

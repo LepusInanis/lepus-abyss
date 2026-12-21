@@ -12,9 +12,7 @@ func _init(filename: String = "user://island.json") -> void:
 func exists() -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
 
-func write(game: Journey) -> Error:
-	if unsupported:
-		return ERR_UNAVAILABLE
+static func serialize(game: Journey) -> String:
 	var locations := []
 	for p in game.camps:
 		locations.append([p.x, p.y])
@@ -25,17 +23,24 @@ func write(game: Journey) -> Error:
 		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals,
 		"skills": game.skills.encode(), "uses": game.uses
 	}
+	return JSON.stringify(record, "", true, true)
+
+func write(game: Journey) -> Error:
+	if unsupported:
+		return ERR_UNAVAILABLE
+	var data := serialize(game)
+	if data.to_utf8_buffer().size() > 1048576:
+		return ERR_OUT_OF_MEMORY
+	if not recovered and FileAccess.file_exists(path + ".bak") and read_text(path) == data:
+		return OK
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if not file:
 		return FileAccess.get_open_error()
-	var data := JSON.stringify(record, "", true, true)
 	file.store_string(data)
 	file.flush()
 	var error := file.get_error()
 	file.close()
-	if data.to_utf8_buffer().size() > 1048576:
-		return ERR_OUT_OF_MEMORY
 	if error != OK or FileAccess.get_file_as_string(tmp) != data:
 		return ERR_FILE_CANT_WRITE
 	if FileAccess.file_exists(path) and not recovered:
@@ -63,12 +68,24 @@ func coords(v: Variant) -> bool:
 	return v is Array and v.size() == 2 and number(v[0]) and number(v[1]) \
 		and absf(v[0]) <= 48 and absf(v[1]) <= 48
 
-func decode(source: String) -> Journey:
+static func read_text(source: String, limit: int = 1048576) -> String:
 	var file := FileAccess.open(source, FileAccess.READ)
-	if not file or file.get_length() > 1048576:
+	if not file or file.get_length() <= 0 or file.get_length() > limit:
+		return ""
+	var bytes := file.get_buffer(file.get_length())
+	if bytes.size() != file.get_length() or bytes.size() > limit or bytes.has(0):
+		return ""
+	var result := bytes.get_string_from_utf8()
+	return result if result.to_utf8_buffer() == bytes else ""
+
+func decode(source: String) -> Journey:
+	return decode_text(read_text(source))
+
+func decode_text(data: String) -> Journey:
+	if data.is_empty() or data.to_utf8_buffer().size() > 1048576:
 		return null
 	var json := JSON.new()
-	if json.parse(file.get_as_text()) != OK or not json.data is Dictionary:
+	if json.parse(data) != OK or not json.data is Dictionary:
 		return null
 	var d: Dictionary = json.data
 	if not d.has_all(["version", "generator"]):
@@ -85,6 +102,10 @@ func decode(source: String) -> Journey:
 	if not number(d.time) or d.time < 0 or d.time >= 1 or not d.items is Dictionary:
 		return null
 	if not d.removed is Array or not d.camps is Array or d.camps.size() > 576:
+		return null
+	if d.removed.size() > 4096 or d.seed.contains("\n") or d.seed.contains("\r"):
+		return null
+	if d.version == 2 and not d.has_all(["parts","tools","garden","casts","meals","skills","uses"]):
 		return null
 	var game := Journey.new(d.seed,int(d.generator))
 	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {})):
