@@ -29,6 +29,6 @@ func _process(_delta: float) -> void:
 		average += ms / samples.size()
 	var ram := OS.get_static_memory_usage()
 	var memory := "%.1f МиБ" % (ram / 1048576.0) if ram > 0 else "н/д"
-	text = "%d FPS   ·   %.1f мс   ·   p95 %.1f мс\nRAM Godot %s   ·   Объекты %d\nЧанки %d" % [
-		Engine.get_frames_per_second(), average, samples[28], memory, active, chunks]
+	text = "%d FPS   ·   %.1f мс   ·   p95 %.1f мс\nRAM Godot %s   ·   Объекты %d\nЧанки %d   ·   Draw calls %d" % [
+		Engine.get_frames_per_second(), average, samples[28], memory, active, chunks, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
 	samples.clear()

@@ -10,6 +10,7 @@ const CAMERA := Vector3(12, 14, 12)
 var preset := 1
 var terrain: Landscape
 var chunks: Dictionary[Vector2i, Node3D] = {}
+var moving_anchor := Vector2.INF
 var anchor := Vector2.INF
 var coverage := Vector2.ZERO
 var pending: Array[Vector2i] = []
@@ -57,10 +58,16 @@ func setup(state: Journey, quality: int) -> void:
 	ocean.size = Vector2(150, 150)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color("0a618a")
-	ocean.material = mat
+	if terrain.detailed:
+		ocean.material = VLMaterials.get_material(&"water")
+		ocean.subdivide_width = 96
+		ocean.subdivide_depth = 96
+	else:
+		ocean.material = mat
 	var backdrop := MeshInstance3D.new()
 	backdrop.mesh = ocean
-	backdrop.position.y = -3.5 if terrain.detailed else -0.06
+	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	backdrop.position.y = 0.0 if terrain.detailed else -0.06
 	add_child(backdrop)
 	hero = visual("traveler", 0)
 	add_child(hero)
@@ -154,6 +161,8 @@ func lighting() -> void:
 
 func update_view(delta: float, moving: bool) -> void:
 	stream()
+	if climate and (seen_revision != game.site.revision or seen_garden != game.garden.revision):
+		clear_plants()
 	sync_site()
 	sync_garden()
 	next_light -= delta
@@ -172,11 +181,12 @@ func update_view(delta: float, moving: bool) -> void:
 		return
 	last_cell = game.position
 	for node: Node3D in structures.get_children():
+		var offset := (Vector2(node.position.x,node.position.z) - game.position).rotated(PI/4)
+		var depth := offset.y - (node.position.y - pos.y) * 1.21
 		if node.has_meta("roof"):
-			node.visible = game.position.distance_to(Vector2(node.position.x, node.position.z)) > 1.65
+			node.visible = not (absf(offset.x) < 1.6 and depth > -1.5 and depth < 5.1)
 		elif node.has_meta("wall"):
-			var relative := (Vector2(node.position.x,node.position.z) - game.position).rotated(PI/4)
-			node.scale.y = 0.28 if absf(relative.x) < 0.97 and relative.y > 0.2 and relative.y < 2.0 else 1.0
+			node.scale.y = 0.24 if absf(offset.x) < 1.18 and offset.y > 0 and depth < 3.1 else 1.0
 	if climate:
 		VLMaterials.set_grass_interactor(pos,0.65)
 		var limit := float(VLQuality.get_setting("grass_distance"))
@@ -185,19 +195,22 @@ func update_view(delta: float, moving: bool) -> void:
 	target.visible = models.has(id)
 	if target.visible:
 		target.position = models[id].position + Vector3.UP * 0.17
-	# Suppress only foliage directly between camera and traveler.
+	# Camera looks down the XZ diagonal. Project height into horizontal depth.
 	var next := {}
-	for key: String in game.island.nearby(game.position, 4.3):
+	for key: String in game.island.nearby(game.position, 7.5):
+		if not models.has(key):
+			continue
 		var obj := game.island.objects[key]
-		if obj.kind == "tree" and models.has(key):
-			var offset: Vector2 = (obj.at - game.position).rotated(PI / 4)
-			if absf(offset.x) < 1.04 and offset.y > 0.4 and offset.y < 4.0:
-				next[key] = true
-				if not shrunk.has(key):
-					models[key].scale = Vector3.ONE * 0.26
+		var offset: Vector2 = (obj.at - game.position).rotated(PI / 4)
+		var depth := offset.y - (models[key].position.y - pos.y) * 1.21
+		var width := 1.65 if obj.kind == "tree" else (1.2 if obj.kind == "camp" else 0.75)
+		var reach := 5.35 if obj.kind == "tree" else (2.8 if obj.kind == "camp" else 1.25)
+		if absf(offset.x) < width and offset.y > 0.05 and depth < reach and depth > -1.0:
+			next[key] = shrunk.get(key,models[key].scale)
+			models[key].scale = Vector3.ONE * 0.25
 	for key: String in shrunk:
 		if models.has(key) and not next.has(key):
-			models[key].scale = Vector3.ONE * (0.85 + 0.3 * game.island.objects[key].style)
+			models[key].scale = shrunk[key]
 	shrunk = next
 
 func stream() -> void:
@@ -244,6 +257,34 @@ func stream() -> void:
 		last_cell = Vector2.INF
 		if not jump:
 			break
+	if climate and (jump or last_cell == Vector2.INF or moving_anchor != anchor):
+		# Skip shadow submissions from off-screen trees. Leave a canopy and shadow margin.
+		moving_anchor = anchor
+		for model in models.values():
+			var xy := (Vector2(model.position.x,model.position.z) - anchor).rotated(PI/4)
+			model.visible = absf(xy.x) < view.x * 0.5 + 4 and absf(xy.y) < view.y * 0.8 + 7
+
+func clear_plants() -> void:
+	# Regenerate only the batches whose footprints actually changed.
+	var footprints: Array[Rect2] = []
+	for part in game.site.parts:
+		if part.kind == "roof":
+			continue
+		var half := Journey.Settlement.half(part.kind,part.turn) + Vector2.ONE * 0.18
+		footprints.append(Rect2(part.at - half,half * 2))
+	for plot in game.garden.plots:
+		footprints.append(Rect2(plot.at - Vector2.ONE * 0.65,Vector2.ONE * 1.3))
+	for chunk in chunks.values():
+		var batch := chunk.get_child(1) as VLScatter
+		var region := Rect2(Vector2(batch.position.x,batch.position.z),batch.size)
+		var nearby: Array[Rect2] = []
+		for rect in footprints:
+			if rect.intersects(region):
+				nearby.append(rect)
+		var old: Array[Rect2] = batch.get_meta("clearings")
+		if old != nearby:
+			old.assign(nearby)
+			batch.build()
 
 func sync_site() -> void:
 	if seen_revision == game.site.revision:
@@ -262,7 +303,7 @@ func sync_site() -> void:
 		model.rotation.y = part.turn * PI/2
 		if part.kind == "roof":
 			model.set_meta("roof", true)
-		if part.kind in ["wall","window","door"]:
+		if part.kind in ["wall","window","door","fence","bench","chest"]:
 			model.set_meta("wall",true)
 		structures.add_child(model)
 	last_cell = Vector2.INF
@@ -278,6 +319,16 @@ func aim(pixel: Vector2) -> Vector2:
 		height = clampf(game.island.ground(p), 0, 8)
 	return p
 
+func tint_preview(node: Node) -> void:
+	if node is MeshInstance3D:
+		node.material_override = preview_mat
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in node.get_children():
+		if child is VLFireFX or child is Light3D or child is GPUParticles3D:
+			child.free()
+		else:
+			tint_preview(child)
+
 func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:
 	if ghost_type != kind:
 		if ghost:
@@ -286,11 +337,8 @@ func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:
 		if kind == "":
 			ghost = null
 			return
-		ghost = kit.create_visual(kind, 0)
-		ghost.material_override = preview_mat
-		ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		for child in ghost.get_children():
-			child.queue_free()
+		ghost = visual(kind, 0)
+		tint_preview(ghost)
 		add_child(ghost)
 	if ghost:
 		ghost.position = game.island.point(p) + Vector3.UP * 0.06

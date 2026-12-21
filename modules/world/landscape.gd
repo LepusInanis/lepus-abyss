@@ -30,6 +30,13 @@ func tint(p: Vector3) -> Color:
 
 func tile(land: Facets, water: Facets, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	land.face(a, b, c, color)
+	if detailed:
+		# Blend by vertex height so adjacent chunks share identical weights.
+		for i in range(land.colors.size() - 3, land.colors.size()):
+			var h := land.vertices[i].y
+			var snow := smoothstep(4.4,5.8,h)
+			land.colors[i] = Color(0,1.0 - smoothstep(0.16,0.55,h),smoothstep(1.85,2.8,h) - snow,snow)
+		return
 	if minf(a.y, minf(b.y, c.y)) < 0:
 		for p: Vector3 in [a, b, c]:
 			water.vertices.append(Vector3(p.x, 0, p.z))
@@ -64,14 +71,46 @@ func chunk(at: Vector2i) -> Node3D:
 			var b := island.point(Vector2(x + 1, z))
 			var c := island.point(Vector2(x + 1, z + 1))
 			var d := island.point(Vector2(x, z + 1))
-			var color := tint((a + c) / 2.0)
+			var color := Color.WHITE if detailed else tint((a + c) / 2.0)
 			tile(land, water, a, b, c, color)
 			tile(land, water, a, c, d, color.darkened(0.018))
-			scatter(land, x, z)
-	node.add_child(kit.instance(land.mesh()))
+			if not detailed:
+				scatter(land, x, z)
+	var ground := kit.instance(land.mesh())
+	node.add_child(ground)
+	if detailed:
+		ground.material_override = VLMaterials.get_material(&"terrain")
+		vegetation(node,at,Vector2(start))
 	if not water.vertices.is_empty():
 		var surface := kit.instance(water.mesh())
 		surface.material_override = sea
 		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(surface)
 	return node
+
+func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
+	var batch := VLScatter.new()
+	batch.chunk = cell
+	batch.world_seed = island.salt
+	batch.size = Vector2.ONE * Island.SIDE
+	batch.position = Vector3(origin.x,0,origin.y)
+	var source := island
+	var clearings: Array[Rect2] = []
+	batch.set_meta("clearings",clearings)
+	batch.height_fn = func(x: float, z: float) -> float:
+		return source.ground(origin + Vector2(x,z))
+	batch.mask_fn = func(x: float, z: float, species: StringName) -> float:
+		var p := origin + Vector2(x,z)
+		for rect in clearings:
+			if rect.has_point(p):
+				return 0.0
+		var h := source.ground(p)
+		if h < 0.25 or h > 2.5 or p.length_squared() < (9 if species == &"bush_round" else 1):
+			return 0.0
+		return 1.0
+	batch.add_rule(&"grass_tuft",76,{"max_variants":1,"y_offset":-0.025})
+	batch.add_rule(&"bush_round",4,{"max_variants":1,"scale_max":0.8,"scale_min":0.55})
+	if VLQuality.level > VLQuality.Level.LOW:
+		batch.add_rule(&"flower_daisy",9,{"max_variants":1})
+	node.add_child(batch)
+	batch.build()
