@@ -60,7 +60,7 @@ static func build(app: CLAppearance, lod: int) -> CLMeshBuilder:
 	var tunic_pts := PackedVector3Array([Vector3(0, 0.40, 0), Vector3(0, 0.47, 0), Vector3(0, 0.58, 0), Vector3(0, 0.74, 0), Vector3(0, 0.86, 0), Vector3(0, 0.94, 0)])
 	var tunic_r := [Vector2(0.19, 0.165) * g, Vector2(0.185, 0.16) * g, Vector2(0.165, 0.14) * g, Vector2(0.175, 0.145) * g, Vector2(0.15, 0.125) * g, Vector2(0.075, 0.07)]
 	var tunic_c := [main.darkened(0.12), main.darkened(0.05), main, main.lightened(0.04), main.lightened(0.06), main]
-	var tunic_b := [[&"hips", &"hips", 0.0], [&"hips", &"spine", 0.3], [&"spine", &"chest", 0.2], [&"spine", &"chest", 0.7], [&"chest", &"chest", 0.0]]
+	var tunic_b := [[&"hips", &"hips", 0.0], [&"hips", &"hips", 0.0], [&"hips", &"spine", 0.6], [&"spine", &"chest", 0.75], [&"chest", &"chest", 0.0], [&"chest", &"chest", 0.0]]  # per ring
 	if app.overalls:
 		tunic_c = [second, second, second.lightened(0.03), main, main, main]
 	b.tube(tunic_pts, tunic_r, tunic_c, ts + 1, true, false, tunic_b)

@@ -77,8 +77,10 @@ func _apply_lod_ranges() -> void:
 		if i < _lod_ranges.size() and lod_meshes.size() > 1:
 			mi.visibility_range_begin = begin
 			mi.visibility_range_end = float(_lod_ranges[i]) + lod_camera_offset if i < lod_meshes.size() - 1 else 0.0
-			mi.visibility_range_begin_margin = 1.0
-			mi.visibility_range_end_margin = 1.0
+			# No margins: with fade disabled a margin is hysteresis, and an instance that spawns
+			# inside [range - margin, range + margin] would show no LOD at all.
+			mi.visibility_range_begin_margin = 0.0
+			mi.visibility_range_end_margin = 0.0
 			begin = float(_lod_ranges[i]) + lod_camera_offset
 		else:
 			mi.visibility_range_begin = begin

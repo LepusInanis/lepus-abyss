@@ -17,6 +17,7 @@ var _wts := PackedFloat32Array()
 var _cur_b := PackedInt32Array([0, 0, 0, 0])
 var _cur_w := PackedFloat32Array([1.0, 0.0, 0.0, 0.0])
 var glow := 0.0  ## 0..1 emission for following geometry
+var _vbind: Array = []  # optional per-vertex [bones, weights] x3 for the next tri (tube rings)
 var rng: RandomNumberGenerator
 var shade := 0.06  ## per-face brightness jitter (needs rng)
 
@@ -37,6 +38,10 @@ func _bi(b: Variant) -> int:
 func bone(b: Variant) -> void:
 	_cur_b = PackedInt32Array([_bi(b), 0, 0, 0])
 	_cur_w = PackedFloat32Array([1.0, 0.0, 0.0, 0.0])
+
+
+func _binding() -> Array:
+	return [_cur_b, _cur_w]
 
 
 ## Smooth binding between two bones (w = weight of b).
@@ -68,6 +73,11 @@ func tri(a: Vector3, b: Vector3, c: Vector3, col: Color, cb: Variant = null, cc:
 	c2 = Color(c2.r * k, c2.g * k, c2.b * k)
 	c3 = Color(c3.r * k, c3.g * k, c3.b * k)
 	# Godot front faces are clockwise: emit a, c, b
+	if _vbind.size() == 3:
+		_push(a, n, c1, _vbind[0][0], _vbind[0][1])
+		_push(c, n, c3, _vbind[2][0], _vbind[2][1])
+		_push(b, n, c2, _vbind[1][0], _vbind[1][1])
+		return
 	_push(a, n, c1, _cur_b, _cur_w)
 	_push(c, n, c3, _cur_b, _cur_w)
 	_push(b, n, c2, _cur_b, _cur_w)
@@ -77,6 +87,8 @@ func tri(a: Vector3, b: Vector3, c: Vector3, col: Color, cb: Variant = null, cc:
 func tri_out(a: Vector3, b: Vector3, c: Vector3, inside: Vector3, col: Color, cb: Variant = null, cc: Variant = null) -> void:
 	var n := (b - a).cross(c - a)
 	if n.dot((a + b + c) / 3.0 - inside) < 0.0:
+		if _vbind.size() == 3:
+			_vbind = [_vbind[0], _vbind[2], _vbind[1]]
 		tri(a, c, b, col, cc, cb)
 	else:
 		tri(a, b, c, col, cb, cc)
@@ -173,10 +185,18 @@ func tube(points: PackedVector3Array, radii: Array, cols: Array, sides: int, cap
 			var a := TAU * float(s) / sides
 			ring.append(points[i] + side * cos(a) * rx + up * sin(a) * rz)
 		rings.append(ring)
-	for i in n - 1:
-		if not ring_bones.is_empty():
+	# ring_bones: one [bone_a, bone_b, weight_b] per RING (point); each ring is skinned on its own
+	# so neighbouring segments stay connected when joints bend.
+	var binds := []
+	var keep := _binding()
+	for i in n:
+		if ring_bones.is_empty():
+			binds.append(keep)
+		else:
 			var rb: Array = ring_bones[mini(i, ring_bones.size() - 1)]
 			blend(rb[0], rb[1], rb[2])
+			binds.append(_binding())
+	for i in n - 1:
 		var axis_mid := (points[i] + points[i + 1]) * 0.5
 		for s in sides:
 			var s1 := (s + 1) % sides
@@ -188,18 +208,21 @@ func tube(points: PackedVector3Array, radii: Array, cols: Array, sides: int, cap
 			var c: Vector3 = rings[i + 1][s1]
 			var d: Vector3 = rings[i + 1][s]
 			var inside := axis_mid
+			_vbind = [binds[i], binds[i], binds[i + 1]]
 			tri_out(a, b, c, inside, ca, ca, cb)
+			_vbind = [binds[i], binds[i + 1], binds[i + 1]]
 			tri_out(a, c, d, inside, ca, cb, cb)
+	_vbind = []
 	if cap_start:
-		if not ring_bones.is_empty():
-			var rb0: Array = ring_bones[0]
-			blend(rb0[0], rb0[1], rb0[2])
+		_cur_b = binds[0][0]
+		_cur_w = binds[0][1]
 		_cap(rings[0], points[0], points[0] + (points[0] - points[1]).normalized(), cols[0])
 	if cap_end:
-		if not ring_bones.is_empty():
-			var rbn: Array = ring_bones[ring_bones.size() - 1]
-			blend(rbn[0], rbn[1], rbn[2])
+		_cur_b = binds[n - 1][0]
+		_cur_w = binds[n - 1][1]
 		_cap(rings[n - 1], points[n - 1], points[n - 1] + (points[n - 1] - points[n - 2]).normalized(), cols[cols.size() - 1])
+	_cur_b = binds[n - 1][0]
+	_cur_w = binds[n - 1][1]
 
 
 func _cap(ring: Array, center: Vector3, outward: Vector3, col: Color) -> void:

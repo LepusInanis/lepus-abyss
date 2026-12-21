@@ -28,14 +28,14 @@ func _env() -> void:
 	env.background_color = Color(0.62, 0.76, 0.86)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.68, 0.78)
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we := WorldEnvironment.new()
 	we.environment = env
 	world.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -35, 0)
-	sun.light_energy = 1.25
+	sun.light_energy = 1.05
 	sun.light_color = Color(1.0, 0.95, 0.86)
 	sun.shadow_enabled = true
 	world.add_child(sun)
@@ -43,7 +43,7 @@ func _env() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(80, 80)
 	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(0.45, 0.62, 0.30)
+	gm.albedo_color = Color(0.34, 0.43, 0.26)
 	gm.roughness = 0.95
 	pm.material = gm
 	ground.mesh = pm
@@ -149,3 +149,51 @@ func _build(shot: String) -> void:
 		_:
 			if has_method("_build_" + shot):
 				await call("_build_" + shot)
+
+
+func _build_animals() -> void:
+	var sp := CharacterLibrary.list_species(&"quadruped")
+	for i in sp.size():
+		for v in 4:
+			var a := CharacterLibrary.create_animal(sp[i], v)
+			a.position = Vector3((v - 1.5) * 1.3, 0, -i * 1.25 + 2.2)
+			a.rotation_degrees.y = 70
+			world.add_child(a)
+			_pose(a, &"idle", 0.3 + v * 0.7)
+		_label(String(sp[i]), Vector3(-3.1, 0.6, -i * 1.25 + 2.2))
+	cam.position = Vector3(0, 4.6, 6.8)
+	cam.look_at(Vector3(0, 0.2, -0.3))
+
+
+func _build_animals_actions() -> void:
+	var sp := CharacterLibrary.list_species(&"quadruped")
+	var states := [[&"walk", 0.3], [&"run", 0.25], [&"eat", 0.4], [&"sleep", 0.3], [&"alert", 0.25]]
+	for i in sp.size():
+		for j in states.size():
+			var a := CharacterLibrary.create_animal(sp[i], i)
+			a.position = Vector3((j - 2) * 1.4, 0, -i * 1.25 + 2.2)
+			a.rotation_degrees.y = 90
+			world.add_child(a)
+			a.play(states[j][0], 0.0)
+			a.player.seek(float(states[j][1]) * a.player.current_animation_length, true)
+			a.set_process(false)
+			if i == 0:
+				_label(String(states[j][0]), Vector3((j - 2) * 1.4, 0.7, 2.9))
+	cam.position = Vector3(0, 4.6, 6.8)
+	cam.look_at(Vector3(0, 0.2, -0.3))
+
+
+func _build_animals_close() -> void:
+	var rows := [[&"fox", 0], [&"deer", 0], [&"wolf", 3], [&"boar", 0], [&"rabbit", 0]]
+	var states := [[&"idle", 0.2], [&"walk", 0.3], [&"run", 0.2], [&"run", 0.6]]
+	for i in rows.size():
+		for j in states.size():
+			var a := CharacterLibrary.create_animal(rows[i][0], rows[i][1])
+			a.position = Vector3((j - 1.5) * 1.3, 0, -i * 1.1 + 1.6)
+			a.rotation_degrees.y = 90
+			world.add_child(a)
+			a.play(states[j][0], 0.0)
+			a.player.seek(float(states[j][1]) * a.player.current_animation_length, true)
+			a.set_process(false)
+	cam.position = Vector3(0, 3.6, 5.4)
+	cam.look_at(Vector3(0, 0.2, -0.6))
