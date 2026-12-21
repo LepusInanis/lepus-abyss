@@ -1,0 +1,2236 @@
+{
+  "axe": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 60236,
+        "triangles": {
+          "axe": 1676
+        }
+      },
+      {
+        "bytes": 38872,
+        "triangles": {
+          "axe": 804
+        }
+      },
+      {
+        "bytes": 19172,
+        "triangles": {
+          "axe": 402
+        }
+      }
+    ]
+  },
+  "battleaxe": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 67320,
+        "triangles": {
+          "battleaxe": 1788
+        }
+      },
+      {
+        "bytes": 43880,
+        "triangles": {
+          "battleaxe": 858
+        }
+      },
+      {
+        "bytes": 22764,
+        "triangles": {
+          "battleaxe": 428
+        }
+      }
+    ]
+  },
+  "boar": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "neck",
+      "head",
+      "ear_r",
+      "ear_l",
+      "front_r",
+      "front_rK",
+      "front_rH",
+      "front_rF",
+      "front_l",
+      "front_lK",
+      "front_lH",
+      "front_lF",
+      "tail",
+      "rear_r",
+      "rear_rK",
+      "rear_rH",
+      "rear_rF",
+      "rear_l",
+      "rear_lK",
+      "rear_lH",
+      "rear_lF"
+    ],
+    "frames_24fps": {
+      "idle": 56,
+      "walk": 32,
+      "run": 22,
+      "eat": 70,
+      "sleep": 80,
+      "alert": 34,
+      "death": 39
+    },
+    "lods": [
+      {
+        "bytes": 369064,
+        "triangles": {
+          "Body": 4892
+        }
+      },
+      {
+        "bytes": 257928,
+        "triangles": {
+          "Body": 2542
+        }
+      },
+      {
+        "bytes": 196248,
+        "triangles": {
+          "Body": 1270
+        }
+      }
+    ]
+  },
+  "borer": {
+    "joints": [
+      "root",
+      "mantle",
+      "head",
+      "jaw_r",
+      "jaw_l",
+      "leg0_r",
+      "leg1_r",
+      "leg2_r",
+      "leg0_l",
+      "leg1_l",
+      "leg2_l"
+    ],
+    "frames_24fps": {
+      "idle": 54,
+      "walk": 27,
+      "attack": 24,
+      "hit": 18,
+      "death": 54
+    },
+    "lods": [
+      {
+        "bytes": 360776,
+        "triangles": {
+          "Body": 3988
+        }
+      },
+      {
+        "bytes": 259580,
+        "triangles": {
+          "Body": 2072
+        }
+      },
+      {
+        "bytes": 175672,
+        "triangles": {
+          "Body": 1036
+        }
+      }
+    ]
+  },
+  "bow": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 38120,
+        "triangles": {
+          "bow": 1116
+        }
+      },
+      {
+        "bytes": 22688,
+        "triangles": {
+          "bow": 534
+        }
+      },
+      {
+        "bytes": 11572,
+        "triangles": {
+          "bow": 266
+        }
+      }
+    ]
+  },
+  "club": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 44432,
+        "triangles": {
+          "club": 1154
+        }
+      },
+      {
+        "bytes": 28172,
+        "triangles": {
+          "club": 552
+        }
+      },
+      {
+        "bytes": 14996,
+        "triangles": {
+          "club": 276
+        }
+      }
+    ]
+  },
+  "dagger": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 46668,
+        "triangles": {
+          "dagger": 1270
+        }
+      },
+      {
+        "bytes": 28480,
+        "triangles": {
+          "dagger": 608
+        }
+      },
+      {
+        "bytes": 15328,
+        "triangles": {
+          "dagger": 304
+        }
+      }
+    ]
+  },
+  "deer": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "neck",
+      "head",
+      "front_r",
+      "front_rK",
+      "front_rH",
+      "front_rF",
+      "front_l",
+      "front_lK",
+      "front_lH",
+      "front_lF",
+      "tail",
+      "rear_r",
+      "rear_rK",
+      "rear_rH",
+      "rear_rF",
+      "rear_l",
+      "rear_lK",
+      "rear_lH",
+      "rear_lF"
+    ],
+    "frames_24fps": {
+      "idle": 56,
+      "walk": 32,
+      "run": 18,
+      "eat": 70,
+      "sleep": 80,
+      "alert": 34,
+      "death": 39
+    },
+    "lods": [
+      {
+        "bytes": 322732,
+        "triangles": {
+          "Body": 4972
+        }
+      },
+      {
+        "bytes": 204768,
+        "triangles": {
+          "Body": 2584
+        }
+      },
+      {
+        "bytes": 147924,
+        "triangles": {
+          "Body": 1292
+        }
+      }
+    ]
+  },
+  "deer_albino": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "neck",
+      "head",
+      "front_r",
+      "front_rK",
+      "front_rH",
+      "front_rF",
+      "front_l",
+      "front_lK",
+      "front_lH",
+      "front_lF",
+      "tail",
+      "rear_r",
+      "rear_rK",
+      "rear_rH",
+      "rear_rF",
+      "rear_l",
+      "rear_lK",
+      "rear_lH",
+      "rear_lF"
+    ],
+    "frames_24fps": {
+      "idle": 56,
+      "walk": 32,
+      "run": 18,
+      "eat": 70,
+      "sleep": 80,
+      "alert": 34,
+      "death": 39
+    },
+    "lods": [
+      {
+        "bytes": 322732,
+        "triangles": {
+          "Body": 4972
+        }
+      },
+      {
+        "bytes": 204712,
+        "triangles": {
+          "Body": 2584
+        }
+      },
+      {
+        "bytes": 148180,
+        "triangles": {
+          "Body": 1292
+        }
+      }
+    ]
+  },
+  "deer_elite": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "neck",
+      "head",
+      "front_r",
+      "front_rK",
+      "front_rH",
+      "front_rF",
+      "front_l",
+      "front_lK",
+      "front_lH",
+      "front_lF",
+      "tail",
+      "rear_r",
+      "rear_rK",
+      "rear_rH",
+      "rear_rF",
+      "rear_l",
+      "rear_lK",
+      "rear_lH",
+      "rear_lF"
+    ],
+    "frames_24fps": {
+      "idle": 56,
+      "walk": 32,
+      "run": 18,
+      "eat": 70,
+      "sleep": 80,
+      "alert": 34,
+      "death": 39
+    },
+    "lods": [
+      {
+        "bytes": 382416,
+        "triangles": {
+          "Body": 5548
+        }
+      },
+      {
+        "bytes": 248440,
+        "triangles": {
+          "Body": 2884
+        }
+      },
+      {
+        "bytes": 175772,
+        "triangles": {
+          "Body": 1442
+        }
+      }
+    ]
+  },
+  "deer_magic": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "neck",
+      "head",
+      "front_r",
+      "front_rK",
+      "front_rH",
+      "front_rF",
+      "front_l",
+      "front_lK",
+      "front_lH",
+      "front_lF",
+      "tail",
+      "rear_r",
+      "rear_rK",
+      "rear_rH",
+      "rear_rF",
+      "rear_l",
+      "rear_lK",
+      "rear_lH",
+      "rear_lF"
+    ],
+    "frames_24fps": {
+      "idle": 56,
+      "walk": 32,
+      "run": 18,
+      "eat": 70,
+      "sleep": 80,
+      "alert": 34,
+      "death": 39
+    },
+    "lods": [
+      {
+        "bytes": 349232,
+        "triangles": {
+          "Body": 5228
+        }
+      },
+      {
+        "bytes": 223824,
+        "triangles": {
+          "Body": 2718
+        }
+      },
+      {
+        "bytes": 156976,
+        "triangles": {
+          "Body": 1358
+        }
+      }
+    ]
+  },
+  "deer_old": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "neck",
+      "head",
+      "front_r",
+      "front_rK",
+      "front_rH",
+      "front_rF",
+      "front_l",
+      "front_lK",
+      "front_lH",
+      "front_lF",
+      "tail",
+      "rear_r",
+      "rear_rK",
+      "rear_rH",
+      "rear_rF",
+      "rear_l",
+      "rear_lK",
+      "rear_lH",
+      "rear_lF"
+    ],
+    "frames_24fps": {
+      "idle": 56,
+      "walk": 32,
+      "run": 18,
+      "eat": 70,
+      "sleep": 80,
+      "alert": 34,
+      "death": 39
+    },
+    "lods": [
+      {
+        "bytes": 341460,
+        "triangles": {
+          "Body": 5280
+        }
+      },
+      {
+        "bytes": 215428,
+        "triangles": {
+          "Body": 2744
+        }
+      },
+      {
+        "bytes": 155468,
+        "triangles": {
+          "Body": 1372
+        }
+      }
+    ]
+  },
+  "draconid_f": {
+    "joints": [
+      "root",
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "back",
+      "backpack",
+      "upper_arm_r",
+      "lower_arm_r",
+      "hand_r",
+      "grip_r",
+      "upper_arm_l",
+      "lower_arm_l",
+      "hand_l",
+      "grip_l",
+      "belt",
+      "sheath",
+      "upper_leg_r",
+      "lower_leg_r",
+      "foot_r",
+      "upper_leg_l",
+      "lower_leg_l",
+      "foot_l",
+      "tail",
+      "tail_mid",
+      "tail_end",
+      "belt_l",
+      "belt_r",
+      "belt_back"
+    ],
+    "frames_24fps": {
+      "idle": 64,
+      "walk": 32,
+      "run": 20,
+      "turn_left": 24,
+      "turn_right": 24,
+      "crouch": 32,
+      "pickup": 36,
+      "carry": 36,
+      "mine": 32,
+      "fish": 64,
+      "chop": 34,
+      "hoe": 38,
+      "dig": 42,
+      "build": 24,
+      "skin": 38,
+      "hit_light": 14,
+      "hit_heavy": 26,
+      "death": 46,
+      "rest": 72,
+      "interact": 36,
+      "stance_unarmed": 48,
+      "stance_1h": 46,
+      "stance_2h": 52,
+      "stance_spear": 48,
+      "stance_bow": 44,
+      "punch_1": 16,
+      "punch_2": 22,
+      "slash_1h": 22,
+      "chop_1h": 26,
+      "stab": 18,
+      "swing_2h": 32,
+      "smash_2h": 38,
+      "thrust_spear": 24,
+      "bow_draw": 28,
+      "bow_hold": 46,
+      "bow_release": 14,
+      "block": 14,
+      "block_hold": 38,
+      "block_hit": 16,
+      "parry": 20,
+      "dodge_left": 24,
+      "dodge_right": 24,
+      "dodge_back": 24,
+      "draw_belt": 20,
+      "sheathe_belt": 20,
+      "draw_back": 24,
+      "sheathe_back": 24,
+      "walk_free": 32,
+      "run_free": 20,
+      "fish_cast": 38,
+      "fish_wait": 72,
+      "fish_reel": 32,
+      "plant": 40,
+      "water": 38,
+      "sit": 68,
+      "sleep": 86,
+      "wave": 44
+    },
+    "lods": [
+      {
+        "bytes": 2264216,
+        "triangles": {
+          "Apron": 864,
+          "Body": 12462,
+          "Boots": 112,
+          "Bracers": 296,
+          "Cloak": 384,
+          "Creel": 936,
+          "Cuirass": 1880,
+          "Daypack": 708,
+          "Field": 872,
+          "Frame": 928,
+          "Greaves": 224,
+          "Hood": 436,
+          "Mail": 2738,
+          "Pauldrons": 1736,
+          "Plate": 2020,
+          "Pouch": 440,
+          "Satchel": 440,
+          "Waders": 780
+        }
+      },
+      {
+        "bytes": 1576572,
+        "triangles": {
+          "Apron": 414,
+          "Body": 5980,
+          "Boots": 92,
+          "Bracers": 142,
+          "Cloak": 184,
+          "Creel": 448,
+          "Cuirass": 902,
+          "Daypack": 338,
+          "Field": 418,
+          "Frame": 444,
+          "Greaves": 192,
+          "Hood": 208,
+          "Mail": 1314,
+          "Pauldrons": 832,
+          "Plate": 968,
+          "Pouch": 210,
+          "Satchel": 210,
+          "Waders": 374
+        }
+      },
+      {
+        "bytes": 1226460,
+        "triangles": {
+          "Apron": 202,
+          "Body": 2928,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 218,
+          "Cuirass": 440,
+          "Daypack": 166,
+          "Field": 204,
+          "Frame": 218,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 642,
+          "Pauldrons": 406,
+          "Plate": 474,
+          "Pouch": 102,
+          "Satchel": 102,
+          "Waders": 182
+        }
+      },
+      {
+        "bytes": 1015916,
+        "triangles": {
+          "Apron": 90,
+          "Body": 1308,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 98,
+          "Cuirass": 196,
+          "Daypack": 74,
+          "Field": 90,
+          "Frame": 96,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 286,
+          "Pauldrons": 182,
+          "Plate": 212,
+          "Pouch": 46,
+          "Satchel": 46,
+          "Waders": 80
+        }
+      }
+    ]
+  },
+  "draconid_m": {
+    "joints": [
+      "root",
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "back",
+      "backpack",
+      "upper_arm_r",
+      "lower_arm_r",
+      "hand_r",
+      "grip_r",
+      "upper_arm_l",
+      "lower_arm_l",
+      "hand_l",
+      "grip_l",
+      "belt",
+      "sheath",
+      "upper_leg_r",
+      "lower_leg_r",
+      "foot_r",
+      "upper_leg_l",
+      "lower_leg_l",
+      "foot_l",
+      "tail",
+      "tail_mid",
+      "tail_end",
+      "belt_l",
+      "belt_r",
+      "belt_back"
+    ],
+    "frames_24fps": {
+      "idle": 64,
+      "walk": 32,
+      "run": 20,
+      "turn_left": 24,
+      "turn_right": 24,
+      "crouch": 32,
+      "pickup": 36,
+      "carry": 36,
+      "mine": 32,
+      "fish": 64,
+      "chop": 34,
+      "hoe": 38,
+      "dig": 42,
+      "build": 24,
+      "skin": 38,
+      "hit_light": 14,
+      "hit_heavy": 26,
+      "death": 46,
+      "rest": 72,
+      "interact": 36,
+      "stance_unarmed": 48,
+      "stance_1h": 46,
+      "stance_2h": 52,
+      "stance_spear": 48,
+      "stance_bow": 44,
+      "punch_1": 16,
+      "punch_2": 22,
+      "slash_1h": 22,
+      "chop_1h": 26,
+      "stab": 18,
+      "swing_2h": 32,
+      "smash_2h": 38,
+      "thrust_spear": 24,
+      "bow_draw": 28,
+      "bow_hold": 46,
+      "bow_release": 14,
+      "block": 14,
+      "block_hold": 38,
+      "block_hit": 16,
+      "parry": 20,
+      "dodge_left": 24,
+      "dodge_right": 24,
+      "dodge_back": 24,
+      "draw_belt": 20,
+      "sheathe_belt": 20,
+      "draw_back": 24,
+      "sheathe_back": 24,
+      "walk_free": 32,
+      "run_free": 20,
+      "fish_cast": 38,
+      "fish_wait": 72,
+      "fish_reel": 32,
+      "plant": 40,
+      "water": 38,
+      "sit": 68,
+      "sleep": 86,
+      "wave": 44
+    },
+    "lods": [
+      {
+        "bytes": 2264216,
+        "triangles": {
+          "Apron": 864,
+          "Body": 12462,
+          "Boots": 112,
+          "Bracers": 296,
+          "Cloak": 384,
+          "Creel": 936,
+          "Cuirass": 1880,
+          "Daypack": 708,
+          "Field": 872,
+          "Frame": 928,
+          "Greaves": 224,
+          "Hood": 436,
+          "Mail": 2738,
+          "Pauldrons": 1736,
+          "Plate": 2020,
+          "Pouch": 440,
+          "Satchel": 440,
+          "Waders": 780
+        }
+      },
+      {
+        "bytes": 1576260,
+        "triangles": {
+          "Apron": 414,
+          "Body": 5980,
+          "Boots": 92,
+          "Bracers": 142,
+          "Cloak": 184,
+          "Creel": 448,
+          "Cuirass": 902,
+          "Daypack": 338,
+          "Field": 418,
+          "Frame": 444,
+          "Greaves": 192,
+          "Hood": 208,
+          "Mail": 1314,
+          "Pauldrons": 832,
+          "Plate": 968,
+          "Pouch": 210,
+          "Satchel": 210,
+          "Waders": 374
+        }
+      },
+      {
+        "bytes": 1229796,
+        "triangles": {
+          "Apron": 202,
+          "Body": 2928,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 218,
+          "Cuirass": 440,
+          "Daypack": 166,
+          "Field": 204,
+          "Frame": 218,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 642,
+          "Pauldrons": 406,
+          "Plate": 474,
+          "Pouch": 102,
+          "Satchel": 102,
+          "Waders": 182
+        }
+      },
+      {
+        "bytes": 1015788,
+        "triangles": {
+          "Apron": 90,
+          "Body": 1308,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 98,
+          "Cuirass": 196,
+          "Daypack": 74,
+          "Field": 90,
+          "Frame": 96,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 286,
+          "Pauldrons": 182,
+          "Plate": 212,
+          "Pouch": 46,
+          "Satchel": 46,
+          "Waders": 80
+        }
+      }
+    ]
+  },
+  "elder": {
+    "joints": [
+      "root",
+      "chest",
+      "head",
+      "arm_r",
+      "talon_r",
+      "arm_l",
+      "talon_l",
+      "leg_r",
+      "leg_l"
+    ],
+    "frames_24fps": {
+      "idle": 86,
+      "walk": 43,
+      "attack": 42,
+      "hit": 18,
+      "death": 54
+    },
+    "lods": [
+      {
+        "bytes": 518916,
+        "triangles": {
+          "Body": 5914
+        }
+      },
+      {
+        "bytes": 371040,
+        "triangles": {
+          "Body": 3074
+        }
+      },
+      {
+        "bytes": 246524,
+        "triangles": {
+          "Body": 1536
+        }
+      }
+    ]
+  },
+  "fox": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "neck",
+      "head",
+      "ear_r",
+      "ear_l",
+      "front_r",
+      "front_rK",
+      "front_rH",
+      "front_rF",
+      "front_l",
+      "front_lK",
+      "front_lH",
+      "front_lF",
+      "tail",
+      "tail_tip",
+      "rear_r",
+      "rear_rK",
+      "rear_rH",
+      "rear_rF",
+      "rear_l",
+      "rear_lK",
+      "rear_lH",
+      "rear_lF"
+    ],
+    "frames_24fps": {
+      "idle": 56,
+      "walk": 32,
+      "run": 18,
+      "eat": 70,
+      "sleep": 80,
+      "alert": 34,
+      "death": 39
+    },
+    "lods": [
+      {
+        "bytes": 340968,
+        "triangles": {
+          "Body": 4808
+        }
+      },
+      {
+        "bytes": 231540,
+        "triangles": {
+          "Body": 2500
+        }
+      },
+      {
+        "bytes": 180296,
+        "triangles": {
+          "Body": 1250
+        }
+      }
+    ]
+  },
+  "hammer": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 33456,
+        "triangles": {
+          "hammer": 924
+        }
+      },
+      {
+        "bytes": 20956,
+        "triangles": {
+          "hammer": 442
+        }
+      },
+      {
+        "bytes": 10792,
+        "triangles": {
+          "hammer": 220
+        }
+      }
+    ]
+  },
+  "hoe": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 53128,
+        "triangles": {
+          "hoe": 1526
+        }
+      },
+      {
+        "bytes": 33892,
+        "triangles": {
+          "hoe": 732
+        }
+      },
+      {
+        "bytes": 16396,
+        "triangles": {
+          "hoe": 366
+        }
+      }
+    ]
+  },
+  "human_f": {
+    "joints": [
+      "root",
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "back",
+      "backpack",
+      "upper_arm_r",
+      "lower_arm_r",
+      "hand_r",
+      "grip_r",
+      "upper_arm_l",
+      "lower_arm_l",
+      "hand_l",
+      "grip_l",
+      "belt",
+      "sheath",
+      "upper_leg_r",
+      "lower_leg_r",
+      "foot_r",
+      "upper_leg_l",
+      "lower_leg_l",
+      "foot_l",
+      "belt_l",
+      "belt_r",
+      "belt_back"
+    ],
+    "frames_24fps": {
+      "idle": 64,
+      "walk": 32,
+      "run": 20,
+      "turn_left": 24,
+      "turn_right": 24,
+      "crouch": 32,
+      "pickup": 36,
+      "carry": 36,
+      "mine": 32,
+      "fish": 64,
+      "chop": 34,
+      "hoe": 38,
+      "dig": 42,
+      "build": 24,
+      "skin": 38,
+      "hit_light": 14,
+      "hit_heavy": 26,
+      "death": 46,
+      "rest": 72,
+      "interact": 36,
+      "stance_unarmed": 48,
+      "stance_1h": 46,
+      "stance_2h": 52,
+      "stance_spear": 48,
+      "stance_bow": 44,
+      "punch_1": 16,
+      "punch_2": 22,
+      "slash_1h": 22,
+      "chop_1h": 26,
+      "stab": 18,
+      "swing_2h": 32,
+      "smash_2h": 38,
+      "thrust_spear": 24,
+      "bow_draw": 28,
+      "bow_hold": 46,
+      "bow_release": 14,
+      "block": 14,
+      "block_hold": 38,
+      "block_hit": 16,
+      "parry": 20,
+      "dodge_left": 24,
+      "dodge_right": 24,
+      "dodge_back": 24,
+      "draw_belt": 20,
+      "sheathe_belt": 20,
+      "draw_back": 24,
+      "sheathe_back": 24,
+      "walk_free": 32,
+      "run_free": 20,
+      "fish_cast": 38,
+      "fish_wait": 72,
+      "fish_reel": 32,
+      "plant": 40,
+      "water": 38,
+      "sit": 68,
+      "sleep": 86,
+      "wave": 44
+    },
+    "lods": [
+      {
+        "bytes": 2208720,
+        "triangles": {
+          "Apron": 864,
+          "Body": 15422,
+          "Boots": 112,
+          "Bracers": 296,
+          "Cloak": 384,
+          "Creel": 936,
+          "Cuirass": 1880,
+          "Daypack": 708,
+          "Field": 872,
+          "Frame": 928,
+          "Greaves": 224,
+          "Hood": 436,
+          "Mail": 2738,
+          "Pauldrons": 1736,
+          "Plate": 2020,
+          "Pouch": 440,
+          "Satchel": 440,
+          "Waders": 780
+        }
+      },
+      {
+        "bytes": 1456528,
+        "triangles": {
+          "Apron": 414,
+          "Body": 7402,
+          "Boots": 92,
+          "Bracers": 142,
+          "Cloak": 184,
+          "Creel": 448,
+          "Cuirass": 902,
+          "Daypack": 338,
+          "Field": 418,
+          "Frame": 444,
+          "Greaves": 192,
+          "Hood": 208,
+          "Mail": 1314,
+          "Pauldrons": 832,
+          "Plate": 968,
+          "Pouch": 210,
+          "Satchel": 210,
+          "Waders": 374
+        }
+      },
+      {
+        "bytes": 1098160,
+        "triangles": {
+          "Apron": 202,
+          "Body": 3624,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 218,
+          "Cuirass": 440,
+          "Daypack": 166,
+          "Field": 204,
+          "Frame": 218,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 642,
+          "Pauldrons": 406,
+          "Plate": 474,
+          "Pouch": 102,
+          "Satchel": 102,
+          "Waders": 182
+        }
+      },
+      {
+        "bytes": 882472,
+        "triangles": {
+          "Apron": 90,
+          "Body": 1618,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 98,
+          "Cuirass": 196,
+          "Daypack": 74,
+          "Field": 90,
+          "Frame": 96,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 286,
+          "Pauldrons": 182,
+          "Plate": 212,
+          "Pouch": 46,
+          "Satchel": 46,
+          "Waders": 80
+        }
+      }
+    ]
+  },
+  "human_m": {
+    "joints": [
+      "root",
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "back",
+      "backpack",
+      "upper_arm_r",
+      "lower_arm_r",
+      "hand_r",
+      "grip_r",
+      "upper_arm_l",
+      "lower_arm_l",
+      "hand_l",
+      "grip_l",
+      "belt",
+      "sheath",
+      "upper_leg_r",
+      "lower_leg_r",
+      "foot_r",
+      "upper_leg_l",
+      "lower_leg_l",
+      "foot_l",
+      "belt_l",
+      "belt_r",
+      "belt_back"
+    ],
+    "frames_24fps": {
+      "idle": 64,
+      "walk": 32,
+      "run": 20,
+      "turn_left": 24,
+      "turn_right": 24,
+      "crouch": 32,
+      "pickup": 36,
+      "carry": 36,
+      "mine": 32,
+      "fish": 64,
+      "chop": 34,
+      "hoe": 38,
+      "dig": 42,
+      "build": 24,
+      "skin": 38,
+      "hit_light": 14,
+      "hit_heavy": 26,
+      "death": 46,
+      "rest": 72,
+      "interact": 36,
+      "stance_unarmed": 48,
+      "stance_1h": 46,
+      "stance_2h": 52,
+      "stance_spear": 48,
+      "stance_bow": 44,
+      "punch_1": 16,
+      "punch_2": 22,
+      "slash_1h": 22,
+      "chop_1h": 26,
+      "stab": 18,
+      "swing_2h": 32,
+      "smash_2h": 38,
+      "thrust_spear": 24,
+      "bow_draw": 28,
+      "bow_hold": 46,
+      "bow_release": 14,
+      "block": 14,
+      "block_hold": 38,
+      "block_hit": 16,
+      "parry": 20,
+      "dodge_left": 24,
+      "dodge_right": 24,
+      "dodge_back": 24,
+      "draw_belt": 20,
+      "sheathe_belt": 20,
+      "draw_back": 24,
+      "sheathe_back": 24,
+      "walk_free": 32,
+      "run_free": 20,
+      "fish_cast": 38,
+      "fish_wait": 72,
+      "fish_reel": 32,
+      "plant": 40,
+      "water": 38,
+      "sit": 68,
+      "sleep": 86,
+      "wave": 44
+    },
+    "lods": [
+      {
+        "bytes": 2121660,
+        "triangles": {
+          "Apron": 864,
+          "Body": 13524,
+          "Boots": 112,
+          "Bracers": 296,
+          "Cloak": 384,
+          "Creel": 936,
+          "Cuirass": 1880,
+          "Daypack": 708,
+          "Field": 872,
+          "Frame": 928,
+          "Greaves": 224,
+          "Hood": 436,
+          "Mail": 2738,
+          "Pauldrons": 1736,
+          "Plate": 2020,
+          "Pouch": 440,
+          "Satchel": 440,
+          "Waders": 780
+        }
+      },
+      {
+        "bytes": 1415192,
+        "triangles": {
+          "Apron": 414,
+          "Body": 6490,
+          "Boots": 92,
+          "Bracers": 142,
+          "Cloak": 184,
+          "Creel": 448,
+          "Cuirass": 902,
+          "Daypack": 338,
+          "Field": 418,
+          "Frame": 444,
+          "Greaves": 192,
+          "Hood": 208,
+          "Mail": 1314,
+          "Pauldrons": 832,
+          "Plate": 968,
+          "Pouch": 210,
+          "Satchel": 210,
+          "Waders": 374
+        }
+      },
+      {
+        "bytes": 1079340,
+        "triangles": {
+          "Apron": 202,
+          "Body": 3178,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 218,
+          "Cuirass": 440,
+          "Daypack": 166,
+          "Field": 204,
+          "Frame": 218,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 642,
+          "Pauldrons": 406,
+          "Plate": 474,
+          "Pouch": 102,
+          "Satchel": 102,
+          "Waders": 182
+        }
+      },
+      {
+        "bytes": 868580,
+        "triangles": {
+          "Apron": 90,
+          "Body": 1420,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 98,
+          "Cuirass": 196,
+          "Daypack": 74,
+          "Field": 90,
+          "Frame": 96,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 286,
+          "Pauldrons": 182,
+          "Plate": 212,
+          "Pouch": 46,
+          "Satchel": 46,
+          "Waders": 80
+        }
+      }
+    ]
+  },
+  "lepus_f": {
+    "joints": [
+      "root",
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "ear_r",
+      "ear_l",
+      "back",
+      "backpack",
+      "upper_arm_r",
+      "lower_arm_r",
+      "hand_r",
+      "grip_r",
+      "upper_arm_l",
+      "lower_arm_l",
+      "hand_l",
+      "grip_l",
+      "belt",
+      "sheath",
+      "upper_leg_r",
+      "lower_leg_r",
+      "foot_r",
+      "upper_leg_l",
+      "lower_leg_l",
+      "foot_l",
+      "tail",
+      "belt_l",
+      "belt_r",
+      "belt_back"
+    ],
+    "frames_24fps": {
+      "idle": 64,
+      "walk": 32,
+      "run": 20,
+      "turn_left": 24,
+      "turn_right": 24,
+      "crouch": 32,
+      "pickup": 36,
+      "carry": 36,
+      "mine": 32,
+      "fish": 64,
+      "chop": 34,
+      "hoe": 38,
+      "dig": 42,
+      "build": 24,
+      "skin": 38,
+      "hit_light": 14,
+      "hit_heavy": 26,
+      "death": 46,
+      "rest": 72,
+      "interact": 36,
+      "stance_unarmed": 48,
+      "stance_1h": 46,
+      "stance_2h": 52,
+      "stance_spear": 48,
+      "stance_bow": 44,
+      "punch_1": 16,
+      "punch_2": 22,
+      "slash_1h": 22,
+      "chop_1h": 26,
+      "stab": 18,
+      "swing_2h": 32,
+      "smash_2h": 38,
+      "thrust_spear": 24,
+      "bow_draw": 28,
+      "bow_hold": 46,
+      "bow_release": 14,
+      "block": 14,
+      "block_hold": 38,
+      "block_hit": 16,
+      "parry": 20,
+      "dodge_left": 24,
+      "dodge_right": 24,
+      "dodge_back": 24,
+      "draw_belt": 20,
+      "sheathe_belt": 20,
+      "draw_back": 24,
+      "sheathe_back": 24,
+      "walk_free": 32,
+      "run_free": 20,
+      "fish_cast": 38,
+      "fish_wait": 72,
+      "fish_reel": 32,
+      "plant": 40,
+      "water": 38,
+      "sit": 68,
+      "sleep": 86,
+      "wave": 44
+    },
+    "lods": [
+      {
+        "bytes": 2172712,
+        "triangles": {
+          "Apron": 864,
+          "Body": 12834,
+          "Boots": 112,
+          "Bracers": 296,
+          "Cloak": 384,
+          "Creel": 936,
+          "Cuirass": 1880,
+          "Daypack": 708,
+          "Field": 872,
+          "Frame": 928,
+          "Greaves": 224,
+          "Hood": 436,
+          "Mail": 2738,
+          "Pauldrons": 1736,
+          "Plate": 2020,
+          "Pouch": 440,
+          "Satchel": 440,
+          "Waders": 780
+        }
+      },
+      {
+        "bytes": 1486996,
+        "triangles": {
+          "Apron": 414,
+          "Body": 6160,
+          "Boots": 92,
+          "Bracers": 142,
+          "Cloak": 184,
+          "Creel": 448,
+          "Cuirass": 902,
+          "Daypack": 338,
+          "Field": 418,
+          "Frame": 444,
+          "Greaves": 192,
+          "Hood": 208,
+          "Mail": 1314,
+          "Pauldrons": 832,
+          "Plate": 968,
+          "Pouch": 210,
+          "Satchel": 210,
+          "Waders": 374
+        }
+      },
+      {
+        "bytes": 1155952,
+        "triangles": {
+          "Apron": 202,
+          "Body": 3014,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 218,
+          "Cuirass": 440,
+          "Daypack": 166,
+          "Field": 204,
+          "Frame": 218,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 642,
+          "Pauldrons": 406,
+          "Plate": 474,
+          "Pouch": 102,
+          "Satchel": 102,
+          "Waders": 182
+        }
+      },
+      {
+        "bytes": 955632,
+        "triangles": {
+          "Apron": 90,
+          "Body": 1346,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 98,
+          "Cuirass": 196,
+          "Daypack": 74,
+          "Field": 90,
+          "Frame": 96,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 286,
+          "Pauldrons": 182,
+          "Plate": 212,
+          "Pouch": 46,
+          "Satchel": 46,
+          "Waders": 80
+        }
+      }
+    ]
+  },
+  "lepus_m": {
+    "joints": [
+      "root",
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "ear_r",
+      "ear_l",
+      "back",
+      "backpack",
+      "upper_arm_r",
+      "lower_arm_r",
+      "hand_r",
+      "grip_r",
+      "upper_arm_l",
+      "lower_arm_l",
+      "hand_l",
+      "grip_l",
+      "belt",
+      "sheath",
+      "upper_leg_r",
+      "lower_leg_r",
+      "foot_r",
+      "upper_leg_l",
+      "lower_leg_l",
+      "foot_l",
+      "tail",
+      "belt_l",
+      "belt_r",
+      "belt_back"
+    ],
+    "frames_24fps": {
+      "idle": 64,
+      "walk": 32,
+      "run": 20,
+      "turn_left": 24,
+      "turn_right": 24,
+      "crouch": 32,
+      "pickup": 36,
+      "carry": 36,
+      "mine": 32,
+      "fish": 64,
+      "chop": 34,
+      "hoe": 38,
+      "dig": 42,
+      "build": 24,
+      "skin": 38,
+      "hit_light": 14,
+      "hit_heavy": 26,
+      "death": 46,
+      "rest": 72,
+      "interact": 36,
+      "stance_unarmed": 48,
+      "stance_1h": 46,
+      "stance_2h": 52,
+      "stance_spear": 48,
+      "stance_bow": 44,
+      "punch_1": 16,
+      "punch_2": 22,
+      "slash_1h": 22,
+      "chop_1h": 26,
+      "stab": 18,
+      "swing_2h": 32,
+      "smash_2h": 38,
+      "thrust_spear": 24,
+      "bow_draw": 28,
+      "bow_hold": 46,
+      "bow_release": 14,
+      "block": 14,
+      "block_hold": 38,
+      "block_hit": 16,
+      "parry": 20,
+      "dodge_left": 24,
+      "dodge_right": 24,
+      "dodge_back": 24,
+      "draw_belt": 20,
+      "sheathe_belt": 20,
+      "draw_back": 24,
+      "sheathe_back": 24,
+      "walk_free": 32,
+      "run_free": 20,
+      "fish_cast": 38,
+      "fish_wait": 72,
+      "fish_reel": 32,
+      "plant": 40,
+      "water": 38,
+      "sit": 68,
+      "sleep": 86,
+      "wave": 44
+    },
+    "lods": [
+      {
+        "bytes": 2172716,
+        "triangles": {
+          "Apron": 864,
+          "Body": 12834,
+          "Boots": 112,
+          "Bracers": 296,
+          "Cloak": 384,
+          "Creel": 936,
+          "Cuirass": 1880,
+          "Daypack": 708,
+          "Field": 872,
+          "Frame": 928,
+          "Greaves": 224,
+          "Hood": 436,
+          "Mail": 2738,
+          "Pauldrons": 1736,
+          "Plate": 2020,
+          "Pouch": 440,
+          "Satchel": 440,
+          "Waders": 780
+        }
+      },
+      {
+        "bytes": 1486592,
+        "triangles": {
+          "Apron": 414,
+          "Body": 6160,
+          "Boots": 92,
+          "Bracers": 142,
+          "Cloak": 184,
+          "Creel": 448,
+          "Cuirass": 902,
+          "Daypack": 338,
+          "Field": 418,
+          "Frame": 444,
+          "Greaves": 192,
+          "Hood": 208,
+          "Mail": 1314,
+          "Pauldrons": 832,
+          "Plate": 968,
+          "Pouch": 210,
+          "Satchel": 210,
+          "Waders": 374
+        }
+      },
+      {
+        "bytes": 1156668,
+        "triangles": {
+          "Apron": 202,
+          "Body": 3014,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 218,
+          "Cuirass": 440,
+          "Daypack": 166,
+          "Field": 204,
+          "Frame": 218,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 642,
+          "Pauldrons": 406,
+          "Plate": 474,
+          "Pouch": 102,
+          "Satchel": 102,
+          "Waders": 182
+        }
+      },
+      {
+        "bytes": 957296,
+        "triangles": {
+          "Apron": 90,
+          "Body": 1346,
+          "Boots": 92,
+          "Bracers": 132,
+          "Cloak": 118,
+          "Creel": 98,
+          "Cuirass": 196,
+          "Daypack": 74,
+          "Field": 90,
+          "Frame": 96,
+          "Greaves": 192,
+          "Hood": 156,
+          "Mail": 286,
+          "Pauldrons": 182,
+          "Plate": 212,
+          "Pouch": 46,
+          "Satchel": 46,
+          "Waders": 80
+        }
+      }
+    ]
+  },
+  "maul": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 65548,
+        "triangles": {
+          "maul": 1820
+        }
+      },
+      {
+        "bytes": 41364,
+        "triangles": {
+          "maul": 872
+        }
+      },
+      {
+        "bytes": 21876,
+        "triangles": {
+          "maul": 436
+        }
+      }
+    ]
+  },
+  "ooze": {
+    "joints": [
+      "root",
+      "pulp",
+      "head",
+      "stalk_r",
+      "stalk_l"
+    ],
+    "frames_24fps": {
+      "idle": 46,
+      "walk": 23,
+      "attack": 26,
+      "hit": 18,
+      "death": 54
+    },
+    "lods": [
+      {
+        "bytes": 242976,
+        "triangles": {
+          "Body": 4340
+        }
+      },
+      {
+        "bytes": 141236,
+        "triangles": {
+          "Body": 2256
+        }
+      },
+      {
+        "bytes": 91528,
+        "triangles": {
+          "Body": 1128
+        }
+      }
+    ]
+  },
+  "pick": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 55596,
+        "triangles": {
+          "pick": 1564
+        }
+      },
+      {
+        "bytes": 35476,
+        "triangles": {
+          "pick": 750
+        }
+      },
+      {
+        "bytes": 17572,
+        "triangles": {
+          "pick": 374
+        }
+      }
+    ]
+  },
+  "rabbit": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "neck",
+      "head",
+      "ear_r",
+      "ear_l",
+      "front_r",
+      "front_rK",
+      "front_rH",
+      "front_rF",
+      "front_l",
+      "front_lK",
+      "front_lH",
+      "front_lF",
+      "tail",
+      "rear_r",
+      "rear_rK",
+      "rear_rH",
+      "rear_rF",
+      "rear_l",
+      "rear_lK",
+      "rear_lH",
+      "rear_lF"
+    ],
+    "frames_24fps": {
+      "idle": 56,
+      "walk": 32,
+      "run": 18,
+      "eat": 70,
+      "sleep": 80,
+      "alert": 34,
+      "death": 39
+    },
+    "lods": [
+      {
+        "bytes": 328184,
+        "triangles": {
+          "Body": 4808
+        }
+      },
+      {
+        "bytes": 218704,
+        "triangles": {
+          "Body": 2500
+        }
+      },
+      {
+        "bytes": 169744,
+        "triangles": {
+          "Body": 1250
+        }
+      }
+    ]
+  },
+  "revenant": {
+    "joints": [
+      "root",
+      "chest",
+      "head",
+      "halo",
+      "wing_r",
+      "arm_r",
+      "wing_l",
+      "arm_l",
+      "ribbon0",
+      "ribbon1",
+      "ribbon2",
+      "ribbon3",
+      "ribbon4",
+      "ribbon5",
+      "ribbon6"
+    ],
+    "frames_24fps": {
+      "idle": 90,
+      "walk": 45,
+      "attack": 46,
+      "hit": 18,
+      "death": 54
+    },
+    "lods": [
+      {
+        "bytes": 577332,
+        "triangles": {
+          "Body": 6282
+        }
+      },
+      {
+        "bytes": 399172,
+        "triangles": {
+          "Body": 3266
+        }
+      },
+      {
+        "bytes": 283184,
+        "triangles": {
+          "Body": 1632
+        }
+      }
+    ]
+  },
+  "rod": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 67836,
+        "triangles": {
+          "rod": 1972
+        }
+      },
+      {
+        "bytes": 40140,
+        "triangles": {
+          "rod": 946
+        }
+      },
+      {
+        "bytes": 22188,
+        "triangles": {
+          "rod": 472
+        }
+      }
+    ]
+  },
+  "seed_pouch": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 9644,
+        "triangles": {
+          "seed_pouch": 268
+        }
+      },
+      {
+        "bytes": 5476,
+        "triangles": {
+          "seed_pouch": 128
+        }
+      },
+      {
+        "bytes": 3488,
+        "triangles": {
+          "seed_pouch": 64
+        }
+      }
+    ]
+  },
+  "sentinel": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "head",
+      "arm_r",
+      "fist_r",
+      "arm_l",
+      "fist_l",
+      "leg_r",
+      "leg_l"
+    ],
+    "frames_24fps": {
+      "idle": 72,
+      "walk": 36,
+      "attack": 38,
+      "hit": 18,
+      "death": 54
+    },
+    "lods": [
+      {
+        "bytes": 299900,
+        "triangles": {
+          "Body": 2468
+        }
+      },
+      {
+        "bytes": 202720,
+        "triangles": {
+          "Body": 1282
+        }
+      },
+      {
+        "bytes": 130940,
+        "triangles": {
+          "Body": 640
+        }
+      }
+    ]
+  },
+  "shield": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 28352,
+        "triangles": {
+          "shield": 528
+        }
+      },
+      {
+        "bytes": 15848,
+        "triangles": {
+          "shield": 252
+        }
+      },
+      {
+        "bytes": 9840,
+        "triangles": {
+          "shield": 126
+        }
+      }
+    ]
+  },
+  "skinning_knife": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 45104,
+        "triangles": {
+          "skinning_knife": 1252
+        }
+      },
+      {
+        "bytes": 28128,
+        "triangles": {
+          "skinning_knife": 600
+        }
+      },
+      {
+        "bytes": 15256,
+        "triangles": {
+          "skinning_knife": 300
+        }
+      }
+    ]
+  },
+  "spade": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 55864,
+        "triangles": {
+          "spade": 1576
+        }
+      },
+      {
+        "bytes": 35608,
+        "triangles": {
+          "spade": 756
+        }
+      },
+      {
+        "bytes": 17660,
+        "triangles": {
+          "spade": 378
+        }
+      }
+    ]
+  },
+  "spear": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 59476,
+        "triangles": {
+          "spear": 1666
+        }
+      },
+      {
+        "bytes": 36984,
+        "triangles": {
+          "spear": 798
+        }
+      },
+      {
+        "bytes": 18132,
+        "triangles": {
+          "spear": 398
+        }
+      }
+    ]
+  },
+  "sword": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 46668,
+        "triangles": {
+          "sword": 1270
+        }
+      },
+      {
+        "bytes": 28576,
+        "triangles": {
+          "sword": 608
+        }
+      },
+      {
+        "bytes": 15452,
+        "triangles": {
+          "sword": 304
+        }
+      }
+    ]
+  },
+  "watering_can": {
+    "joints": [],
+    "frames_24fps": {},
+    "lods": [
+      {
+        "bytes": 12780,
+        "triangles": {
+          "watering_can": 352
+        }
+      },
+      {
+        "bytes": 8060,
+        "triangles": {
+          "watering_can": 168
+        }
+      },
+      {
+        "bytes": 4928,
+        "triangles": {
+          "watering_can": 84
+        }
+      }
+    ]
+  },
+  "wolf": {
+    "joints": [
+      "root",
+      "hips",
+      "chest",
+      "neck",
+      "head",
+      "ear_r",
+      "ear_l",
+      "front_r",
+      "front_rK",
+      "front_rH",
+      "front_rF",
+      "front_l",
+      "front_lK",
+      "front_lH",
+      "front_lF",
+      "tail",
+      "tail_tip",
+      "rear_r",
+      "rear_rK",
+      "rear_rH",
+      "rear_rF",
+      "rear_l",
+      "rear_lK",
+      "rear_lH",
+      "rear_lF"
+    ],
+    "frames_24fps": {
+      "idle": 56,
+      "walk": 32,
+      "run": 18,
+      "eat": 70,
+      "sleep": 80,
+      "alert": 34,
+      "death": 39
+    },
+    "lods": [
+      {
+        "bytes": 359508,
+        "triangles": {
+          "Body": 5160
+        }
+      },
+      {
+        "bytes": 241256,
+        "triangles": {
+          "Body": 2682
+        }
+      },
+      {
+        "bytes": 185884,
+        "triangles": {
+          "Body": 1340
+        }
+      }
+    ]
+  }
+}

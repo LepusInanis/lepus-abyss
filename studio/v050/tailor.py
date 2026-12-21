@@ -55,7 +55,7 @@ def tailor(kind):
         for t,r in [(.09,.079),(.76,.059)]:path(6,[(*e.lerp(w,t),r),(*e.lerp(w,t+.095),r)],10)
         part('Greaves','lower_leg'+suf)
         x=s*.127
-        loft(28,[(x,-.018,.142,.067,.074),(x,-.014,.285,.086,.093),(x,-.026,.451,.091,.09),(x,-.044,.526,.034,.076)],9,sharp=True)
+        loft(28,[(x,-.018,.142,.072,.081),(x,-.014,.285,.091,.101),(x,-.026,.451,.098,.099),(x,-.044,.526,.034,.076)],9,sharp=True)
         path(6,[(x,-.09,.159,.009),(x,-.118,.381,.016),(x,-.12,.493,.004)])
         part('Boots','foot'+suf)
         loft(30,[(x,-.105,.035,.098,.123),(x,-.123,.072,.099,.117),(x,-.079,.118,.081,.089)],10,sharp=True)
@@ -74,7 +74,7 @@ def tailor(kind):
     for name,x,z,c,joint in [('Pouch',.155,.891,10,'belt_l'),('Satchel',-.199,.834,9,'belt_r'),('Creel',.207,.819,11,'belt_l')]:
         part(name,joint)
         r=.073 if name=='Pouch' else .105
-        y=-.102 if name=='Pouch' else .018
+        y=-.124 if name=='Pouch' else .093 if name=='Creel' else .018
         band(c,x,y,z,r,r*.75,2*r,10)
         band(8,x,y,z+r*.58,r+.007,r*.8,r*.82,10)
         band(10,x,y-r*.76,z,.017,.009,r*1.6)

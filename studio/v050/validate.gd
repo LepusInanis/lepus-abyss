@@ -9,7 +9,14 @@ func packet(kind: String,data: Dictionary) -> Dictionary:
 	return {"schema":1,"type":kind+".view","context_id":"isolated","state_rev":3,"data":data}
 
 func run() -> void:
-	for lod in 3:
+	for o in 5:
+		for f in 7:
+			for e in 3:
+				var original:=[o,f,e]
+				assert(S.legacy(original).legacy==original)
+	assert(S.cues("combat/thrust_spear",0,1)==["attack_start","hit","attack_end"])
+	assert(S.cues("bow_release",.29,.61)==[])
+	for lod in 4:
 		for id in S.WEAPONS+S.TOOLS:
 			var item:=S.create_weapon(id,lod)
 			assert(item)
@@ -25,9 +32,10 @@ func run() -> void:
 				assert(h)
 				root.add_child(h)
 				var sk:=S.skeleton(h)
+				assert(sk.find_children("*","MeshInstance3D",false,false).size()==2)
 				var mount:=sk.get_node("Mount_spear")
 				for id in worn.values():
-					assert(h.find_child(S.GEAR[id],true,false).visible)
+					assert(S.GEAR[id] in h.get_meta("worn_meshes"))
 				for clip in S.SHAFT_CLIPS:
 					assert(S.play(h,clip))
 					var player:=h.find_child("AnimationPlayer",true,false) as AnimationPlayer
@@ -49,7 +57,7 @@ func run() -> void:
 					opts.preview=style
 					var preview:=S.from_view(packet("creation",{"look":opts.look}),lod,opts)
 					assert(preview)
-					for name in S.PREVIEW[style]:assert(preview.find_child(name,true,false).visible)
+					for name in S.PREVIEW[style]:assert(name in preview.get_meta("worn_meshes"))
 					preview.free()
 		for species in S.ANIMALS+S.MONSTERS:
 			var animal:=S.from_view(packet("creature",{"species":species}),lod)

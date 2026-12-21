@@ -1,6 +1,7 @@
 extends RefCounted
 ## TASK-014 visual consumer. Core owns race, timing, inventory and damage.
 const Look = preload("res://studio/runtime/look.gd")
+const Wardrobe=preload("res://studio/runtime/wardrobe.gd")
 const Grip = preload("res://studio/runtime/grip.gd")
 const WEAPONS := ["sword","club","dagger","spear","battleaxe","maul","bow","shield"]
 const TOOLS := ["axe","pick","hoe","spade","rod","skinning_knife","seed_pouch","watering_can","hammer"]
@@ -20,7 +21,8 @@ const ALIAS := {"pickaxe":"pick","shovel":"spade","fishing_rod":"rod","battle_ax
 const MARKERS := {"thrust_spear":"hit","swing_2h":"hit","slash_1h":"hit","chop_1h":"hit","smash_2h":"hit","stab":"hit","punch_1":"hit","punch_2":"hit","mine":"hit","dig":"hit","chop":"hit","hoe":"hit","build":"hit","fish_cast":"cast","plant":"plant","interact":"use","pickup":"pickup","bow_release":"release","draw_back":"equip","draw_belt":"equip","sheathe_back":"stow","sheathe_belt":"stow"}
 
 static func asset(id: String,lod: int) -> Node3D:
-	if lod<0 or lod>2 or not id.is_valid_identifier():return null
+	if lod<0 or lod>3 or not id.is_valid_identifier():return null
+	if lod==3 and not (id.ends_with("_m") or id.ends_with("_f")):lod=2
 	var path:="res://studio/runtime/%s_%d.glb"%[id,lod]
 	if not ResourceLoader.exists(path):return null
 	return (load(path) as PackedScene).instantiate() as Node3D
@@ -44,33 +46,28 @@ static func play(model: Node3D,clip: String,phase:=0.0) -> bool:
 	player.seek(clampf(phase,0,1)*anim.length,true)
 	return true
 
-static func mount(model: Node3D,id: String,lod: int,stowed: String="") -> bool:
+static func mount(model: Node3D,id: String,lod: int) -> bool:
 	if id in ["","fists"]:return true
 	var prop:=create_weapon(id,lod)
 	if not prop:return false
 	var sk:=skeleton(model)
 	var joint:="grip_l" if id in ["bow","shield"] else "grip_r"
-	if stowed!="":joint=stowed
 	var socket:=Grip.new()
 	socket.name="Mount_"+id
 	sk.add_child(socket)
 	socket.bone_idx=sk.find_bone(joint)
 	socket.add_child(prop)
 	var axis:=Vector3.UP
-	if stowed=="back":
-		prop.position.z=-.31 if model.get_meta("pack",false) else -.092
-		axis=Vector3(.46,.89,0)
-	elif stowed=="sheath":
-		axis=Vector3(.29,-.87,-.41)
-	elif id in SHAFT:
+	if id in SHAFT:
 		axis=sk.get_bone_global_rest(socket.bone_idx).affine_inverse()*sk.get_bone_global_rest(sk.find_bone("grip_l")).origin
 	elif id=="shield":
-		prop.rotation.y=PI
-		return true
+		axis=Vector3.UP
 	elif id!="bow":
 		axis=Vector3(.13,.87,.48)
 	prop.basis=Basis(Quaternion(Vector3.UP,axis.normalized()))
-	if id in SHAFT and stowed=="":socket.bind(sk,prop,model.find_child("AnimationPlayer",true,false))
+	if id=="shield":prop.rotation.y=PI
+	if id=="bow":prop.rotation.y=-PI*.5
+	socket.bind(sk,prop,model.find_child("AnimationPlayer",true,false),id in SHAFT,model.get_meta("pack",false),id=="bow")
 	return true
 
 static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
@@ -92,6 +89,10 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 		return null
 	if type not in ["creation.view","gear.view"]:return null
 	var creation:=type=="creation.view"
+	if creation and not d.get("look") is Dictionary:return null
+	if not creation:
+		for key in ["race","active","worn","offhand","clip","phase"]:
+			if not d.has(key):return null
 	if not creation and d.get("rig_id")!="CLHumanoid":return null
 	var look: Dictionary=d.get("look",visual.get("look",{})).duplicate(true)
 	var race:=str(d.get("race",look.get("race","")))
@@ -115,9 +116,6 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	if clip=="idle" and id!="fists":
 		clip="stance_spear" if id=="spear" else "stance_2h" if id in SHAFT else "stance_bow" if id=="bow" else "stance_1h"
 	if clip in ["run","walk"] and id=="fists" and off=="":clip+="_free"
-	var stowed: String=""
-	if (clip.begins_with("draw_") and phase<.5) or (clip.begins_with("sheathe_") and phase>=.5):
-		stowed="back" if clip.ends_with("back") else "sheath"
 	if id in SHAFT and clip not in SHAFT_CLIPS and not clip.begins_with("draw_") and not clip.begins_with("sheathe_"):return null
 	var model:=asset(race+"_"+sex,lod)
 	if not model:return null
@@ -125,7 +123,29 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	for ob in model.find_children("*","MeshInstance3D",true,false):
 		ob.visible=ob.name=="Body" or str(ob.name) in nodes
 	Look.apply(model,look,visual)
-	if not mount(model,id,lod,stowed) or not mount(model,off,lod) or not play(model,clip,phase):
+	model.set_meta("worn_meshes",nodes.duplicate())
+	Wardrobe.combine(model)
+	if not mount(model,id,lod) or not mount(model,off,lod) or not play(model,clip,phase):
 		model.free()
 		return null
 	return model
+
+## Legacy appearance is a projection only. Preserve original integers verbatim.
+static func legacy(indices: Array) -> Dictionary:
+	if indices.size()!=3:return {}
+	var limits:=[5,7,3]
+	for k in 3:
+		if not indices[k] is int or indices[k]<0 or indices[k]>=limits[k]:return {}
+	return {"race":"lepus","outfit":[0,1,2,1,3][indices[0]],"covering":[0,1,3,1,2,4,3][indices[1]],"ears":indices[2],"legacy":indices.duplicate()}
+
+## Visual timing only. Caller handles wrap by splitting at phase 1.
+static func cues(clip: String,previous: float,current: float) -> Array:
+	var events: Array=[]
+	clip=clip.trim_prefix("combat/")
+	var event: String=MARKERS.get(clip,"")
+	var strike:=clip in ["slash_1h","chop_1h","thrust_spear","swing_2h","smash_2h","stab","punch_1","punch_2"]
+	if strike and previous<.32 and current>=.32:events.append("attack_start")
+	var marker:=.29 if clip=="bow_release" else .50
+	if event!="" and previous<marker and current>=marker:events.append(event)
+	if strike and previous<.68 and current>=.68:events.append("attack_end")
+	return events

@@ -77,7 +77,7 @@ def export(label,meshes,tracks,levels=(1,.52,.26)):
         for ob in meshes:
             if i:
                 m=ob.modifiers.get('LOD') or ob.modifiers.new('LOD','DECIMATE')
-                m.ratio=r
+                m.ratio=max(r,{'Greaves':.86,'Boots':.83,'Bracers':.45,'Hood':.36,'Cloak':.31}.get(ob.name,0))
                 ob.modifiers.move(len(ob.modifiers)-1,0)
         f=out/f'{label}_{i}.glb'
         b.ops.export_scene.gltf(filepath=str(f),export_materials='NONE',export_apply=True,export_animations=False,export_rest_position_armature=True,export_texcoords=True,export_extras=True)

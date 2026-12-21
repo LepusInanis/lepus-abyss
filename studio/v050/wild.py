@@ -194,6 +194,16 @@ def nature_pose(clip,t):
                 rot[g]=Q(lean)
                 rot[g+'K']=Q(-2*lean)
                 rot[g+'H']=Q(lean)
+    if clip=='sleep':
+        rot['neck']=Q(.43+.04*sin(a),0,.88)
+        rot['head']=Q(.18,0,.43)
+        for s,suf in sides:
+            for rear in (True,False):
+                g=('rear' if rear else 'front')+suf
+                angle=1.17 if rear else -1.06
+                rot[g]=Q(angle)
+                rot[g+'K']=Q(-2.01*angle)
+                rot[g+'H']=Q(1.09*angle)
     if clip=='death':
         fall=smooth(t*1.32)
         rot['root']=Q(0,fall*pi/2)
@@ -221,7 +231,7 @@ def critter(label,monster=False):
     if monster:
         tracks=animate(r,monster_clips[label],monster_pose)
     else:
-        tracks=animate(r,dict(idle=56,walk=32,run=18 if label!='boar' else 22,eat=70,alert=34,death=39),nature_pose)
+        tracks=animate(r,dict(idle=56,walk=32,run=18 if label!='boar' else 22,eat=70,sleep=80,alert=34,death=39),nature_pose)
     play(r,'idle',1)
     source(label)
     vertices=[p for vs,*_ in data.values() for p in vs]

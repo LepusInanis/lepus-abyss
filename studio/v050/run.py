@@ -30,7 +30,7 @@ for label,(mood,outfit) in profiles.items():
         ob.hide_render=False
     rig.animation_data.action=None
     rig.data.pose_position='REST'
-    export(label,rig.children,tracks)
+    export(label,rig.children,tracks,(1,.48,.235,.105))
 exec(open('wild.py').read())
 for id in wild_ids:
     if id in args or 'wild' in args:critter(id)

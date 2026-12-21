@@ -21,6 +21,30 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var pos: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 	var tags: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV2]
+	var colors:=PackedColorArray()
+	colors.resize(pos.size())
+	colors.fill(Color.WHITE)
+	var shell:={}
+	# Atlas lookup must be constant per UV island. Identify the main skull by
+	# its rear pole, then flood only matching faces, keeping the muzzle ivory.
+	if race=="lepus":
+		var edges:={}
+		var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+		for j in range(0,indices.size(),3):
+			var u:=indices[j]
+			if roundi(tags[u].x*16)!=2:continue
+			for l in 3:
+				var key:=indices[j+l]
+				if not edges.has(key):edges[key]=[]
+				edges[key].append(indices[j+(l+1)%3])
+		var queue: Array=[]
+		for u in edges:
+			if pos[u].z<0:queue.append(u)
+		while queue:
+			var u: int=queue.pop_back()
+			if shell.has(u):continue
+			shell[u]=true
+			queue.append_array(edges[u])
 	var sk:=actor.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
 	var base:=sk.get_bone_global_rest(sk.find_bone("head")).origin.y
 	var waist:=lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,.64)
@@ -49,27 +73,31 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			p.x*=1+weight*[0.0,-.104,.097][face]
 			p.z*=1+weight*[0.0,.079,-.092][face]
 		if tag in [2,4,5,9,10] and look.has("covering"):
-			if (race=="human" and tile==18) or (race=="lepus" and (tile==33 or (tile==35 and (tag==4 or p.z<.095)))) or (race=="draconid" and tile in [36,37]):
+			if (race=="human" and tile==18) or (race=="lepus" and (tile==33 or (tile==35 and (tag in [4,9] or shell.has(i))))) or (race=="draconid" and tile in [36,37]):
 				dst=option(look,"covering",COVER[race])
 		if tag==2 and marking>0 and absf(p.x)>.067 and y>.045 and y<.098 and p.z>0:
 			if marking==1 or (marking==2 and p.x>0) or (marking==3 and int(y*190)%2==0):
-				dst=8 if marking==1 else 12
+				colors[i]=Color(.52,.37,.31) if marking==1 else Color(.85,.66,.48)
 		if tag in [3,7,9]:
-			if tile in [20,21] and look.has("hair_color"):
+			if tile in [20,21,10] and look.has("hair_color"):
 				dst=option(look,"hair_color",[14,20,11,10,47,35])
 			if tag!=7:
-				p.y=base+.14+(y-.14)*[1.0,1.19,.92,.70][hair]
+				p.y=base+.14+(y-.14)*[1.0,1.19,.96,.90][hair]
 				if hair==2:p.z-=maxf(0,y-.143)*.42
 		if tag==4:
 			var ear:=int(look.get("ears",0))
 			var length:=maxf(y-.204,0)
 			if ear==1 or (ear==2 and p.x<0):
-				var angle:=clampf(length*6.5,0,1.91)
-				p.x+=signf(p.x)*sin(angle)*length*.61
-				p.y-=length*(1-cos(angle))
-				p.z-=.257*length
+				# Sweep the cross section round a curved centreline, then down.
+				var bend:=minf(2.51,length*11.5)
+				var tip:=maxf(0,length-2.51/11.5)
+				var offset:=absf(p.x)-(.058+length*(.51 if visual.get("sex")=="f" else .23))
+				var side:=.058+(1-cos(bend))/11.5+tip*sin(bend)
+				p.x=signf(p.x)*(side+offset*cos(bend))
+				p.y=base+.204+sin(bend)/11.5-tip*.806-offset*sin(bend) if y>.204 else p.y
+				p.z-=length*.16
 			if ear==3:p.y-=length*.35
-		if tag==15 and y>.23:
+		if tag==15 and y>.23 and absf(p.x)>.052:
 			match int(look.get("horns",0)):
 				1:p.z+=(y-.23)*.61
 				2:p.x+=signf(p.x)*(y-.23)*.47
@@ -81,9 +109,14 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			dst=option(look,"outfit",[25,3,9,24])
 		pos[i]=p
 		uv[i]+=Vector2(dst%8-cell.x,7-floori(dst/8.0)-cell.y)/8.0
+	arrays[Mesh.ARRAY_COLOR]=colors
 	arrays[Mesh.ARRAY_VERTEX]=pos
 	arrays[Mesh.ARRAY_TEX_UV]=uv
 	var edited:=ArrayMesh.new()
 	edited.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	edited.surface_set_material(0,original.surface_get_material(0))
+	var surface:=original.surface_get_material(0)
+	if marking!=0 and surface is BaseMaterial3D:
+		surface=surface.duplicate()
+		surface.vertex_color_use_as_albedo=true
+	edited.surface_set_material(0,surface)
 	body.mesh=edited
