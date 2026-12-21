@@ -10,7 +10,7 @@ Visual Preview v3.
 |---|---|---|
 | 010-0 night performance + crash diagnostics | **done in the sandbox**, device confirmation pending (v3) | `docs/NIGHT_PERFORMANCE.md` |
 | 010-1 nature + buildings | flora stage 1 **done** (bushes, stumps, logs, rocks, boulders, flowers, mushrooms); buildings / ground / water detail open | commit 6679d53 |
-| 010-2 races Lepus / Human / Draconid + creator | started: `heroes/vd_skin_mesh.gd` (smooth skinned mesh builder: loft, ellipsoid, cards, bone weights) — no race model yet | |
+| 010-2 races Lepus / Human / Draconid + creator | models **done (first pass)**: `heroes/vd_races.gd` (race defs, rigs, options, sockets), `heroes/vd_hero_builder.gd` (3 LODs, LOD0 5.2–6.5k tris), `heroes/vd_hero_anims.gd` (all 18 character-library clips retargeted), `heroes/vd_hero.gd` (CLCharacter-based node, sockets); creator UI open | `heroes_races_*.jpg` |
 | 010-3 bags and gear on all races | open | |
 | 010-4 physical inventory + loot UI (TASK-013 shapes) | open | |
 | 010-5 character menu (8 tabs) + profession stations | open | |
@@ -55,12 +55,27 @@ safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text re
   for terrain with cliffs use a projected decal later.
 * Android does not let the app read crash logs; the session log is the only post-mortem source.
 
+### 010-2 — races (results)
+
+* Triangles LOD0 / 1 / 2: Lepus 6490 / 3172 / 1279, Human 5404 / 2606 / 1237, Draconid
+  5151 / 2642 / 1171 (budget 12000 / 4800 / 1800). One surface, shared CL body material.
+* Same bone names as CLHumanoid (+ tail_2..4 for the Draconid): `VDHeroAnims` rebuilds every
+  character-library clip per rig, scales hip / root position keys by hip height (sit, rest,
+  sleep, bob), drives the extra tail bones. Tools from CLTools work in the right hand.
+* Appearance (TASK-013 draft keys): height, build, face, eyes, covering (skin / fur / scales),
+  hair + hair colour (human), ears (lepus: upright / lop / folded / short), horns + crest
+  (draconid), markings, outfit, seed. No racial bonuses.
+* Tests: 1426 checks, 0 failed (rig bones, budgets, weights, height, all clips, sit
+  retarget, determinism, tail tracks, VDHero LODs / tools / sockets).
+* Honest state: a clear step up from the chibi traveller (natural proportions, faces with
+  lids / irises / brows, fingers at LOD0) but still a procedural first pass: no textures, simple
+  cloth. Needs the owner's look on the phone before more detail.
+
 ### Next subtask and how to continue (Claude or Codex)
 
-1. 010-2 races: `heroes/vd_races.gd` (race defs, TASK-013 ids `lepus`, `human`, `draconid`),
-   rig per race with CLHumanoid bone names (+ tail bones), `heroes/vd_hero_builder.gd` using
-   `VDSkinMesh`, animations via `CLHumanoidAnims._clip_for(name, rig)` with hip retargeting
-   (do not modify `modules/character_library/`), then `menus/vd_creator.gd`.
+1. 010-2 creator: `menus/vd_creator.gd` (SubViewport with a rotating VDHero, race cards,
+   appearance options from `VDRaces.OPTIONS`, height / build sliders, randomise, animation
+   preview), add it to the Visual Preview menu.
 2. Then 010-3 … 010-7 in order; finally add `claude/rpg-foundation-0.4.4` to the push branches
    of `.github/workflows/visual-preview.yml`, bump version to 0.3.0 / code 3 (same package
    `org.lepusinanis.abyss.preview`), build v3 through Actions, open the PR against

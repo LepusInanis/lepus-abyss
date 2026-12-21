@@ -34,6 +34,75 @@ func blend(a: StringName, b: StringName, w: float) -> void:
 	_w = PackedFloat32Array([1.0 - w, w, 0, 0])
 
 
+## Up to 4 bones from {bone: weight}; weights are normalised.
+func weights(d: Dictionary) -> void:
+	var items := []
+	for k in d:
+		if float(d[k]) > 0.0001:
+			items.append([float(d[k]), k])
+	items.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	items = items.slice(0, 4)
+	var sum := 0.0
+	for it in items:
+		sum += float(it[0])
+	_b = PackedInt32Array([0, 0, 0, 0])
+	_w = PackedFloat32Array([0, 0, 0, 0])
+	for i in items.size():
+		_b[i] = rig.index(items[i][1])
+		_w[i] = float(items[i][0]) / maxf(sum, 0.0001)
+	if items.is_empty():
+		_w[0] = 1.0
+
+
+## A bind ([a, b, w] or {bone: weight}) as a weight dictionary.
+static func bind_dict(bd: Variant) -> Dictionary:
+	if bd is Dictionary:
+		return bd
+	var a: Array = bd
+	var d := {}
+	d[a[0]] = 1.0 - float(a[2])
+	d[a[1]] = float(d.get(a[1], 0.0)) + float(a[2])
+	return d
+
+
+## Resamples a loft path to n rings (Catmull-Rom through the points; radii and binds
+## interpolated): denser rings give sharper colour bands and smoother silhouettes.
+static func resample(points: Array, radii: Array, binds: Array, n: int) -> Array:
+	var cnt := points.size()
+	if n <= cnt:
+		return [points, radii, binds]
+	var np := []
+	var nr := []
+	var nb := []
+	for i in n:
+		var u := float(i) / (n - 1) * (cnt - 1)
+		var k := mini(int(u), cnt - 2)
+		var f := u - k
+		var p0: Vector3 = points[maxi(k - 1, 0)]
+		var p1: Vector3 = points[k]
+		var p2: Vector3 = points[k + 1]
+		var p3: Vector3 = points[mini(k + 2, cnt - 1)]
+		var f2 := f * f
+		var f3 := f2 * f
+		np.append(0.5 * ((2.0 * p1) + (-p0 + p2) * f + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * f2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * f3))
+		var r1: Variant = radii[k]
+		var r2: Variant = radii[k + 1]
+		var v1 := Vector2(r1, r1) if (r1 is float or r1 is int) else (r1 as Vector2)
+		var v2 := Vector2(r2, r2) if (r2 is float or r2 is int) else (r2 as Vector2)
+		var sm := f * f * (3.0 - 2.0 * f)
+		nr.append(v1.lerp(v2, lerpf(f, sm, 0.5)))
+		if not binds.is_empty():
+			var d1 := bind_dict(binds[k])
+			var d2 := bind_dict(binds[k + 1])
+			var d := {}
+			for b in d1:
+				d[b] = float(d1[b]) * (1.0 - f)
+			for b in d2:
+				d[b] = float(d.get(b, 0.0)) + float(d2[b]) * f
+			nb.append(d)
+	return [np, nr, nb]
+
+
 func add(p: Vector3, c: Color, n := Vector3.ZERO) -> int:
 	pos.append(p)
 	nrm.append(n)
@@ -79,8 +148,11 @@ func loft(points: Array, radii: Array, cols: Variant, sides: int, binds: Array =
 			side = -side
 		prev_side = side
 		var t := float(i) / maxf(n - 1, 1)
-		if i < binds.size() and not (binds[i] as Array).is_empty():
-			blend(binds[i][0], binds[i][1], float(binds[i][2]))
+		if i < binds.size():
+			if binds[i] is Dictionary:
+				weights(binds[i])
+			elif not (binds[i] as Array).is_empty():
+				blend(binds[i][0], binds[i][1], float(binds[i][2]))
 		var rr: Variant = radii[i]
 		var rv := Vector2(rr, rr) if (rr is float or rr is int) else (rr as Vector2)
 		var ring := []

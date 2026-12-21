@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_static_checks()
 	_tree_checks()
 	_flora_checks()
+	await _hero_checks()
 	await _location_checks()
 	await _talent_checks()
 	await _app_checks()
@@ -62,6 +63,59 @@ func _static_checks() -> void:
 		check(t.contains('package/unique_name="org.lepusinanis.abyss.preview"'), "preview package id")
 		check(t.contains('keystore/debug=""') and t.contains('keystore/debug_password=""') and t.contains('keystore/release_password=""'), "no stored keystore")
 		check(FileAccess.get_file_as_string(DIR + "export/project.godot.in").contains('custom_user_dir_name="LepusAbyssVisualPreview"'), "own user dir")
+
+
+## TASK-ART-010 races: budgets, skin weights, rig compatibility with the character library clips.
+func _hero_checks() -> void:
+	for race in VDRaces.IDS:
+		var r := VDRaces.rig(race)
+		for b in CLHumanoid.rig().names:
+			if not r.has(b):
+				check(false, "%s rig has bone %s" % [race, b])
+		var app := VDRaces.default_appearance(race)
+		var prev := 1 << 30
+		for lod in 3:
+			var mesh := VDHeroBuilder.build(app, lod)
+			var t := VDHeroBuilder.triangles(mesh)
+			check(t > 0 and t <= int(VDHeroBuilder.BUDGET[lod]) and t < prev, "%s LOD%d triangles %d (budget %d)" % [race, lod, t, VDHeroBuilder.BUDGET[lod]])
+			prev = t
+			var arr := mesh.surface_get_arrays(0)
+			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var wts: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			var ok := bones.size() == wts.size() and bones.size() == (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 4
+			for i in range(0, wts.size(), 4):
+				var sum := wts[i] + wts[i + 1] + wts[i + 2] + wts[i + 3]
+				ok = ok and absf(sum - 1.0) < 0.002 and bones[i] < r.size() and bones[i + 1] < r.size()
+			check(ok, "%s LOD%d skin weights valid" % [race, lod])
+		var aabb := VDHeroBuilder.build(app, 0).get_aabb()
+		check(aabb.position.y > -0.05 and absf(aabb.end.y - VDRaces.top_height(race)) < 0.25, "%s height %.2f (top %.2f)" % [race, aabb.end.y, VDRaces.top_height(race)])
+		var lib := VDHeroAnims.library(race)
+		check(lib.get_animation_list().size() == CLHumanoidAnims.CLIPS.size(), "%s: all %d character clips" % [race, CLHumanoidAnims.CLIPS.size()])
+		var sit := lib.get_animation(&"sit")
+		var hips_ok := false
+		for t in sit.get_track_count():
+			if String(sit.track_get_path(t)).ends_with(":hips") and sit.track_get_type(t) == Animation.TYPE_POSITION_3D:
+				var y: float = (sit.track_get_key_value(t, 0) as Vector3).y
+				hips_ok = y > 0.05 and y < VDRaces.hips_height(race) * 0.45
+		check(hips_ok, "%s: sit retargeted to the race hip height" % race)
+		check(VDRaces.race_def(race).bonuses == "not approved", "%s: no racial bonuses" % race)
+		# deterministic appearance and different variants
+		var a1 := VDRaces.random_appearance(race, 5)
+		check(a1 == VDRaces.random_appearance(race, 5) and VDHeroBuilder.key(a1, 0) != VDHeroBuilder.key(VDRaces.random_appearance(race, 6), 0), "%s appearance deterministic" % race)
+	if VDRaces.rig(&"draconid").has(&"tail_4"):
+		var walk := VDHeroAnims.library(&"draconid").get_animation(&"idle")
+		check(walk.find_track(NodePath("Skeleton3D:tail_4"), Animation.TYPE_ROTATION_3D) >= 0, "draconid tail bones animated")
+	var h := VDHero.new()
+	h.look = VDRaces.default_appearance(&"human")
+	root.add_child(h)
+	await process_frame
+	check(h.lod_meshes.size() == 3 and h.player.has_animation(&"chop"), "VDHero builds LODs and clips")
+	check(h.do_action(&"chop") and h.tool == &"axe", "VDHero uses the character library tools")
+	var bag := Node3D.new()
+	h.attach(&"back", bag)
+	check(bag.get_parent() != null and bag.get_parent().get_parent() is BoneAttachment3D, "VDHero sockets")
+	h.queue_free()
+	await process_frame
 
 
 func _location_checks() -> void:
