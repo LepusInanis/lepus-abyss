@@ -21,10 +21,12 @@ const PANELS := {
 	&"talents": "res://modules/visual_direction/menus/vd_talents.gd",
 	&"creatures": "res://modules/visual_direction/menus/vd_creature_gallery.gd",
 	&"tutorial": "res://modules/visual_direction/menus/vd_tutorial.gd",
+	&"night_test": "res://modules/visual_direction/app/vd_night_test.gd",
 }
 const PANEL_NAMES := {
 	&"inventory": "Инвентарь", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
 	&"talents": "Дерево талантов", &"creatures": "Галерея существ", &"tutorial": "Обучение",
+	&"night_test": "Ночной тест",
 }
 ## Context action of the interact button: nearest place within its radius -> [icon, radius].
 const CONTEXT := {
@@ -40,6 +42,8 @@ var location: VDLocation
 var camera: VDCamera
 var hud: VDHud
 var diag: VDDiagnostics
+var session: VDSessionLog   ## crash-surviving log (app/vd_session_log.gd)
+var night_results: Array = []   ## last "Ночной тест" run, part of the export
 var style: StringName = &"B"
 var night := false
 var time_of_day: StringName = &"day"
@@ -64,18 +68,31 @@ var _dash_t := 0.0
 var _blocking := false
 var _ui_hidden := false
 var _context: StringName = &"?"   ## "?" forces a refresh
+## Auto safe mode (TASK-ART-010): after SAFE_SECONDS below SAFE_FPS the night load steps down.
+const SAFE_FPS := 10
+const SAFE_SECONDS := 3.0
+const SAFE_STEPS := [{}, {"omni": 0, "glow": false}, {"omni": 0, "glow": false, "msaa": 0, "scale": 0.75},
+	{"omni": 0, "glow": false, "msaa": 0, "scale": 0.75, "sun_shadow": false}]
+var safe_step := 0
+var _low_t := 0.0
+var _grace := 6.0
 
 
 func _ready() -> void:
 	diag = VDDiagnostics.new()
 	add_child(diag)
+	session = VDSessionLog.new()
+	session.diag = diag
+	session.probe = _probe
+	add_child(session)
 	_load_settings()
-	var note := ""
+	var note := VDSessionLog.summary(session.previous)
 	if not diag.crashed_before.is_empty() and not diag.crashed_before.get("old", false):
 		var bad := int(diag.crashed_before.get("level", quality))
 		if quality >= bad:
 			quality = maxi(VDQuality.LOW, bad - 1)
 		note = "Прошлый запуск не завершился на %s. Выбран %s." % [diag.crashed_before.get("preset", "?"), VDQuality.NAMES[quality]]
+		session.event("preset_fallback", {"crashed": diag.crashed_before, "now": VDQuality.NAMES[quality]})
 	location = VDLocation.new()
 	location.style = style
 	location.night = night
@@ -143,10 +160,56 @@ func set_look(p_style: StringName, p_night: bool, p_quality: int, p_time: String
 	if preset_changed:
 		diag.mark_pending(_pending_info())
 		_pending_time = 0.0
+	if session:
+		session.event("look", {"style": String(style), "time": String(time_of_day), "preset": VDQuality.NAMES[quality],
+			"overrides": VDQuality.overrides})
+	_grace = 6.0
 	location.configure(style, night, quality, time_of_day)
 	_save_settings()
 	_refresh_toolbar()
 	diag.reset()
+
+
+## Diagnostic / safe-mode overrides over the preset (VDQuality.overrides), applied at `time`.
+func apply_overrides(o: Dictionary, time: StringName, why: String) -> void:
+	session.event("overrides", {"why": why, "overrides": o})
+	VDQuality.overrides = o
+	set_look(style, time == &"night", quality, time)
+
+
+func _probe() -> Dictionary:
+	var d := {"style": String(style), "time": String(time_of_day), "preset": VDQuality.NAMES[quality], "safe": safe_step}
+	if location and location.env:
+		var ld := location.describe()
+		d.dusk = ld.dusk
+		d.lights = ld.get("lights", 0)
+		d.light_sources = ld.get("light_sources", 0)
+		d.glow = location.env.glow_enabled
+		d.msaa = get_viewport().msaa_3d
+		d.scale = get_viewport().scaling_3d_scale
+		d.shadow = location.sun.shadow_enabled
+	if not VDQuality.overrides.is_empty():
+		d.overrides = VDQuality.overrides
+	return d
+
+
+## Steps the night load down when the frame rate collapses (not while a test or rebuild runs).
+func _watch_fps(delta: float) -> void:
+	_grace -= delta
+	var testing := _panel != null and _panel.has_method(&"run")
+	if _grace > 0.0 or testing or safe_step >= SAFE_STEPS.size() - 1 or VDDiagnostics.is_software():
+		_low_t = 0.0
+		return
+	_low_t = _low_t + delta if Engine.get_frames_per_second() < SAFE_FPS else 0.0
+	if _low_t < SAFE_SECONDS:
+		return
+	_low_t = 0.0
+	safe_step += 1
+	var o: Dictionary = (SAFE_STEPS[safe_step] as Dictionary).duplicate()
+	session.event("safe_mode", {"step": safe_step, "fps": Engine.get_frames_per_second(), "overrides": o})
+	apply_overrides(o, time_of_day, "safe_mode %d" % safe_step)
+	hud.toast("Низкий FPS: безопасный режим %d (%s). Сброс — «Ночной тест»." % [safe_step,
+		{1: "без точечного света и glow", 2: "+ без MSAA, масштаб 0.75", 3: "+ без теней"}[safe_step]])
 
 
 func _on_rebuilt() -> void:
@@ -239,7 +302,7 @@ func _build_sheet() -> void:
 	col.add_theme_constant_override(&"separation", 8)
 	m.add_child(col)
 	col.add_child(VDUI.label("Lepus: Abyss — Visual Preview", 18, VDUI.TEXT, true))
-	col.add_child(VDUI.label("v2 · %s · Прототипы интерфейса" % ProjectSettings.get_setting("application/config/version", "dev"), 14, VDUI.TEXT_MUTE))
+	col.add_child(VDUI.label("v3 · %s · Прототипы интерфейса" % ProjectSettings.get_setting("application/config/version", "dev"), 14, VDUI.TEXT_MUTE))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override(&"h_separation", 8)
@@ -321,6 +384,13 @@ func set_ui_hidden(on: bool) -> void:
 
 func _export() -> void:
 	diag.extra.merge(location.describe(), true)
+	diag.extra.merge(_probe(), true)
+	diag.extra.light_budget = location.lights.describe() if location.lights else {}
+	if not night_results.is_empty():
+		diag.extra.night_test = night_results
+	if not session.previous.is_empty():
+		diag.extra.previous_session = session.previous
+	session.event("export")
 	var paths := diag.export()
 	hud.toast("Отчёт скопирован в буфер" + ("" if paths.is_empty() else "; сохранено: %d" % paths.size()), &"action_confirm")
 	for p in paths:
@@ -484,6 +554,7 @@ func _process(delta: float) -> void:
 			diag.clear_pending()
 			_pending_time = -1.0
 	_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	_watch_fps(delta)
 	if _diag_box.visible:
 		_update_diag()
 	var hero := location.hero
@@ -533,8 +604,9 @@ func _update_diag() -> void:
 	lines.append("Draw %d · tris %dk · объекты %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
 		Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)])
-	lines.append("Память %.0f МБ · видео %.0f МБ · огни %d" % [OS.get_static_memory_usage() / 1048576.0,
-		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, d.get("lights", 0)])
+	lines.append("Память %.0f МБ · видео %.0f МБ · свет %d из %d · glow %s%s" % [OS.get_static_memory_usage() / 1048576.0,
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, d.get("lights", 0), d.get("light_sources", 0),
+		"вкл" if location.env.glow_enabled else "выкл", " · безопасный %d" % safe_step if safe_step > 0 else ""])
 	lines.append("%s · %s · %dx%d ×%.2f" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name(),
 		DisplayServer.window_get_size().x, DisplayServer.window_get_size().y, get_viewport().scaling_3d_scale])
 	if VDDiagnostics.is_software():

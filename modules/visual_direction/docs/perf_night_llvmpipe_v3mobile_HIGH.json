@@ -1,0 +1,251 @@
+{
+  "after": {
+    "nodes": 460.0,
+    "objects": 2759.0,
+    "omni": 2,
+    "resources": 39.0,
+    "static_mb": 54.3,
+    "video_mb": 36.6
+  },
+  "before": {
+    "nodes": 460.0,
+    "objects": 2760.0,
+    "omni": 2,
+    "resources": 39.0,
+    "static_mb": 54.3,
+    "video_mb": 36.6
+  },
+  "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)",
+  "rows": [
+    [
+      "B day",
+      {
+        "draw": 223,
+        "lights": 2,
+        "ms": 206.4,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "day, msaa off",
+      {
+        "draw": 223,
+        "lights": 2,
+        "ms": 126.8,
+        "msaa": 0,
+        "tex_mb": 7.9
+      }
+    ],
+    [
+      "day, sun shadow off",
+      {
+        "draw": 104,
+        "lights": 2,
+        "ms": 114.8,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "B evening (all on)",
+      {
+        "draw": 221,
+        "lights": 2,
+        "ms": 197.9,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "evening, point lights off",
+      {
+        "draw": 221,
+        "lights": 2,
+        "ms": 262.7,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "evening, glow off",
+      {
+        "draw": 221,
+        "lights": 2,
+        "ms": 244.4,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "evening, msaa off",
+      {
+        "draw": 221,
+        "lights": 2,
+        "ms": 143.6,
+        "msaa": 0,
+        "tex_mb": 7.9
+      }
+    ],
+    [
+      "evening, msaa+glow off",
+      {
+        "draw": 221,
+        "lights": 2,
+        "ms": 139.4,
+        "msaa": 0,
+        "tex_mb": 7.9
+      }
+    ],
+    [
+      "evening, fog off",
+      {
+        "draw": 221,
+        "lights": 2,
+        "ms": 250.3,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "evening, sun shadow off",
+      {
+        "draw": 104,
+        "lights": 2,
+        "ms": 118.2,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "evening, day sun angle",
+      {
+        "draw": 223,
+        "lights": 2,
+        "ms": 218.8,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "evening, lights+glow+fog off",
+      {
+        "draw": 221,
+        "lights": 2,
+        "ms": 211.3,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "B night (all on)",
+      {
+        "draw": 226,
+        "lights": 2,
+        "ms": 222.2,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "night, point lights off",
+      {
+        "draw": 226,
+        "lights": 2,
+        "ms": 217.8,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "night, glow off",
+      {
+        "draw": 226,
+        "lights": 2,
+        "ms": 219.1,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "night, msaa off",
+      {
+        "draw": 226,
+        "lights": 2,
+        "ms": 134.4,
+        "msaa": 0,
+        "tex_mb": 7.9
+      }
+    ],
+    [
+      "night, msaa+glow off",
+      {
+        "draw": 226,
+        "lights": 2,
+        "ms": 135.3,
+        "msaa": 0,
+        "tex_mb": 7.9
+      }
+    ],
+    [
+      "night, fog off",
+      {
+        "draw": 226,
+        "lights": 2,
+        "ms": 228.9,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "night, sun shadow off",
+      {
+        "draw": 104,
+        "lights": 2,
+        "ms": 133.8,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "night, day sun angle",
+      {
+        "draw": 223,
+        "lights": 2,
+        "ms": 219.6,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "night, lights+glow+fog off",
+      {
+        "draw": 226,
+        "lights": 2,
+        "ms": 202.5,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "B day again",
+      {
+        "draw": 223,
+        "lights": 2,
+        "ms": 207.2,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ],
+    [
+      "day again, sun shadow off",
+      {
+        "draw": 104,
+        "lights": 2,
+        "ms": 116.2,
+        "msaa": 1,
+        "tex_mb": 23.2
+      }
+    ]
+  ]
+}

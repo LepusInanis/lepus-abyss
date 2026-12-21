@@ -136,6 +136,15 @@ func text_report() -> String:
 	lines.append("Memory static %.1f MB (peak %.1f), video %.1f MB" % [d.memory_static_mb, d.memory_peak_mb, d.video_mem_mb])
 	if d.has("previous_unfinished_preset"):
 		lines.append("Previous run did not finish with: %s" % JSON.stringify(d.previous_unfinished_preset))
+	if d.has("previous_session"):
+		var sm := VDSessionLog.summary(d.previous_session)
+		if sm != "":
+			lines.append(sm)
+	for r: Dictionary in d.get("night_test", []):
+		lines.append("Night test «%s»: FPS %.1f, frame %.1f ms, p95 %.1f ms, draw %d, video %.0f MB" % [r.step,
+			r.get("fps_avg", 0.0), r.get("ms_avg", 0.0), r.get("ms_p95", 0.0), r.get("draw_max", 0), r.get("video_mb", 0.0)])
+	if d.has("light_budget"):
+		lines.append("Light budget: %s" % JSON.stringify(d.light_budget))
 	lines.append("Not available through the engine API: temperature, battery, power, GPU load")
 	return "\n".join(lines)
 

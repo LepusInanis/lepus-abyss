@@ -1,5 +1,73 @@
 # PROGRESS — modules/visual_direction
 
+## TASK-ART-010 — Character, Inventory & RPG Visual Foundation (branch `claude/rpg-foundation-0.4.4`, from `claude/visual-overhaul-0.4.3`)
+
+Owner's addendum (priority): v2 on a Pixel 10 Pro XL drops to ~5 FPS in the evening / at night on
+HIGH / ULTRA and then closes. Fix it first; add crash-surviving diagnostics; one comprehensive
+Visual Preview v3.
+
+| Stage | Status | Notes |
+|---|---|---|
+| 010-0 night performance + crash diagnostics | **done in the sandbox**, device confirmation pending (v3) | `docs/NIGHT_PERFORMANCE.md` |
+| 010-1 nature + buildings | flora stage 1 **done** (bushes, stumps, logs, rocks, boulders, flowers, mushrooms); buildings / ground / water detail open | commit 6679d53 |
+| 010-2 races Lepus / Human / Draconid + creator | started: `heroes/vd_skin_mesh.gd` (smooth skinned mesh builder: loft, ellipsoid, cards, bone weights) — no race model yet | |
+| 010-3 bags and gear on all races | open | |
+| 010-4 physical inventory + loot UI (TASK-013 shapes) | open | |
+| 010-5 character menu (8 tabs) + profession stations | open | |
+| 010-6 bestiary (known facts only) + deer variants; talents naturalist / hunter / butchering | open | |
+| 010-7 optimisation, contracts, Visual Preview v3 APK, PR | open; a night diagnostic build 0.3.0-night.1 (code 3) is built from this branch first | |
+
+### 010-0 — results (real, sandbox: Linux, Godot 4.7.2, Compatibility on llvmpipe; ratios only)
+
+* `tests/vd_night_probe.gd`, v2 code path, HIGH: day 187 ms; evening 251 ms (MSAA + glow off: 115);
+  night 240 ms (MSAA + glow off: 155). Glow adds intermediate render buffers (+9 MB texture memory
+  at 1496×672, more with MSAA) that stay allocated; video memory 37.9 → 45.5 MB over time
+  changes. Nodes / resources / objects do **not** grow on time changes.
+* After the fix with mobile caps (`--mobile`): HIGH day 213 / evening 204 / night 200 ms; ULTRA
+  221 / 223 / 235 ms; video memory constant (37.9 MB HIGH, 38.5 MB ULTRA). ULTRA night draw calls
+  333 → 268 after the moon direction change (day 258).
+* App run in the sandbox: «Ночной тест» completes all 8 steps and restores the settings; the
+  session log survives a forced kill (`OS.kill`) and the next start reports «Прошлый запуск …
+  завершился аварийно» with the last sample and event.
+* `tests/vd_test_runner.gd`: **1389 checks, 0 failed** (new: mobile glow policy, light caps,
+  pools / halos per source, light range / layer, focus assignment, 60 time changes without
+  accumulation, overrides without rebuild, session log abnormal / clean exit).
+* No FPS figure is claimed for the phone.
+
+### 010-0 — changed files
+
+`core/vd_light_budget.gd` (new), `shaders/vd_light_fake.gdshader` (new), `app/vd_session_log.gd`
+(new), `app/vd_night_test.gd` (new), `core/vd_quality.gd` (mobile glow off, omni caps, overrides,
+simulate_mobile), `world/vd_location.gd` (budget instead of fixed lights, small-plants layer,
+exposure lift), `core/vd_style.gd` (night moon yaw B / C), `app/vd_preview.gd` (session log, auto
+safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text report),
+`tests/vd_night_probe.gd` (new), `tests/vd_shot.gd` (`--mobile`), `tests/vd_test_runner.gd`,
+`docs/NIGHT_PERFORMANCE.md`, `docs/perf_night_llvmpipe_{desktop,v3mobile}_HIGH.json`, export version 0.3.0-night.1 / code 3, `.github/workflows/visual-preview.yml` (push trigger for this branch),
+`docs/screenshots/night_v2_vs_v3_mobile.jpg`, README.
+
+### Known issues / limits (010)
+
+* The phone's cause is a hypothesis (glow + MSAA intermediate buffers and per-pixel point lights
+  on top of an already full HIGH / ULTRA frame); the night test on the phone must confirm it.
+* Without post glow, the mobile evening / night is slightly darker and crisper than v2
+  (exposure lift and halos compensate; see the comparison screenshot).
+* Light pools are flat quads: on steep ground they can cut into the slope; fine for the location,
+  for terrain with cliffs use a projected decal later.
+* Android does not let the app read crash logs; the session log is the only post-mortem source.
+
+### Next subtask and how to continue (Claude or Codex)
+
+1. 010-2 races: `heroes/vd_races.gd` (race defs, TASK-013 ids `lepus`, `human`, `draconid`),
+   rig per race with CLHumanoid bone names (+ tail bones), `heroes/vd_hero_builder.gd` using
+   `VDSkinMesh`, animations via `CLHumanoidAnims._clip_for(name, rig)` with hip retargeting
+   (do not modify `modules/character_library/`), then `menus/vd_creator.gd`.
+2. Then 010-3 … 010-7 in order; finally add `claude/rpg-foundation-0.4.4` to the push branches
+   of `.github/workflows/visual-preview.yml`, bump version to 0.3.0 / code 3 (same package
+   `org.lepusinanis.abyss.preview`), build v3 through Actions, open the PR against
+   `claude/visual-overhaul-0.4.3`.
+3. Sandbox: `vdcheck.sh` for parsing, `tests/vd_test_runner.gd` headless, `tests/vd_night_probe.gd`
+   / `tests/vd_shot.gd --mobile` under xvfb with `--rendering-driver opengl3`.
+
 ## TASK-ART-009 — Approved Visual Overhaul (branch `claude/visual-overhaul-0.4.3`, from `claude/visual-direction-0.4.2`)
 
 Owner's decision: B (Detailed Fantasy) is the main style, C (Abyss Fantasy) a selectable style, A archived.

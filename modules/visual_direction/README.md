@@ -1,4 +1,29 @@
-# Lepus: Abyss — Visual Direction 0.4.3 (TASK-ART-009, Visual Preview v2)
+# Lepus: Abyss — Visual Direction 0.4.4 (TASK-ART-010, Visual Preview v3 — in progress)
+
+Branch `claude/rpg-foundation-0.4.4` (from `claude/visual-overhaul-0.4.3`, PR #13). Nothing here
+is wired into the game; Codex integrates. Progress and the continuation point: `PROGRESS.md`.
+
+## 0.4.4 so far
+
+| Part | Change | Docs / screenshots |
+|---|---|---|
+| **Night performance (priority)** | Owner: v2 at 5 FPS in the evening / at night on HIGH / ULTRA, then closed. Measured in the sandbox: glow (evening and night only) moves Compatibility to intermediate (with MSAA multisampled) buffers that stay allocated; up to 8 point lights. Fix: no post glow on mobile (look kept by emissive materials, halos, exposure lift); **`core/vd_light_budget.gd`** — any number of light sources in 2 draw calls (ground pools + halos), only 0/1/2/3 real point lights on mobile moving with the hero; grass on a layer mobile lights skip; moon direction with the day's shadow-caster count; **crash-surviving session log** (`app/vd_session_log.gd`); auto safe mode; **«Ночной тест»** diagnostic mode (`app/vd_night_test.gd`). Device cause **not proven**: v3 measures it on the phone. | `docs/NIGHT_PERFORMANCE.md`, `docs/screenshots/night_v2_vs_v3_mobile.jpg` |
+| Nature stage 1 | `world/vd_flora.gd`: bushes, stumps, logs, rocks, boulders, flowers, mushrooms in style B / C (A archived), same density, triangle budgets. | `flora_B_gallery.jpg`, `flora_location_before_after.jpg` |
+
+### Light budget API (for towns, forges, dungeons)
+
+```gdscript
+var lb := VDLightBudget.new(); add_child(lb)
+lb.setup(defs, VDQuality.HIGH, func(x, z): return ground_height(x, z))   # defs: [[pos, colour, energy, range, night_only, priority, (abyss)]]
+lb.set_look(dusk, abyss)          # required after setup; cheap
+lb.focus = player.global_position # each frame; real lights follow every 0.3 s with a short fade
+lb.describe()                     # {sources, lit, omni, omni_on}
+VDQuality.overrides = {"omni": 0, "glow": false, "msaa": 0, "scale": 0.75, "sun_shadow": false}  # diagnostics / safe mode
+```
+
+---
+
+# 0.4.3 — TASK-ART-009 (Visual Preview v2, previous stage)
 
 The owner tested Visual Preview 0.1.0 on a Pixel 10 Pro XL and approved **B — Detailed Fantasy**
 as the main style and **C — Abyss Fantasy** as a selectable look; **A** stays as the development

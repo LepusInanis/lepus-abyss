@@ -86,6 +86,7 @@ func _location_checks() -> void:
 	check(a.trees == b.trees and a.grass == b.grass and a.terrain_tris == b.terrain_tris, "deterministic rebuild")
 	await _occlusion_checks(loc)
 	await _look_checks(loc)
+	await _night_checks(loc)
 	loc.queue_free()
 	await process_frame
 
@@ -186,6 +187,88 @@ func _look_checks(loc: VDLocation) -> void:
 
 
 ## TASK-ART-009C: buildings fade only when they cover the hero, with hysteresis, never scaled.
+## TASK-ART-010 night performance: light budget, mobile glow policy, no accumulation on time
+## changes, diagnostic overrides, crash-surviving session log.
+func _night_checks(loc: VDLocation) -> void:
+	for q in 4:
+		var pm := VDQuality.get_preset(q, true)
+		check(not pm.glow, "mobile %s: no post glow" % VDQuality.NAMES[q])
+		check(int(pm.omni) == int(VDLightBudget.MOBILE_OMNI[q]) and int(pm.lights) == int(pm.omni), "mobile %s: point light cap %d" % [VDQuality.NAMES[q], pm.omni])
+		check(int(VDQuality.get_preset(q, false).omni) == int(VDLightBudget.DESKTOP_OMNI[q]), "desktop %s: point light cap" % VDQuality.NAMES[q])
+	VDQuality.simulate_mobile = true
+	loc.smooth = false
+	loc.configure(&"B", true, VDQuality.ULTRA, &"night")
+	await process_frame
+	var lb := loc.lights
+	var omni := loc.find_children("*", "OmniLight3D", true, false)
+	check(omni.size() == VDLightBudget.MOBILE_OMNI[3], "mobile ULTRA night: %d real point lights (cap %d)" % [omni.size(), VDLightBudget.MOBILE_OMNI[3]])
+	check(not loc.env.glow_enabled, "mobile night: glow post effect off")
+	check(lb.sources.size() == loc._light_defs.size() and lb.sources.size() >= 5, "every light source kept (%d)" % lb.sources.size())
+	var pools := lb.get_node_or_null(^"LightPools") as MultiMeshInstance3D
+	var halos := lb.get_node_or_null(^"LightHalos") as MultiMeshInstance3D
+	check(pools != null and halos != null and pools.multimesh.instance_count == lb.sources.size() and halos.multimesh.instance_count == lb.sources.size(), "fake pools / halos: one instance per source, 2 draw calls")
+	var lit_ok := true
+	for o: OmniLight3D in omni:
+		lit_ok = lit_ok and not o.shadow_enabled and o.omni_range <= VDLightBudget.RANGE_MAX_MOBILE + 0.001
+		lit_ok = lit_ok and (o.light_cull_mask & (1 << (VDLightBudget.LAYER_SMALL_PLANTS - 1))) == 0
+	check(lit_ok, "mobile point lights: no shadows, range <= %.1f m, skip the small-plants layer" % VDLightBudget.RANGE_MAX_MOBILE)
+	var grass := loc.find_children("MM_grass*", "MultiMeshInstance3D", true, false)
+	check(not grass.is_empty() and (grass[0] as VisualInstance3D).layers == 1 << (VDLightBudget.LAYER_SMALL_PLANTS - 1), "grass on the small-plants layer")
+	# the nearest lit source gets a real light
+	var near := -1
+	for i in lb.sources.size():
+		if lb.sources[i].lit > 0.01:
+			near = i
+			break
+	lb.focus = lb.sources[near].pos
+	lb._assign()
+	var got := false
+	for sl in lb._slot:
+		got = got or sl.want == near
+	check(got, "budget: the source at the focus gets a real light")
+	# day: night-only lamps off, their pools dark
+	loc.configure(&"B", false, VDQuality.ULTRA, &"day")
+	check(lb.stats.lit < lb.sources.size(), "day: night-only sources off (%d of %d lit)" % [lb.stats.lit, lb.sources.size()])
+	# no accumulation over many time / look changes
+	loc.smooth = true
+	var before := [Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
+		Performance.get_monitor(Performance.OBJECT_COUNT), loc.find_children("*", "OmniLight3D", true, false).size()]
+	var times := [&"day", &"evening", &"night"]
+	for i in 60:
+		loc.set_look([&"B", &"C", &"auto"][i % 3], times[i % 3])
+		loc._process(0.05)
+	loc.snap_look()
+	await process_frame
+	await process_frame
+	var after := [Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
+		Performance.get_monitor(Performance.OBJECT_COUNT), loc.find_children("*", "OmniLight3D", true, false).size()]
+	# objects may differ by a transient or two (callables, a frame's temporaries); growth per change would show as ~60
+	check(before[0] == after[0] and before[1] == after[1] and before[3] == after[3] and absf(after[2] - before[2]) <= 4,
+		"60 time / look changes: nodes, resources, lights unchanged, objects stable %s -> %s" % [before, after])
+	# diagnostic overrides (night test / safe mode) without a rebuild
+	var tris: int = loc.describe().terrain_tris
+	VDQuality.overrides = {"omni": 0, "glow": false}
+	loc.configure(&"B", true, VDQuality.ULTRA, &"night")
+	check(loc.find_children("*", "OmniLight3D", true, false).is_empty(), "override omni 0: no real point lights")
+	VDQuality.overrides = {}
+	loc.configure(&"B", true, VDQuality.ULTRA, &"night")
+	check(loc.find_children("*", "OmniLight3D", true, false).size() == VDLightBudget.MOBILE_OMNI[3] and loc.describe().terrain_tris == tris, "overrides reset, no rebuild")
+	VDQuality.simulate_mobile = false
+	loc.smooth = false
+	loc.configure(&"B", false, VDQuality.MEDIUM, &"day")
+	# session log: an unfinished log is reported as abnormal, a closed one is not
+	var log := VDSessionLog.new()
+	log.flush()
+	var prev := VDSessionLog.read_previous()
+	check(prev.get("abnormal", false) and prev.get("state", "") == "running", "session log: unfinished run reported as abnormal")
+	check(VDSessionLog.summary(prev).begins_with("Прошлый запуск"), "session log: summary text")
+	log.close()
+	prev = VDSessionLog.read_previous()
+	check(not prev.get("abnormal", true) and prev.get("state", "") == "exited", "session log: clean exit not abnormal")
+	log.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(VDSessionLog.PREVIOUS))
+
+
 func _occlusion_checks(loc: VDLocation) -> void:
 	var cam := VDCamera.new()
 	cam.target = loc.hero
