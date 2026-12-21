@@ -7,6 +7,8 @@ uniform vec4 uw_color : source_color = vec4(0.05, 0.42, 0.52, 1.0);
 uniform float uw_absorb = 0.08;
 uniform float caustics = 0.6;
 
+// Vertex COLOR is sRGB; Forward+ / Mobile need it in linear space. Uniforms declared with
+// source_color are already converted by Godot: never pass them through this function.
 vec3 ol_albedo(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	return c;
@@ -44,7 +46,7 @@ void ol_underwater(vec3 wpos, inout vec3 albedo, inout vec3 emission) {
 	float d = water_level - wpos.y;
 	if (d > 0.0) {
 		float k = 1.0 - exp(-d * uw_absorb * 7.0);
-		vec3 uw = ol_albedo(uw_color.rgb);
+		vec3 uw = uw_color.rgb;
 		// capped: silhouettes stay readable from the game camera even 10-15 m down
 		albedo = mix(albedo, uw, k * 0.62);
 		emission += (albedo * 0.5 + uw * 0.3) * ol_caustic(wpos.xz, TIME) * caustics * 0.6 * smoothstep(0.0, 0.6, d) * exp(-d * 0.12);

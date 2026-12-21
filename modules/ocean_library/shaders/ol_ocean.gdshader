@@ -84,8 +84,8 @@ void vertex() {
 
 void fragment() {
 	float d = max(v_depth, 0.0);
-	vec3 col = mix(ol_albedo(shallow.rgb), ol_albedo(deep.rgb), smoothstep(0.0, clarity, d));
-	col = mix(col, ol_albedo(abyss.rgb), smoothstep(clarity, clarity * 4.0, d));
+	vec3 col = mix(shallow.rgb, deep.rgb, smoothstep(0.0, clarity, d));
+	col = mix(col, abyss.rgb, smoothstep(clarity, clarity * 4.0, d));
 	// ripples
 	vec2 p = v_wpos.xz;
 	float r1 = ol_noise(p * 1.3 + vec2(TIME * 0.6, TIME * 0.3));
@@ -104,17 +104,17 @@ void fragment() {
 	float alpha = mix(alpha_min, 0.96, pow(smoothstep(0.0, clarity * 1.8, d), 0.75));
 	vec3 e = vec3(0.0);
 	if (FRONT_FACING) {
-		col = mix(col, ol_albedo(sky.rgb), fres * 0.55);
+		col = mix(col, sky.rgb, fres * 0.55);
 		ROUGHNESS = 0.06;
 		SPECULAR = 0.6;
 	} else {
 		// underside seen from below: bright, shimmering, total-internal-reflection tint
-		col = mix(ol_albedo(uw_color.rgb), ol_albedo(sky.rgb), 0.35 + 0.3 * ol_caustic(p * 0.6, TIME));
+		col = mix(uw_color.rgb, sky.rgb, 0.35 + 0.3 * ol_caustic(p * 0.6, TIME));
 		e = col * 0.35;
 		alpha = 0.85;
 		ROUGHNESS = 0.3;
 	}
-	col = mix(col, ol_albedo(foam_color.rgb), foam);
+	col = mix(col, foam_color.rgb, foam);
 	ALBEDO = col;
 	EMISSION = e + col * 0.04;
 	ALPHA = max(alpha, foam) * surface_alpha;
