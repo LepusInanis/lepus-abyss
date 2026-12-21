@@ -4,7 +4,7 @@ Branch `claude/ocean-library`, based on `claude/underground-library`. All files 
 `modules/ocean_library/`; no other directory, previous library, Codex system, `project.godot`,
 README, AGENTS.md or workflow was changed.
 
-## 1. Status: complete, ready for review (PR into `claude/underground-library`)
+## 1. Status: complete, ready for review — PR #7 into `claude/underground-library` (stacked on #5)
 
 ## 2. Done
 - Core: `OceanLibrary` registry (79 assets, 14 categories, 1-4 variants, 3 LODs), `OLMeshBuilder`,
