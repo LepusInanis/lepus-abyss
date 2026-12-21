@@ -165,15 +165,16 @@ static func scaffold(b: ULMeshBuilder, pal: ULPalette, lod: int, v: int, _o: Dic
 		ladder(b, pal, lod + 1, 0, {})
 
 
-## Hanging lantern on a post (variant 1: wall bracket, no post). Key warm light of the mine.
+## Hanging lantern on a post (variant 1: standing on a crate). Key warm light of the mine.
 static func lantern(b: ULMeshBuilder, pal: ULPalette, lod: int, v: int, _o: Dictionary) -> void:
 	var top := Vector3(0.35, 1.7, 0)
 	if v == 0:
 		beam(b, pal, Vector3.ZERO, Vector3(0, 1.9, 0), 0.12)
 		beam(b, pal, Vector3(-0.05, 1.82, 0), Vector3(0.45, 1.82, 0), 0.07)
 	else:
-		top = Vector3(0.35, 1.7, 0.0)
-		beam(b, pal, Vector3(0, 1.82, 0), Vector3(0.45, 1.82, 0), 0.06)
+		# floor lantern on a small crate
+		top = Vector3(0, 0.82, 0)
+		b.box(Vector3(0, 0.25, 0), Vector3(0.5, 0.5, 0.5), pal.wood, Basis(Vector3.UP, 0.3), pal.wood.lightened(0.1))
 	var m := pal.metal
 	var lc := top + Vector3(0, -0.25, 0)
 	b.box(lc + Vector3(0, 0.15, 0), Vector3(0.2, 0.04, 0.2), m.darkened(0.2))

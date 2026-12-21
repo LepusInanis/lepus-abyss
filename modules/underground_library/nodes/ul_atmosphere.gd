@@ -22,7 +22,8 @@ static func apply(env: Environment, pal: ULPalette, q := -1) -> void:
 	env.ambient_light_color = pal.ambient
 	env.ambient_light_energy = pal.ambient_energy
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	# Mobile / Forward+ linearise vertex colours (see ul_common.gdshaderinc) and read darker.
+	env.tonemap_exposure = 1.05 if _is_compat() else 1.3
 	env.tonemap_white = 6.0
 	# fog_mode first: on 4.7 setting it after the density re-sends stale fog parameters
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
@@ -56,6 +57,10 @@ static func blend_into(env: Environment, a: StringName, b: StringName, t: float,
 	env.fog_density = lerpf(pa.fog_density, pb.fog_density, t)
 	if fill:
 		fill.light_color = _fill_color(pa).lerp(_fill_color(pb), t)
+
+
+static func _is_compat() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
 
 
 static func _fill_color(pal: ULPalette) -> Color:

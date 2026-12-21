@@ -12,8 +12,9 @@ extends RefCounted
 
 const VERSION := "0.1.0"
 
-## Anchor = where the origin sits: floor (ground contact at y = 0), ceiling (attach point at y = 0,
-## hangs down), surface (liquid surface at y = 0), float (hovering; origin on the floor below).
+## Anchor = where the origin sits: floor (ground contact at y = 0; liquids sit on flat ground too),
+## ceiling (attach point at y = 0, hangs down), surface (attach point on a wall, grows along +Z),
+## float (hovering; origin on the floor below).
 const ANCHORS := [&"floor", &"ceiling", &"surface", &"float"]
 
 ## Added to LOD distances; set it to the camera-to-focus distance of an orthographic camera.
@@ -80,6 +81,8 @@ static func has_asset(id: StringName) -> bool:
 ## {category, variants, lod_count, anchor, default_biome, height}
 static func get_info(id: StringName) -> Dictionary:
 	_ensure()
+	if not _reg_data.has(id):
+		return {}
 	var d: Dictionary = _reg_data[id]
 	return {"category": d.category, "variants": d.variants, "lod_count": (d.lods as Array).size() + 1, "anchor": d.anchor, "default_biome": d.biome, "height": d.height}
 
@@ -103,6 +106,9 @@ static func pick_variant(id: StringName, world_seed: int, cell: Vector2i) -> int
 
 static func build(id: StringName, variant := 0, lod := 0, biome: StringName = &"", opts: Dictionary = {}) -> ULMeshBuilder:
 	_ensure()
+	if not _reg_data.has(id):
+		push_error("UndergroundLibrary: unknown asset %s" % id)
+		return null
 	var d: Dictionary = _reg_data[id]
 	if biome == &"":
 		biome = d.biome
@@ -151,6 +157,9 @@ static func get_extras(id: StringName, variant := 0, biome: StringName = &"", op
 ## opts: any generator option, plus "lights": false / "particles": false / "single_lod": true.
 static func create(id: StringName, variant := 0, biome: StringName = &"", opts: Dictionary = {}) -> Node3D:
 	_ensure()
+	if not _reg_data.has(id):
+		push_error("UndergroundLibrary: unknown asset %s" % id)
+		return null
 	var d: Dictionary = _reg_data[id]
 	if biome == &"":
 		biome = d.biome

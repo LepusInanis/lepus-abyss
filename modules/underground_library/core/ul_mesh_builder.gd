@@ -401,7 +401,8 @@ func fingerprint() -> int:
 		h = hash([h, k, pos.size()])
 		var step := maxi(1, pos.size() / 64)
 		for i in range(0, pos.size(), step):
-			h = hash([h, snappedf(pos[i].x, 0.0001), snappedf(pos[i].y, 0.0001), snappedf(pos[i].z, 0.0001)])
+			var c: Color = _data[k].col[i]
+			h = hash([h, snappedf(pos[i].x, 0.0001), snappedf(pos[i].y, 0.0001), snappedf(pos[i].z, 0.0001), snappedf(c.r, 0.004), snappedf(c.g, 0.004), snappedf(c.b, 0.004), snappedf(c.a, 0.004)])
 	return h
 
 

@@ -73,8 +73,9 @@ func rebuild() -> void:
 	var xforms := []
 	for v in nvar:
 		xforms.append([])
-	var pts := points
-	if pts.is_empty():
+	# fresh array: assigning a member PackedVector3Array shares its storage
+	var pts := PackedVector3Array() if points.is_empty() else points.duplicate()
+	if points.is_empty():
 		var n := int(round(count * float(ULQuality.get_setting("density"))))
 		for i in n:
 			var p: Vector3
