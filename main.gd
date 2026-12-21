@@ -241,7 +241,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif screen == "fish":
 		return
 	elif screen == "place":
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			cursor = scene.aim(event.position)
 			refresh_ghost()
 		elif event.is_action_pressed("rotate_piece"):
