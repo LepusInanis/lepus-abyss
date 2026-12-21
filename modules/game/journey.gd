@@ -67,6 +67,9 @@ func nearest() -> String:
 		var obj := island.objects[id]
 		if obj.kind == "camp":
 			continue
+		if guide.active and guide.step in ["pickup","gravel","chop","mine"]:
+			if not tutorial_target(id,guide.step):
+				continue
 		var d := position.distance_to(obj.at)
 		if d>radius:
 			continue
@@ -78,6 +81,12 @@ func nearest() -> String:
 			result = id
 			distance = d
 	return result
+
+func tutorial_target(id: String, key: String) -> bool:
+	if key=="pickup" and island.objects.has("twig-a"):
+		return id=="twig-a"
+	var kind := "tree" if key in ["pickup","chop"] else "stone"
+	return island.objects[id].kind==kind and (size_of(id)==0)==(key in ["pickup","gravel"])
 
 func size_of(id: String) -> int:
 	return Balance.size_of(id,island.objects[id].style)
@@ -375,7 +384,8 @@ func advance_time(delta: float, moving: bool) -> void:
 				site.revision += 1
 	recovery = maxf(0,recovery-delta)
 	clock = fposmod(clock+delta/480.0,1.0)
-	ecology.aggression = encounter.mode
+	ecology.aggression = 0 if guide.active else encounter.mode
 	ecology.advance(delta,clock,position,site)
 	garden.advance(delta*(1+skills.effect("farm")*0.4),clock,island)
-	vitals.advance(delta,moving)
+	if not guide.active:
+		vitals.advance(delta,moving)

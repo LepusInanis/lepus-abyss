@@ -90,12 +90,22 @@ func _draw() -> void:
 				draw_arc(Vector2(-5,6),17,-1.58,-0.05,15,STEEL,5,true)
 			elif key=="club":
 				line(Vector2(2,-3),Vector2(10,-12),SAND,9)
-			elif key in ["maul","craft","hoe"]:
+			elif key=="spade":
+				poly([Vector2(0,-8),Vector2(8,-16),Vector2(17,-16),Vector2(16,-6),Vector2(9,1)],MINT)
+				line(Vector2(-14,9),Vector2(-7,15),WHITE,3)
+			elif key=="hoe":
+				line(Vector2(1,-14),Vector2(13,-5),SAND,3)
+				poly([Vector2(9,-8),Vector2(15,-5),Vector2(12,6),Vector2(4,3)],MINT)
+			elif key in ["maul","craft"]:
 				line(Vector2(-1,-13),Vector2(14,-2),STEEL,9)
 			else:
 				poly([Vector2(4,-14),Vector2(16,-6),Vector2(9,2),Vector2(1,-6)],STEEL)
 				line(Vector2(16,-6),Vector2(9,2),WHITE)
-		"fire","camp":
+		"camp":
+			poly([Vector2(-17,12),Vector2(0,-14),Vector2(17,12)],SAND)
+			poly([Vector2(-6,12),Vector2(0,0),Vector2(6,12)],SEA)
+			line(Vector2(-4,-16),Vector2(4,-7),OAK)
+		"fire":
 			line(Vector2(-12,12),Vector2(12,8),OAK,5)
 			poly([Vector2(0,-16),Vector2(11,3),Vector2(5,10),Vector2(-7,10),Vector2(-10,1)],CORAL)
 			disk(Vector2(0,5),5,SAND)

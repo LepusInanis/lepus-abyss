@@ -17,13 +17,17 @@ func run() -> void:
 	var app := Main.new()
 	app.slot = Main.SaveSlot.new("user://actor-%08x.json" % randi())
 	root.add_child(app)
-	app.start(Main.Journey.new("Лагуна"))
+	app.start(Main.Journey.new("Лагуна",2))
 	var game := app.game
 	var scene := app.scene
+	app.command("pause")
+	app.command("settings")
 	app.command("look/open")
 	app.command("look/0")
 	app.back()
 	check(game.look[0]==0 and app.screen=="play","cancel profile")
+	app.command("pause")
+	app.command("settings")
 	app.command("look/open")
 	for i in 3:
 		app.command("look/"+str(i))
@@ -37,6 +41,7 @@ func run() -> void:
 	game.island.erase("-2,-2")
 	game.island.insert("test-tree","tree",Vector2(-1.65,-0.65),0.5)
 	game.workshop.tools.axe = {"grade":2,"left":1}
+	game.equip("axe")
 	app.command("collect")
 	check(actor.action==&"chop" and actor.tool==&"axe" and actor.tool_tier==2,"axe on last swing")
 	scene.traveler.tick(3,false)
@@ -51,10 +56,19 @@ func run() -> void:
 	game.inventory.wood = 25
 	game.inventory.stone = 20
 	app.command("camp")
+	app.command("preview")
+	for p: Vector2 in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		app.cursor = p * 2
+		app.refresh_ghost()
+		if not app.ui.primary.disabled:
+			break
+	app.command("confirm")
+	app.command("cancel")
 	check(actor.tool==&"hammer","build")
 	game.position = Vector2(3,-4)
 	scene.update_view(0,false)
 	game.craft("rod0")
+	game.equip("rod")
 	app.command("pack")
 	app.command("tab/fish")
 	app.command("cast/plain")
@@ -63,9 +77,10 @@ func run() -> void:
 	scene.traveler.tick(0.01,true)
 	check(actor.action==&"fish_reel" and actor.line_target.y>0,"reel")
 	app.back()
-	check(not scene.traveler.fishing and actor.tool==&"","cancel fishing")
+	check(not scene.traveler.fishing and actor.tool==&"fishing_rod","cancel fishing keeps manually selected rod")
 	game.position = Vector2.ZERO
 	game.craft("hoe0")
+	game.equip("hoe")
 	app.command("pack")
 	app.command("tab/farm")
 	app.command("farm/till")

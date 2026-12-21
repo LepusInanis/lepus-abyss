@@ -79,7 +79,8 @@ func hold(item: String, grade: int) -> void:
 	var stamp := item+str(grade)
 	if visible_item==stamp:
 		return
-	stop()
+	if visible_item:
+		stop()
 	visible_item = stamp
 	if grade>=0:
 		actor.equip({"axe":&"axe","pick":&"pickaxe","spade":&"shovel","hoe":&"hoe","rod":&"fishing_rod"}[item],grade)

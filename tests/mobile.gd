@@ -34,7 +34,7 @@ func run() -> void:
 	root.add_child(app)
 	var g := Main.Journey.new("Атлас")
 	g.encounter.mode = 2
-	g.guide.configure(true)
+	g.guide.configure(false) # Free play tests all tabs. Guided mode has a separate action gate.
 	app.start(g)
 	app.set_physics_process(false)
 	var ui := app.ui

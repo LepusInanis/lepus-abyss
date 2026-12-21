@@ -17,7 +17,7 @@ func run() -> void:
 	app.slot = Main.SaveSlot.new("user://needs-%08x.json" % randi())
 	root.add_child(app)
 	app.set_physics_process(false)
-	var game := Main.Journey.new("Лагуна")
+	var game := Main.Journey.new("Лагуна",2)
 	app.start(game)
 	var v := game.vitals
 	var calm := v.encode()
@@ -53,6 +53,10 @@ func run() -> void:
 	game.gather()
 	game.gather()
 	game.build()
+	game.site.add("fire",Vector2(-1,1),0)
+	game.inventory.wood = 1
+	game.tend("fuel")
+	game.tend("light")
 	game.inventory.perch = 1
 	check(game.craft("soup_perch")=="" and game.inventory.supper==1,"cook")
 	app.command("break/open")

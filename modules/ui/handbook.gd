@@ -313,7 +313,10 @@ func farm_page(game: Journey) -> void:
 	var traits := {"wheat":"Любит солнце, требует мало воды.", "berry":"Растёт и в сумерках, часто просит пить.", "radish":"Быстро созревает на солнце."}
 	if i < 0:
 		describe("Под ногами", "На ровной земле вскопайте грядку мотыгой.\nРядом с водой влага уходит медленнее.\n" + traits[selected])
-		act("Вскопать", "farm/till")
+		if game.guide.active:
+			act("Вернуться на участок","resume")
+		else:
+			act("Вскопать","farm/till")
 		act("Ремесло", "tab/craft", 1)
 		return
 	var plot := garden.plots[i]

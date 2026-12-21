@@ -23,7 +23,7 @@ func run() -> void:
 	var app := Main.new()
 	app.slot = Main.SaveSlot.new("user://fight-%08x.json"%randi())
 	root.add_child(app)
-	var g := Main.Journey.new("Лагуна")
+	var g := Main.Journey.new("Лагуна",2)
 	app.start(g)
 	app.set_physics_process(false)
 	var c := g.encounter
@@ -75,6 +75,9 @@ func run() -> void:
 	g.inventory.wood = 3
 	g.inventory.stone = 1
 	g.build()
+	g.site.add("fire",Vector2(-1,1),0)
+	g.tend("fuel")
+	g.tend("light")
 	check(g.craft("game_stew")=="" and g.inventory.stew==1,"cook game")
 	check(not c.clear_path(e,g.site,g.position,g.camps[0]),"camp blocks strikes")
 	boar.absent = 0

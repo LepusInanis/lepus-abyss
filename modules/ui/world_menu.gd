@@ -10,7 +10,7 @@ var last_step := "?"
 func lesson(game: Journey) -> void:
 	var card := dialog("Обучение",502)
 	if not game:
-		text(card,"Выберите «Новый мир» и включите\nобучение. Выполняйте по одной задаче\nили исследуйте мир в своём темпе.\n\nКоснитесь подсказки, чтобы сделать\nпаузу или пропустить задание.",Rect2(12,90,440,240),19)
+		text(card,"Выберите «Новый мир» и включите\nобучение. Выполняйте по одной задаче\nс паузой перед каждым действием.\n\nКоснитесь подсказки, чтобы сделать\nпаузу или пропустить задание.",Rect2(12,90,440,240),19)
 		button(card,"Новый мир","new",Rect2(26,342,412,64),true)
 	else:
 		var g := game.guide
@@ -23,13 +23,13 @@ func lesson(game: Journey) -> void:
 			button(card,"Продолжить", "lesson/continue", Rect2(26,195,412,60),true).disabled = not g.step
 			button(card,"Пропустить шаг","lesson/skip",Rect2(26,265,412,60)).disabled = not g.step
 			button(card,"Сначала","lesson/replay",Rect2(26,335,196,60))
-			button(card,"Скрыть","lesson/end",Rect2(242,335,196,60))
+			button(card,"Свободный поиск","lesson/end",Rect2(242,335,196,60)).add_theme_font_size_override("font_size",17)
 	button(card,"Назад","back",Rect2(26,412,412,60))
 
 func guide_hud(game: Journey) -> void:
 	last_step = "?"
 	marked = null
-	task = button(frame,"…","lesson/start",Rect2(-290,156,580,64),false,Vector2(0.5,0))
+	task = button(frame,"…","lesson/start",Rect2(-285,89,570,69),false,Vector2(0.5,0))
 	task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	task.add_theme_font_size_override("font_size",17)
 	task.add_theme_color_override("font_color",GOLD)
@@ -78,6 +78,8 @@ func refresh_guide(game: Journey) -> void:
 		return
 	task.text = g.STEPS[g.step][0]
 	var key: String = g.STEPS[g.step][1]
+	if key.begins_with("hand/") and key.get_slice("/",1) not in slots:
+		key = "pack"
 	if key=="stick":
 		highlight(stick)
 	elif key.begins_with("tab/") or key=="cast/plain":
@@ -90,41 +92,55 @@ func guide_book(game: Journey) -> void:
 	if not g.active:
 		return
 	marked = null
-	var action: String = g.STEPS[g.step][1]
+	var step := g.step
+	var action := "resume"
 	var need := ""
-	if g.step=="till" and game.workshop.grade("hoe")<0:
-		need = "hoe0"
-	if g.step in ["cast","catch"] and game.workshop.grade("rod")<0:
-		need = "rod0"
-	if g.step=="equip":
-		for id: String in game.inventory:
-			if id in Journey.Data.Arsenal.WEAPONS and game.inventory[id]>0:
-				need = id
-				break
-		if not need:
-			need = "club"
-		elif page=="pack":
-			highlight_action("equip/"+need if selected==need else "pick/"+need)
-			return
+	if step in ["axe","pick"]:
+		if step in game.workshop.tools:
+			action = "pick/"+step if page=="pack" else "tab/pack"
 		else:
-			highlight_action("tab/pack")
-			return
+			need = step+"0"
+	elif step=="equip":
+		need = "club"
+	elif step.begins_with("hand_") and not game.workshop.tools.has(step.trim_prefix("hand_")):
+		need = step.trim_prefix("hand_")+"0"
 	if need:
-		if page=="craft":
-			action = "craft" if selected==need else "pick/"+need
-		else:
-			action = "tab/craft"
-	elif g.step=="build" and page=="build":
-		action = "preview"
-	elif g.step in ["till","sow","water","harvest"] and page=="farm":
-		action = "farm/"+g.step
-	elif g.step in ["cast","catch"] and page=="fish":
+		action = "tab/craft" if page!="craft" else ("craft" if selected==need else "pick/"+need)
+	elif step in ["placed_camp","switch","placed_fire"]:
+		var kind := "camp" if step=="placed_camp" else "fire"
+		action = "tab/build" if page!="build" else ("preview" if selected==kind else "pick/"+kind)
+	elif step in ["wear","repair"]:
+		action = "tab/pack" if page!="pack" else "pick/pick"
+		if step=="repair" and selected in game.workshop.tools:
+			action = "repair/"+selected
+	elif step=="skills":
+		action = "tab/skills" if page!="skills" else "pick/logging"
+	elif step in ["cast","catch"] and page=="fish":
 		action = "cast/plain" if selected=="cast" else "pick/cast"
-	elif g.step=="craft" and page=="craft":
-		action = "craft" if selected in ["axe0","pick0","axe1","pick1"] else "pick/axe0"
-	elif action in ["collect","stick","zoom_in","break/open","strike","block","evade",""]:
-		action = "resume"
+	elif step=="recipe":
+		action = "tab/craft" if page!="craft" else "craft"
 	highlight_action(action)
+	if is_instance_valid(marked) and marked.get_parent()==list:
+		list.get_parent().call_deferred("ensure_control_visible",marked)
+
+func explain(game: Journey) -> void:
+	var guide := game.guide
+	var cover := ColorRect.new()
+	cover.name = "Explanation"
+	cover.color = Color("03182880")
+	frame.add_child(cover)
+	cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel",style(DARK,24))
+	place(cover,card,Vector2(0.5,0.5),Rect2(-300,-116,600,232))
+	var steps: Array = guide.MODULES[guide.section()]
+	text(card,"Пауза   ·   Шаг %d / %d"%[steps.find(guide.step)+1,steps.size()],Rect2(18,10,564,40),19,GOLD)
+	var info := text(card,"",Rect2(20,50,560,92),21)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.text = guide.STEPS[guide.step][0]
+	button(card,"Пропустить","lesson/skip",Rect2(18,152,178,62))
+	button(card,"Скрыть","lesson/end",Rect2(206,152,142,62))
+	button(card,"Выполнить","lesson/go",Rect2(358,152,224,62),true)
 
 func catalogue(worlds: Worlds, index: int, note: String) -> void:
 	var card := dialog("Мои миры",552)

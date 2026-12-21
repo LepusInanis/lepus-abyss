@@ -279,7 +279,7 @@ func update_view(delta: float, moving: bool) -> void:
 		var limit := float(VLQuality.get_setting("grass_distance"))
 		VLMaterials.set_grass_fade(pos,limit * 0.8,limit)
 	var id := game.nearest()
-	target.visible = models.has(id)
+	target.visible = not ghost and models.has(id) and game.hand in ["axe","pick","fists"] and (not game.guide.active or game.guide.step in ["pickup","gravel","chop","mine"])
 	if target.visible:
 		target.position = models[id].position + Vector3.UP * 0.17
 	# Camera looks down the XZ diagonal. Project height into horizontal depth.
@@ -423,6 +423,8 @@ func tint_preview(node: Node) -> void:
 			tint_preview(child)
 
 func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:
+	if kind:
+		target.hide()
 	if ghost_type != kind:
 		if ghost:
 			ghost.queue_free()

@@ -17,10 +17,11 @@ func _initialize() -> void:
 
 func run() -> void:
 	for key: String in ["Лагуна","Ноль","7","桜","Дальний берег","🜁"]:
-		var game := Journey.new(key)
+		var game := Journey.new(key,2)
 		game.gather()
 		game.gather()
 		game.craft("hoe0")
+		game.equip("hoe")
 		game.farm("till","wheat")
 		game.farm("sow","wheat")
 		game.farm("water","wheat")
@@ -55,7 +56,7 @@ func run() -> void:
 	# preserve the previous distinct state instead of rotating it away.
 	for suffix: String in ["",".bak",".tmp"]:
 		DirAccess.remove_absolute(slot.path + suffix)
-	var valid := Journey.new("Запас")
+	var valid := Journey.new("Запас",2)
 	check(slot.write(valid) == OK and slot.write(valid) == OK,"backup ready")
 	var baseline: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(slot.path))
 	var mutations := {"parts":[["door",0,0,6,false,{}]],"position":[999,0],"tools":{"axe":{"grade":4,"left":1}},

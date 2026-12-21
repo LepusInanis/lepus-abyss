@@ -356,9 +356,10 @@ func refresh(game: Journey) -> void:
 	var fight := game.encounter
 	quick_refresh(game)
 	condition.visible = v.mode!=0 or fight.mode!=0
-	attack.visible = fight.mode!=0 and game.hand=="fists"
-	dodge.visible = fight.mode!=0
-	guard.visible = fight.mode!=0 and game.hand not in Journey.Data.TOOLS
+	var fighting := fight.mode!=0 and (not game.guide.active or game.guide.section()=="combat")
+	attack.visible = fighting and game.hand=="fists"
+	dodge.visible = fighting
+	guard.visible = fighting and game.hand not in Journey.Data.TOOLS
 	guard.disabled = fight.guard_wait>0 or fight.evade>0
 	guard.text = "Защита" if fight.guard>0 else "Блок"
 	attack.text = "Ответ" if fight.opening>0 else ("Выстрел" if fight.weapon=="bow" else "Удар")
@@ -376,6 +377,7 @@ func refresh(game: Journey) -> void:
 		"farm": nearby.text = "Огород"
 		"pack": nearby.text = "Рюкзак"
 		_: nearby.text = Journey.Settlement.PIECES[nearest_action][0]
+	nearby.visible = nearest_action!="pack"
 	var minutes := int(game.clock * 1440)
 	clock.text = "      %02d:%02d" % [minutes / 60, minutes % 60]
 	var symbol := "sun" if minutes >= 360 and minutes < 1080 else "moon"
@@ -402,6 +404,12 @@ func refresh(game: Journey) -> void:
 				hint.text = "Грядка · влага %d%%"%[plot.water*100]
 				seeds.text = "‹   "+Journey.ITEMS[seed_id]+"  × %d   ›"%game.garden.seeds[seed_id]
 		return
+	if game.guide.active and game.guide.step in ["move","zoom"]:
+		hint.hide()
+		use.hide()
+		return
+	hint.show()
+	use.show()
 	if not id or game.hand not in ["axe","pick","fists"]:
 		hint.text = game.hand_name()+"   ·   Дерево %s   ·   Камень %s"%[short_count(game.inventory.wood),short_count(game.inventory.stone)]
 		return
