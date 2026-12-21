@@ -324,7 +324,7 @@ func open_panel(id: StringName) -> void:
 	_panel = p
 	var keeps_world: bool = p.get(&"allows_movement") == true
 	hud.visible = keeps_world and not _ui_hidden
-	hud.set_compact(keeps_world)
+	hud.set_compact(keeps_world and p.get(&"full_hud") != true)
 	_pill.visible = keeps_world
 
 
@@ -468,7 +468,7 @@ func _process(delta: float) -> void:
 	var hero := location.hero
 	if hero == null or _panel_blocks_move():
 		return
-	if _panel == null:
+	if _panel == null or _panel.get(&"full_hud") == true:
 		_update_context()
 	var v := _move_input()
 	var y := deg_to_rad(camera.yaw_deg)
