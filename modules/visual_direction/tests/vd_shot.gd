@@ -12,6 +12,8 @@ func _initialize() -> void:
 		var kv := a.trim_prefix("--").split("=")
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	DirAccess.make_dir_recursive_absolute(args.out)
+	VDNature.use_flora = not args.has("no-flora")
+	VDQuality.simulate_mobile = args.has("mobile")   # mobile caps (light budget, no glow)
 	var loc := VDLocation.new()
 	loc.style = &"A"
 	root.add_child(loc)

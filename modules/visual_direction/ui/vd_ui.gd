@@ -110,7 +110,21 @@ static func chip(text: String, on := false, size := 15) -> Button:
 	return b
 
 
+const OWN_ICONS := "res://modules/visual_direction/ui/icons/"
+static var _own := {}
+
+
+## Icon by id: this module's own icons first (TASK-ART-010: bags, armour, carried weapons,
+## butchering materials — "bag.field" -> ui/icons/bag_field.png), then the interface library.
 static func icon(id: Variant) -> Texture2D:
+	if id is String or id is StringName:
+		var key := String(id)
+		if _own.has(key):
+			return _own[key]
+		var p := OWN_ICONS + key.replace(".", "_") + ".png"
+		if ResourceLoader.exists(p):
+			_own[key] = load(p)
+			return _own[key]
 	return ILIcons.get_icon(id)
 
 

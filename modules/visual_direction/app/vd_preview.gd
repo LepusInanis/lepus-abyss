@@ -1,6 +1,6 @@
 class_name VDPreview
 extends Node
-## "Lepus: Abyss - Visual Preview" v2: the owner's on-device viewer (TASK-ART-008 prototypes, TASK-ART-009 overhaul).
+## "Lepus: Abyss - Visual Preview" v3 (0.3.0): the owner's on-device viewer (TASK-ART-008 prototypes, TASK-ART-009 overhaul, TASK-ART-010 RPG foundation).
 ## TASK-ART-009 (v2): the approved look B, the look C and Auto (C in the evening and at night) at any
 ## preset, day / evening / night with smooth transitions; style A only as the development archive
 ## (key 0 or the --archive argument). The mobile HUD with a
@@ -14,17 +14,27 @@ extends Node
 ## Menu prototypes: loaded only if their script exists, so the app works with any subset.
 ## Panel contract: extends Control, emits `closed`, optional `setup(app: VDPreview)`.
 const PANELS := {
-	&"inventory": "res://modules/visual_direction/menus/vd_inventory.gd",
+	&"inventory": "res://modules/visual_direction/menus/vd_bags.gd",   # 0.2 grid: menus/vd_inventory.gd (archive)
+	&"loot": "res://modules/visual_direction/menus/vd_loot.gd",
+	&"station_smithy": "res://modules/visual_direction/menus/vd_station.gd",
+	&"station_workbench": "res://modules/visual_direction/menus/vd_station.gd",
+	&"station_campfire": "res://modules/visual_direction/menus/vd_station.gd",
 	&"build": "res://modules/visual_direction/menus/vd_build.gd",
 	&"farm": "res://modules/visual_direction/menus/vd_farm.gd",
 	&"character": "res://modules/visual_direction/menus/vd_character.gd",
 	&"talents": "res://modules/visual_direction/menus/vd_talents.gd",
 	&"creatures": "res://modules/visual_direction/menus/vd_creature_gallery.gd",
+	&"bestiary": "res://modules/visual_direction/menus/vd_bestiary.gd",
 	&"tutorial": "res://modules/visual_direction/menus/vd_tutorial.gd",
+	&"creator": "res://modules/visual_direction/menus/vd_creator.gd",
+	&"night_test": "res://modules/visual_direction/app/vd_night_test.gd",
 }
 const PANEL_NAMES := {
-	&"inventory": "Инвентарь", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
-	&"talents": "Дерево талантов", &"creatures": "Галерея существ", &"tutorial": "Обучение",
+	&"inventory": "Рюкзак и сумки", &"loot": "Добыча (разделка, обыск)",
+	&"station_smithy": "Кузница (профессии)", &"station_workbench": "Верстак (профессии)", &"station_campfire": "Костёр (кулинария)", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
+	&"talents": "Дерево талантов", &"creatures": "Галерея моделей (инструмент разработчика)", &"bestiary": "Бестиарий", &"tutorial": "Обучение",
+	&"creator": "Создание персонажа",
+	&"night_test": "Ночной тест",
 }
 ## Context action of the interact button: nearest place within its radius -> [icon, radius].
 const CONTEXT := {
@@ -40,6 +50,18 @@ var location: VDLocation
 var camera: VDCamera
 var hud: VDHud
 var diag: VDDiagnostics
+var session: VDSessionLog   ## crash-surviving log (app/vd_session_log.gd)
+var hero_look: Dictionary = {}   ## hero appearance (VDRaces draft), set in the creator, saved
+var hero_kit: StringName = &"traveller"   ## demo gear kit on the hero (VDGear.KITS)
+var _inventory: VDInvModel
+
+
+## The demo inventory shared by the bag and loot windows (so loot lands in the same bags).
+func inventory_model() -> VDInvModel:
+	if _inventory == null:
+		_inventory = VDInvModel.demo()
+	return _inventory
+var night_results: Array = []   ## last "Ночной тест" run, part of the export
 var style: StringName = &"B"
 var night := false
 var time_of_day: StringName = &"day"
@@ -48,6 +70,7 @@ var quality := VDQuality.MEDIUM
 
 var _ui_layer: CanvasLayer
 var _panel_layer: CanvasLayer
+var _backdrop: TextureRect   ## frozen world frame behind a full-screen menu
 var _top_layer: CanvasLayer
 var _pill: PanelContainer
 var _style_chips: Array[Button] = []
@@ -64,23 +87,37 @@ var _dash_t := 0.0
 var _blocking := false
 var _ui_hidden := false
 var _context: StringName = &"?"   ## "?" forces a refresh
+## Auto safe mode (TASK-ART-010): after SAFE_SECONDS below SAFE_FPS the night load steps down.
+const SAFE_FPS := 10
+const SAFE_SECONDS := 3.0
+const SAFE_STEPS := [{}, {"omni": 0, "glow": false}, {"omni": 0, "glow": false, "msaa": 0, "scale": 0.75},
+	{"omni": 0, "glow": false, "msaa": 0, "scale": 0.75, "sun_shadow": false}]
+var safe_step := 0
+var _low_t := 0.0
+var _grace := 6.0
 
 
 func _ready() -> void:
 	diag = VDDiagnostics.new()
 	add_child(diag)
+	session = VDSessionLog.new()
+	session.diag = diag
+	session.probe = _probe
+	add_child(session)
 	_load_settings()
-	var note := ""
+	var note := VDSessionLog.summary(session.previous)
 	if not diag.crashed_before.is_empty() and not diag.crashed_before.get("old", false):
 		var bad := int(diag.crashed_before.get("level", quality))
 		if quality >= bad:
 			quality = maxi(VDQuality.LOW, bad - 1)
 		note = "Прошлый запуск не завершился на %s. Выбран %s." % [diag.crashed_before.get("preset", "?"), VDQuality.NAMES[quality]]
+		session.event("preset_fallback", {"crashed": diag.crashed_before, "now": VDQuality.NAMES[quality]})
 	location = VDLocation.new()
 	location.style = style
 	location.night = night
 	location.time_of_day = time_of_day
 	location.quality = quality
+	location.hero_look = hero_look
 	diag.mark_pending(_pending_info())
 	_pending_time = 0.0
 	add_child(location)
@@ -93,6 +130,7 @@ func _ready() -> void:
 	camera.snap()
 	location.rebuilt.connect(_on_rebuilt)
 	location.hero.auto_locomotion = true
+	_wear_kit()
 	_build_ui()
 	_refresh_toolbar()
 	if note != "":
@@ -110,6 +148,11 @@ func _load_settings() -> void:
 		night = bool(cf.get_value("preview", "night", false))
 		time_of_day = StringName(cf.get_value("preview", "time", "night" if night else "day"))
 		quality = clampi(int(cf.get_value("preview", "quality", quality)), 0, 3)
+		var hl: Variant = cf.get_value("hero", "look", {})
+		if hl is Dictionary and StringName((hl as Dictionary).get("race", "")) in VDRaces.IDS:
+			hero_look = hl
+		var hk := StringName(cf.get_value("hero", "kit", "traveller"))
+		hero_kit = hk if hk == &"" or VDGear.KITS.has(hk) else &"traveller"
 	if style not in VDStyle.LOOKS and not (archive and style == &"A"):
 		style = &"B"   # 0.1.0 settings may hold A: the owner approved B
 	if not VDLocation.DUSK.has(time_of_day):
@@ -123,6 +166,9 @@ func _save_settings() -> void:
 	cf.set_value("preview", "night", night)
 	cf.set_value("preview", "time", String(time_of_day))
 	cf.set_value("preview", "quality", quality)
+	if not hero_look.is_empty():
+		cf.set_value("hero", "look", hero_look)
+	cf.set_value("hero", "kit", String(hero_kit))
 	cf.save(SETTINGS)
 
 
@@ -143,15 +189,62 @@ func set_look(p_style: StringName, p_night: bool, p_quality: int, p_time: String
 	if preset_changed:
 		diag.mark_pending(_pending_info())
 		_pending_time = 0.0
+	if session:
+		session.event("look", {"style": String(style), "time": String(time_of_day), "preset": VDQuality.NAMES[quality],
+			"overrides": VDQuality.overrides})
+	_grace = 6.0
 	location.configure(style, night, quality, time_of_day)
 	_save_settings()
 	_refresh_toolbar()
 	diag.reset()
 
 
+## Diagnostic / safe-mode overrides over the preset (VDQuality.overrides), applied at `time`.
+func apply_overrides(o: Dictionary, time: StringName, why: String) -> void:
+	session.event("overrides", {"why": why, "overrides": o})
+	VDQuality.overrides = o
+	set_look(style, time == &"night", quality, time)
+
+
+func _probe() -> Dictionary:
+	var d := {"style": String(style), "time": String(time_of_day), "preset": VDQuality.NAMES[quality], "safe": safe_step}
+	if location and location.env:
+		var ld := location.describe()
+		d.dusk = ld.dusk
+		d.lights = ld.get("lights", 0)
+		d.light_sources = ld.get("light_sources", 0)
+		d.glow = location.env.glow_enabled
+		d.msaa = get_viewport().msaa_3d
+		d.scale = get_viewport().scaling_3d_scale
+		d.shadow = location.sun.shadow_enabled
+	if not VDQuality.overrides.is_empty():
+		d.overrides = VDQuality.overrides
+	return d
+
+
+## Steps the night load down when the frame rate collapses (not while a test or rebuild runs).
+func _watch_fps(delta: float) -> void:
+	_grace -= delta
+	var testing := _panel != null and _panel.has_method(&"run")
+	if _grace > 0.0 or testing or safe_step >= SAFE_STEPS.size() - 1 or VDDiagnostics.is_software():
+		_low_t = 0.0
+		return
+	_low_t = _low_t + delta if Engine.get_frames_per_second() < SAFE_FPS else 0.0
+	if _low_t < SAFE_SECONDS:
+		return
+	_low_t = 0.0
+	safe_step += 1
+	var o: Dictionary = (SAFE_STEPS[safe_step] as Dictionary).duplicate()
+	session.event("safe_mode", {"step": safe_step, "fps": Engine.get_frames_per_second(), "overrides": o})
+	apply_overrides(o, time_of_day, "safe_mode %d" % safe_step)
+	hud.toast("Низкий FPS: безопасный режим %d (%s). Сброс — «Ночной тест»." % [safe_step,
+		{1: "без точечного света и glow", 2: "+ без MSAA, масштаб 0.75", 3: "+ без теней"}[safe_step]])
+
+
 func _on_rebuilt() -> void:
 	camera.target = location.hero
 	location.hero.auto_locomotion = true
+	_wear_kit()
 	if _blocking:
 		_blocking = false
 	if hud:
@@ -239,7 +332,7 @@ func _build_sheet() -> void:
 	col.add_theme_constant_override(&"separation", 8)
 	m.add_child(col)
 	col.add_child(VDUI.label("Lepus: Abyss — Visual Preview", 18, VDUI.TEXT, true))
-	col.add_child(VDUI.label("v2 · %s · Прототипы интерфейса" % ProjectSettings.get_setting("application/config/version", "dev"), 14, VDUI.TEXT_MUTE))
+	col.add_child(VDUI.label("v3 · %s · Прототипы интерфейса" % ProjectSettings.get_setting("application/config/version", "dev"), 14, VDUI.TEXT_MUTE))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override(&"h_separation", 8)
@@ -321,6 +414,13 @@ func set_ui_hidden(on: bool) -> void:
 
 func _export() -> void:
 	diag.extra.merge(location.describe(), true)
+	diag.extra.merge(_probe(), true)
+	diag.extra.light_budget = location.lights.describe() if location.lights else {}
+	if not night_results.is_empty():
+		diag.extra.night_test = night_results
+	if not session.previous.is_empty():
+		diag.extra.previous_session = session.previous
+	session.event("export")
 	var paths := diag.export()
 	hud.toast("Отчёт скопирован в буфер" + ("" if paths.is_empty() else "; сохранено: %d" % paths.size()), &"action_confirm")
 	for p in paths:
@@ -330,12 +430,14 @@ func _export() -> void:
 # ------------------------------------------------------------------ panels
 
 func open_panel(id: StringName) -> void:
-	close_panel()
+	close_panel(true)
 	var path: String = PANELS.get(id, "")
 	if path == "" or not ResourceLoader.exists(path):
 		hud.toast("Прототип «%s» пока не входит в сборку" % PANEL_NAMES.get(id, id))
 		return
 	var p: Control = (load(path) as GDScript).new()
+	if &"panel_id" in p:
+		p.set(&"panel_id", id)   # one script, several panels (profession stations)
 	if p.has_method(&"setup"):
 		p.call(&"setup", self)
 	p.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -347,12 +449,43 @@ func open_panel(id: StringName) -> void:
 	hud.visible = keeps_world and not _ui_hidden
 	hud.set_compact(keeps_world and p.get(&"full_hud") != true)
 	_pill.visible = keeps_world
+	_freeze_world(not keeps_world)
 
 
-func close_panel() -> void:
+## A full-screen menu hides the world: instead of drawing ~400k world triangles under it every
+## frame, the last world frame becomes a static backdrop and the main viewport skips 3D
+## (the menus' own SubViewports, e.g. the bestiary model, keep rendering).
+func _freeze_world(on: bool) -> void:
+	if on:
+		if _backdrop == null:
+			var img := get_viewport().get_texture().get_image()
+			if img == null or img.is_empty():   # headless / no frame yet: a dark backdrop
+				img = Image.create(4, 4, false, Image.FORMAT_RGB8)
+				img.fill(Color(0.06, 0.06, 0.08))
+			img.convert(Image.FORMAT_RGB8)   # half size, no alpha: ~4 MB instead of ~16 MB on a QHD+ phone
+			img.resize(maxi(1, img.get_width() / 2), maxi(1, img.get_height() / 2), Image.INTERPOLATE_BILINEAR)
+			_backdrop = TextureRect.new()
+			_backdrop.texture = ImageTexture.create_from_image(img)
+			_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+			_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			_backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+			_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_panel_layer.add_child(_backdrop)
+			_panel_layer.move_child(_backdrop, 0)
+		get_viewport().disable_3d = true
+	else:
+		get_viewport().disable_3d = false
+		if _backdrop:
+			_backdrop.queue_free()
+			_backdrop = null
+
+
+func close_panel(keep_backdrop := false) -> void:
 	if _panel and is_instance_valid(_panel):
 		_panel.queue_free()
 	_panel = null
+	if not keep_backdrop:
+		_freeze_world(false)
 	if hud:
 		hud.visible = not _ui_hidden
 		hud.set_compact(false)
@@ -371,6 +504,29 @@ func _on_open_menu(id: StringName) -> void:
 
 
 # ------------------------------------------------------------------ hero
+
+## Demo gear on the location hero: bags and armour of the kit; its weapons stay stowed (the
+## hotbar tools are used in the hands).
+func _wear_kit() -> void:
+	var h := location.hero as VDHero
+	if h == null:
+		return
+	h.wear(VDGear.KITS.get(hero_kit, []))
+	h.set_weapons(VDGear.KIT_WEAPONS.get(hero_kit, []), false)
+
+## From the character creator: new race / appearance on the location's hero, remembered.
+func apply_hero_look(look: Dictionary, kit: Variant = null) -> void:
+	hero_look = look.duplicate()
+	if kit != null:
+		hero_kit = StringName(kit)
+	location.set_hero_look(hero_look)
+	_wear_kit()
+	location.hero.auto_locomotion = true
+	_save_settings()
+	if session:
+		session.event("hero_look", {"race": String(hero_look.get("race", ""))})
+	if hud:
+		hud.toast("Внешность применена: %s" % VDRaces.get_def(StringName(hero_look.get("race", "lepus"))).name)
 
 func _equip_active() -> void:
 	var hero := location.hero
@@ -411,11 +567,12 @@ func _on_interact() -> void:
 			open_panel(&"farm")
 		&"campfire":
 			hero.do_action(&"sit")
+			open_panel(&"station_campfire")
 		&"dock":
 			hero.do_action(&"fish_cast")
 		&"forge":
-			hero.do_action(&"build")
-			hud.toast("Кузница: ремесло в прототип не входит", &"action_craft")
+			hero.do_action(&"interact")
+			open_panel(&"station_smithy")
 		&"house":
 			hero.do_action(&"interact")
 			hud.toast("Дверь открыта", &"action_door")
@@ -484,6 +641,7 @@ func _process(delta: float) -> void:
 			diag.clear_pending()
 			_pending_time = -1.0
 	_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	_watch_fps(delta)
 	if _diag_box.visible:
 		_update_diag()
 	var hero := location.hero
@@ -533,8 +691,9 @@ func _update_diag() -> void:
 	lines.append("Draw %d · tris %dk · объекты %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
 		Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)])
-	lines.append("Память %.0f МБ · видео %.0f МБ · огни %d" % [OS.get_static_memory_usage() / 1048576.0,
-		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, d.get("lights", 0)])
+	lines.append("Память %.0f МБ · видео %.0f МБ · свет %d из %d · glow %s%s" % [OS.get_static_memory_usage() / 1048576.0,
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, d.get("lights", 0), d.get("light_sources", 0),
+		"вкл" if location.env.glow_enabled else "выкл", " · безопасный %d" % safe_step if safe_step > 0 else ""])
 	lines.append("%s · %s · %dx%d ×%.2f" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name(),
 		DisplayServer.window_get_size().x, DisplayServer.window_get_size().y, get_viewport().scaling_3d_scale])
 	if VDDiagnostics.is_software():

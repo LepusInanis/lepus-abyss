@@ -1,5 +1,226 @@
 # PROGRESS — modules/visual_direction
 
+## TASK-ART-010 — Character, Inventory & RPG Visual Foundation (branch `claude/rpg-foundation-0.4.4`, from `claude/visual-overhaul-0.4.3`)
+
+Owner's addendum (priority): v2 on a Pixel 10 Pro XL drops to ~5 FPS in the evening / at night on
+HIGH / ULTRA and then closes. Fix it first; add crash-surviving diagnostics; one comprehensive
+Visual Preview v3.
+
+| Stage | Status | Notes |
+|---|---|---|
+| 010-0 night performance + crash diagnostics | **done in the sandbox**, device confirmation pending (v3) | `docs/NIGHT_PERFORMANCE.md` |
+| 010-1 nature + buildings | flora stage 1 **done** (bushes, stumps, logs, rocks, boulders, flowers, mushrooms); buildings / ground / water detail **not done** in 010 (deferred: the limit went to the stages the owner listed after it) | commit 6679d53 |
+| 010-3 bags, armour, weapons on all races | **done**: `heroes/vd_gear.gd`, `VDHero.wear / set_weapons` | `gear_kits.jpg` |
+| 010-2 races Lepus / Human / Draconid + creator | models **done (first pass)**: `heroes/vd_races.gd` (race defs, rigs, options, sockets), `heroes/vd_hero_builder.gd` (3 LODs, LOD0 5.2–6.5k tris), `heroes/vd_hero_anims.gd` (all 18 character-library clips retargeted), `heroes/vd_hero.gd` (CLCharacter-based node, sockets); creator **done**: `menus/vd_creator.gd` | `heroes_races_*.jpg`, `creator_*.jpg` |
+| 010-4 physical inventory + loot UI (TASK-013 shapes) | **done** (demo data): `menus/vd_bags.gd`, `menus/vd_loot.gd`, `menus/vd_inv_model.gd`, 33 icons | `ui_bags.jpg`, `ui_loot_*.jpg` |
+| 010-5 character menu (8 tabs) + profession stations | **done** (demo data): `menus/vd_character.gd`, `menus/vd_station.gd` | `ui_character_*.jpg`, `ui_station_*.jpg` |
+| 010-6 bestiary (known facts only) + deer variants; talents naturalist / hunter / butchering | **done** (demo data): `menus/vd_bestiary.gd`, `creatures/*`, 3 talent directions | `ui_bestiary*.jpg`, `deer_variants.jpg`, `ui_talents_hunter.jpg` |
+| 010-7 optimisation, contracts, Visual Preview v3 APK, PR | **done in the sandbox**: world frozen behind full-screen menus, `docs/INTEGRATION_010.md`, version 0.3.0 / code 4; APK through Actions (link in the PR) | |
+
+### 010-0 — results (real, sandbox: Linux, Godot 4.7.2, Compatibility on llvmpipe; ratios only)
+
+* `tests/vd_night_probe.gd`, v2 code path, HIGH: day 187 ms; evening 251 ms (MSAA + glow off: 115);
+  night 240 ms (MSAA + glow off: 155). Glow adds intermediate render buffers (+9 MB texture memory
+  at 1496×672, more with MSAA) that stay allocated; video memory 37.9 → 45.5 MB over time
+  changes. Nodes / resources / objects do **not** grow on time changes.
+* After the fix with mobile caps (`--mobile`): HIGH day 213 / evening 204 / night 200 ms; ULTRA
+  221 / 223 / 235 ms; video memory constant (37.9 MB HIGH, 38.5 MB ULTRA). ULTRA night draw calls
+  333 → 268 after the moon direction change (day 258).
+* App run in the sandbox: «Ночной тест» completes all 8 steps and restores the settings; the
+  session log survives a forced kill (`OS.kill`) and the next start reports «Прошлый запуск …
+  завершился аварийно» with the last sample and event.
+* `tests/vd_test_runner.gd`: **1389 checks, 0 failed** (new: mobile glow policy, light caps,
+  pools / halos per source, light range / layer, focus assignment, 60 time changes without
+  accumulation, overrides without rebuild, session log abnormal / clean exit).
+* No FPS figure is claimed for the phone.
+
+### 010-0 — changed files
+
+`core/vd_light_budget.gd` (new), `shaders/vd_light_fake.gdshader` (new), `app/vd_session_log.gd`
+(new), `app/vd_night_test.gd` (new), `core/vd_quality.gd` (mobile glow off, omni caps, overrides,
+simulate_mobile), `world/vd_location.gd` (budget instead of fixed lights, small-plants layer,
+exposure lift), `core/vd_style.gd` (night moon yaw B / C), `app/vd_preview.gd` (session log, auto
+safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text report),
+`tests/vd_night_probe.gd` (new), `tests/vd_shot.gd` (`--mobile`), `tests/vd_test_runner.gd`,
+`docs/NIGHT_PERFORMANCE.md`, `docs/perf_night_llvmpipe_{desktop,v3mobile}_HIGH.json`, export version 0.3.0-night.1 / code 3, `.github/workflows/visual-preview.yml` (push trigger for this branch),
+`docs/screenshots/night_v2_vs_v3_mobile.jpg`, README.
+
+### Known issues / limits (010)
+
+* The phone's cause is a hypothesis (glow + MSAA intermediate buffers and per-pixel point lights
+  on top of an already full HIGH / ULTRA frame); the night test on the phone must confirm it.
+* Without post glow, the mobile evening / night is slightly darker and crisper than v2
+  (exposure lift and halos compensate; see the comparison screenshot).
+* Light pools are flat quads: on steep ground they can cut into the slope; fine for the location,
+  for terrain with cliffs use a projected decal later.
+* Android does not let the app read crash logs; the session log is the only post-mortem source.
+
+### 010-2 — races (results)
+
+* Triangles LOD0 / 1 / 2: Lepus 6490 / 3172 / 1279, Human 5404 / 2606 / 1237, Draconid
+  5151 / 2642 / 1171 (budget 12000 / 4800 / 1800). One surface, shared CL body material.
+* Same bone names as CLHumanoid (+ tail_2..4 for the Draconid): `VDHeroAnims` rebuilds every
+  character-library clip per rig, scales hip / root position keys by hip height (sit, rest,
+  sleep, bob), drives the extra tail bones. Tools from CLTools work in the right hand.
+* Appearance (TASK-013 draft keys): height, build, face, eyes, covering (skin / fur / scales),
+  hair + hair colour (human), ears (lepus: upright / lop / folded / short), horns + crest
+  (draconid), markings, outfit, seed. No racial bonuses.
+* Tests: 1426 checks, 0 failed (rig bones, budgets, weights, height, all clips, sit
+  retarget, determinism, tail tracks, VDHero LODs / tools / sockets).
+* Honest state: a clear step up from the chibi traveller (natural proportions, faces with
+  lids / irises / brows, fingers at LOD0) but still a procedural first pass: no textures, simple
+  cloth. Needs the owner's look on the phone before more detail.
+
+### 010-2 — character creator (results)
+
+* `menus/vd_creator.gd` (VDCreator, a VDMenu): studio SubViewport with a rotatable VDHero
+  (drag), animation chips (stance, walk, run, chop, build, wave, sit) and a face close-up; race
+  cards; height / build sliders; colour swatches (covering, eyes, hair colour) and chips for the
+  other `VDRaces.OPTIONS` rows; demo outfits; Random / Reset / Apply. Build changes rebuild
+  after 0.12 s (debounce); height only scales the node.
+* Apply -> `VDPreview.apply_hero_look(look)` -> `VDLocation.set_hero_look(look)`: the hero of the
+  demo location is rebuilt in place (keeps tool, position, camera target); saved in
+  `user://preview.cfg` [hero] look and restored at start. The location hero is now a `VDHero`
+  (default Lepus) instead of the character-library traveller.
+* Menu entry "Создание персонажа" (`PANELS.creator`). No racial bonuses shown (not approved).
+* Fixed on the way: the Draconid chest opening read as a purple stain with dark coverings
+  (vertex-colour resolution) — removed; creator rim light neutral.
+* Tests: 1434 checks, 0 failed (+ creator: opens, race switch, option rebuild, animation preview,
+  apply to the location hero, saved, tool kept). Screenshots: `docs/screenshots/creator_races.jpg`,
+  `creator_lepus.jpg` (`tests/vd_creator_shot.gd`).
+
+### 010-3 — bags, armour, weapons (results)
+
+* `heroes/vd_gear.gd` (VDGear): item defs in the TASK-013 shape (`bag.field` in slot `back`,
+  bag kinds backpack / belt / extra / profession, slots, max grams, accepted categories — DEMO
+  numbers); 9 bags (field and frame backpacks, belt pouch, belt satchel, shoulder satchel,
+  herbalist bag, fishing creel, tool roll, hip quiver) and 9 armour pieces (hood, iron helmet,
+  leather / iron pauldrons, leather / iron cuirass, bracers, greaves, cloak). Fitted to race
+  width, build and skull from the body profile; skinned to the hero rig (straps, cuirass and
+  cloak bend with the torso); everything worn merged into one mesh per LOD (2 LODs, cached).
+* Race checks from the TASK-013 brief: horns through helmet / hood openings with rims, lepus
+  ears through ear slits, the draconid tail through a cloak slit, shield and 2h weapons on the
+  back moved out over a backpack, belt bags at the hips.
+* Weapons: 9 defs from `modules/weapon_library` (sword, dagger, club, battle axe, hammer, spear,
+  bow, two shields), stowed by class (1h on the left hip, others / shield on the back) or drawn
+  (main hand; shield and bow in the left hand). `VDHero.wear / set_weapons / draw_weapons`;
+  gear and weapons survive race rebuilds.
+* Creator: demo kits (Путник, Воин, Охотник, Натуралист, Рыбак, Ремесленник) and "weapons in
+  hand"; the location hero wears the chosen kit (saved, default Путник).
+* **Bug fixed (affects LOD switching on any device):** the hero's LOD meshes had different AABBs,
+  and visibility ranges measure the distance to each instance's AABB centre, so right at a LOD
+  boundary both LODs could be hidden and the body vanished (seen in the gear gallery at 8.6 m).
+  All hero LODs and gear now share one `custom_aabb`.
+* LOD0 triangles of the kits: traveller 1300, warrior 1274, hunter 816, naturalist 1282,
+  angler 448, crafter 560.
+* Tests: 1541 checks, 0 failed (+ every item × race at both LODs: triangles, LOD order, skin
+  weights; kit budgets; normalize; grams; cache; defs; hero gear meshes, shared AABB, stowed /
+  drawn weapons, rebuild). Screenshot `docs/screenshots/gear_kits.jpg` (front / back / drawn).
+* Limitations: drawn weapons use the idle arm pose (no combat clips yet — the weapon library's
+  combat animations are unverified WIP); no cloth simulation; no textures.
+
+### 010-4 — physical inventory and loot (results)
+
+* `menus/vd_inv_model.gd` (VDInvModel): DEMO model in the TASK-013 snapshot shape; demo rules
+  only to show results: accepted categories, no bags in bags, bag weight limits, carry limit
+  40 kg (demo), stacks of one batch (def + quality), split = exactly one new ID, sort keeps IDs,
+  hotbar follows the surviving ID on merge, a full bag cannot come off, loot fills partial
+  stacks first then free slots (matching profession bag → backpack → extra → belt).
+* `menus/vd_bags.gd` (menu "Рюкзак и сумки", replaces the 0.2 grid in the preview; the old
+  `menus/vd_inventory.gd` stays as archive) and `menus/vd_loot.gd` (menu "Добыча"): see README.
+  Both share the app's model, so loot lands in the bags shown by the inventory.
+* 33 new icons from the real models (`tools/vd_icon_bake.gd` → `ui/icons/`): 9 bags, 9 armour
+  pieces, 9 weapons, hide, antler, bone, sinew, fox pelt, feather. `VDUI.icon` checks them first.
+* Tests: 1594 checks, 0 failed (+ demo mass, unique IDs, valid slots, refusals with reasons,
+  split / merge / hotbar, batches, sort, unequip, take one / part / all / carry limit, snapshot,
+  own icons; both panels open in the app). Screenshots: `ui_bags.jpg`, `ui_loot_butcher.jpg`,
+  `ui_loot_chest.jpg`, `icons_010.jpg` (`tests/vd_inventory_shot.gd`).
+* Limitations: no drag and drop (tap to select, tap the target); bag models and grids are not
+  linked to the hero's worn kit in the preview (the inventory demo has its own bag set).
+
+### 010-5 — character menu and profession stations (results)
+
+* `menus/vd_character.gd` rewritten to the 8 tabs of the brief, with a header (level ring, XP,
+  free talent / attribute points, "Внешность — в настройках") on every tab. Practical skills
+  are progress rows with "Растёт: …" (how they grow) and an explicit note that they are not
+  abilities. Equipment tab renders the hero (VDHero, look and kit from the app) in its own
+  SubViewport, drag to rotate. Reputation shows met factions only, unknown ones as "???".
+* `menus/vd_station.gd` (VDStation): 8 professions, 3 stations, 15 demo recipes; `reason(r)`
+  returns the first blocking reason (station, skill, tool, missing ingredients with have/need);
+  `craft_now(id)` consumes and gives through VDInvModel (`count_of`, `consume` added). The
+  preview opens the smithy at the forge and cooking at the campfire; the workbench is in the
+  prototype list. `tests/vd_app_shot.gd` takes `panel:tab` shots.
+* 10 new icons in `tools/vd_icon_bake.gd` (43 own icons in total).
+* Tests: 1645 checks, 0 failed (+ station coverage, recipe catalog consistency, every refusal
+  kind, craft consumes and gives). Screenshots: `ui_character_gear.jpg`,
+  `ui_character_skills.jpg`, `ui_station_smithy.jpg`, `ui_station_workbench.jpg`,
+  `ui_station_campfire.jpg`.
+
+### 010-6 — bestiary, creature variants, talent directions (results)
+
+* `creatures/vd_creature_variants.gd` (VDCreatureVariants) + `creatures/vd_variant_animal.gd`
+  (VDVariantAnimal extends CLAnimal): 5 deer variants built from the character-library deer
+  without touching it — vertex recolour (albino, old, moon, elite) and reusable features
+  (pink eyes, grey muzzle, neck ruff, crown / branch antlers, moon tips with a faint glow,
+  back spots, bark plates, scar marks) added to the same builder, so 1 surface per LOD; shared
+  rig and animation library; one AABB for the 3 LODs; meshes cached per variant and LOD.
+* `creatures/vd_bestiary_data.gd` (DEMO knowledge of 9 creatures) and `menus/vd_bestiary.gd`
+  (panel "Бестиарий"); the concept gallery is now listed as "Галерея моделей (инструмент
+  разработчика)".
+* Talent catalog: 15 directions; naturalist (hex), hunter (radial), butchering (columns).
+* Tests: 1970 checks, 0 failed (+ variants: one surface, LOD order, caching, pairwise
+  difference, CLAnimal API, shared AABB; bestiary: unknown facts absent, search over known
+  only, loot ids in the catalog; the 3 new directions build valid acyclic graphs).
+  Screenshots: `deer_variants.jpg` (tests/vd_variant_shot.gd), `ui_bestiary.jpg`,
+  `ui_bestiary_unknown.jpg`, `ui_talents_hunter.jpg`.
+* Limitations: variants exist for the deer only (the system takes any quadruped); the map
+  link is a toast (the prototype has no map); colours were tuned under the studio light.
+
+### 010-7 — optimisation and contracts (results)
+
+* Full-screen menus no longer draw the world underneath: `VDPreview._freeze_world` keeps the
+  last world frame as a half-size RGB backdrop and sets `Viewport.disable_3d` while a menu
+  that does not allow movement is open (building / farming keep the live world).
+  Sandbox, 1496×672, llvmpipe — draw calls / primitives with the menu open, before → after:
+  bestiary 333 / 412k → 109 / 15.5k; character (equipment) 334 / 430k → 110 / 34k;
+  smithy 268 / 400k → 44 / 4k; inventory 433 / 417k → 209 / 20k; loot 255 / 399k → 31 / 3k.
+  Not an Android measurement.
+* `docs/INTEGRATION_010.md`: contracts for Codex (light budget, session log, heroes and gear,
+  inventory commands and reasons, character / station data, bestiary knowledge, variants,
+  talents, measured triangle budgets).
+* `export/*.in`: 0.3.0 / code 4, same package `org.lepusinanis.abyss.preview`.
+* Tests: 1998 checks, 0 failed (+ world frozen only behind full-screen menus and restored).
+* CI fix: since stage 3 (gear uses `WeaponLibrary`), the Actions smoke test failed because
+  `tools/vd_assemble.sh` did not copy `modules/weapon_library`; it now does. Verified by
+  assembling the CI build directory locally and running the test runner there (1998 / 0).
+
+### Known issues / limits (whole 010)
+
+* Races, creator, gear, bags and creature variants are a procedural first pass: owner review
+  needed before more content is built on them; no textures, no cloth simulation.
+* Drawn weapons use the idle arm pose (the weapon library's combat clips are not verified).
+* All inventory, loot, recipe, skill, reputation, bestiary and talent values are demo data;
+  rules are demonstrated by the adapters, the real ones belong to Codex (TASK-013).
+* Inventory: tap to select, tap the target (no drag and drop yet). The inventory demo has its
+  own bag set, not the kit worn in the creator.
+* Creature variants: deer only; the map link is a toast.
+* 010-1 buildings / ground / water detail not done.
+* The night crash cause on the phone is not proven; v3 includes the night test and the
+  crash-surviving session log to confirm it.
+* Signing: the CI key is disposable (no PREVIEW_DEBUG_KEYSTORE_* secrets): uninstall the
+  previous preview before installing v3.
+
+### Next subtask and how to continue (Claude or Codex)
+
+1. Owner tests v3 on the phone: night test (Settings → «Ночной тест»), races in the creator,
+   bags, loot, stations, bestiary; then feedback decides the next art pass.
+2. Then: 010-1 buildings / ground / water detail; more variants (wolf, boar, fox) through
+   `VDCreatureVariants`; drag and drop in the bags; hand the adapters to Codex per
+   `docs/INTEGRATION_010.md`.
+3. Sandbox: `vdcheck.sh` for parsing, `tests/vd_test_runner.gd` headless, `tests/vd_night_probe.gd`
+   / `tests/vd_shot.gd --mobile` / `tests/vd_app_shot.gd --shots=panel[:tab]` /
+   `tests/vd_variant_shot.gd` under xvfb with `--rendering-driver opengl3`.
+
 ## TASK-ART-009 — Approved Visual Overhaul (branch `claude/visual-overhaul-0.4.3`, from `claude/visual-direction-0.4.2`)
 
 Owner's decision: B (Detailed Fantasy) is the main style, C (Abyss Fantasy) a selectable style, A archived.

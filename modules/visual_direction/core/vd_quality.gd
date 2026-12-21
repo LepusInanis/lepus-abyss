@@ -30,12 +30,34 @@ const PRESETS := [
 ]
 
 
+## Diagnostic / safe-mode overrides laid over every preset (TASK-ART-010 night test). Keys:
+## glow (bool), msaa (0/2/4), scale (float), omni (int, real point lights), sun_shadow (bool).
+static var overrides := {}
+## Desktop runs that should use the mobile caps (screenshots, probes: --mobile).
+static var simulate_mobile := false
+
+
+static func is_mobile() -> bool:
+	return simulate_mobile or OS.has_feature("mobile")
+
+
 static func get_preset(level: int, mobile: bool = OS.has_feature("mobile")) -> Dictionary:
 	var p: Dictionary = (PRESETS[clampi(level, 0, 3)] as Dictionary).duplicate()
+	mobile = mobile or simulate_mobile
+	p.sun_shadow = true
 	if mobile:
 		p.shadow = mini(p.shadow, 2048)
 		p.msaa = mini(p.msaa, 2)
-		p.lights = mini(p.lights, 8)
+		# Night performance (TASK-ART-010): the glow post effect makes the Compatibility renderer
+		# draw the 3D scene into intermediate (with MSAA: multisampled) buffers and resolve them
+		# every frame; it only switched on in the evening and at night. On mobile the look keeps
+		# its glow through emissive materials and VDLightBudget halos instead.
+		p.glow = false
+	# real point lights: VDLightBudget caps (mobile 0/1/2/3); every other source is a cheap fake
+	p.omni = VDLightBudget.cap_for(level, mobile)
+	for k in overrides:
+		p[k] = overrides[k]
+	p.lights = p.omni
 	return p
 
 
@@ -43,9 +65,9 @@ static func apply(view: Viewport, sun: DirectionalLight3D, level: int) -> Dictio
 	var p := get_preset(level)
 	if view:
 		view.scaling_3d_scale = p.scale
-		view.msaa_3d = {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X}[p.msaa]
+		view.msaa_3d = {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X}[int(p.msaa)]
 	if sun:
-		sun.shadow_enabled = p.shadow > 0
+		sun.shadow_enabled = p.shadow > 0 and bool(p.sun_shadow)
 		if p.shadow > 0:
 			RenderingServer.directional_shadow_atlas_set_size(p.shadow, true)
 			sun.directional_shadow_max_distance = p.shadow_dist

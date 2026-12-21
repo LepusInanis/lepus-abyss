@@ -61,13 +61,15 @@ var _dusk_goal := 0.0
 var _abyss_layer := []          ## [{node, mats, on_c}] dissolved by abyss (vd_full)
 var _motes: CPUParticles3D
 var _motes_mat: StandardMaterial3D
-var _light_meta := []           ## light def per created OmniLight3D
 
 var preset: Dictionary
 var sun: DirectionalLight3D
 var env: Environment
 var world_env: WorldEnvironment
 var hero: CLCharacter
+## Appearance of the hero (VDRaces appearance draft). Empty: the default Lepus. Set before
+## configure() or change it live with set_hero_look().
+var hero_look: Dictionary = {}
 var deer: CLAnimal
 var slime: VDCreature
 var content: Node3D
@@ -76,7 +78,7 @@ var stats := {}
 var _trees := []        ## [{id (VDOcclusion object), center}]
 var _fadeables := []    ## [{kind, id (VDOcclusion object)}]
 var occlusion: VDOcclusion
-var _lights: Array[OmniLight3D] = []
+var lights: VDLightBudget   ## real point lights + fake pools / halos (core/vd_light_budget.gd)
 var _light_defs := []   ## [[pos, colour, energy, range, night_only, priority]]
 var _fires: Array[Node3D] = []
 var _ao := PackedFloat32Array()
@@ -105,6 +107,7 @@ func configure(p_style: StringName, p_night: bool, p_quality: int, p_time: Strin
 	if fresh:
 		_build()
 		_built_key = key
+	if fresh or lights == null or lights.omni_cap != int(preset.omni):
 		_make_lights()
 	VDQuality.apply(get_viewport(), sun, quality)
 	_abyss_goal = abyss_goal(style, time_of_day)
@@ -245,8 +248,8 @@ func _clear() -> void:
 	var ms := VDMaterials.get_set(geo)
 	occlusion.add_materials([ms.lit, ms.foliage, ms.trees, ms.trunks, ms.glow, ms.window, ms.ember])
 	VDMaterials.drop_copies()
-	_lights.clear()
-	_light_meta.clear()
+	if lights:
+		lights.clear()
 	_light_defs.clear()
 	_fires.clear()
 	_abyss_layer.clear()
@@ -519,6 +522,8 @@ func _mm(kind: StringName, variant: int, xfs: Array, mat_custom := false, shadow
 	mmi.name = "MM_%s_%d" % [kind, variant]
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if kind in [&"grass", &"flowers", &"reeds"]:
+		mmi.layers = 1 << (VDLightBudget.LAYER_SMALL_PLANTS - 1)   # mobile point lights skip it
 	content.add_child(mmi)
 
 
@@ -768,8 +773,17 @@ func _add_smoke(at: Vector3, thin: bool) -> void:
 	_motes_mat = mat
 
 
+## Changes the hero's race / appearance in place (no location rebuild); keeps tool and pose.
+func set_hero_look(look: Dictionary) -> void:
+	hero_look = look.duplicate()
+	if hero is VDHero:
+		(hero as VDHero).look = hero_look
+
+
 func _build_actors() -> void:
-	hero = CharacterLibrary.create_character(&"traveler")
+	var vh := VDHero.new()
+	vh.look = hero_look if not hero_look.is_empty() else VDRaces.default_appearance(&"lepus")
+	hero = vh
 	hero.name = "Hero"
 	content.add_child(hero)
 	hero.position = Vector3(HERO_POS.x, height(HERO_POS.x, HERO_POS.z), HERO_POS.z)
@@ -851,7 +865,9 @@ func _apply_look() -> void:
 	env.ambient_light_color = VDStyle.lc(l.ambient)
 	env.ambient_light_energy = l.ambient_energy
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = l.exposure
+	# without the glow post effect (mobile policy) its soft-light lift is replaced by exposure
+	var glow_lift: float = l.glow if not preset.glow else 0.0
+	env.tonemap_exposure = l.exposure * (1.0 + 0.28 * glow_lift)
 	env.tonemap_white = 6.0
 	var fog_d: float = l.fog_density
 	env.fog_enabled = fog_d > 0.0005 and quality >= VDQuality.MEDIUM
@@ -870,46 +886,21 @@ func _apply_look() -> void:
 	VDMaterials.configure_look(geo, l, a, dusk, preset)
 
 
-## Creates the point lights once per build (budget of the preset, by priority); their energy
-## follows the look (night lamps fade in at dusk, the abyss light with the C look).
+## Light sources go to VDLightBudget (TASK-ART-010): a few real point lights near the hero, a
+## cheap ground pool and halo for every source. Rebuilt with the scene or when the cap changes.
 func _make_lights() -> void:
-	for l in _lights:
-		l.queue_free()
-	_lights.clear()
-	_light_meta.clear()
-	var defs := _light_defs.duplicate()
-	defs.sort_custom(func(a: Array, b: Array) -> bool: return int(a[5]) < int(b[5]))
-	var budget: int = preset.lights
-	for d: Array in defs:
-		if _lights.size() >= budget:
-			break
-		var o := OmniLight3D.new()
-		o.position = d[0]
-		o.light_color = d[1]
-		o.omni_attenuation = 1.4
-		o.shadow_enabled = false
-		content.add_child(o)
-		_lights.append(o)
-		_light_meta.append(d)
+	if lights == null:
+		lights = VDLightBudget.new()
+		lights.name = "LightBudget"
+		add_child(lights)
+	lights.setup(_light_defs, quality, func(x: float, z: float) -> float: return height(x, z), VDQuality.is_mobile(), int(preset.omni))
 
 
 func _update_lights(a: float) -> void:
-	var lamp := smoothstep(0.25, 0.8, dusk)
-	var on := 0
-	for i in _lights.size():
-		var d: Array = _light_meta[i]
-		var e := float(d[2]) * lerpf(0.8, 1.6, dusk)
-		if d[4]:
-			e *= lamp
-		if d.size() > 6 and d[6]:
-			e *= a
-		var o := _lights[i]
-		o.light_energy = e
-		o.omni_range = float(d[3]) * lerpf(0.8, 1.3, dusk)
-		o.visible = e > 0.01
-		if o.visible:
-			on += 1
-	stats.lights = on
+	lights.halo_gain = VDLightBudget.HALO_GAIN * (0.6 if env.glow_enabled else 1.0)
+	lights.set_look(dusk, a)
+	stats.lights = lights.stats.omni_on
+	stats.light_sources = lights.stats.lit
 
 
 ## Dissolves the abyss layer in (C) and its B counterparts out (dither via vd_full, no scaling).
@@ -960,6 +951,9 @@ func _process(delta: float) -> void:
 	if hero == null or not is_inside_tree():
 		return
 	VDMaterials.set_push(geo, hero.global_position)
+	if lights:
+		lights.focus = hero.global_position
+		stats.lights = lights.stats.omni_on
 	occlusion.camera = get_viewport().get_camera_3d()
 	occlusion.target = hero
 

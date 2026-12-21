@@ -19,6 +19,12 @@ func check(ok: bool, what: String) -> void:
 func _initialize() -> void:
 	_static_checks()
 	_tree_checks()
+	_flora_checks()
+	await _hero_checks()
+	_gear_checks()
+	_inv_checks()
+	_station_checks()
+	_bestiary_checks()
 	await _location_checks()
 	await _talent_checks()
 	await _app_checks()
@@ -63,6 +69,271 @@ func _static_checks() -> void:
 		check(FileAccess.get_file_as_string(DIR + "export/project.godot.in").contains('custom_user_dir_name="LepusAbyssVisualPreview"'), "own user dir")
 
 
+## TASK-ART-010 races: budgets, skin weights, rig compatibility with the character library clips.
+func _bestiary_checks() -> void:
+	# variants: one mesh per LOD, shared rig, distinct look
+	VDCreatureVariants.clear_cache()
+	var deer := VDCreatureVariants.of_species(&"deer")
+	check(deer.size() == 5, "5 deer variants (common, albino, old, magic, elite)")
+	var prints := {}
+	for id in deer:
+		var m0 := VDCreatureVariants.mesh(id, 0)
+		var m2 := VDCreatureVariants.mesh(id, 2)
+		var t0 := m0.surface_get_array_len(0) / 3
+		var t2 := m2.surface_get_array_len(0) / 3
+		check(m0.get_surface_count() == 1 and t2 < t0 and t0 < 6000, "%s: one surface, LOD2 %d < LOD0 %d tris" % [id, t2, t0])
+		var cols: PackedColorArray = m0.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		var avg := Color(0, 0, 0)
+		for c in cols:
+			avg += c
+		prints[id] = [t0, avg / float(cols.size())]
+		check(VDCreatureVariants.mesh(id, 0) == m0, "%s mesh cached" % id)
+	var ids := prints.keys()
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			var a: Array = prints[ids[i]]
+			var b: Array = prints[ids[j]]
+			var dc: float = Vector3(a[1].r - b[1].r, a[1].g - b[1].g, a[1].b - b[1].b).length()
+			check(dc > 0.04 or absi(int(a[0]) - int(b[0])) > 150, "%s and %s differ (colour %.2f, tris %d/%d)" % [ids[i], ids[j], dc, a[0], b[0]])
+	var node := VDCreatureVariants.create(&"deer.old")
+	check(node is CLAnimal and node.lod_meshes.size() == 3 and node.scale.x > 1.2 and node.play_state(&"eat"), "variant node: CLAnimal API, 3 LODs, size, states")
+	check(node.lod_meshes[0].custom_aabb == node.lod_meshes[2].custom_aabb, "variant LODs share one AABB")
+	node.free()
+	# bestiary: unknown facts are absent, search sees known facts only
+	var magic := VDBestiaryData.known(VDBestiaryData.entry(&"deer.magic"))
+	check(not magic.has("rarity") and magic.loot.is_empty() and magic.abilities.is_empty() and int(magic.hidden) >= 4, "8%% studied: rarity, loot, abilities unknown")
+	var common := VDBestiaryData.known(VDBestiaryData.entry(&"deer.common"))
+	check(common.has("rarity") and common.loot.size() == 4 and int(common.hidden) == 0, "fully studied: everything known")
+	check(not VDBestiaryData.matches(magic, "аметист", VDInvModel.demo()), "search does not find an unknown loot item")
+	check(VDBestiaryData.matches(common, "шкура", VDInvModel.demo()), "search finds a known loot item by name")
+	for e in VDBestiaryData.ENTRIES:
+		for it in e.loot:
+			check(not VDInvModel.demo().def(it[0]).is_empty(), "bestiary loot %s in the item catalog" % it[0])
+	var tracks := VDTalentCatalog.track_ids()
+	for t in ["naturalist", "hunter", "butcher"]:
+		var tr := VDTalentCatalog.build(t)
+		check(t in tracks and tr.talents.size() > 30 and VDTalentCatalog.validate(tr).is_empty(), "talent direction %s: %d talents, valid graph" % [t, tr.talents.size()])
+
+
+func _station_checks() -> void:
+	var st := VDStation.new()
+	st.model = VDInvModel.demo()
+	st.station = &"smithy"
+	var profs := {}
+	for k in VDStation.STATIONS:
+		for p in VDStation.STATIONS[k][2]:
+			profs[p] = true
+	check(profs.size() == 7 and VDStation.PROFESSIONS.size() == 8, "stations open 7 of the 8 professions (alchemy needs its own table)")
+	for r in VDStation.RECIPES:
+		check(VDStation.PROFESSIONS.has(r[1]) and not st.model.def(r[2]).is_empty() and int(r[8]) > 0, "recipe %s: profession, result and time" % r[0])
+		for e in r[4]:
+			check(not st.model.def(e[0]).is_empty(), "recipe %s ingredient %s in the catalog" % [r[0], e[0]])
+	check(st.reason(VDStation.recipe("nails")).contains("инструмент"), "missing tool reason")
+	check(st.reason(VDStation.recipe("axe_iron")).contains("навык"), "skill reason")
+	check(st.reason(VDStation.recipe("board")).contains("станция"), "wrong station reason (smithy has no workbench)")
+	check(st.reason(VDStation.recipe("potion_heal")).contains("станция"), "alchemy is not at the smithy")
+	var r := VDStation.recipe("ingot_copper")
+	check(st.reason(r) == "", "copper ingot can be smelted from the demo bags")
+	var ore0 := st.model.count_of("ore_copper")
+	var coal0 := st.model.count_of("ore_coal")
+	var res := st.craft_now("ingot_copper")
+	check(res.ok and st.model.count_of("ore_copper") == ore0 - 2 and st.model.count_of("ore_coal") == coal0 - 1 and st.model.count_of("ingot_copper") == 1, "craft consumes the ingredients and gives the result")
+	check(st.reason(r).contains("Не хватает"), "second ingot: missing ingredients listed")
+	st.free()
+
+
+func _inv_checks() -> void:
+	var m := VDInvModel.demo()
+	var total := 0
+	for it in m.items:
+		total += int(it.count) * m.unit_grams(it)
+	check(m.carried_grams() == total and total > 0 and total < VDInvModel.CARRY_LIMIT, "demo carried grams %d (bags and gear included)" % total)
+	var ids := {}
+	for it in m.items:
+		ids[it.id] = true
+	check(ids.size() == m.items.size(), "item ids unique")
+	for b in m.bags():
+		var slots := {}
+		for it in m.in_container(b.id):
+			check(int(it.slot) >= 0 and int(it.slot) < int(b.slots) and not slots.has(it.slot), "%s slot %d valid" % [b.id, it.slot])
+			slots[it.slot] = true
+	var ore := String(m.find("ore_iron"))
+	var r := m.move(ore, "bag.herbalist", 9)
+	check(not r.ok and String(r.reason).contains("принимает только"), "category refused with a reason")
+	var bag_item := String(m.find("bag.pouch"))
+	r = m.move(bag_item, "bag.field", 0)
+	check(not r.ok and String(r.reason).contains("Сумку нельзя"), "no bag inside a bag")
+	# split -> exactly one new ID, count kept
+	var wood := ""
+	for it in m.items:
+		if int(it.count) > 2 and m.free_slot(String(it["in"])) >= 0 and m.get_container(String(it["in"])).kind != &"equipped":
+			wood = it.id
+			break
+	var before := int(m.get_item(wood).count)
+	var n0 := m.items.size()
+	var sp := m.split(wood, 2)
+	check(sp.ok and m.items.size() == n0 + 1 and int(m.get_item(wood).count) + int(m.get_item(sp.id).count) == before, "split makes one new ID, keeps the count")
+	# merge back: the hotbar follows the survivor
+	m.assign_hotbar(7, sp.id)
+	r = m.move(sp.id, String(m.get_item(wood)["in"]), int(m.get_item(wood).slot))
+	check(r.ok and m.get_item(sp.id).is_empty() and int(m.get_item(wood).count) == before and m.hotbar[7] == wood, "merge retires the ID, hotbar follows the survivor")
+	# different batch does not merge
+	m.give("stew", 1, 4, 0)
+	var stews := []
+	for it in m.items:
+		if it.def == "stew":
+			stews.append(it)
+	if stews.size() >= 2:
+		r = m.move(stews[1].id, String(stews[0]["in"]), int(stews[0].slot))
+		check(not r.ok and String(r.reason).contains("партии"), "different quality does not merge")
+	# sort keeps IDs
+	var set_before := []
+	for it in m.in_container("bag.field"):
+		set_before.append(it.id)
+	m.sort_bag("bag.field")
+	var set_after := []
+	var slots_ok := true
+	var k := 0
+	var sorted := m.in_container("bag.field")
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.slot) < int(b.slot))
+	for it in sorted:
+		set_after.append(it.id)
+		slots_ok = slots_ok and int(it.slot) == k
+		k += 1
+	set_before.sort()
+	var sa := set_after.duplicate()
+	sa.sort()
+	check(sa == set_before and slots_ok, "sort keeps the IDs and packs the slots")
+	check(m.can_unequip("bag.field") != "" and m.can_unequip("bag.nonexistent") == "", "a full bag cannot come off")
+	# loot.take: one, part, all; carry limit refusal
+	m.add_source("loot_t", &"corpse", "Тест", [["bone", 5, 1, 0, true], ["hide_deer", 30, 1, 0, true]])
+	var bone := ""
+	var hide := ""
+	for it in m.in_container("loot_t"):
+		if it.def == "bone":
+			bone = it.id
+		else:
+			hide = it.id
+	r = m.take(bone, "one")
+	check(r.ok and int(r.moved) == 1 and int(m.get_item(bone).count) == 4, "take one")
+	r = m.take(bone, "quantity", 3)
+	check(r.ok and int(r.moved) == 3, "take part")
+	r = m.take(bone, "all")
+	check(r.ok and m.get_item(bone).is_empty(), "take all removes the source row")
+	var g0 := m.carried_grams()
+	r = m.take(hide, "all")
+	check(not r.ok and String(r.reason) != "" and m.carried_grams() <= VDInvModel.CARRY_LIMIT, "too heavy: partial or refused with a reason (%s)" % r.reason)
+	check(m.carried_grams() - g0 == int(r.moved) * 2600, "moved mass matches")
+	var snap := m.snapshot()
+	check(snap.has("containers") and snap.has("items") and snap.has("hotbar") and snap.demo, "TASK-013 snapshot shape, marked demo")
+	for id in VDGear.ITEMS:
+		check(VDUI.icon(id) != null and VDUI.icon(id).resource_path.contains("visual_direction/ui/icons"), "own icon " + id)
+
+
+func _gear_checks() -> void:
+	var all := VDGear.ITEMS.keys()
+	for race in VDRaces.IDS:
+		var look := VDRaces.default_appearance(race)
+		var r := VDRaces.rig(race)
+		for id in all:
+			var set := VDGear.build_set(look, [id])
+			var t0 := VDGear.triangles(set[0])
+			var t1 := VDGear.triangles(set[1])
+			check(t0 > 0 and t1 > 0 and t1 < t0 and t0 <= 1400, "%s %s tris %d / %d" % [race, id, t0, t1])
+			var arr := (set[0] as ArrayMesh).surface_get_arrays(0)
+			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var wts: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			var ok := bones.size() == wts.size() and bones.size() == (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 4
+			for i in range(0, wts.size(), 4):
+				ok = ok and absf(wts[i] + wts[i + 1] + wts[i + 2] + wts[i + 3] - 1.0) < 0.002 and bones[i] < r.size() and bones[i + 1] < r.size()
+			if not ok:
+				check(false, "%s %s skin valid" % [race, id])
+		for kit in VDGear.KITS:
+			var set := VDGear.build_set(look, VDGear.KITS[kit])
+			check(VDGear.triangles(set[0]) <= 3200, "%s kit %s LOD0 %d tris (<= 3200, one mesh)" % [race, kit, VDGear.triangles(set[0])])
+	var n := VDGear.normalize(["bag.field", "bag.frame", "armor.hood", "nope", "armor.helm_iron", "bag.pouch"])
+	check(n == ["bag.frame", "armor.helm_iron", "bag.pouch"], "normalize: one item per slot, last wins, unknown dropped (%s)" % [n])
+	check(VDGear.grams(["bag.field", "armor.cloak"]) == 2200, "worn grams summed")
+	var before := VDGear.cache_size()
+	VDGear.build_set(VDRaces.default_appearance(&"human"), VDGear.KITS[&"warrior"])
+	check(VDGear.cache_size() == before, "gear set cached")
+	for id in VDGear.ITEMS:
+		var d: Dictionary = VDGear.ITEMS[id]
+		check(VDGear.SLOTS.has(d.slot) and d.has("grams") and (not VDGear.is_bag(id) or (VDGear.BAG_KINDS.has(d.kind) and int(d.slots) > 0)), "item def " + id)
+	for w in VDGear.WEAPONS:
+		var wd: Array = VDGear.WEAPONS[w]
+		check(WeaponLibrary.has_weapon(wd[0], wd[1]) and VDGear.WEAPON_NAMES.has(w), "weapon def " + String(w))
+	# on a hero: one merged mesh per LOD, shared bounds, weapons on sockets, rebuild keeps all
+	var h := VDHero.new()
+	h.look = VDRaces.default_appearance(&"draconid")
+	root.add_child(h)
+	h.wear(VDGear.KITS[&"traveller"])
+	h.set_weapons([&"weapon.sword_iron", &"weapon.shield_wood"])
+	check(h.gear_meshes.size() == 2 and h.gear_meshes[0].skeleton == NodePath("..") and h.gear_meshes[0].custom_aabb == h.bounds, "hero gear: 2 LOD meshes on the skeleton, shared AABB")
+	var same := true
+	for mi in h.lod_meshes:
+		same = same and mi.custom_aabb == h.bounds
+	check(same, "hero LODs share one AABB (no gap at a range boundary)")
+	check(h.weapon_node(&"weapon.sword_iron") != null and h.weapon_node(&"weapon.shield_wood") != null, "weapons stowed on sockets")
+	h.draw_weapons(true)
+	check(h.weapons_drawn and h.weapon_node(&"weapon.sword_iron").get_parent().get_parent().name == "Socket_hand_r", "sword drawn to the right hand")
+	h.look = VDRaces.default_appearance(&"lepus")
+	check(h.gear_meshes.size() == 2 and h.weapon_node(&"weapon.shield_wood") != null, "gear and weapons survive a race rebuild")
+	h.free()
+
+
+func _hero_checks() -> void:
+	for race in VDRaces.IDS:
+		var r := VDRaces.rig(race)
+		for b in CLHumanoid.rig().names:
+			if not r.has(b):
+				check(false, "%s rig has bone %s" % [race, b])
+		var app := VDRaces.default_appearance(race)
+		var prev := 1 << 30
+		for lod in 3:
+			var mesh := VDHeroBuilder.build(app, lod)
+			var t := VDHeroBuilder.triangles(mesh)
+			check(t > 0 and t <= int(VDHeroBuilder.BUDGET[lod]) and t < prev, "%s LOD%d triangles %d (budget %d)" % [race, lod, t, VDHeroBuilder.BUDGET[lod]])
+			prev = t
+			var arr := mesh.surface_get_arrays(0)
+			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var wts: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			var ok := bones.size() == wts.size() and bones.size() == (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 4
+			for i in range(0, wts.size(), 4):
+				var sum := wts[i] + wts[i + 1] + wts[i + 2] + wts[i + 3]
+				ok = ok and absf(sum - 1.0) < 0.002 and bones[i] < r.size() and bones[i + 1] < r.size()
+			check(ok, "%s LOD%d skin weights valid" % [race, lod])
+		var aabb := VDHeroBuilder.build(app, 0).get_aabb()
+		check(aabb.position.y > -0.05 and absf(aabb.end.y - VDRaces.top_height(race)) < 0.25, "%s height %.2f (top %.2f)" % [race, aabb.end.y, VDRaces.top_height(race)])
+		var lib := VDHeroAnims.library(race)
+		check(lib.get_animation_list().size() == CLHumanoidAnims.CLIPS.size(), "%s: all %d character clips" % [race, CLHumanoidAnims.CLIPS.size()])
+		var sit := lib.get_animation(&"sit")
+		var hips_ok := false
+		for t in sit.get_track_count():
+			if String(sit.track_get_path(t)).ends_with(":hips") and sit.track_get_type(t) == Animation.TYPE_POSITION_3D:
+				var y: float = (sit.track_get_key_value(t, 0) as Vector3).y
+				hips_ok = y > 0.05 and y < VDRaces.hips_height(race) * 0.45
+		check(hips_ok, "%s: sit retargeted to the race hip height" % race)
+		check(VDRaces.race_def(race).bonuses == "not approved", "%s: no racial bonuses" % race)
+		# deterministic appearance and different variants
+		var a1 := VDRaces.random_appearance(race, 5)
+		check(a1 == VDRaces.random_appearance(race, 5) and VDHeroBuilder.key(a1, 0) != VDHeroBuilder.key(VDRaces.random_appearance(race, 6), 0), "%s appearance deterministic" % race)
+	if VDRaces.rig(&"draconid").has(&"tail_4"):
+		var walk := VDHeroAnims.library(&"draconid").get_animation(&"idle")
+		check(walk.find_track(NodePath("Skeleton3D:tail_4"), Animation.TYPE_ROTATION_3D) >= 0, "draconid tail bones animated")
+	var h := VDHero.new()
+	h.look = VDRaces.default_appearance(&"human")
+	root.add_child(h)
+	await process_frame
+	check(h.lod_meshes.size() == 3 and h.player.has_animation(&"chop"), "VDHero builds LODs and clips")
+	check(h.do_action(&"chop") and h.tool == &"axe", "VDHero uses the character library tools")
+	var bag := Node3D.new()
+	h.attach(&"back", bag)
+	check(bag.get_parent() != null and bag.get_parent().get_parent() is BoneAttachment3D, "VDHero sockets")
+	h.queue_free()
+	await process_frame
+
+
 func _location_checks() -> void:
 	var loc := VDLocation.new()
 	loc.quality = VDQuality.LOW
@@ -85,6 +356,7 @@ func _location_checks() -> void:
 	check(a.trees == b.trees and a.grass == b.grass and a.terrain_tris == b.terrain_tris, "deterministic rebuild")
 	await _occlusion_checks(loc)
 	await _look_checks(loc)
+	await _night_checks(loc)
 	loc.queue_free()
 	await process_frame
 
@@ -122,6 +394,25 @@ func _tree_checks() -> void:
 			"%s style A archived" % kind)
 		var cano: Array = VDNature.canopy(kind, 2, &"B")
 		check(float(cano[1]) > 1.0 and (cano[0] as Vector3).y > 2.0, "%s canopy" % kind)
+
+
+## TASK-ART-010 stage 1: undergrowth, ground wood and stones of B / C.
+func _flora_checks() -> void:
+	for kind: StringName in VDFlora.KINDS:
+		for lod in 2:
+			var worst := 0
+			for v in 3:
+				var m := VDNature.get_mesh(kind, &"B", v, lod)
+				var t := 0
+				for si in m.get_surface_count():
+					t += m.surface_get_array_index_len(si) / 3
+				worst = maxi(worst, t)
+			check(worst > 0 and worst <= int(VDFlora.BUDGET[kind][lod]), "flora %s L%d worst %d <= %d tris" % [kind, lod, worst, VDFlora.BUDGET[kind][lod]])
+		var a := VDNature.build(kind, &"B", 1, 0)
+		var b := VDNature.build(kind, &"B", 1, 0)
+		check(a.get_surface_count() == b.get_surface_count() and a.surface_get_array_len(0) == b.surface_get_array_len(0), "flora %s deterministic" % kind)
+		check(VDNature.build(kind, &"A", 1, 0).get_aabb() != a.get_aabb(), "flora %s: A keeps the archived shape" % kind)
+	check(VDNature.get_mesh(&"bush", &"B", 0, 0).get_surface_count() == 2, "bush: stems + leaves")
 
 
 ## TASK-ART-009A: look independent of the preset, no rebuild between B and C, auto mode, smooth.
@@ -166,6 +457,88 @@ func _look_checks(loc: VDLocation) -> void:
 
 
 ## TASK-ART-009C: buildings fade only when they cover the hero, with hysteresis, never scaled.
+## TASK-ART-010 night performance: light budget, mobile glow policy, no accumulation on time
+## changes, diagnostic overrides, crash-surviving session log.
+func _night_checks(loc: VDLocation) -> void:
+	for q in 4:
+		var pm := VDQuality.get_preset(q, true)
+		check(not pm.glow, "mobile %s: no post glow" % VDQuality.NAMES[q])
+		check(int(pm.omni) == int(VDLightBudget.MOBILE_OMNI[q]) and int(pm.lights) == int(pm.omni), "mobile %s: point light cap %d" % [VDQuality.NAMES[q], pm.omni])
+		check(int(VDQuality.get_preset(q, false).omni) == int(VDLightBudget.DESKTOP_OMNI[q]), "desktop %s: point light cap" % VDQuality.NAMES[q])
+	VDQuality.simulate_mobile = true
+	loc.smooth = false
+	loc.configure(&"B", true, VDQuality.ULTRA, &"night")
+	await process_frame
+	var lb := loc.lights
+	var omni := loc.find_children("*", "OmniLight3D", true, false)
+	check(omni.size() == VDLightBudget.MOBILE_OMNI[3], "mobile ULTRA night: %d real point lights (cap %d)" % [omni.size(), VDLightBudget.MOBILE_OMNI[3]])
+	check(not loc.env.glow_enabled, "mobile night: glow post effect off")
+	check(lb.sources.size() == loc._light_defs.size() and lb.sources.size() >= 5, "every light source kept (%d)" % lb.sources.size())
+	var pools := lb.get_node_or_null(^"LightPools") as MultiMeshInstance3D
+	var halos := lb.get_node_or_null(^"LightHalos") as MultiMeshInstance3D
+	check(pools != null and halos != null and pools.multimesh.instance_count == lb.sources.size() and halos.multimesh.instance_count == lb.sources.size(), "fake pools / halos: one instance per source, 2 draw calls")
+	var lit_ok := true
+	for o: OmniLight3D in omni:
+		lit_ok = lit_ok and not o.shadow_enabled and o.omni_range <= VDLightBudget.RANGE_MAX_MOBILE + 0.001
+		lit_ok = lit_ok and (o.light_cull_mask & (1 << (VDLightBudget.LAYER_SMALL_PLANTS - 1))) == 0
+	check(lit_ok, "mobile point lights: no shadows, range <= %.1f m, skip the small-plants layer" % VDLightBudget.RANGE_MAX_MOBILE)
+	var grass := loc.find_children("MM_grass*", "MultiMeshInstance3D", true, false)
+	check(not grass.is_empty() and (grass[0] as VisualInstance3D).layers == 1 << (VDLightBudget.LAYER_SMALL_PLANTS - 1), "grass on the small-plants layer")
+	# the nearest lit source gets a real light
+	var near := -1
+	for i in lb.sources.size():
+		if lb.sources[i].lit > 0.01:
+			near = i
+			break
+	lb.focus = lb.sources[near].pos
+	lb._assign()
+	var got := false
+	for sl in lb._slot:
+		got = got or sl.want == near
+	check(got, "budget: the source at the focus gets a real light")
+	# day: night-only lamps off, their pools dark
+	loc.configure(&"B", false, VDQuality.ULTRA, &"day")
+	check(lb.stats.lit < lb.sources.size(), "day: night-only sources off (%d of %d lit)" % [lb.stats.lit, lb.sources.size()])
+	# no accumulation over many time / look changes
+	loc.smooth = true
+	var before := [Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
+		Performance.get_monitor(Performance.OBJECT_COUNT), loc.find_children("*", "OmniLight3D", true, false).size()]
+	var times := [&"day", &"evening", &"night"]
+	for i in 60:
+		loc.set_look([&"B", &"C", &"auto"][i % 3], times[i % 3])
+		loc._process(0.05)
+	loc.snap_look()
+	await process_frame
+	await process_frame
+	var after := [Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
+		Performance.get_monitor(Performance.OBJECT_COUNT), loc.find_children("*", "OmniLight3D", true, false).size()]
+	# objects may differ by a transient or two (callables, a frame's temporaries); growth per change would show as ~60
+	check(before[0] == after[0] and before[1] == after[1] and before[3] == after[3] and absf(after[2] - before[2]) <= 4,
+		"60 time / look changes: nodes, resources, lights unchanged, objects stable %s -> %s" % [before, after])
+	# diagnostic overrides (night test / safe mode) without a rebuild
+	var tris: int = loc.describe().terrain_tris
+	VDQuality.overrides = {"omni": 0, "glow": false}
+	loc.configure(&"B", true, VDQuality.ULTRA, &"night")
+	check(loc.find_children("*", "OmniLight3D", true, false).is_empty(), "override omni 0: no real point lights")
+	VDQuality.overrides = {}
+	loc.configure(&"B", true, VDQuality.ULTRA, &"night")
+	check(loc.find_children("*", "OmniLight3D", true, false).size() == VDLightBudget.MOBILE_OMNI[3] and loc.describe().terrain_tris == tris, "overrides reset, no rebuild")
+	VDQuality.simulate_mobile = false
+	loc.smooth = false
+	loc.configure(&"B", false, VDQuality.MEDIUM, &"day")
+	# session log: an unfinished log is reported as abnormal, a closed one is not
+	var log := VDSessionLog.new()
+	log.flush()
+	var prev := VDSessionLog.read_previous()
+	check(prev.get("abnormal", false) and prev.get("state", "") == "running", "session log: unfinished run reported as abnormal")
+	check(VDSessionLog.summary(prev).begins_with("Прошлый запуск"), "session log: summary text")
+	log.close()
+	prev = VDSessionLog.read_previous()
+	check(not prev.get("abnormal", true) and prev.get("state", "") == "exited", "session log: clean exit not abnormal")
+	log.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(VDSessionLog.PREVIOUS))
+
+
 func _occlusion_checks(loc: VDLocation) -> void:
 	var cam := VDCamera.new()
 	cam.target = loc.hero
@@ -227,7 +600,7 @@ func _talent_checks() -> void:
 			for k in ["schema", "id", "revision", "track", "topic", "tags", "title_key", "icon_id", "ranks"]:
 				if not d.has(k):
 					check(false, "talent %s has %s" % [d.id, k])
-	check(VDTalentCatalog.track_ids().size() == 12, "12 directions")
+	check(VDTalentCatalog.track_ids().size() == 15, "15 directions (naturalist, hunter, butchering added)")
 	check(total < 1500, "demo catalogue stays a demo (%d)" % total)
 	var syn := VDTalentCatalog.synthetic(3000)
 	check(VDTalentCatalog.validate(syn).is_empty(), "synthetic graph valid")
@@ -387,8 +760,34 @@ func _app_checks() -> void:
 			app.open_panel(id)
 			await process_frame
 			check(app._panel != null, "panel " + id)
+			var full: bool = app._panel.get(&"allows_movement") != true
+			check(app.get_viewport().disable_3d == full and (app._backdrop != null) == full, "panel %s: world frozen behind a full-screen menu only" % id)
 			app.close_panel()
 			await process_frame
+			check(not app.get_viewport().disable_3d and app._backdrop == null, "panel %s closed: world renders again" % id)
+	# character creator: race switch, option change, apply to the location hero, saved
+	check(app.location.hero is VDHero, "location hero is a VDHero")
+	app.open_panel(&"creator")
+	await process_frame
+	var cr := app._panel as VDCreator
+	check(cr != null and cr.hero != null, "creator opened with a preview hero")
+	if cr:
+		cr.set_race(&"draconid")
+		cr.look.horns = 2
+		cr._rebuild_hero()
+		await process_frame
+		check(cr.hero.race() == &"draconid" and cr.hero.skeleton != null, "creator preview rebuilt as draconid")
+		cr.play_anim(&"chop")
+		check(cr.hero.action == &"chop", "creator animation preview")
+		cr.apply()
+		await process_frame
+		var hh := app.location.hero as VDHero
+		check(hh != null and hh.race() == &"draconid" and int(hh.look.horns) == 2, "creator look applied to the hero")
+		var cf2 := ConfigFile.new()
+		check(cf2.load(VDPreview.SETTINGS) == OK and String((cf2.get_value("hero", "look", {}) as Dictionary).get("race", "")) == "draconid", "hero look saved")
+		check(hh.tool != &"", "hero keeps the tool after the look change")
+		app.close_panel()
+		await process_frame
 	# hotbar: second tap on the active slot puts the item away
 	var s0: VDSlot = app.hud.slots[0]
 	app.hud.active_slot = 0

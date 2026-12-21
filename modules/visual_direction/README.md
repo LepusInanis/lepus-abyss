@@ -1,4 +1,77 @@
-# Lepus: Abyss — Visual Direction 0.4.3 (TASK-ART-009, Visual Preview v2)
+# Lepus: Abyss — Visual Direction 0.4.4 (TASK-ART-010, Visual Preview v3 — in progress)
+
+Branch `claude/rpg-foundation-0.4.4` (from `claude/visual-overhaul-0.4.3`, PR #13). Nothing here
+is wired into the game; Codex integrates. Progress and the continuation point: `PROGRESS.md`.
+
+## 0.4.4 so far
+
+| Part | Change | Docs / screenshots |
+|---|---|---|
+| **Night performance (priority)** | Owner: v2 at 5 FPS in the evening / at night on HIGH / ULTRA, then closed. Measured in the sandbox: glow (evening and night only) moves Compatibility to intermediate (with MSAA multisampled) buffers that stay allocated; up to 8 point lights. Fix: no post glow on mobile (look kept by emissive materials, halos, exposure lift); **`core/vd_light_budget.gd`** — any number of light sources in 2 draw calls (ground pools + halos), only 0/1/2/3 real point lights on mobile moving with the hero; grass on a layer mobile lights skip; moon direction with the day's shadow-caster count; **crash-surviving session log** (`app/vd_session_log.gd`); auto safe mode; **«Ночной тест»** diagnostic mode (`app/vd_night_test.gd`). Device cause **not proven**: v3 measures it on the phone. | `docs/NIGHT_PERFORMANCE.md`, `docs/screenshots/night_v2_vs_v3_mobile.jpg` |
+| Nature stage 1 | `world/vd_flora.gd`: bushes, stumps, logs, rocks, boulders, flowers, mushrooms in style B / C (A archived), same density, triangle budgets. | `flora_B_gallery.jpg`, `flora_location_before_after.jpg` |
+| Races | `heroes/`: **Lepus, Human, Draconid** (`VDRaces` race_def / appearance draft / rigs / sockets, `VDHeroBuilder` 3 LODs ≤ 6.5k tris, `VDHeroAnims` all 18 character clips retargeted, `VDHero` node). No racial bonuses (not approved). | `heroes_races_lineup.jpg`, `heroes_races_faces.jpg`, `heroes_races_poses.jpg`, `heroes_races_lods.jpg` |
+| Character creator | `menus/vd_creator.gd`: rotatable 3D hero, race cards, appearance options, height / build, outfits, demo gear kits, animation preview, face close-up; Apply puts it on the location hero (saved). | `creator_races.jpg`, `creator_draconid_gear.jpg` |
+| Bags, armour, weapons | `heroes/vd_gear.gd`: 9 bags (backpack, belt, extra, profession kinds) and 9 armour pieces fitted to race and build, skinned to the hero rig, **merged into one mesh per LOD**; 9 weapons from the weapon library stowed on belt / back or drawn. Horns through the helmet, ears through the hood, the tail through a cloak slit. | `gear_kits.jpg` |
+
+| Physical inventory + loot | `menus/vd_bags.gd`: every worn bag its own grid (backpack, belt, extra, profession), used slots, bag weight limit, accepted categories, carried weight vs limit, rarity frames, stacks, durability; item card (quality, rarity, durability, unit / stack weight, known price, where); transfer / merge / swap by tapping, split (one new ID), sort (IDs kept), quick bar; the reason of every refusal. `menus/vd_loot.gd`: one window for a carcass, a chest and the ground — icon, name, count, weight, quality, rarity, durability, known price; take one / part / all; butchering and search progress reveal rows. **DEMO data and rules**: `menus/vd_inv_model.gd` (TASK-013 snapshot shape). 33 new icons (`ui/icons/`, `tools/vd_icon_bake.gd`). | `ui_bags.jpg`, `ui_loot_butcher.jpg`, `ui_loot_chest.jpg`, `icons_010.jpg` |
+
+| Character menu + professions | `menus/vd_character.gd` (heart button): level, XP and free points on every tab; 8 tabs — Характеристики, Экипировка (rotatable hero with the worn kit, every slot, weapons, weight), Практические навыки (progress rows that grow by doing, not ability buttons), Направления развития, Таланты, Эффекты, Репутация (known factions only), Статистика; appearance stays in the settings. `menus/vd_station.gd`: the station opens only its professions (smithy: smithing, smelting; workbench: hand crafting, woodworking, leather, sewing; campfire: cooking; alchemy needs its own table); a recipe shows result, ingredients have/need, station, tools, skill, time and the reason it cannot be made; demo craft through the shared demo inventory. 10 more icons (ingots, nails, leather, cloth, thread, rope, handle, potion, roast). **DEMO recipes and levels.** | `ui_character_gear.jpg`, `ui_character_skills.jpg`, `ui_station_*.jpg` |
+
+| Bestiary + creature variants + talents | `menus/vd_bestiary.gd`: met creatures only, known facts only (`creatures/vd_bestiary_data.gd`: every fact has a study threshold; unknown facts are absent from the data, not just hidden), search over known facts, group and rarity filters, rotatable model with known behaviour states, study degree and its sources, abilities, loot, habitats, map link, "ещё неизвестно N". `creatures/vd_creature_variants.gd` + `creatures/vd_variant_animal.gd`: data-driven variants over the character-library animals (recolour + reusable features in the same mesh: 1 surface per LOD, shared rig and animations); deer: common, albino, old large, moon (magic), elite. The old concept gallery stays as the developer tool "Галерея моделей". Talent directions 13–15: Натуралист, Охотник, Обработка добычи (TASK-013 format). **DEMO knowledge and talents.** | `ui_bestiary.jpg`, `ui_bestiary_unknown.jpg`, `deer_variants.jpg`, `ui_talents_hunter.jpg` |
+
+| Optimisation + contracts | full-screen menus freeze the world (static backdrop + `disable_3d`): in the sandbox 255–433 → 31–209 draw calls and ~400k → 3–34k primitives with a menu open; contracts for Codex in `docs/INTEGRATION_010.md`; Visual Preview v3 = 0.3.0 (code 4). | — |
+
+### Creature variants API
+
+```gdscript
+var deer := VDCreatureVariants.create(&"deer.albino")   # VDVariantAnimal = CLAnimal API
+add_child(deer)
+deer.set_locomotion(speed)            # or deer.play_state(&"eat" | &"sleep" | ...)
+VDCreatureVariants.get_def(&"deer.old")   # {species, base, name, rarity, scale, recolor, extras}
+VDBestiaryData.known(entry)            # only learned facts + "hidden" count
+```
+
+A new variant is one dictionary entry (species, base palette, recolour kind, feature ids,
+scale, rarity); a new feature is one `match` branch in `_feature()` and is reusable by every
+variant of any quadruped species.
+
+### Heroes and gear API
+
+```gdscript
+var h := VDHero.new()
+h.look = VDRaces.default_appearance(&"draconid")   # TASK-013 appearance draft (VDRaces.OPTIONS indices)
+add_child(h)
+h.wear(["bag.field", "bag.pouch", "armor.cloak"])  # VDGear.ITEMS ids, one per slot (VDGear.SLOTS)
+h.set_weapons([&"weapon.sword_iron", &"weapon.shield_wood"], false)   # stowed; draw_weapons(true)
+h.do_action(&"chop"); h.auto_locomotion = true     # CLCharacter behaviour (events "hit", "step" ...)
+h.attach(&"back", node)                            # sockets: VDRaces.SOCKETS
+VDGear.grams(h.gear)                               # demo grams of worn items (TASK-013: equipment counts)
+```
+
+Inventory data for Codex: the windows read a `VDInvModel` — replace it with the game's
+snapshot (`containers`, `items`, `hotbar` as in the TASK-013 example) and route the buttons to
+the game's commands (`move`, `split`, `sort_bag`, `assign_hotbar`, `take(id, "one" | "quantity" |
+"all", n)`); the UI only needs `{ok, moved, reason}` back. Own icons: `VDUI.icon("bag.field")`
+loads `ui/icons/bag_field.png`, other ids fall through to the interface library.
+
+Gear cost: one extra draw call per visible LOD for all bags and armour together; LOD0 kits
+448–1300 triangles, each item ≤ 1400 (tested); weapons one draw call each. Drawn weapons use the
+idle arm pose; combat clips (weapon library, unverified WIP) are not wired yet.
+
+### Light budget API (for towns, forges, dungeons)
+
+```gdscript
+var lb := VDLightBudget.new(); add_child(lb)
+lb.setup(defs, VDQuality.HIGH, func(x, z): return ground_height(x, z))   # defs: [[pos, colour, energy, range, night_only, priority, (abyss)]]
+lb.set_look(dusk, abyss)          # required after setup; cheap
+lb.focus = player.global_position # each frame; real lights follow every 0.3 s with a short fade
+lb.describe()                     # {sources, lit, omni, omni_on}
+VDQuality.overrides = {"omni": 0, "glow": false, "msaa": 0, "scale": 0.75, "sun_shadow": false}  # diagnostics / safe mode
+```
+
+---
+
+# 0.4.3 — TASK-ART-009 (Visual Preview v2, previous stage)
 
 The owner tested Visual Preview 0.1.0 on a Pixel 10 Pro XL and approved **B — Detailed Fantasy**
 as the main style and **C — Abyss Fantasy** as a selectable look; **A** stays as the development
