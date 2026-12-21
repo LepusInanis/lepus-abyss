@@ -8,6 +8,11 @@ const LIGHT := Color("ffdf88")
 
 static func make(m: Facets, kind: String) -> void:
 	match kind:
+		"crystal":
+			for side: int in [-1,0,1]:
+				var foot := Vector3(0.16 * side,0.28,0.14)
+				var peak := foot + Vector3(side * 0.11,0.8 - absf(side) * 0.26,0)
+				m.taper(foot,peak,Vector2.ONE * 0.136,Vector2.ZERO, Color("53eee4"), 5)
 		"base":
 			for i in 4:
 				m.box(Vector3(0,-0.068,i * 0.5 - 0.75), Vector3(1.99,0.24,0.49), Color("89959f"))

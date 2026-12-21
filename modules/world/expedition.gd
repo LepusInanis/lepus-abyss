@@ -4,6 +4,12 @@ const Journey := preload("res://modules/game/journey.gd")
 const Landscape := preload("res://modules/world/landscape.gd")
 const Island := Journey.Island
 const CAMERA := Vector3(12, 14, 12)
+var terrain: Landscape
+var chunks: Dictionary[Vector2i, Node3D] = {}
+var anchor := Vector2.INF
+var coverage := Vector2.ZERO
+var pending: Array[Vector2i] = []
+var shrunk := {}
 var crops := Node3D.new()
 var seen_garden := -1
 var structures := Node3D.new()
@@ -38,10 +44,7 @@ func setup(state: Journey, quality: int) -> void:
 	add_child(structures)
 	preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var landscape := Landscape.new(game.island, kit)
-	for x in range(Island.FIRST, Island.END):
-		for z in range(Island.FIRST, Island.END):
-			add_child(landscape.chunk(Vector2i(x, z)))
+	terrain = Landscape.new(game.island, kit)
 	var ocean := PlaneMesh.new()
 	ocean.size = Vector2(150, 150)
 	var mat := StandardMaterial3D.new()
@@ -51,8 +54,6 @@ func setup(state: Journey, quality: int) -> void:
 	backdrop.mesh = ocean
 	backdrop.position.y = -0.06
 	add_child(backdrop)
-	for id in game.island.objects:
-		spawn(id)
 	hero = visual("traveler", 0)
 	add_child(hero)
 	var outline := TorusMesh.new()
@@ -90,16 +91,23 @@ func set_quality(level: int) -> void:
 
 func spawn(id: String) -> void:
 	var obj := game.island.objects[id]
+	var cell := game.island.chunk_at(obj.at)
+	if not chunks.has(cell):
+		return
 	var node := visual(obj.kind, obj.style)
+	if obj.kind == "stone" and game.island.find_at(obj.at) == "quartz":
+		node.add_child(kit.create_visual("crystal",0))
 	node.position = game.island.point(obj.at)
 	if obj.kind != "camp":
 		node.rotation.y = obj.style * TAU
 		node.scale = Vector3.ONE * (0.85 + 0.3 * obj.style)
-	add_child(node)
+	chunks[cell].add_child(node)
 	models[id] = node
 
 func remove_model(id: String) -> void:
-	models[id].queue_free()
+	shrunk.erase(id)
+	if models.has(id):
+		models[id].queue_free()
 	models.erase(id)
 
 func lighting() -> void:
@@ -114,6 +122,7 @@ func lighting() -> void:
 	sky.ambient_light_energy = lerpf(0.42, 0.49, light)
 
 func update_view(delta: float, moving: bool) -> void:
+	stream()
 	sync_site()
 	sync_garden()
 	next_light -= delta
@@ -135,18 +144,67 @@ func update_view(delta: float, moving: bool) -> void:
 		if node.has_meta("roof"):
 			node.visible = game.position.distance_to(Vector2(node.position.x, node.position.z)) > 1.65
 	var id := game.nearest()
-	target.visible = not id.is_empty()
+	target.visible = models.has(id)
 	if target.visible:
 		target.position = models[id].position + Vector3.UP * 0.17
 	# Suppress only foliage directly between camera and traveler.
-	for key in models:
+	var next := {}
+	for key: String in game.island.nearby(game.position, 4.3):
 		var obj := game.island.objects[key]
-		if obj.kind == "tree":
+		if obj.kind == "tree" and models.has(key):
 			var offset: Vector2 = (obj.at - game.position).rotated(PI / 4)
-			var blocked := absf(offset.x) < 1.04 and offset.y > 0.4 and offset.y < 4.0
-			var scale_factor: float = 0.26 if blocked else 0.85 + 0.3 * obj.style
-			if not is_equal_approx(models[key].scale.x, scale_factor):
-				models[key].scale = Vector3.ONE * scale_factor
+			if absf(offset.x) < 1.04 and offset.y > 0.4 and offset.y < 4.0:
+				next[key] = true
+				if not shrunk.has(key):
+					models[key].scale = Vector3.ONE * 0.26
+	for key: String in shrunk:
+		if models.has(key) and not next.has(key):
+			models[key].scale = Vector3.ONE * (0.85 + 0.3 * game.island.objects[key].style)
+	shrunk = next
+
+func stream() -> void:
+	var rect := get_viewport().get_visible_rect().size
+	var view := Vector2(zoom * rect.x / maxf(1,rect.y),zoom)
+	var jump := anchor.distance_squared_to(game.position) > 36 or coverage != view
+	if jump or anchor.distance_squared_to(game.position) >= 1:
+		anchor = game.position
+		coverage = view
+		pending.clear()
+		var radius := view.x * 0.354 + view.y * 0.56 + 6.5
+		var origin := game.island.chunk_at(anchor - Vector2.ONE * radius)
+		var end := game.island.chunk_at(anchor + Vector2.ONE * radius)
+		var bound := game.island.extent
+		for x in range(maxi(-bound,origin.x),mini(bound,end.x + 1)):
+			for z in range(maxi(-bound,origin.y),mini(bound,end.y + 1)):
+				var cell := Vector2i(x,z)
+				if not chunks.has(cell):
+					pending.append(cell)
+		for cell: Vector2i in chunks.keys():
+			# A small unload margin prevents churn at the boundary.
+			var center := (Vector2(cell) + Vector2.ONE * 0.5) * Island.SIDE
+			var d := (anchor - center).abs()
+			if maxf(d.x,d.y) > radius + Island.SIDE / 2.0 + 2:
+				for id: String in game.island.regions.get(cell,{}):
+					models.erase(id)
+					shrunk.erase(id)
+				var old := chunks[cell]
+				remove_child(old)
+				old.queue_free()
+				chunks.erase(cell)
+				seen_revision = -1
+				seen_garden = -1
+	while not pending.is_empty():
+		var cell: Vector2i = pending.pop_front()
+		var chunk := terrain.chunk(cell)
+		chunks[cell] = chunk
+		add_child(chunk)
+		for id: String in game.island.regions.get(cell,{}):
+			spawn(id)
+		seen_revision = -1
+		seen_garden = -1
+		last_cell = Vector2.INF
+		if not jump:
+			break
 
 func sync_site() -> void:
 	if seen_revision == game.site.revision:
@@ -156,6 +214,8 @@ func sync_site() -> void:
 		structures.remove_child(old)
 		old.queue_free()
 	for part in game.site.parts:
+		if not chunks.has(game.island.chunk_at(part.at)):
+			continue
 		var model := visual("door_open" if part.open else part.kind, 0)
 		model.position = game.island.point(part.at)
 		model.rotation.y = part.turn * PI/2
@@ -202,6 +262,8 @@ func sync_garden() -> void:
 		crops.remove_child(old)
 		old.queue_free()
 	for plot in game.garden.plots:
+		if not chunks.has(game.island.chunk_at(plot.at)):
+			continue
 		var stage := game.garden.stage(plot)
 		var key := "plot_%s_%d_%s" % [plot.crop, stage, plot.water > 0.2]
 		if not kit.cache.has(key):

@@ -57,3 +57,4 @@ ADB не был подключён. Установка и фактический
 - 006. game/angling, catalog, journey, ui/reel, handbook, expedition, сохранение и main. 76 проверок механик и 4 UI. Проверены обрыв, успешная ловля и уха.
 - 007. game/mastery, journey, settlement, core/save_slot, ui/handbook. 133 проверки, включая 1001-й уровень и защиту от повторного строительства.
 - 008. island, landscape, catalog, journey, save_slot, tests/phase. Детерминированная карта 96 м, четыре биома и находки. Проверены удалённый участок и повторное сохранение v1.
+- 008. world/expedition, art/workshop, meter, tests/book и capture. 12 проверок UI, 22 интеграции. В headless 16 из 64 чанков при старте, проверена выгрузка и возврат. Кадры 1440×648 просмотрены.

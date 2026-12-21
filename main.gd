@@ -63,9 +63,15 @@ func resume() -> void:
 	screen = "play"
 	Engine.max_fps = settings.cap
 	ui.play()
-	ui.refresh(game)
+	refresh_hud()
 	scene.update_view(0, false)
 	toast_time = 0
+
+func refresh_hud() -> void:
+	ui.refresh(game)
+	if ui.diagnostics:
+		ui.meter.active = scene.models.size() + scene.crops.get_child_count() + scene.structures.get_child_count() + 1
+		ui.meter.chunks = scene.chunks.size()
 
 func toast(note: String) -> void:
 	ui.message.text = note
@@ -190,7 +196,7 @@ func interact(action: String) -> void:
 		scene.spawn(id)
 		toast("Лагерь готов")
 	scene.update_view(0, false)
-	ui.refresh(game)
+	refresh_hud()
 	if slot.write(game) != OK:
 		toast("Не удалось сохранить мир")
 
@@ -273,7 +279,7 @@ func _physics_process(delta: float) -> void:
 	scene.update_view(delta, previous != game.position)
 	refresh_time -= delta
 	if refresh_time <= 0:
-		ui.refresh(game)
+		refresh_hud()
 		refresh_time = 0.15
 	if toast_time > 0:
 		toast_time -= delta

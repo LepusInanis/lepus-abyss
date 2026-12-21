@@ -198,8 +198,6 @@ func play() -> void:
 		place(frame, meter, Vector2.ZERO, Rect2(24, 90, 315, 62))
 
 func refresh(game: Journey) -> void:
-	if diagnostics:
-		meter.active = game.island.objects.size() + game.site.parts.size() + game.garden.plots.size() + 1
 	var minutes := int(game.clock * 1440)
 	clock.text = "      %02d:%02d" % [minutes / 60, minutes % 60]
 	var symbol := "sun" if minutes >= 360 and minutes < 1080 else "moon"
