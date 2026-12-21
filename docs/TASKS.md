@@ -32,3 +32,5 @@ PROGRESS.md.
 
 Следующий этап — проверить APK из [PR №6](https://github.com/LepusInanis/lepus-abyss/pull/6)
 на устройстве по TESTING.md и внести замеры. Windows остаётся отдельной проверкой.
+
+- Доставка Android 0.4.0. Локальное воспроизведение проверено, проверка на GitHub в работе.

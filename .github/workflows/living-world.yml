@@ -1,0 +1,47 @@
+name: Living World 0.4.0 APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/android-artifacts]
+    paths: [.github/android/restore-request.txt]
+
+permissions:
+  contents: read
+concurrency:
+  group: living-world-apk
+  cancel-in-progress: true
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          path: delivery
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: 68bf4459a1fbad942e308a3e6ba59a3d00fd1060
+          path: game
+      - name: Reproduce Godot export from the exact source
+        working-directory: game
+        run: bash ../delivery/.github/android/export.sh
+      - name: Restore original signatures and verify the complete file
+        run: |
+          python3 delivery/.github/android/restore.py game/build/lepus-debug.apk
+          echo "b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552  lepus-0.4.0.apk" | sha256sum -c -
+          bash delivery/.github/android/verify.sh lepus-0.4.0.apk "$RUNNER_TEMP/sdk/build-tools/36.0.0"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        id: apk
+        with:
+          name: lepus-0.4.0-android
+          path: |
+            lepus-0.4.0.apk
+            SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Download
+        run: echo '[Download APK (ZIP)](${{ steps.apk.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
