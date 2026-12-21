@@ -34,11 +34,11 @@ const BAG_KINDS := {&"backpack": "Основной рюкзак", &"belt": "По
 ## Item defs (DEMO numbers). bag: kind, slots, max_grams (carry limit it adds), accepts
 ## (categories, empty = any). armour: material, tier. All: name, slot, grams, quality, rarity.
 const ITEMS := {
-	"bag.field": {"name": "Полевой рюкзак", "slot": &"back", "kind": &"backpack", "slots": 8, "max_grams": 18000, "grams": 900, "accepts": []},
-	"bag.frame": {"name": "Рамный рюкзак путешественника", "slot": &"back", "kind": &"backpack", "slots": 14, "max_grams": 30000, "grams": 2400, "accepts": []},
+	"bag.field": {"name": "Полевой рюкзак", "slot": &"back", "kind": &"backpack", "slots": 8, "max_grams": 24000, "grams": 900, "accepts": []},
+	"bag.frame": {"name": "Рамный рюкзак путешественника", "slot": &"back", "kind": &"backpack", "slots": 14, "max_grams": 36000, "grams": 2400, "accepts": []},
 	"bag.pouch": {"name": "Поясной кошель", "slot": &"belt_l", "kind": &"belt", "slots": 2, "max_grams": 1500, "grams": 150, "accepts": []},
 	"bag.belt_satchel": {"name": "Поясная сумка", "slot": &"belt_r", "kind": &"belt", "slots": 4, "max_grams": 3000, "grams": 300, "accepts": []},
-	"bag.satchel": {"name": "Наплечная сумка", "slot": &"extra", "kind": &"extra", "slots": 6, "max_grams": 6000, "grams": 600, "accepts": []},
+	"bag.satchel": {"name": "Наплечная сумка", "slot": &"extra", "kind": &"extra", "slots": 6, "max_grams": 9000, "grams": 600, "accepts": []},
 	"bag.herbalist": {"name": "Сумка травника", "slot": &"profession", "kind": &"profession", "slots": 10, "max_grams": 4000, "grams": 400, "accepts": [&"plants", &"seeds"]},
 	"bag.creel": {"name": "Рыбацкая корзина", "slot": &"profession", "kind": &"profession", "slots": 8, "max_grams": 9000, "grams": 1100, "accepts": [&"fish", &"bait"]},
 	"bag.tool_roll": {"name": "Свёрток инструментов", "slot": &"profession", "kind": &"profession", "slots": 6, "max_grams": 7000, "grams": 700, "accepts": [&"tools"]},
@@ -151,6 +151,14 @@ static func build_set(look: Dictionary, ids: Array) -> Array:
 	return out
 
 
+## Icon mesh of one item (LOD0, only one piece of a pair), on the default human.
+static func icon_mesh(id: String) -> ArrayMesh:
+	var b := _Fit.new(VDRaces.default_appearance(&"human"), 0)
+	b.one_side = true
+	b.build(id)
+	return b.m.commit(CLMaterials.body(), false)
+
+
 static func triangles(mesh: ArrayMesh) -> int:
 	if mesh == null:
 		return 0
@@ -178,7 +186,8 @@ static func stow(weapon_id: StringName, pack := 0.0) -> Array:
 			# hanging on the left hip, point down and slightly back
 			return [&"belt_l", Transform3D(Basis(Vector3.RIGHT, deg_to_rad(196.0)) * Basis(Vector3.UP, deg_to_rad(90.0)), Vector3(0.03, 0.0, -0.02))]
 		&"shield":
-			return [&"back", Transform3D(Basis(Vector3.UP, PI), Vector3(0, -0.04, -0.03 - pack))]
+			# shield face is +X in weapon space: turn it to look out of the back (-Z)
+			return [&"back", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, -0.04, -0.05 - pack))]
 		_:
 			# diagonal across the back, grip low on the right
 			var b := Basis(Vector3.FORWARD, deg_to_rad(-38.0))
@@ -190,7 +199,7 @@ static func stow(weapon_id: StringName, pack := 0.0) -> Array:
 static func hold(weapon_id: StringName) -> Array:
 	var w: Array = WEAPONS.get(weapon_id, [&"sword", &"iron", 0])
 	if w[0] == &"shield":
-		return [&"hand_l", Transform3D(Basis(Vector3.UP, PI), Vector3(0.03, 0.06, 0.05))]
+		return [&"hand_l", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(0.0, 0.06, 0.06))]   # face forward
 	if w[0] == &"bow":
 		return [&"hand_l", Transform3D(Basis(Vector3.RIGHT, deg_to_rad(12.0)), Vector3(0, 0.0, 0.02))]
 	# ready grip: the blade / head points forward and a little up
@@ -217,6 +226,7 @@ class _Fit:
 	var w := 1.0     ## race width
 	var tk := 1.0    ## build thickness
 	var seg := 12    ## ring sides
+	var one_side := false   ## icons: only the left piece of pairs
 	var d: Dictionary
 
 	func _init(p_look: Dictionary, p_lod: int) -> void:
@@ -436,7 +446,11 @@ class _Fit:
 		var n := Vector3(c.x, 0, c.z - torso(c.y).z).normalized()
 		var basis := Basis(Vector3.UP, atan2(n.x, n.z))
 		var r := Vector3(0.042, 0.052, 0.024) * scale_k
-		sack(c, r, C_LEATHER.darkened(0.08), C_LEATHER, basis)
+		if scale_k > 1.0:
+			# belt satchel: a stiff box with a rounded lid, lighter leather
+			m.box(c, Vector3(r.x * 1.9, r.y * 1.7, r.z * 1.9), Color("8a5f3c"), basis, Color("9a6c46"))
+		else:
+			sack(c, r, C_LEATHER.darkened(0.08), C_LEATHER, basis)
 		m.ellipsoid(c + basis * Vector3(0, r.y * 0.55, 0.004), Vector3(r.x * 1.04, r.y * 0.42, r.z * 1.1), 8 if lod == 0 else 5, 3, C_LEATHER_D, C_LEATHER_D.lightened(0.05), basis, [], 0.3)
 		if lod == 0:
 			m.ellipsoid(c + basis * Vector3(0, r.y * 0.25, r.z * 1.05), Vector3(0.008, 0.008, 0.004), 6, 3, C_BRASS, C_BRASS.lightened(0.15), basis)
@@ -613,7 +627,7 @@ class _Fit:
 
 	func _pauldrons(iron: bool) -> void:
 		var ar: Array = d.arms
-		for sx in [1.0, -1.0]:
+		for sx in ([1.0] if one_side else [1.0, -1.0]):
 			var ua := &"upper_arm_l" if sx > 0 else &"upper_arm_r"
 			var p := P(ua)
 			var r := Vector3(0.068, 0.055, 0.07) * Vector3(w * tk, 1.0, lerpf(1.0, tk, 0.6)) * (1.08 if iron else 1.0)
@@ -683,7 +697,7 @@ class _Fit:
 
 	func _bracers() -> void:
 		var ar: Array = d.arms
-		for sx in [1.0, -1.0]:
+		for sx in ([1.0] if one_side else [1.0, -1.0]):
 			var la := &"lower_arm_l" if sx > 0 else &"lower_arm_r"
 			var hb := &"hand_l" if sx > 0 else &"hand_r"
 			var a := P(la)
@@ -699,7 +713,7 @@ class _Fit:
 					m.box(p + Vector3(0, 0, r * 1.02), Vector3(r * 1.1, 0.006, 0.006), C_ROPE)
 
 	func _greaves() -> void:
-		for sx in [1.0, -1.0]:
+		for sx in ([1.0] if one_side else [1.0, -1.0]):
 			var ll := &"lower_leg_l" if sx > 0 else &"lower_leg_r"
 			var fb := &"foot_l" if sx > 0 else &"foot_r"
 			var a := P(ll)

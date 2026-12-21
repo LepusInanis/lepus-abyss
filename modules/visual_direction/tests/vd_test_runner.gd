@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_flora_checks()
 	await _hero_checks()
 	_gear_checks()
+	_inv_checks()
 	await _location_checks()
 	await _talent_checks()
 	await _app_checks()
@@ -67,6 +68,94 @@ func _static_checks() -> void:
 
 
 ## TASK-ART-010 races: budgets, skin weights, rig compatibility with the character library clips.
+func _inv_checks() -> void:
+	var m := VDInvModel.demo()
+	var total := 0
+	for it in m.items:
+		total += int(it.count) * m.unit_grams(it)
+	check(m.carried_grams() == total and total > 0 and total < VDInvModel.CARRY_LIMIT, "demo carried grams %d (bags and gear included)" % total)
+	var ids := {}
+	for it in m.items:
+		ids[it.id] = true
+	check(ids.size() == m.items.size(), "item ids unique")
+	for b in m.bags():
+		var slots := {}
+		for it in m.in_container(b.id):
+			check(int(it.slot) >= 0 and int(it.slot) < int(b.slots) and not slots.has(it.slot), "%s slot %d valid" % [b.id, it.slot])
+			slots[it.slot] = true
+	var ore := String(m.find("ore_iron"))
+	var r := m.move(ore, "bag.herbalist", 9)
+	check(not r.ok and String(r.reason).contains("принимает только"), "category refused with a reason")
+	var bag_item := String(m.find("bag.pouch"))
+	r = m.move(bag_item, "bag.field", 0)
+	check(not r.ok and String(r.reason).contains("Сумку нельзя"), "no bag inside a bag")
+	# split -> exactly one new ID, count kept
+	var wood := ""
+	for it in m.items:
+		if int(it.count) > 2 and m.free_slot(String(it["in"])) >= 0 and m.get_container(String(it["in"])).kind != &"equipped":
+			wood = it.id
+			break
+	var before := int(m.get_item(wood).count)
+	var n0 := m.items.size()
+	var sp := m.split(wood, 2)
+	check(sp.ok and m.items.size() == n0 + 1 and int(m.get_item(wood).count) + int(m.get_item(sp.id).count) == before, "split makes one new ID, keeps the count")
+	# merge back: the hotbar follows the survivor
+	m.assign_hotbar(7, sp.id)
+	r = m.move(sp.id, String(m.get_item(wood)["in"]), int(m.get_item(wood).slot))
+	check(r.ok and m.get_item(sp.id).is_empty() and int(m.get_item(wood).count) == before and m.hotbar[7] == wood, "merge retires the ID, hotbar follows the survivor")
+	# different batch does not merge
+	m.give("stew", 1, 4, 0)
+	var stews := []
+	for it in m.items:
+		if it.def == "stew":
+			stews.append(it)
+	if stews.size() >= 2:
+		r = m.move(stews[1].id, String(stews[0]["in"]), int(stews[0].slot))
+		check(not r.ok and String(r.reason).contains("партии"), "different quality does not merge")
+	# sort keeps IDs
+	var set_before := []
+	for it in m.in_container("bag.field"):
+		set_before.append(it.id)
+	m.sort_bag("bag.field")
+	var set_after := []
+	var slots_ok := true
+	var k := 0
+	var sorted := m.in_container("bag.field")
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.slot) < int(b.slot))
+	for it in sorted:
+		set_after.append(it.id)
+		slots_ok = slots_ok and int(it.slot) == k
+		k += 1
+	set_before.sort()
+	var sa := set_after.duplicate()
+	sa.sort()
+	check(sa == set_before and slots_ok, "sort keeps the IDs and packs the slots")
+	check(m.can_unequip("bag.field") != "" and m.can_unequip("bag.nonexistent") == "", "a full bag cannot come off")
+	# loot.take: one, part, all; carry limit refusal
+	m.add_source("loot_t", &"corpse", "Тест", [["bone", 5, 1, 0, true], ["hide_deer", 30, 1, 0, true]])
+	var bone := ""
+	var hide := ""
+	for it in m.in_container("loot_t"):
+		if it.def == "bone":
+			bone = it.id
+		else:
+			hide = it.id
+	r = m.take(bone, "one")
+	check(r.ok and int(r.moved) == 1 and int(m.get_item(bone).count) == 4, "take one")
+	r = m.take(bone, "quantity", 3)
+	check(r.ok and int(r.moved) == 3, "take part")
+	r = m.take(bone, "all")
+	check(r.ok and m.get_item(bone).is_empty(), "take all removes the source row")
+	var g0 := m.carried_grams()
+	r = m.take(hide, "all")
+	check(not r.ok and String(r.reason) != "" and m.carried_grams() <= VDInvModel.CARRY_LIMIT, "too heavy: partial or refused with a reason (%s)" % r.reason)
+	check(m.carried_grams() - g0 == int(r.moved) * 2600, "moved mass matches")
+	var snap := m.snapshot()
+	check(snap.has("containers") and snap.has("items") and snap.has("hotbar") and snap.demo, "TASK-013 snapshot shape, marked demo")
+	for id in VDGear.ITEMS:
+		check(VDUI.icon(id) != null and VDUI.icon(id).resource_path.contains("visual_direction/ui/icons"), "own icon " + id)
+
+
 func _gear_checks() -> void:
 	var all := VDGear.ITEMS.keys()
 	for race in VDRaces.IDS:

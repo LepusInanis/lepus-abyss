@@ -13,6 +13,8 @@ is wired into the game; Codex integrates. Progress and the continuation point: `
 | Character creator | `menus/vd_creator.gd`: rotatable 3D hero, race cards, appearance options, height / build, outfits, demo gear kits, animation preview, face close-up; Apply puts it on the location hero (saved). | `creator_races.jpg`, `creator_draconid_gear.jpg` |
 | Bags, armour, weapons | `heroes/vd_gear.gd`: 9 bags (backpack, belt, extra, profession kinds) and 9 armour pieces fitted to race and build, skinned to the hero rig, **merged into one mesh per LOD**; 9 weapons from the weapon library stowed on belt / back or drawn. Horns through the helmet, ears through the hood, the tail through a cloak slit. | `gear_kits.jpg` |
 
+| Physical inventory + loot | `menus/vd_bags.gd`: every worn bag its own grid (backpack, belt, extra, profession), used slots, bag weight limit, accepted categories, carried weight vs limit, rarity frames, stacks, durability; item card (quality, rarity, durability, unit / stack weight, known price, where); transfer / merge / swap by tapping, split (one new ID), sort (IDs kept), quick bar; the reason of every refusal. `menus/vd_loot.gd`: one window for a carcass, a chest and the ground — icon, name, count, weight, quality, rarity, durability, known price; take one / part / all; butchering and search progress reveal rows. **DEMO data and rules**: `menus/vd_inv_model.gd` (TASK-013 snapshot shape). 33 new icons (`ui/icons/`, `tools/vd_icon_bake.gd`). | `ui_bags.jpg`, `ui_loot_butcher.jpg`, `ui_loot_chest.jpg`, `icons_010.jpg` |
+
 ### Heroes and gear API
 
 ```gdscript
@@ -25,6 +27,12 @@ h.do_action(&"chop"); h.auto_locomotion = true     # CLCharacter behaviour (even
 h.attach(&"back", node)                            # sockets: VDRaces.SOCKETS
 VDGear.grams(h.gear)                               # demo grams of worn items (TASK-013: equipment counts)
 ```
+
+Inventory data for Codex: the windows read a `VDInvModel` — replace it with the game's
+snapshot (`containers`, `items`, `hotbar` as in the TASK-013 example) and route the buttons to
+the game's commands (`move`, `split`, `sort_bag`, `assign_hotbar`, `take(id, "one" | "quantity" |
+"all", n)`); the UI only needs `{ok, moved, reason}` back. Own icons: `VDUI.icon("bag.field")`
+loads `ui/icons/bag_field.png`, other ids fall through to the interface library.
 
 Gear cost: one extra draw call per visible LOD for all bags and armour together; LOD0 kits
 448–1300 triangles, each item ≤ 1400 (tested); weapons one draw call each. Drawn weapons use the

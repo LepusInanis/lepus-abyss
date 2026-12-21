@@ -12,8 +12,7 @@ Visual Preview v3.
 | 010-1 nature + buildings | flora stage 1 **done** (bushes, stumps, logs, rocks, boulders, flowers, mushrooms); buildings / ground / water detail open | commit 6679d53 |
 | 010-3 bags, armour, weapons on all races | **done**: `heroes/vd_gear.gd`, `VDHero.wear / set_weapons` | `gear_kits.jpg` |
 | 010-2 races Lepus / Human / Draconid + creator | models **done (first pass)**: `heroes/vd_races.gd` (race defs, rigs, options, sockets), `heroes/vd_hero_builder.gd` (3 LODs, LOD0 5.2–6.5k tris), `heroes/vd_hero_anims.gd` (all 18 character-library clips retargeted), `heroes/vd_hero.gd` (CLCharacter-based node, sockets); creator **done**: `menus/vd_creator.gd` | `heroes_races_*.jpg`, `creator_*.jpg` |
-| 010-3 bags and gear on all races | open | |
-| 010-4 physical inventory + loot UI (TASK-013 shapes) | open | |
+| 010-4 physical inventory + loot UI (TASK-013 shapes) | **done** (demo data): `menus/vd_bags.gd`, `menus/vd_loot.gd`, `menus/vd_inv_model.gd`, 33 icons | `ui_bags.jpg`, `ui_loot_*.jpg` |
 | 010-5 character menu (8 tabs) + profession stations | open | |
 | 010-6 bestiary (known facts only) + deer variants; talents naturalist / hunter / butchering | open | |
 | 010-7 optimisation, contracts, Visual Preview v3 APK, PR | open; a night diagnostic build 0.3.0-night.1 (code 3) is built from this branch first | |
@@ -120,13 +119,33 @@ safe mode, night test panel, export, v3 label), `app/vd_diagnostics.gd` (text re
 * Limitations: drawn weapons use the idle arm pose (no combat clips yet — the weapon library's
   combat animations are unverified WIP); no cloth simulation; no textures.
 
+### 010-4 — physical inventory and loot (results)
+
+* `menus/vd_inv_model.gd` (VDInvModel): DEMO model in the TASK-013 snapshot shape; demo rules
+  only to show results: accepted categories, no bags in bags, bag weight limits, carry limit
+  40 kg (demo), stacks of one batch (def + quality), split = exactly one new ID, sort keeps IDs,
+  hotbar follows the surviving ID on merge, a full bag cannot come off, loot fills partial
+  stacks first then free slots (matching profession bag → backpack → extra → belt).
+* `menus/vd_bags.gd` (menu "Рюкзак и сумки", replaces the 0.2 grid in the preview; the old
+  `menus/vd_inventory.gd` stays as archive) and `menus/vd_loot.gd` (menu "Добыча"): see README.
+  Both share the app's model, so loot lands in the bags shown by the inventory.
+* 33 new icons from the real models (`tools/vd_icon_bake.gd` → `ui/icons/`): 9 bags, 9 armour
+  pieces, 9 weapons, hide, antler, bone, sinew, fox pelt, feather. `VDUI.icon` checks them first.
+* Tests: 1594 checks, 0 failed (+ demo mass, unique IDs, valid slots, refusals with reasons,
+  split / merge / hotbar, batches, sort, unequip, take one / part / all / carry limit, snapshot,
+  own icons; both panels open in the app). Screenshots: `ui_bags.jpg`, `ui_loot_butcher.jpg`,
+  `ui_loot_chest.jpg`, `icons_010.jpg` (`tests/vd_inventory_shot.gd`).
+* Limitations: no drag and drop (tap to select, tap the target); bag models and grids are not
+  linked to the hero's worn kit in the preview (the inventory demo has its own bag set).
+
 ### Next subtask and how to continue (Claude or Codex)
 
-1. 010-4 physical inventory and loot UI (`menus/vd_inventory.gd` rework or a new
-   `menus/vd_bags.gd`): bag grids from `VDGear.ITEMS` (slots, kind, accepts), weight in grams,
-   stacks, quality, rarity, durability, transfer / split / sort / quick bar, failure reasons;
-   loot window with take one / part / all, butchering and search progress; DEMO data labelled.
-2. Then 010-5 … 010-7 in order; the workflow already builds `claude/rpg-foundation-0.4.4`;
+1. 010-5 character menu (heart button) with 8 tabs: Характеристики, Экипировка, Практические
+   навыки, Направления развития, Таланты, Эффекты, Репутация, Статистика (level, XP, points;
+   skills button must not look like an ability; appearance change in settings) and profession
+   station windows (smithy, workbench, campfire cooking) with recipes: result, ingredients,
+   station, tools, skills, time, reason when unavailable.
+2. Then 010-6 … 010-7 in order; the workflow already builds `claude/rpg-foundation-0.4.4`;
    bump version to 0.3.0 / code 4 (same package
    `org.lepusinanis.abyss.preview`), build v3 through Actions, open the PR against
    `claude/visual-overhaul-0.4.3`.

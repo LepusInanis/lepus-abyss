@@ -14,7 +14,8 @@ extends Node
 ## Menu prototypes: loaded only if their script exists, so the app works with any subset.
 ## Panel contract: extends Control, emits `closed`, optional `setup(app: VDPreview)`.
 const PANELS := {
-	&"inventory": "res://modules/visual_direction/menus/vd_inventory.gd",
+	&"inventory": "res://modules/visual_direction/menus/vd_bags.gd",   # 0.2 grid: menus/vd_inventory.gd (archive)
+	&"loot": "res://modules/visual_direction/menus/vd_loot.gd",
 	&"build": "res://modules/visual_direction/menus/vd_build.gd",
 	&"farm": "res://modules/visual_direction/menus/vd_farm.gd",
 	&"character": "res://modules/visual_direction/menus/vd_character.gd",
@@ -25,7 +26,7 @@ const PANELS := {
 	&"night_test": "res://modules/visual_direction/app/vd_night_test.gd",
 }
 const PANEL_NAMES := {
-	&"inventory": "Инвентарь", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
+	&"inventory": "Рюкзак и сумки", &"loot": "Добыча (разделка, обыск)", &"build": "Строительство", &"farm": "Огород", &"character": "Персонаж",
 	&"talents": "Дерево талантов", &"creatures": "Галерея существ", &"tutorial": "Обучение",
 	&"creator": "Создание персонажа",
 	&"night_test": "Ночной тест",
@@ -47,6 +48,14 @@ var diag: VDDiagnostics
 var session: VDSessionLog   ## crash-surviving log (app/vd_session_log.gd)
 var hero_look: Dictionary = {}   ## hero appearance (VDRaces draft), set in the creator, saved
 var hero_kit: StringName = &"traveller"   ## demo gear kit on the hero (VDGear.KITS)
+var _inventory: VDInvModel
+
+
+## The demo inventory shared by the bag and loot windows (so loot lands in the same bags).
+func inventory_model() -> VDInvModel:
+	if _inventory == null:
+		_inventory = VDInvModel.demo()
+	return _inventory
 var night_results: Array = []   ## last "Ночной тест" run, part of the export
 var style: StringName = &"B"
 var night := false
