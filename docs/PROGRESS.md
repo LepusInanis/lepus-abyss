@@ -140,3 +140,4 @@ Godot Linux headless в отдельном профиле. Удалось заг
 - 009B, логика. game/ecology, journey, main, core/save_slot и tests/ecology. 26/26 на обоих генераторах по 250 секунд игрового времени, 20/20 слоты. Исправлено расхождение после JSON при сравнении дробных потребностей.
 - 009B. world/wildlife, expedition, main, tests и кадры herd, angler. Лимиты 9/14/20/26 животных. Пройдены visuals 46, play 31, book 12, layout 41, characters 13. Устаревшая проверка лески обновлена на фактический узел CLCharacter.
 - 009C. game/vitals, journey, island, climate, интерфейс привала, main, controls и save_slot. Survival 15/15, visuals 46/46, layout 41/41. При создании и миграции мир спокойный.
+- 009D. game/encounter, ecology, journey и catalog, HUD и управление, main, save_slot, tests/encounters. 16/16, включая касания, предупреждение, урон, уклонение, сохранение и еду. Повторно ecology 26 и survival 15 без ошибок.

@@ -43,6 +43,7 @@ func break_menu(game: Journey, note: String) -> void:
 	button(card,"Перекусить","break/eat",Rect2(432,228,396,62))
 	button(card,"Отдохнуть","break/rest",Rect2(432,301,396,62))
 	button(card,"Поспать у огня","break/sleep",Rect2(432,374,396,62))
+	button(card,game.encounter.MODES[game.encounter.mode],"break/hunt",Rect2(22,480,388,56))
 	var hint := "Потребности отключены" if v.mode==0 else "Холод усиливает голод. Костёр и крыша согревают."
 	text(card,note if note else hint,Rect2(16,440,824,40),18,GOLD)
 	button(card,"Вернуться","resume",Rect2(432,480,396,56),true)

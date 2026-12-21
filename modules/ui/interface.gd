@@ -16,6 +16,9 @@ var field: LineEdit
 var stick: Glyph
 var clock: Label
 var condition: Label
+var attack: Button
+var dodge: Button
+var danger: Label
 var phase: Glyph
 var nearest_action := "pack"
 var nearby: Button
@@ -202,6 +205,10 @@ func play() -> void:
 	button(frame, "", "pause", Rect2(-88, 22, 64, 64), false, Vector2.RIGHT, "pause")
 	button(frame, "−", "zoom_out", Rect2(-184,252,74,62),false,Vector2.RIGHT)
 	button(frame, "+", "zoom_in", Rect2(-98,252,74,62),false,Vector2.RIGHT)
+	attack = button(frame,"Удар","strike",Rect2(-430,-228,156,65),true,Vector2.ONE)
+	dodge = button(frame,"Уклон","evade",Rect2(-430,-153,156,65),false,Vector2.ONE)
+	danger = text(frame,"Зверь атакует!   ·   Уклон",Rect2(-177,161,354,49),20,CREAM,Vector2(0.5,0))
+	danger.add_theme_stylebox_override("normal",style(Color("932f2a"),20))
 	stick = Glyph.new("stick")
 	place(frame, stick, Vector2.DOWN, Rect2(38, -220, 186, 186))
 	button(frame, "", "camp", Rect2(-254, -127, 88, 88), false, Vector2.ONE, "camp")
@@ -217,7 +224,13 @@ func play() -> void:
 
 func refresh(game: Journey) -> void:
 	var v := game.vitals
-	condition.visible = v.mode!=0
+	var fight := game.encounter
+	condition.visible = v.mode!=0 or fight.mode!=0
+	attack.visible = fight.mode!=0
+	dodge.visible = attack.visible
+	attack.disabled = fight.recovery>0 or fight.evade>0
+	dodge.disabled = fight.cooldown>0
+	danger.visible = fight.warning>=0
 	condition.text = "Здоровье %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))

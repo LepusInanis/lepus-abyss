@@ -166,6 +166,9 @@ func back() -> void:
 func command(action: String) -> void:
 	if selecting_file:
 		return
+	if action in ["strike","evade"] and screen=="play":
+		fight(action)
+		return
 	if action.begins_with("break/") and screen in ["play","break"]:
 		break_action(action.get_slice("/",1))
 		return
@@ -263,12 +266,40 @@ func command(action: String) -> void:
 			if screen == "pack":
 				book_action(action)
 
+func fight(action: String) -> void:
+	var combat := game.encounter
+	if combat.mode==0:
+		return
+	if action=="evade":
+		if combat.dodge(Input.get_vector("west","east","north","south"),game.direction,game.vitals):
+			scene.traveler.stop()
+		else:
+			toast("Передышка перед уклонением")
+	else:
+		var grade := game.workshop.grade("axe")
+		var reason := combat.strike(game.ecology,game.site,game.position,game.vitals,grade)
+		if reason:
+			toast(reason)
+			return
+		var aim := game.ecology.animals[combat.target].pos-game.position
+		if grade>=0:
+			game.tool_use("axe")
+		scene.traveler.act(&"chop",grade,aim,0.5)
+		scene.traveler.actor.player.speed_scale = 2.6
+	refresh_hud()
+
 func break_action(key: String) -> void:
 	controls.reset()
 	screen = "break"
 	game.update_temperature(settings.weather)
 	var note := ""
 	match key:
+		"hunt":
+			game.encounter.cancel()
+			game.encounter.mode = (game.encounter.mode+1)%3
+			note = ["Животные избегают вас","Кабан и волк защищаются после удара","Кабан и волк охраняют территорию"][game.encounter.mode]
+			if slot.write(game)!=OK:
+				note = "Ошибка сохранения"
 		"mode":
 			game.vitals.mode = (game.vitals.mode+1)%3
 			if slot.write(game)!=OK:
@@ -293,6 +324,7 @@ func break_action(key: String) -> void:
 			if sleeping and not game.by_fire():
 				note = "Для сна нужен лагерь или костёр рядом"
 			else:
+				game.encounter.cancel()
 				screen = "rest"
 				rest_left = 5.0 if sleeping else 2.5
 				scene.traveler.act(&"sleep" if sleeping else &"sit",0,Vector2.ZERO,rest_left+1)
@@ -462,6 +494,10 @@ func _input(event: InputEvent) -> void:
 		controls.reset()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if screen=="play" and game.encounter.mode:
+		if event.is_action_pressed("strike") or event.is_action_pressed("evade"):
+			fight("strike" if event.is_action_pressed("strike") else "evade")
+			return
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
 		back()
 	elif screen == "fish":
@@ -530,12 +566,22 @@ func _physics_process(delta: float) -> void:
 	var view := get_viewport()
 	var axis := controls.movement(view.get_mouse_position() - view.get_visible_rect().size / 2)
 	var previous := game.position
-	game.walk(axis, delta)
+	var combat := game.encounter
+	if combat.evade>0:
+		for i in 2:
+			game.walk(combat.dash,delta)
+	elif combat.target<0:
+		game.walk(axis,delta)
 	next_climate -= delta
 	if next_climate<=0 and game.vitals.mode:
 		game.update_temperature(settings.weather)
 		next_climate = 1.0
 	game.advance_time(delta,previous!=game.position)
+	var result := combat.advance(delta,game.ecology,game.site,game.position,game.vitals,game.inventory)
+	if result:
+		toast(result)
+		if slot.write(game)!=OK:
+			toast("Ошибка сохранения")
 	scene.update_view(delta, previous != game.position)
 	refresh_time -= delta
 	if refresh_time <= 0:

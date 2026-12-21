@@ -33,6 +33,13 @@ func run() -> void:
 	app.command("look/2")
 	await snap("outfit")
 	app.back()
+	app.command("break/open")
+	app.command("break/mode")
+	app.command("break/hunt")
+	app.command("break/open")
+	await snap("break")
+	app.command("resume")
+	await snap("hunt")
 	app.ui.hide()
 	var deer := g.ecology.animals[3]
 	g.position = deer.home + Vector2(2,1)
@@ -40,7 +47,11 @@ func run() -> void:
 	scene.update_view(0,false)
 	scene.target.hide()
 	await snap("herd")
-	g.position = Vector2(3,-4)
+	g.position = Vector2(3.6,-3.3)
+	for i in 12:
+		if g.island.clear_at(g.position,0.5):
+			break
+		g.position.y += 0.14
 	g.inventory.wood = 8
 	g.craft("rod0")
 	scene.zoom = 7.5
@@ -48,8 +59,11 @@ func run() -> void:
 	app.command("pack")
 	app.command("tab/fish")
 	app.command("cast/plain")
-	for i in 20:
-		await process_frame
+	if app.screen!="fish":
+		push_error("No fishing spot")
+	else:
+		scene.traveler.actor.player.advance(2.0)
+		scene.target.hide()
 	await snap("angler")
 	var path := app.slot.path
 	app.queue_free()

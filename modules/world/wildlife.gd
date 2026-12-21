@@ -63,6 +63,8 @@ func animate(actor: CLAnimal, a: Ecology.Creature) -> void:
 		clip = &"fly" if a.state=="flee" else &"glide"
 	elif a.state in ["eat","drink"]:
 		clip = &"eat"
+	elif a.state=="alert":
+		clip = &"alert"
 	elif a.state=="sleep":
 		clip = &"sleep"
 	elif a.speed>0.0:

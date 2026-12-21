@@ -12,7 +12,7 @@ const GROUPS := [
 	["deer",3,Vector2(13,19)],["fox",1,Vector2(18,13)],["boar",2,Vector2(-22,-2)],
 	["trout",4,Vector2(13,-9)],["rabbit",3,Vector2(9,-19)],["wolf",2,Vector2(12,-24)]
 ]
-const MODES := ["idle","walk","run","flee","hunt","sleep","eat","drink","forage","water","rest","flock"]
+const MODES := ["idle","alert","walk","run","flee","hunt","sleep","eat","drink","forage","water","rest","flock"]
 const PREDATORS := ["fox","wolf"]
 const AQUATIC := ["trout","perch"]
 const BIRDS := ["gull","robin"]
@@ -50,6 +50,7 @@ var animals: Array[Creature] = []
 var shores: Array[Vector2] = []
 var ticks := 0
 var elapsed := 0.0
+var aggression := 0
 var near_count := 0
 var far_count := 0
 
@@ -168,6 +169,11 @@ func halt(a: Creature, state: String) -> void:
 	a.state = state
 	a.speed = 0
 
+func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
+	if not mode or not a.kind in ["boar","wolf"]:
+		return false
+	return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<25)
+
 func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near: bool) -> void:
 	a.hunger = minf(1,a.hunger+dt/135)
 	a.thirst = minf(1,a.thirst+dt/165) if not a.fish else 0
@@ -192,7 +198,13 @@ func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near
 				prey = other
 				closest = d
 	var phase := ticks + a.id*37
-	if flee:
+	if hostile(a,hero,aggression):
+		if a.pos.distance_to(hero)>1.15:
+			move_to(a,hero-a.pos,2.3,"hunt",dt,site)
+		else:
+			a.dir = a.pos.direction_to(hero) if a.pos!=hero else a.dir
+			halt(a,"alert")
+	elif flee:
 		move_to(a,a.pos-danger,3.4 if a.bird else 2.65,"flee",dt,site)
 	elif prey:
 		if a.pos.distance_to(prey.pos)<0.85:

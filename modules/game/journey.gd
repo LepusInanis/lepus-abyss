@@ -21,6 +21,8 @@ const Ecology := preload("res://modules/game/ecology.gd")
 var ecology: Ecology
 const Vitals := preload("res://modules/game/vitals.gd")
 var vitals := Vitals.new()
+const Encounter := preload("res://modules/game/encounter.gd")
+var encounter := Encounter.new()
 var island: Island
 var look: Array[int] = [0,0,0]
 var position := Vector2.ZERO
@@ -226,6 +228,7 @@ func drink() -> bool:
 
 func advance_time(delta: float, moving: bool) -> void:
 	clock = fposmod(clock+delta/480.0,1.0)
+	ecology.aggression = encounter.mode
 	ecology.advance(delta,clock,position,site)
 	garden.advance(delta*(1+skills.effect("farm")*0.4),clock,island)
 	vitals.advance(delta,moving)
