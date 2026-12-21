@@ -15,7 +15,7 @@ const TOOLS := {"axe":"Топор", "pick":"Кирка", "spade":"Лопата",
 # Material determines lifetime and yield bonus.
 const Balance := preload("res://modules/game/balance.gd")
 const GRADES := Balance.GRADES
-const STATIONS := {"hand":"Вручную", "bench":"У верстака", "fire":"У костра или лагеря"}
+const STATIONS := {"hand":"Вручную", "bench":"У верстака", "fire":"У горящего костра"}
 # Inputs, production station, output stack, quantity.
 const RECIPES := Balance.RECIPES
 

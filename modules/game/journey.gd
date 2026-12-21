@@ -180,7 +180,39 @@ func by_bench() -> bool:
 	return site.closest(position, ["bench"]) >= 0
 
 func by_fire() -> bool:
-	if site.closest(position, ["fire"]) >= 0:
+	for part in site.parts:
+		if part.lit and position.distance_to(part.at)<=2.45:
+			return true
+	return false
+
+func tend(action: String) -> String:
+	var index := site.closest(position,["fire"])
+	if index<0:
+		return "Подойдите к костру"
+	var fire := site.parts[index]
+	match action:
+		"fuel":
+			if fire.fuel+Balance.FUEL_SECONDS>Balance.FUEL_MAX:
+				return "Дров достаточно"
+			if inventory.wood<1:
+				return "Нужна древесина"
+			inventory.wood -= 1
+			fire.fuel += Balance.FUEL_SECONDS
+		"light":
+			if fire.fuel<=0 or fire.lit:
+				return "Сначала добавьте дрова"
+			fire.lit = true
+			site.revision += 1
+		"out":
+			if not fire.lit:
+				return "Костёр уже потушен"
+			fire.lit = false
+			site.revision += 1
+		_: return "Нет действия"
+	return ""
+
+func sheltered() -> bool:
+	if by_fire() or site.closest(position, ["camp"]) >= 0:
 		return true
 	for p in camps:
 		if position.distance_to(p) < 2.5:
@@ -326,6 +358,12 @@ func drink() -> bool:
 	return false
 
 func advance_time(delta: float, moving: bool) -> void:
+	for part in site.parts:
+		if part.lit:
+			part.fuel = maxf(0,part.fuel-delta)
+			if not part.fuel:
+				part.lit = false
+				site.revision += 1
 	recovery = maxf(0,recovery-delta)
 	clock = fposmod(clock+delta/480.0,1.0)
 	ecology.aggression = encounter.mode

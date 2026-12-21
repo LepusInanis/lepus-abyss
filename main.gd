@@ -142,7 +142,7 @@ func back() -> void:
 		"rest":
 			scene.traveler.stop()
 			resume()
-		"break": resume()
+		"break","fire": resume()
 		"look":
 			scene.replace_hero(game.look)
 			resume()
@@ -213,6 +213,9 @@ func command(action: String) -> void:
 		previous_screen = screen
 		screen = "help"
 		ui.show_help(game,previous_screen,build_kind)
+		return
+	if action.begins_with("fire/") and screen=="fire":
+		hearth(action.get_slice("/",1))
 		return
 	if action.begins_with("rule/") and screen=="new":
 		ui.change_rule(action.get_slice("/",1))
@@ -319,11 +322,13 @@ func command(action: String) -> void:
 				"door": book("pack","gate")
 				"chest": book("pack","storage")
 				"farm": book("farm")
-				"bench", "fire": book("craft")
+				"bench": book("craft")
+				"fire": hearth("open")
 				_: book("pack")
 		"build":
 			book("build")
-		"collect", "camp":
+		"camp": book("build","camp")
+		"collect":
 			if screen == "pack":
 				resume()
 			if screen == "play":
@@ -332,6 +337,24 @@ func command(action: String) -> void:
 		_:
 			if screen == "pack":
 				book_action(action)
+
+func hearth(key: String) -> void:
+	controls.reset()
+	var index := game.site.closest(game.position,["fire"])
+	if index<0:
+		resume()
+		return
+	if key=="cook":
+		book("craft")
+		return
+	screen = "fire"
+	var note := ""
+	if key!="open":
+		note = game.tend(key)
+		if not note:
+			learn(key)
+			note = persist("")
+	ui.hearth(game,game.site.parts[index],note)
 
 func report_chosen(ok: bool, paths: PackedStringArray, _filter: int, data: String) -> void:
 	selecting_file = false
@@ -390,7 +413,7 @@ func break_action(key: String) -> void:
 			note = "Нет еды. Соберите урожай или приготовьте уху у огня."
 		"rest","sleep":
 			sleeping = key=="sleep"
-			if sleeping and not game.by_fire():
+			if sleeping and not game.sheltered():
 				note = "Для сна нужен лагерь или костёр рядом"
 			else:
 				game.encounter.cancel()
@@ -596,15 +619,6 @@ func interact(action: String) -> void:
 		scene.remove_model(id)
 		var note := "Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone)
 		toast(game.warning if game.warning else note + ("   ·   " + str(Journey.ITEMS[bonus]) if bonus != "" else ""))
-	else:
-		var id := game.build()
-		if id.is_empty():
-			toast("Нужно 2 дерева и 1 камень" if game.inventory.wood < 2 or game.inventory.stone < 1 else "Найдите свободную ровную площадку")
-			return
-		learn("build")
-		scene.spawn(id)
-		scene.traveler.act(&"build",0,game.camps.back()-game.position)
-		toast("Лагерь готов")
 	scene.update_view(0, false)
 	refresh_hud()
 	if slot.write(game) != OK:
@@ -786,6 +800,10 @@ func book_action(action: String) -> void:
 	var clip := &"interact"
 	var site := game.site
 	match op:
+		"group":
+			ui.build_group = (ui.build_group+1)%ui.GROUPS.size()
+			book("build")
+			return
 		"filter","sort","all":
 			if op=="sort":
 				ui.sorting = (ui.sorting+1)%3
@@ -884,16 +902,16 @@ func persist(success: String) -> String:
 	return success if slot.write(game) == OK else "Ошибка сохранения"
 
 func refresh_ghost() -> void:
-	var point := Journey.Settlement.align(build_kind, cursor, turn, free_mode)
+	var point := game.site.snap(build_kind, cursor, turn, free_mode)
 	var reason := game.site.problem(game.island, game.position, build_kind, point, turn, false, game.build_range())
 	if game.garden.conflict(build_kind,point,turn):
 		reason = "Здесь грядка"
 	var data: Array = Journey.Settlement.PIECES[build_kind]
 	for item: String in data[1]:
 		if game.inventory[item] < data[1][item]:
-			reason = ui.costs(game.inventory, data[1])
+			reason = "Не хватает материалов"
 	scene.preview(build_kind, point, turn, reason == "")
-	ui.details.text = "%s   ·   %d°   ·   %s" % [data[0],turn * 90,"Коснитесь земли или ведите пальцем" if reason == "" else reason]
+	ui.details.text = "%s   ·   %d°   ·   %s\n%s" % [data[0],turn * 90,ui.costs(game.inventory,data[1]),"Ведите пальцем по земле" if not reason else reason]
 	ui.primary.disabled = reason != ""
 	ui.mode.text = "Свободно" if free_mode else "Сетка"
 
@@ -903,21 +921,25 @@ func placement(action: String) -> void:
 		"snap":
 			if build_kind in Journey.Settlement.LOOSE:
 				free_mode = not free_mode
-		"cancel":
+		"cancel","choose":
 			scene.preview("", Vector2.ZERO, 0, false)
-			book("build", build_kind)
+			if action=="cancel":
+				resume()
+			else:
+				book("build", build_kind)
 			return
 		"confirm":
-			var point := Journey.Settlement.align(build_kind, cursor, turn, free_mode)
+			var point := game.site.snap(build_kind, cursor, turn, free_mode)
 			if game.garden.conflict(build_kind,point,turn):
 				return
 			var reason := game.construct(build_kind, point, turn)
 			if reason == "":
-				scene.preview("", Vector2.ZERO, 0, false)
-				resume()
 				scene.traveler.act(&"build",0,point-game.position)
-				learn("build")
-				toast(persist("Построено"))
+				learn("placed_"+build_kind)
+				cursor = point+Vector2.RIGHT.rotated(PI*turn/2)*2.0
+				var result := persist("Построено")
+				refresh_ghost()
+				ui.details.text = result+" · "+ui.details.text
 				return
 	refresh_ghost()
 

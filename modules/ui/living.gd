@@ -21,7 +21,7 @@ func profile(look: Array) -> void:
 
 func break_menu(game: Journey, note: String) -> void:
 	var v := game.vitals
-	var card := dialog("Привал",548)
+	var card := dialog("Состояние",548)
 	card.position.x -= 196
 	card.size.x = 856
 	card.get_child(0).position.x += 196
@@ -44,7 +44,7 @@ func break_menu(game: Journey, note: String) -> void:
 	button(card,"Выпить воды у берега","break/water",Rect2(432,155,396,62))
 	button(card,"Перекусить","break/eat",Rect2(432,228,396,62))
 	button(card,"Отдохнуть","break/rest",Rect2(432,301,396,62))
-	button(card,"Поспать у огня" if game.by_fire() else "Сон   ·   нужен огонь","break/sleep",Rect2(432,374,396,62))
+	button(card,"Поспать" if game.sheltered() else "Сон · лагерь или огонь","break/sleep",Rect2(432,374,396,62))
 	text(card,game.encounter.MODES[game.encounter.mode],Rect2(22,480,388,56),19)
 	var hint := "Потребности отключены" if v.mode==0 else "Холод усиливает голод. Костёр и крыша согревают."
 	text(card,note if note else hint,Rect2(16,440,824,40),18,GOLD)

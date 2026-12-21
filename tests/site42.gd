@@ -1,0 +1,60 @@
+extends SceneTree
+
+const Main := preload("res://main.gd")
+const Save := Main.SaveSlot
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var app := Main.new()
+	app.slot = Save.new("user://site42-%d.json"%randi())
+	root.add_child(app)
+	var g := Main.Journey.new("Свет",3,true)
+	g.inventory = {"wood":18,"stone":16}
+	app.start(g)
+	app.book("build","floor")
+	app.command("preview")
+	for x in [-2,0]:
+		app.cursor = Vector2(x,2)
+		app.refresh_ghost()
+		assert(not app.ui.primary.disabled)
+		app.command("confirm")
+		assert(app.screen=="place" and app.scene.ghost)
+	assert(g.site.parts.size()==2 and g.inventory.wood==16)
+	app.command("choose")
+	app.command("pick/fire")
+	app.command("preview")
+	app.cursor = Vector2(-1,1)
+	app.command("confirm")
+	assert(not g.by_fire() and not g.tend("light").is_empty())
+	app.command("cancel")
+	assert(app.screen=="play" and g.site.parts.size()==3)
+	g.inventory.meat = 2
+	assert(g.craft("game_stew")!="")
+	app.refresh_hud()
+	app.command("nearby")
+	assert(app.screen=="fire")
+	app.command("fire/fuel")
+	app.command("fire/light")
+	assert(g.by_fire() and g.craft("game_stew")=="")
+	var saved := Save.new().decode_text(Save.serialize(g))
+	assert(saved and saved.by_fire())
+	saved.advance_time(35,false)
+	assert(saved.tend("out")=="" and not saved.by_fire())
+	saved.advance_time(20,false)
+	assert(saved.site.parts[2].fuel==85)
+	assert(saved.tend("light")=="" and saved.tend("fuel")=="")
+	saved.advance_time(205,false)
+	assert(not saved.by_fire() and saved.site.parts[2].fuel==0)
+	assert(g.construct("wall",Vector2(0,3),0)!="")
+	assert(g.construct("base",Vector2(0,2),0)=="")
+	assert(g.site.snap("wall",Vector2(0.6,2.4),0,false)==Vector2(0,3))
+	assert(g.construct("wall",Vector2(0,3),0)=="")
+	assert(g.site.dismantle(3,g.inventory)!="")
+	assert(g.site.dismantle(4,g.inventory)=="")
+	assert(g.site.dismantle(3,g.inventory)=="")
+	print("Continuous placement, categories, campfire cycle and save, wall support OK")
+	app.queue_free()
+	await process_frame
+	quit()

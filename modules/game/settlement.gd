@@ -4,7 +4,7 @@ const Island := preload("res://modules/world/island.gd")
 const PIECES := preload("res://modules/game/balance.gd").PIECES
 const TILES := ["base", "floor", "roof"]
 const EDGES := ["wall", "door", "window", "fence"]
-const LOOSE := ["bench", "fire", "chest"]
+const LOOSE := ["camp", "bench", "fire", "chest"]
 const LIMIT := 256
 var parts: Array[Dictionary] = []
 var revision := 0
@@ -19,6 +19,8 @@ static func align(kind: String, p: Vector2, turn: int, free: bool) -> Vector2:
 
 static func half(kind: String, turn: int) -> Vector2:
 	var r := Vector2(0.96, 0.09) if kind in EDGES else Vector2(0.46, 0.34)
+	if kind == "camp":
+		r = Vector2.ONE*0.98
 	if kind == "bench":
 		r = Vector2(0.61, 0.39)
 	if kind in TILES:
@@ -49,6 +51,20 @@ func closest(p: Vector2, kinds: Array, distance: float = 2.45) -> int:
 			index = i
 	return index
 
+func snap(kind: String, p: Vector2, turn: int, free: bool) -> Vector2:
+	var point := align(kind,p,turn,free)
+	if kind in ["wall","door","window"]:
+		var distance := 1.55
+		var axis := Vector2.DOWN if turn%2==0 else Vector2.RIGHT
+		for part in parts:
+			if part.kind!="base":
+				continue
+			for edge: Vector2 in [part.at+axis,part.at-axis]:
+				if edge.distance_to(p)<distance:
+					distance = edge.distance_to(p)
+					point = edge
+	return point
+
 func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int, loading: bool = false, reach: float = 4.5) -> String:
 	if parts.size() >= LIMIT:
 		return "Достигнут предел построек"
@@ -57,6 +73,8 @@ func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int,
 	var r := half(kind, turn)
 	if not loading and not kind in TILES and overlaps(p, r, hero, Vector2.ONE * 0.3):
 		return "Отойдите от места строительства"
+	if not loading and kind in ["wall","door","window"] and closest(p,["base"],1.01)<0:
+		return "Поставьте у края фундамента"
 	if kind == "roof" and (closest(p, ["base", "floor"], 0.01) < 0 or closest(p, ["wall", "door", "window"], 1.01) < 0):
 		return "Нужны основание и стена рядом"
 	for axis: Vector2 in [Vector2.ONE, -Vector2.ONE, Vector2(1,-1), Vector2(-1,1), Vector2.ZERO]:
@@ -79,7 +97,7 @@ func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int,
 	return ""
 
 func add(kind: String, p: Vector2, turn: int) -> void:
-	parts.append({"kind":kind, "at":p, "turn":turn, "open":false, "stock":{}})
+	parts.append({"kind":kind, "at":p, "turn":turn, "open":false, "stock":{}, "fuel":0.0, "lit":false})
 	revision += 1
 
 func place(island: Island, hero: Vector2, bag: Dictionary, kind: String, p: Vector2, turn: int, reach: float = 4.5) -> String:
@@ -101,6 +119,10 @@ func dismantle(index: int, bag: Dictionary) -> String:
 	if index < 0 or index >= parts.size():
 		return "Выберите постройку"
 	var part := parts[index]
+	if part.kind=="base" and closest(part.at,["wall","door","window"],1.01)>=0:
+		return "Сначала снимите стены"
+	if part.lit:
+		return "Сначала потушите огонь"
 	if not part.stock.is_empty():
 		return "Сначала освободите сундук"
 	if part.kind != "roof" and closest(part.at, ["roof"], 1.01) >= 0 and not part.kind in LOOSE:
@@ -141,14 +163,17 @@ func transfer(index: int, bag: Dictionary, item: String, deposit: bool) -> bool:
 func encode() -> Array:
 	var data := []
 	for part in parts:
-		data.append([part.kind, part.at.x, part.at.y, part.turn, part.open, part.stock])
+		var row := [part.kind, part.at.x, part.at.y, part.turn, part.open, part.stock]
+		if part.kind=="fire":
+			row.append_array([part.fuel,part.lit])
+		data.append(row)
 	return data
 
 func restore(data: Variant, island: Island, hero: Vector2) -> bool:
 	if not data is Array or data.size() > LIMIT:
 		return false
 	for row: Variant in data:
-		if not row is Array or row.size() != 6 or not row[0] is String or not PIECES.has(row[0]):
+		if not row is Array or row.size() not in [6,8] or not row[0] is String or not PIECES.has(row[0]):
 			return false
 		for i in [1, 2, 3]:
 			if not row[i] is float or not is_finite(row[i]) or absf(row[i]) > 48:
@@ -163,6 +188,13 @@ func restore(data: Variant, island: Island, hero: Vector2) -> bool:
 			return false
 		add(row[0], p, turn)
 		parts.back().open = row[4]
+		if row.size()==8:
+			if row[0]!="fire" or not row[7] is bool or not row[6] is float or not is_finite(row[6]):
+				return false
+			if row[6]<0 or row[6]>preload("res://modules/game/balance.gd").FUEL_MAX or (row[7] and row[6]==0):
+				return false
+			parts.back().fuel = row[6]
+			parts.back().lit = row[7]
 		for key: String in row[5]:
 			var count: Variant = row[5][key]
 			if row[0] != "chest" or not key in ["wood","stone"] or not count is float or count < 1 or count > 100000 or count != floorf(count):

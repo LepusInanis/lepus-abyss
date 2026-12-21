@@ -60,8 +60,11 @@ static func make(m: Facets, kind: String) -> void:
 			m.box(Vector3.UP * 0.82, Vector3(1.26,0.16,0.79), PINE)
 			m.box(Vector3(0,0.94,0.18),Vector3(0.64,0.08,0.07),EDGE)
 			m.box(Vector3(0.25,0.98,0.18),Vector3(0.16,0.14,0.32),METAL)
-		"fire":
+		"fire","cold_fire":
 			for i in 9:
 				m.lump(Vector3(cos(i * TAU/9)*0.35,0.09,sin(i * TAU/9)*0.35), Vector3.ONE * 0.14, METAL, 5)
+			if kind=="cold_fire":
+				m.box(Vector3.UP*0.08,Vector3(0.53,0.14,0.27),Color("443932"))
+				return
 			m.taper(Vector3.ZERO, Vector3.UP * 0.78, Vector2.ONE * 0.29, Vector2.ZERO, Color("ff6328"))
 			m.taper(Vector3(0.1,0,0.11),Vector3(0.15,0.5,0.15),Vector2.ONE * 0.2,Vector2.ZERO,LIGHT)

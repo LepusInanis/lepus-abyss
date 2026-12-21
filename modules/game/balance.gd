@@ -24,7 +24,10 @@ const GRADES := [
 	{"name":"Каменный", "uses":84, "bonus":2, "extra":{"stone":1}},
 	{"name":"Усиленный", "uses":144, "bonus":3, "extra":{"board":1,"stone":1}}
 ]
+const FUEL_SECONDS := 120.0
+const FUEL_MAX := 600.0
 const PIECES := {
+	"camp":["Лагерь",CAMP],
 	"base": ["Фундамент", {"stone": 3}],
 	"wall": ["Стена", {"wood": 2}],
 	"floor": ["Пол", {"wood": 1}],

@@ -153,7 +153,7 @@ func inventory_page(game: Journey) -> void:
 			sorted[id] = names[id]
 		names = sorted
 	if category==0:
-		names.merge({"camp":"Лагерь","storage":"Сундук","gate":"Дверь"})
+		names.merge({"storage":"Сундук","gate":"Дверь"})
 	if names.is_empty():
 		selected = ""
 		describe("Здесь пока пусто","Смените категорию внизу слева или создайте первый предмет.")
@@ -169,10 +169,6 @@ func inventory_page(game: Journey) -> void:
 		describe(w.name,Journey.Data.Arsenal.describe(selected))
 		var equipped := game.hand==selected
 		act("В руках" if equipped else "Экипировать","equip/"+selected,0,-1,not equipped and (selected=="fists" or game.encounter.mode!=0))
-	elif selected == "camp":
-		describe("Лагерь", "2 дерева  ·  1 камень\nПалатка и тёплый свет костра.\nМесто выбирается рядом с вами.")
-		act("Поставить лагерь", "camp")
-		act("Модульное строительство", "tab/build", 1)
 	elif selected in Journey.ITEMS:
 		var recipes := PackedStringArray()
 		for id: String in game.workshop.recipes:
@@ -220,32 +216,61 @@ func costs(bag: Dictionary, cost: Dictionary) -> String:
 		line.append("%s  %d/%d" % [Journey.ITEMS[item], bag.get(item,0), cost[item]])
 	return "    ·    ".join(line)
 
+var GROUPS := {
+	"Все":Site.PIECES.keys(), "Лагерь":["camp","fire","chest"], "Основания":["base","floor"],
+	"Стены":["wall","fence"], "Двери и окна":["door","window"], "Крыши":["roof"],
+	"Станции":["bench"], "Огород":["hoe"]
+}
+const PURPOSE := {"camp":"Место для сна. Костёр ставится отдельно.","fire":"Обогрев и готовка. Добавьте дрова и разожгите.","base":"Основа для стен и крыши.","floor":"Настил для дома.","wall":"Закрывает проход.","door":"Открывайте у входа.","window":"Стена с проёмом.","fence":"Ограда участка.","roof":"Защита от непогоды.","bench":"Ремесло и усиленные инструменты.","chest":"Хранение дерева и камня."}
+var build_group := 0
+
 func construction_page(game: Journey) -> void:
+	if selected!="" and not selected in GROUPS.values()[build_group]:
+		build_group = 0
+	button(panel,"‹    "+str(GROUPS.keys()[build_group])+"    ›","group",Rect2(22,505,346,55))
 	var names := {}
-	for key: String in Site.PIECES:
-		names[key] = Site.PIECES[key][0]
+	for key: String in GROUPS.values()[build_group]:
+		names[key] = "Грядка" if key=="hoe" else Site.PIECES[key][0]
 	choices(names)
-	var extra := "Ровная земля, сетка 2 м. Поверните модуль кнопкой или R."
+	if selected=="hoe":
+		describe("Грядка","Возьмите мотыгу и вскопайте землю под ногами.")
+		act("Взять мотыгу" if game.workshop.grade("hoe")>=0 else "Создать мотыгу","equip/hoe" if game.workshop.grade("hoe")>=0 else "tab/craft")
+		return
+	var extra := "Ровная земля. Сетка 2 м."
 	if selected in Site.LOOSE:
-		extra = "Можно отключить привязку к сетке."
-	if selected == "roof":
+		extra = "Сетка или свободное размещение."
+	elif selected in ["wall","door","window"]:
+		extra = "Край фундамента. Поворот меняет сторону."
+	elif selected=="roof":
 		extra = "Нужны основание и стена."
-	describe(names[selected], costs(game.inventory, Site.PIECES[selected][1]) + "\n" + extra + "\nДемонтаж возвращает половину с округлением вниз.")
+	describe(names[selected], costs(game.inventory, Site.PIECES[selected][1]) + "\n"+PURPOSE[selected]+"\n"+extra+"\nРазбор вернёт половину вниз, сначала дерево.")
 	act("Выбрать место", "preview")
 	var index := game.site.closest(game.position, [selected])
 	act("Разобрать ближайший модуль" if index >= 0 else "Нет рядом", "salvage", 1, -1, index >= 0)
 
+func hearth(game: Journey, fire: Dictionary, note: String) -> void:
+	var card := dialog("Костёр",512)
+	text(card,"Горит" if fire.lit else "Потушен",Rect2(12,78,440,42),24,GOLD)
+	text(card,"Топливо · %d с     Дерево × %d"%[ceili(fire.fuel),game.inventory.wood],Rect2(12,120,440,44),20)
+	button(card,"Добавить дрова · 1 дерево","fire/fuel",Rect2(24,175,416,64))
+	button(card,"Потушить" if fire.lit else "Разжечь","fire/out" if fire.lit else "fire/light",Rect2(24,250,416,64),true).disabled = fire.fuel<=0
+	button(card,"Готовить","fire/cook",Rect2(24,326,204,62)).disabled = not fire.lit
+	button(card,"Выйти","resume",Rect2(236,326,204,62))
+	text(card,note if note else ("Согревает и позволяет готовить" if fire.lit else "Добавьте дрова и разожгите огонь"),Rect2(10,400,444,72),18,GOLD)
+	button(frame,"?","help",Rect2(-96,22,64,64),false,Vector2.RIGHT)
+
 func place_mode(kind: String) -> void:
 	clear()
 	button(frame,"?","help",Rect2(-96,22,64,64),false,Vector2.RIGHT)
-	details = text(frame, "", Rect2(-340,24,680,62), 20, CREAM, Vector2(0.5,0))
+	details = text(frame, "", Rect2(-360,16,720,80), 20, CREAM, Vector2(0.5,0))
 	details.add_theme_stylebox_override("normal", style(GLASS))
 	var edge := Vector2(0.5,1)
-	button(frame, "Назад", "cancel", Rect2(-394,-96,144,67), false, edge)
-	button(frame, "Поворот", "rotate", Rect2(-238,-96,165,67), false, edge)
-	mode = button(frame, "Сетка", "snap", Rect2(-61,-96,176,67), false, edge)
+	button(frame,"Выбор","choose",Rect2(-468,-96,124,67),false,edge)
+	button(frame, "Выйти", "cancel", Rect2(324,-96,144,67), false, edge)
+	button(frame, "Поворот", "rotate", Rect2(-332,-96,152,67), false, edge)
+	mode = button(frame, "Сетка", "snap", Rect2(-168,-96,168,67), false, edge)
 	mode.disabled = not kind in Site.LOOSE
-	primary = button(frame, "Поставить", "confirm", Rect2(127,-96,267,67), true, edge)
+	primary = button(frame, "Поставить", "confirm", Rect2(12,-96,300,67), true, edge)
 
 func craft_page(game: Journey) -> void:
 	var shop := game.workshop

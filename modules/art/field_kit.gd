@@ -29,7 +29,7 @@ func create_visual(kind: String, style: float) -> Node3D:
 			_: preload("res://modules/art/workshop.gd").make(m, kind)
 		cache[key] = m.mesh()
 	var node := instance(cache[key])
-	if kind in ["camp", "fire"]:
+	if kind=="fire":
 		var fire := OmniLight3D.new()
 		fire.position = Vector3.UP * 0.6 if kind == "fire" else Vector3(0.88, 0.56, 0.18)
 		fire.light_color = Color("ff9a46")
@@ -85,7 +85,3 @@ func camp(m: Facets) -> void:
 	var base := Vector3(-0.15, -0.12, -0.12)
 	m.taper(base, base + Vector3.UP * 1.55, Vector2.ONE * 0.93, Vector2.ONE * 0.04, Color("e79345"), 8)
 	m.face(base + Vector3(-0.43, 0, 0.9), base + Vector3(0, 1.02, 0.38), base + Vector3(0.43, 0, 0.9), Color("48303a"))
-	var fire := Vector3(0.88, 0, 0.18)
-	for i in 7:
-		m.lump(fire + Vector3(cos(i * 0.9), 0.05, sin(i * 0.9)) * 0.3, Vector3.ONE * 0.116, Color("665e60"))
-	m.taper(fire, fire + Vector3.UP * 0.55, Vector2.ONE * 0.2, Vector2.ZERO, Color("ffb231"))

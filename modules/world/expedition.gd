@@ -45,6 +45,8 @@ var next_light := 0.0
 var target := MeshInstance3D.new()
 
 func visual(kind: String, style: float) -> Node3D:
+	if kind in ["camp","cold_fire"]:
+		return kit.create_visual(kind,style)
 	if provider and provider.has_method("create_visual"):
 		var result: Node3D = provider.call("create_visual", kind, style)
 		if result:
@@ -384,7 +386,10 @@ func sync_site() -> void:
 	for part in game.site.parts:
 		if not chunks.has(game.island.chunk_at(part.at)):
 			continue
-		var model := visual("door_open" if part.open else part.kind, 0)
+		var shape: String = "door_open" if part.open else part.kind
+		if shape=="fire" and not part.lit:
+			shape = "cold_fire"
+		var model := visual(shape, 0)
 		model.position = game.island.point(part.at)
 		model.rotation.y = part.turn * PI/2
 		if part.kind == "roof":
@@ -425,13 +430,13 @@ func preview(kind: String, p: Vector2, turn: int, valid: bool) -> void:
 		if kind == "":
 			ghost = null
 			return
-		ghost = visual(kind, 0)
+		ghost = visual("cold_fire" if kind=="fire" else kind, 0)
 		tint_preview(ghost)
 		add_child(ghost)
 	if ghost:
 		ghost.position = game.island.point(p) + Vector3.UP * 0.06
 		ghost.rotation.y = turn * PI / 2
-		preview_mat.albedo_color = Color("5cffe2bc") if valid else Color("ff6049c9")
+		preview_mat.albedo_color = Color("53f488b5") if valid else Color("ff6049c9")
 
 func sync_garden() -> void:
 	if seen_garden == game.garden.revision:
