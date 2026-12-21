@@ -133,6 +133,7 @@ func _ready() -> void:
 	location.hero_look = hero_look
 	diag.mark_pending(_pending_info())
 	_pending_time = 0.0
+	VDTouchScroll.watch(self)
 	get_viewport().disable_3d = true   # nothing is drawn before its shaders are ready
 	add_child(location)
 	location.configure(style, night, quality, time_of_day)

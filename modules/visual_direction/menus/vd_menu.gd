@@ -29,6 +29,8 @@ func setup(p_app: Node) -> void:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	theme = VDUI.menu_theme()
+	VDTouchScroll.watch(self)   # every list in every menu, also those built later
 	panel = PanelContainer.new()
 	panel.add_theme_stylebox_override(&"panel", VDUI.box(VDUI.PANEL, 20, VDUI.RIM))
 	add_child(panel)
@@ -50,13 +52,22 @@ func _ready() -> void:
 	_tab_row.add_theme_constant_override(&"separation", 4)
 	_tab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	head.add_child(_tab_row)
+	# tabs scroll sideways when they do not fit (large UI scale, narrow screens)
+	var tab_scroll := ScrollContainer.new()
+	tab_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	tab_scroll.follow_focus = false
+	tab_scroll.custom_minimum_size.y = 44
+	tab_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_scroll.add_child(_tab_row)
+	head.add_child(tab_scroll)
 	for t in tabs:
 		var b := VDUI.chip(t[1], false, 14)
 		var tid: StringName = t[0]
 		b.pressed.connect(func() -> void: show_tab(tid))
 		_tab_row.add_child(b)
 		_tab_buttons[tid] = b
+	tab_scroll.visible = not tabs.is_empty()
 	if tabs.is_empty():
 		var sp := Control.new()
 		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -91,12 +102,51 @@ func _draw() -> void:
 
 
 func show_tab(id: StringName) -> void:
+	var keep := _scroll_state() if id == tab else []
 	tab = id
 	for k in _tab_buttons:
 		(_tab_buttons[k] as Button).button_pressed = k == id
+	if _tab_buttons.has(id):
+		_show_tab_button.call_deferred(id)
 	for c in body.get_children():
+		body.remove_child(c)
 		c.queue_free()
 	_build_tab(id)
+	_restore_scroll(keep)
+
+
+## Rebuilding the same tab (an item was selected, a filter changed) keeps every list where it was.
+func _scroll_state() -> Array:
+	return body.find_children("*", "ScrollContainer", true, false).map(func(s: ScrollContainer) -> Vector2i:
+		return Vector2i(s.scroll_horizontal, s.scroll_vertical))
+
+
+func _restore_scroll(keep: Array) -> void:
+	var now := body.find_children("*", "ScrollContainer", true, false)
+	if now.size() != keep.size():
+		return
+	for i in now.size():
+		for bar: Array in [[(now[i] as ScrollContainer).get_h_scroll_bar(), keep[i].x], [(now[i] as ScrollContainer).get_v_scroll_bar(), keep[i].y]]:
+			if bar[1] > 0:
+				# the content has no layout yet: give the bar room now, the container clamps it later
+				bar[0].max_value = maxf(bar[0].max_value, bar[1] + bar[0].page + 1.0)
+				bar[0].value = bar[1]
+
+
+func _show_tab_button(id: StringName) -> void:
+	if is_inside_tree() and _tab_row.get_parent() is ScrollContainer:
+		(_tab_row.get_parent() as ScrollContainer).ensure_control_visible(_tab_buttons[id])
+
+
+## A vertical scroll area around `inner` (touch scrolling is attached by watch()).
+static func vscroll(inner: Control) -> ScrollContainer:
+	var s := ScrollContainer.new()
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.add_child(inner)
+	return s
 
 
 ## Subclasses: add the tab's content to `body` (a full-rect Control).

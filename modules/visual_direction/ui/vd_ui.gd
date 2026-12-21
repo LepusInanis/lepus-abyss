@@ -110,6 +110,32 @@ static func chip(text: String, on := false, size := 15) -> Button:
 	return b
 
 
+static var _menu_theme: Theme
+
+
+## Theme of the menus: thin, quiet scroll bars (lists are scrolled by touch, VDTouchScroll).
+static func menu_theme() -> Theme:
+	if _menu_theme == null:
+		_menu_theme = Theme.new()
+		for t: StringName in [&"VScrollBar", &"HScrollBar"]:
+			var side: bool = t == &"VScrollBar"
+			var mk := func(c: Color) -> StyleBoxFlat:
+				var b := StyleBoxFlat.new()
+				b.bg_color = c
+				b.set_corner_radius_all(3)
+				b.content_margin_left = 3.0 if side else 0.0
+				b.content_margin_right = 3.0 if side else 0.0
+				b.content_margin_top = 0.0 if side else 3.0
+				b.content_margin_bottom = 0.0 if side else 3.0
+				return b
+			_menu_theme.set_stylebox(&"scroll", t, mk.call(Color(1, 1, 1, 0.03)))
+			_menu_theme.set_stylebox(&"scroll_focus", t, StyleBoxEmpty.new())
+			_menu_theme.set_stylebox(&"grabber", t, mk.call(Color(1, 1, 1, 0.22)))
+			_menu_theme.set_stylebox(&"grabber_highlight", t, mk.call(Color(ACCENT_HI, 0.6)))
+			_menu_theme.set_stylebox(&"grabber_pressed", t, mk.call(ACCENT_HI))
+	return _menu_theme
+
+
 const OWN_ICONS := "res://modules/visual_direction/ui/icons/"
 static var _own := {}
 

@@ -27,6 +27,13 @@ func set_item(d: Dictionary) -> void:
 	queue_redraw()
 
 
+## A scroller took the finger over (VDTouchScroll): this press is neither a tap nor a hold.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_SCROLL_BEGIN or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_down = -1.0
+		_touch = -1
+
+
 func _process(delta: float) -> void:
 	if _down >= 0.0:
 		_down += delta
@@ -45,7 +52,7 @@ func _gui_input(e: InputEvent) -> void:
 			_touch = e.index
 		if released:
 			_touch = -1
-	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not DisplayServer.is_touchscreen_available():
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION:
 		pressed = e.pressed
 		released = not e.pressed
 	if pressed:

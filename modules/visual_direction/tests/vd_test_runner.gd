@@ -26,13 +26,263 @@ func _initialize() -> void:
 	var sections := [
 		["static", _static_checks], ["trees", _tree_checks], ["flora", _flora_checks], ["heroes", _hero_checks],
 		["gear", _gear_checks], ["inventory", _inv_checks], ["stations", _station_checks], ["bestiary", _bestiary_checks],
-		["render", _render_state_checks], ["location", _location_checks], ["talents", _talent_checks], ["app", _app_checks]]
+		["render", _render_state_checks], ["scroll", _scroll_checks], ["location", _location_checks], ["talents", _talent_checks], ["app", _app_checks]]
 	await process_frame   # nodes added before the first frame are not ready yet
 	for s: Array in sections:
 		if only.is_empty() or s[0] in only:
+			var before := _checks
 			await (s[1] as Callable).call()
+			check(_checks > before, "section %s ran" % s[0])   # a script error must not read as success
 	print("vd tests: %d checks, %d failed" % [_checks, _fails])
 	quit(_fails)
+
+
+func _touch(i: int, p: Vector2, down: bool) -> void:
+	if i == 0:   # like the engine: the emulated mouse event of the first finger comes first
+		var m := InputEventMouseButton.new()
+		m.device = InputEvent.DEVICE_ID_EMULATION
+		m.button_index = MOUSE_BUTTON_LEFT
+		m.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		m.position = p
+		m.global_position = p
+		m.pressed = down
+		root.push_input(m, true)
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = p
+	e.pressed = down
+	root.push_input(e, true)
+
+
+## One finger from a to b in n steps, then up. rest: ms the finger waits before lifting.
+func _swipe(i: int, a: Vector2, b: Vector2, n := 6, rest := 0) -> void:
+	_touch(i, a, true)
+	var last := a
+	for k in n:
+		var p := a.lerp(b, float(k + 1) / n)
+		var d := InputEventScreenDrag.new()
+		d.index = i
+		d.position = p
+		d.relative = p - last
+		root.push_input(d, true)
+		last = p
+		await process_frame
+	if rest > 0:
+		OS.delay_msec(rest)
+	_touch(i, b, false)
+
+
+## TASK-ART-011 section 7: swipe over buttons, inertia, axes, tap / swipe, multitouch, mouse, wheel.
+func _scroll_checks() -> void:
+	root.size = Vector2i(1496, 672)
+	var host := Control.new()
+	host.size = Vector2(1496, 672)
+	root.add_child(host)
+	VDTouchScroll.watch(host)
+	var hits := {"n": 0}
+	var make := func(vertical: bool, pos: Vector2, sz: Vector2) -> ScrollContainer:
+		var sc := ScrollContainer.new()
+		sc.position = pos
+		sc.size = sz
+		if vertical:
+			sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		else:
+			sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var box: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()
+		sc.add_child(box)
+		for k in 40:
+			var b := VDUI.button("Строка %d" % k)
+			b.custom_minimum_size = Vector2(200, 48)
+			b.pressed.connect(func() -> void: hits.n += 1)
+			box.add_child(b)
+		host.add_child(sc)
+		return sc
+	var v: ScrollContainer = make.call(true, Vector2(20, 20), Vector2(300, 600))
+	var h: ScrollContainer = make.call(false, Vector2(400, 20), Vector2(600, 60))
+	for i in 3:
+		await process_frame
+	var tv: VDTouchScroll = VDTouchScroll.attach(v)
+	check(v.get_children(true).filter(func(n: Node) -> bool: return n is VDTouchScroll).size() == 1, "scroll: attached automatically, once")
+	# swipe that starts on a button scrolls 1:1 and presses nothing
+	await _swipe(0, Vector2(120, 500), Vector2(120, 300), 6, 90)
+	check(absi(v.scroll_vertical - 190) <= 3, "scroll: finger moves the list 1:1 minus the dead zone (%d)" % v.scroll_vertical)
+	check(hits.n == 0, "scroll: a swipe over buttons presses nothing")
+	check(tv.velocity == Vector2.ZERO, "scroll: a rested finger does not throw the list")
+	# tap still presses
+	_touch(0, Vector2(120, 200), true)
+	await process_frame
+	_touch(0, Vector2(122, 203), false)
+	await process_frame
+	check(hits.n == 1, "scroll: a tap (with a little jitter) presses the button (%d)" % hits.n)
+	# fling, then a touch stops it without pressing
+	v.scroll_vertical = 0
+	await _swipe(0, Vector2(120, 560), Vector2(120, 260), 4)
+	var at := v.scroll_vertical
+	for i in 5:
+		await process_frame
+	check(tv.velocity.y < 0.0 and v.scroll_vertical >= at, "scroll: inertia after a quick swipe (%.0f px/s)" % tv.velocity.y)
+	tv.velocity = Vector2(0, -1500)
+	_touch(0, Vector2(120, 200), true)
+	await process_frame
+	_touch(0, Vector2(120, 200), false)
+	await process_frame
+	check(tv.velocity == Vector2.ZERO and hits.n == 1, "scroll: touching a running list stops it and presses nothing")
+	# edges
+	tv.velocity = Vector2(0, 5000)
+	for i in 400:
+		tv._process(0.016)
+	check(v.scroll_vertical == 0 and tv.velocity == Vector2.ZERO, "scroll: fling stops at the edge")
+	# axes: across the list nothing moves, the horizontal strip moves
+	await _swipe(0, Vector2(60, 300), Vector2(260, 310), 6, 90)
+	check(v.scroll_vertical == 0, "scroll: horizontal swipe leaves a vertical list alone")
+	await _swipe(0, Vector2(900, 50), Vector2(600, 55), 6, 90)
+	check(absi(h.scroll_horizontal - 290) <= 3, "scroll: horizontal strip (%d)" % h.scroll_horizontal)
+	# multitouch: two fingers, two lists; a further finger on the same list is ignored
+	h.scroll_horizontal = 0
+	_touch(1, Vector2(900, 50), true)
+	_touch(0, Vector2(120, 500), true)
+	_touch(2, Vector2(200, 100), true)
+	for k in 5:
+		for f in [[1, Vector2(900 - 40 * (k + 1), 50)], [0, Vector2(120, 500 - 40 * (k + 1))], [2, Vector2(200, 100 + 60 * (k + 1))]]:
+			var d := InputEventScreenDrag.new()
+			d.index = f[0]
+			d.position = f[1]
+			root.push_input(d, true)
+		await process_frame
+	check(absi(h.scroll_horizontal - 190) <= 3 and absi(v.scroll_vertical - 190) <= 3, "scroll: two fingers scroll two lists, third ignored (%d, %d)" % [h.scroll_horizontal, v.scroll_vertical])
+	for f in 3:
+		_touch(f, Vector2(700, 640), false)
+	tv.velocity = Vector2.ZERO
+	# real mouse: drag and wheel
+	v.scroll_vertical = 0
+	await process_frame
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.position = Vector2(120, 500)
+	mb.pressed = true
+	root.push_input(mb, true)
+	for k in 5:
+		var mm := InputEventMouseMotion.new()
+		mm.button_mask = MOUSE_BUTTON_MASK_LEFT
+		mm.position = Vector2(120, 500 - 30 * (k + 1))
+		root.push_input(mm, true)
+	var up := mb.duplicate() as InputEventMouseButton
+	up.pressed = false
+	up.position = Vector2(120, 350)
+	root.push_input(up, true)
+	tv.velocity = Vector2.ZERO
+	check(absi(v.scroll_vertical - 140) <= 3 and hits.n == 1, "scroll: mouse drag (%d)" % v.scroll_vertical)
+	var wh := InputEventMouseButton.new()
+	wh.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wh.factor = 1.0
+	wh.position = Vector2(120, 300)
+	wh.pressed = true
+	var w0 := v.scroll_vertical
+	root.push_input(wh, true)
+	await process_frame
+	check(v.scroll_vertical > w0, "scroll: mouse wheel over a button")
+	# covered by a popup; item drag holds scrolling off
+	var cover := Panel.new()
+	cover.size = Vector2(1496, 672)
+	host.add_child(cover)
+	var c0 := v.scroll_vertical
+	await _swipe(0, Vector2(120, 500), Vector2(120, 300), 4, 90)
+	check(v.scroll_vertical == c0, "scroll: a list under a popup does not move")
+	cover.free()
+	VDTouchScroll.hold = true
+	await _swipe(0, Vector2(120, 500), Vector2(120, 300), 4, 90)
+	VDTouchScroll.hold = false
+	check(v.scroll_vertical == c0, "scroll: no scrolling while an item is dragged")
+	# slots cancel tap and hold
+	var sl := VDSlot.new()
+	sl.tapped.connect(func(_s: VDSlot) -> void: hits.n += 100)
+	v.get_child(0).add_child(sl)
+	v.get_child(0).move_child(sl, 0)
+	v.scroll_vertical = 0
+	await process_frame
+	await process_frame
+	await _swipe(0, sl.global_position + Vector2(20, 40), sl.global_position + Vector2(20, -160), 4, 90)
+	check(hits.n == 1 and v.scroll_vertical > 150, "scroll: swipe from an item slot does not select it")
+	host.free()
+	# rebuilding a tab keeps the list position
+	root.size = Vector2i(1200, 540)
+	var bags := VDBags.new()
+	root.add_child(bags)
+	for i in 3:
+		await process_frame
+	var bl: ScrollContainer = null
+	for sc: ScrollContainer in bags.body.find_children("*", "ScrollContainer", true, false):
+		if sc.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED and VDTouchScroll.attach(sc).range_px().y > 60.0:
+			bl = sc
+	check(bl != null, "bags list scrolls on a small screen")
+	bl.scroll_vertical = 60
+	bags.show_tab(&"")
+	for i in 3:
+		await process_frame
+	var kept := bags.body.find_children("*", "ScrollContainer", true, false).any(func(sc: ScrollContainer) -> bool: return sc.scroll_vertical == 60)
+	check(kept, "rebuilding a tab keeps the scroll position")
+	bags.free()
+	root.size = Vector2i(1200, 540)   # a small screen: more lists need scrolling
+	# every menu: every scrollable that has something to scroll moves by a swipe and fires nothing
+	var seen := 0
+	var names := PackedStringArray()
+	var overflow := PackedStringArray()
+	for id: StringName in VDPreview.PANELS:
+		if id == &"night_test" or not ResourceLoader.exists(VDPreview.PANELS[id]):
+			continue
+		var p: Control = (load(VDPreview.PANELS[id]) as GDScript).new()
+		if &"panel_id" in p:
+			p.set(&"panel_id", id)
+		root.add_child(p)
+		for i in 3:
+			await process_frame
+		var tabs_of: Array = p.get(&"tabs") if p is VDMenu and not (p.get(&"tabs") as Array).is_empty() else [[&"", ""]]
+		for tb: Array in tabs_of:
+			if tb[0] != &"":
+				p.call(&"show_tab", tb[0])
+				for i in 3:
+					await process_frame
+			if p is VDMenu:
+				var need := (p as VDMenu).panel.get_combined_minimum_size()
+				var have := Vector2(1200 - 32, 540 - 20)
+				if need.x > have.x + 1.0 or need.y > have.y + 1.0:
+					overflow.append("%s:%s needs %s" % [id, tb[0], need])
+				var bd := (p as VDMenu).body
+				for ch in bd.get_children():
+					if ch is Control and not ch.is_queued_for_deletion():
+						var cn := (ch as Control).get_combined_minimum_size()
+						if cn.x > bd.size.x + 1.0 or cn.y > bd.size.y + 1.0:
+							overflow.append("%s:%s content %s in %s" % [id, tb[0], cn, bd.size])
+			for sc: Node in p.find_children("*", "Control", true, false):
+				if not VDTouchScroll.supports(sc) or not (sc as Control).is_visible_in_tree():
+					continue
+				var own := sc.get_children(true).filter(func(n: Node) -> bool: return n is VDTouchScroll)
+				check(own.size() == 1, "%s: %s has touch scrolling" % [id, sc.get_path()])
+				if own.is_empty():
+					continue
+				var ts: VDTouchScroll = own[0]
+				var r := ts.range_px()
+				if r.length() < 12.0:
+					continue
+				seen += 1
+				names.append("%s %s" % [id if tb[0] == &"" else "%s:%s" % [id, tb[0]], "h" if r.x > 0.0 else "v"])
+				var fired := {"n": 0}
+				var cb := func() -> void: fired.n += 1
+				for b in sc.find_children("*", "BaseButton", true, false):
+					(b as BaseButton).pressed.connect(cb)
+				for b in sc.find_children("*", "VDSlot", true, false):
+					(b as VDSlot).tapped.connect(func(_s: VDSlot) -> void: fired.n += 1)
+				var rc := (sc as Control).get_global_rect()
+				var c := rc.get_center()
+				var way := Vector2(minf(80.0, rc.size.x * 0.4), 0) if r.x > 0.0 else Vector2(0, minf(80.0, rc.size.y * 0.4))
+				await _swipe(0, c + way * 0.5, c - way * 0.5, 4, 90)
+				check(ts.position_px().length() > 5.0 and fired.n == 0, "%s: %s scrolls by a swipe, nothing pressed (pos %s, fired %d)" % [id, sc.get_class(), ts.position_px(), fired.n])
+		p.free()
+		await process_frame
+	check(overflow.is_empty(), "menus fit 1200x540 (what does not fit must scroll): %s" % ", ".join(overflow))
+	check(seen >= 8, "scrollable areas exercised in the menus: %d" % seen)
+	print("scroll: %d areas swiped in the menus: %s" % [seen, ", ".join(names)])
+	root.size = Vector2i(1496, 672)
 
 
 ## TASK-ART-011: shader warm-up bookkeeping, safe mode, crash log retention.

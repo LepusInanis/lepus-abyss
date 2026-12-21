@@ -54,7 +54,7 @@ func _gui_input(e: InputEvent) -> void:
 			_touch = -1
 			_release()
 		accept_event()
-	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not DisplayServer.is_touchscreen_available():
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION:
 		if e.pressed:
 			_press()
 		else:

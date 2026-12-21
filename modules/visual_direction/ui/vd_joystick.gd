@@ -33,7 +33,7 @@ func _gui_input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag and e.index == _touch:
 		_drag(e.position)
 		accept_event()
-	elif not DisplayServer.is_touchscreen_available():
+	elif e.device != InputEvent.DEVICE_ID_EMULATION:   # a real mouse, also on touch laptops
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			_mouse = e.pressed
 			if e.pressed:
