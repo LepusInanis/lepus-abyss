@@ -1,5 +1,9 @@
 # Реестр задач · RPG Foundation
 
+## TASK-FIX-CC01 · готово к проверке на устройстве
+
+[Редактор персонажа](CC01.md) · Game Core 0.5.0-dev.2, ветка `codex/character-creator-hotfix`. Проверены жесты, отображение и сохранение. Остаются физическая проверка Pixel и [отдельные задачи Character Studio](handoff/CC01_CHARACTER_STUDIO.md).
+
 ## TASK-014 · 0.5.0-dev.2 · code 10
 
 [Скачать Android ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231/artifacts/17512933651) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231). Проверка архива завершена. TASK-014 остаётся открытой до приёмки.

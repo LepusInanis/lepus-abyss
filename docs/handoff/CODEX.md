@@ -1,4 +1,8 @@
-# TASK-014 · codex/rpg-foundation-0.5.0 · предыдущая поставка dev.3 ниже
+# Game Core · передача работы
+
+## TASK-FIX-CC01 · codex/character-creator-hotfix
+
+Основа ade7320, игровой код a8411a6. Изменены modules/ui/creator и swipe, modules/art/studio_rig и studio_appearance, tests/creator и scripts/test.sh. Сохранения формата 9. Проверки в Linux прошли, включая 674 проверки редактора в headless и с отрисовкой. [Подробности](../CC01.md). Следующий шаг — проверить жесты и повторный вход на Pixel в следующей согласованной сборке Game Core. При замене C03 71c774d повторно проверить UV2, ячейки атласа, геометрию талии и хвоста на LOD0–3. [Задачи моделей](CC01_CHARACTER_STUDIO.md). Ветка поставки code 10 не менялась.
 
 ## TASK-014 · 0.5.0-dev.2 · code 10
 

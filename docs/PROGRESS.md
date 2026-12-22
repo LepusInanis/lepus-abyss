@@ -1,5 +1,9 @@
 # Прогресс разработки
 
+## TASK-FIX-CC01 · a8411a6
+
+Исправлены обработка ползунков и передача палитры VDRaces в C03. Проверены шесть моделей, четыре LOD и применение с записью на диск. Прошли 674 проверки CC01 и десять смежных сценариев. [Отчёт и кадры](CC01.md).
+
 ## TASK-014 · 0.5.0-dev.2 · code 10
 
 **Доставлено для проверки владельцем.** [Скачать Android ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231/artifacts/17512933651) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231). Код игры fca272f, доставка 8114918 в codex/android-artifacts. Второй runner успешно скачал архив и проверил SHA-256 APK и прежний сертификат. Файл lepus-0.5.0-dev.2.apk, 96 666 227 байт, SHA-256 `7bffa15d4ce3796178347313e1a4139706a79a661f40c72da92924e93c8d78e1`. Пакет org.lepusinanis.abyss, ARMv7 и ARM64, подписи v2 и v3, без INTERNET. Артефакт хранится 14 дней. Содержимое экспорта прошло отдельную проверку в Linux. Установка на Android остаётся за владельцем.
