@@ -26,7 +26,9 @@ SUMS
   mv sdk/build-tools/android-16 sdk/build-tools/36.0.0
   unzip -q adb.zip -d sdk
 )
-if grep -qx 'version/code=9' export_presets.cfg; then
+if grep -qx 'version/code=10' export_presets.cfg; then
+  sha256sum -c ../.github/android/0.5.0-dev.2.inputs --quiet
+elif grep -qx 'version/code=9' export_presets.cfg; then
   sha256sum -c ../.github/android/0.5.0-dev.inputs
 fi
 godot --headless --import

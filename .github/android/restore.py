@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 
 DIGESTS = {
+    "0.5.0-dev.2": "7bffa15d4ce3796178347313e1a4139706a79a661f40c72da92924e93c8d78e1",
     "0.5.0-dev": "b9dcd338aa9aba4fe8d285d4e16ff079865e32c4dc2f0a76ce433bc5f29377da",
     "0.4.2-dev.3": "f681b15792e932dceaae44b69d1d572e481d0483db5a6fc8f2adf3ac51af9d6d",
     "0.4.2-dev.2": "d6c7abb863a256c52c9dca3321a8f861550d39dbbe1ced3fdfce5a4a868de695",
