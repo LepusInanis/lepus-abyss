@@ -44,15 +44,12 @@ def actor_pose(clip,t):
     shift=V()
     independent={}
     def hand(side,delta,q=None):independent[side]=(V(delta),q or Quaternion())
-    if clip in ('idle','walk_free','run_free','rest'):
-        stride=(.23 if run else .143)*breath if pace else .012*breath
-        hand('_r',(.045,.105+stride,-.115),Q(-.45))
-        hand('_l',(.245,.374-stride,-.343),Q(.65))
-        if clip=='rest':
-            bend=1.15
-            lean=.18+.053*breath
-            hand('_l',(.081,.147,-.229))
-            hand('_r',(.146,-.181,-.096))
+    free=clip in ('idle','walk_free','run_free')
+    if clip=='rest':
+        bend=1.15
+        lean=.18+.053*breath
+        hand('_l',(.081,.147,-.229))
+        hand('_r',(.146,-.181,-.096))
     elif clip=='wave':
         hand('_r',(-.084,-.113,.605*pulse),Q(.144,1.16*sin(3*a)*pulse))
         hand('_l',(.223,.344,-.298))
@@ -190,6 +187,16 @@ def actor_pose(clip,t):
         limbs.append((suf,A,W,H,u,v))
     def solve(scale,apply=False):
         for suf,A,W,H,u,v in limbs:
+            if free:
+                # No shaft constraint in unarmed locomotion. Keep a gentle
+                # forward bend, palms following the forearms without wrist roll.
+                side=1 if suf=='_l' else -1
+                swing=Q(-side*breath*(.59 if run else .35 if pace else .025))
+                qa=u.rotation_difference(swing@V((side*.32,.11,-1)))
+                qb=v.rotation_difference(swing@V((side*.035,-.72 if run else -.31,-1)))
+                rot['upper_arm'+suf]=qa
+                rot['lower_arm'+suf]=qa.inverted()@qb
+                continue
             delta,q=independent.get(suf,(shift,action))
             q=Quaternion().slerp(q,scale)
             center=H if suf in independent else mid

@@ -18,6 +18,11 @@ for f in sorted(Path('runtime').glob('*.glb')):
         return np.frombuffer(blob,dtype,ac['count']*size,view.get('byteOffset',0)+ac.get('byteOffset',0)).reshape(-1,size)
     assert d['images']==[{'uri':'dusk.png'}] and len(d['materials'])==1
     joints=[d['nodes'][i]['name'] for i in d['skins'][0]['joints']] if d.get('skins') else []
+    person=label.endswith(('_m','_f'))
+    if person:
+        lengths={n['name']:np.linalg.norm(n['translation']) for n in d['nodes'] if n['name'].startswith(('hand_','lower_arm_'))}
+        for segment in ('hand','lower_arm'):
+            assert abs(lengths[segment+'_r']-lengths[segment+'_l'])<.0001, (f,segment)
     parts={}
     for m in d['meshes']:
         cnt=0
@@ -28,6 +33,16 @@ for f in sorted(Path('runtime').glob('*.glb')):
             verts=get(a['POSITION'])
             assert np.isfinite(verts).all() and idx.max()<len(verts)
             assert np.isfinite(get(a['TEXCOORD_0'])).all()
+            if person and m['name']=='Body':
+                # Decimation must not blend a dye channel or a removable
+                # hairstyle across a triangle. Vertex splits preserve normals.
+                raw_tags=get(a['TEXCOORD_1'])*16
+                tags=raw_tags.round()
+                assert np.allclose(tags,raw_tags,atol=.0001)
+                faces=tags[idx.flatten()].reshape(-1,3,2)
+                assert np.all(faces==faces[:,:1,:]),f
+                assert set(range(6))<=set(tags[:,1])<=set(range(9))
+                assert np.allclose(np.linalg.norm(get(a['NORMAL']),axis=1),1,atol=.001)
             if joints:
                 assert get(a['JOINTS_0']).max()<len(joints)
                 assert np.allclose(get(a['WEIGHTS_0']).sum(1),1,atol=.0001)

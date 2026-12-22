@@ -12,6 +12,7 @@ colors="""182235 35435b 546781 237577 369c91 94dbb1 e0a54e ffdf8c
 rng=np.random.default_rng(73)
 y,x=np.mgrid[:128,:128]/128
 im=np.zeros((1024,1024,3),np.uint8)
+neutral={}
 for i,c in enumerate(colors):
     rgb=np.array(list(bytes.fromhex(c)))
     h=rng.normal(0,.025,x.shape)
@@ -43,4 +44,11 @@ for i,c in enumerate(colors):
         h+=.14*(np.sin(114*x+220*y)>.99)
     u,w=i%8*128,(7-i//8)*128
     im[w:w+128,u:u+128]=np.clip(rgb*(1+h[...,None]),0,255)
-Image.fromarray(im).quantize(256).save('runtime/dusk.png',optimize=True)
+    # Reserve six previously unused cells. Preserve all other quantized texels.
+    dest={1:56,9:57,6:58,33:60,37:61,18:62}.get(i)
+    if dest:
+        neutral[dest]=np.uint8(np.clip(255*(1+h*.76),0,255))
+atlas=Image.fromarray(im).quantize(256).convert("RGB")
+for i,patch in neutral.items():
+    atlas.paste(Image.fromarray(patch).convert("RGB"),(i%8*128,(7-i//8)*128))
+atlas.save('runtime/dusk.png',optimize=True)

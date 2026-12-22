@@ -587,10 +587,10 @@
     },
     "lods": [
       {
-        "bytes": 2264216,
+        "bytes": 2261824,
         "triangles": {
           "Apron": 864,
-          "Body": 12462,
+          "Body": 12662,
           "Boots": 112,
           "Bracers": 296,
           "Cloak": 384,
@@ -610,10 +610,10 @@
         }
       },
       {
-        "bytes": 1576572,
+        "bytes": 1575456,
         "triangles": {
           "Apron": 414,
-          "Body": 5980,
+          "Body": 6076,
           "Boots": 92,
           "Bracers": 142,
           "Cloak": 184,
@@ -633,10 +633,10 @@
         }
       },
       {
-        "bytes": 1226460,
+        "bytes": 1224804,
         "triangles": {
           "Apron": 202,
-          "Body": 2928,
+          "Body": 2974,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -656,10 +656,10 @@
         }
       },
       {
-        "bytes": 1015916,
+        "bytes": 1013120,
         "triangles": {
           "Apron": 90,
-          "Body": 1308,
+          "Body": 1329,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -774,10 +774,10 @@
     },
     "lods": [
       {
-        "bytes": 2264216,
+        "bytes": 2261824,
         "triangles": {
           "Apron": 864,
-          "Body": 12462,
+          "Body": 12662,
           "Boots": 112,
           "Bracers": 296,
           "Cloak": 384,
@@ -797,10 +797,10 @@
         }
       },
       {
-        "bytes": 1576260,
+        "bytes": 1573288,
         "triangles": {
           "Apron": 414,
-          "Body": 5980,
+          "Body": 6076,
           "Boots": 92,
           "Bracers": 142,
           "Cloak": 184,
@@ -820,10 +820,10 @@
         }
       },
       {
-        "bytes": 1229796,
+        "bytes": 1226708,
         "triangles": {
           "Apron": 202,
-          "Body": 2928,
+          "Body": 2974,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -843,10 +843,10 @@
         }
       },
       {
-        "bytes": 1015788,
+        "bytes": 1011788,
         "triangles": {
           "Apron": 90,
-          "Body": 1308,
+          "Body": 1329,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1104,10 +1104,10 @@
     },
     "lods": [
       {
-        "bytes": 2208720,
+        "bytes": 2206348,
         "triangles": {
           "Apron": 864,
-          "Body": 15422,
+          "Body": 15622,
           "Boots": 112,
           "Bracers": 296,
           "Cloak": 384,
@@ -1127,10 +1127,10 @@
         }
       },
       {
-        "bytes": 1456528,
+        "bytes": 1452312,
         "triangles": {
           "Apron": 414,
-          "Body": 7402,
+          "Body": 7498,
           "Boots": 92,
           "Bracers": 142,
           "Cloak": 184,
@@ -1150,10 +1150,10 @@
         }
       },
       {
-        "bytes": 1098160,
+        "bytes": 1093336,
         "triangles": {
           "Apron": 202,
-          "Body": 3624,
+          "Body": 3670,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1173,10 +1173,10 @@
         }
       },
       {
-        "bytes": 882472,
+        "bytes": 877096,
         "triangles": {
           "Apron": 90,
-          "Body": 1618,
+          "Body": 1639,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1288,10 +1288,10 @@
     },
     "lods": [
       {
-        "bytes": 2121660,
+        "bytes": 2119276,
         "triangles": {
           "Apron": 864,
-          "Body": 13524,
+          "Body": 13724,
           "Boots": 112,
           "Bracers": 296,
           "Cloak": 384,
@@ -1311,10 +1311,10 @@
         }
       },
       {
-        "bytes": 1415192,
+        "bytes": 1411672,
         "triangles": {
           "Apron": 414,
-          "Body": 6490,
+          "Body": 6586,
           "Boots": 92,
           "Bracers": 142,
           "Cloak": 184,
@@ -1334,10 +1334,10 @@
         }
       },
       {
-        "bytes": 1079340,
+        "bytes": 1076088,
         "triangles": {
           "Apron": 202,
-          "Body": 3178,
+          "Body": 3224,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1357,10 +1357,10 @@
         }
       },
       {
-        "bytes": 868580,
+        "bytes": 864368,
         "triangles": {
           "Apron": 90,
-          "Body": 1420,
+          "Body": 1440,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1475,10 +1475,10 @@
     },
     "lods": [
       {
-        "bytes": 2172712,
+        "bytes": 2170340,
         "triangles": {
           "Apron": 864,
-          "Body": 12834,
+          "Body": 13034,
           "Boots": 112,
           "Bracers": 296,
           "Cloak": 384,
@@ -1498,10 +1498,10 @@
         }
       },
       {
-        "bytes": 1486996,
+        "bytes": 1483292,
         "triangles": {
           "Apron": 414,
-          "Body": 6160,
+          "Body": 6256,
           "Boots": 92,
           "Bracers": 142,
           "Cloak": 184,
@@ -1521,10 +1521,10 @@
         }
       },
       {
-        "bytes": 1155952,
+        "bytes": 1152156,
         "triangles": {
           "Apron": 202,
-          "Body": 3014,
+          "Body": 3062,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1544,10 +1544,10 @@
         }
       },
       {
-        "bytes": 955632,
+        "bytes": 950524,
         "triangles": {
           "Apron": 90,
-          "Body": 1346,
+          "Body": 1367,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1662,10 +1662,10 @@
     },
     "lods": [
       {
-        "bytes": 2172716,
+        "bytes": 2170336,
         "triangles": {
           "Apron": 864,
-          "Body": 12834,
+          "Body": 13034,
           "Boots": 112,
           "Bracers": 296,
           "Cloak": 384,
@@ -1685,10 +1685,10 @@
         }
       },
       {
-        "bytes": 1486592,
+        "bytes": 1483772,
         "triangles": {
           "Apron": 414,
-          "Body": 6160,
+          "Body": 6256,
           "Boots": 92,
           "Bracers": 142,
           "Cloak": 184,
@@ -1708,10 +1708,10 @@
         }
       },
       {
-        "bytes": 1156668,
+        "bytes": 1151924,
         "triangles": {
           "Apron": 202,
-          "Body": 3014,
+          "Body": 3062,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1731,10 +1731,10 @@
         }
       },
       {
-        "bytes": 957296,
+        "bytes": 952108,
         "triangles": {
           "Apron": 90,
-          "Body": 1346,
+          "Body": 1367,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,

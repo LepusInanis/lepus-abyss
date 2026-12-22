@@ -2,6 +2,7 @@ exec(open('pipeline.py').read())
 exec(open('goods.py').read())
 if 'armory' in args:goods()
 exec(open('tailor.py').read())
+exec(open('anatomy.py').read())
 exec(open('people.py').read())
 exec(open('choreography.py').read())
 for label,(mood,outfit) in profiles.items():
