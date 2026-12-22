@@ -10,7 +10,7 @@
 name: Visual Preview
 on:
   push:
-    branches: [claude/visual-direction-0.4.2, claude/visual-overhaul-0.4.3, claude/rpg-foundation-0.4.4, claude/world-graphics-ui-0.4.5]
+    branches: [claude/visual-direction-0.4.2, claude/visual-overhaul-0.4.3, claude/rpg-foundation-0.4.4, claude/world-graphics-ui-0.4.5, codex/graphics-night-hotfix]
     paths:
       - .github/workflows/visual-preview.yml
       - modules/visual_direction/**
@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 30
     env:
       TARGET: ${{ inputs.target || 'Android' }}
+      G01: ${{ github.ref == 'refs/heads/codex/graphics-night-hotfix' }}
       BUILD: ${{ github.workspace }}/vd-build
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -57,6 +58,13 @@ jobs:
           godot --headless --path "$BUILD" --import
       - name: Smoke test (scripts load, location builds)
         run: godot --headless --path "$BUILD" --script res://modules/visual_direction/tests/vd_test_runner.gd
+      - name: G01 isolated regression gate
+        if: env.G01 == 'true'
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/g01-profile"
+          godot --headless --path "$BUILD" --script res://modules/visual_direction/tests/vd_test_runner.gd -- --only=g01 2>&1 | tee "$RUNNER_TEMP/g01.log"
+          grep -E '^vd tests: [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/g01.log"
+          if grep -E '^(SCRIPT ERROR|ERROR|FAIL):' "$RUNNER_TEMP/g01.log"; then exit 1; fi
       - name: Verify and install export templates
         run: |
           sums="$PWD/modules/visual_direction/export/godot.sha512"
@@ -79,8 +87,14 @@ jobs:
           unzip -q tools.zip -d sdk/build-tools
           mv sdk/build-tools/android-16 sdk/build-tools/36.0.0
           unzip -q adb.zip -d sdk
+      - name: G01 isolated diagnostic APK
+        if: env.TARGET == 'Android' && env.G01 == 'true'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" ANDROID_HOME="$RUNNER_TEMP/sdk" GODOT=godot
+          modules/visual_direction/tools/vd_export_android.sh "$BUILD"
+          cat "$BUILD/build/signing.txt" >> "$GITHUB_STEP_SUMMARY"
       - name: Android debug APK
-        if: env.TARGET == 'Android'
+        if: env.TARGET == 'Android' && env.G01 != 'true'
         env:
           KEYSTORE_B64: ${{ secrets.PREVIEW_DEBUG_KEYSTORE_BASE64 }}
           KEYSTORE_USER: ${{ secrets.PREVIEW_DEBUG_KEYSTORE_USER }}
@@ -104,7 +118,7 @@ jobs:
           (cd "$BUILD/build" && sha256sum LepusAbyssVisualPreview.exe | tee SHA256SUMS.txt)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: lepus-abyss-visual-preview-${{ env.TARGET }}-${{ github.run_number }}
+          name: lepus-abyss-${{ env.G01 == 'true' && 'G01' || 'visual-preview' }}-${{ env.TARGET }}-${{ github.run_number }}
           path: |
             vd-build/build/*.apk
             vd-build/build/*.exe

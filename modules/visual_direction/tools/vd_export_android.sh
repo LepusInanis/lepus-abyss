@@ -23,6 +23,11 @@ export/android/java_sdk_path = "$JAVA_HOME"
 export/android/android_sdk_path = "$ANDROID_HOME"
 SETTINGS
 apk="$dir/build/lepus-abyss-visual-preview-debug.apk"
+package=org.lepusinanis.abyss.preview
+if [[ "${G01:-false}" == true ]]; then
+	package=org.lepusinanis.abyss.g01
+	apk="$dir/build/Lepus-Abyss-G01.apk"
+fi
 "$godot" --headless --path "$dir" --export-debug "Android Preview" "$apk"
 tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
 "$tools/apksigner" verify --verbose --print-certs "$apk" > "$dir/build/verify.log"
@@ -32,6 +37,6 @@ cert="$(grep -m1 'certificate SHA-256 digest' "$dir/build/verify.log" | sed 's/.
 if [[ -n "${GODOT_ANDROID_KEYSTORE_DEBUG_PATH:-}" ]]; then kind="persistent debug key (repository secret)"; else kind="disposable debug key created on this build machine"; fi
 printf 'Signing: %s\nCertificate SHA-256: %s\n' "$kind" "$cert" | tee "$dir/build/signing.txt"
 "$tools/aapt" dump badging "$apk" > "$dir/build/manifest.log"
-grep "^package: name='org.lepusinanis.abyss.preview'" "$dir/build/manifest.log"
+grep -F "package: name='$package'" "$dir/build/manifest.log"
 if grep -q 'android.permission.INTERNET' "$dir/build/manifest.log"; then echo "unexpected INTERNET permission" >&2; exit 1; fi
 (cd "$dir/build" && sha256sum "$(basename "$apk")" | tee SHA256SUMS.txt)

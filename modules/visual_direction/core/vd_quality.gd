@@ -33,9 +33,8 @@ const PRESETS := [
 
 ## Diagnostic / safe-mode overrides laid over every preset (TASK-ART-010 night test). Keys:
 ## glow (bool), msaa (0/2/4), scale (float), omni (int, real point lights), sun_shadow (bool),
-## sun (bool, the sun / moon itself), shadow_dist (metres). Every key except omni count and
-## shadow_dist selects other shader variants: warm them first (VDShaderWarmup), or the switch
-## compiles 13-18 programs in one frame (the night crash case of TASK-ART-011).
+## sun (false = no direct contribution), sun_energy (absolute test value), shadow_dist (metres).
+## VDAtmosphere applies energy every blend frame. Only sun_shadow changes the shadow pass.
 static var overrides := {}
 ## Desktop runs that should use the mobile caps (screenshots, probes: --mobile).
 static var simulate_mobile := false
@@ -69,11 +68,15 @@ static func get_preset(level: int, mobile: bool = OS.has_feature("mobile")) -> D
 static func apply(view: Viewport, sun: DirectionalLight3D, level: int) -> Dictionary:
 	var p := get_preset(level)
 	if view:
-		view.scaling_3d_scale = p.scale
-		view.msaa_3d = MSAA[int(p.msaa)]
+		if not is_equal_approx(view.scaling_3d_scale, p.scale):
+			view.scaling_3d_scale = p.scale
+		if view.msaa_3d != MSAA[int(p.msaa)]:
+			view.msaa_3d = MSAA[int(p.msaa)]
 	if sun:
-		sun.visible = bool(p.sun)
-		sun.shadow_enabled = p.shadow > 0 and bool(p.sun_shadow)
+		# Keep the directional in the scene even at exactly zero energy.
+		var shadows := int(p.shadow) > 0 and bool(p.sun_shadow)
+		if sun.shadow_enabled != shadows:
+			sun.shadow_enabled = shadows
 		if p.shadow > 0:
 			RenderingServer.directional_shadow_atlas_set_size(p.shadow, true)
 			sun.directional_shadow_max_distance = p.shadow_dist

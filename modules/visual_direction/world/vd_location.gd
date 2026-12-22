@@ -118,7 +118,8 @@ func configure(p_style: StringName, p_night: bool, p_quality: int, p_time: Strin
 		abyss = _abyss_goal
 		dusk = _dusk_goal
 	_apply_look()
-	rebuilt.emit()
+	if fresh:
+		rebuilt.emit()
 
 
 ## Look and time only (keeps the preset).

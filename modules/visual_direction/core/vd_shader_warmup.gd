@@ -36,7 +36,7 @@ var _omni: OmniLight3D
 static func play_states(preset: Dictionary) -> Array:
 	var shadow: bool = int(preset.get("shadow", 0)) > 0 and bool(preset.get("sun_shadow", true))
 	var base := {"shadow": shadow, "omni": false, "scale": preset.get("scale", 1.0), "glow": false,
-		"msaa": int(preset.get("msaa", 0)), "sun": bool(preset.get("sun", true))}
+		"msaa": int(preset.get("msaa", 0))}
 	var out := [base]
 	if int(preset.get("omni", 0)) > 0:
 		out.append(base.merged({"omni": true}, true))
@@ -48,8 +48,8 @@ static func play_states(preset: Dictionary) -> Array:
 
 static func state_key(s: Dictionary) -> String:
 	# 3D scale only matters as "scaled or not": it selects the tonemap-in-shader / post path
-	return "sh%d om%d gl%d sc%d ms%d su%d" % [int(s.shadow), int(s.omni), int(s.glow),
-		int(not is_equal_approx(s.scale, 1.0)), int(s.get("msaa", 0)), int(s.get("sun", true))]
+	return "sh%d om%d gl%d sc%d ms%d" % [int(s.shadow), int(s.omni), int(s.glow),
+		int(not is_equal_approx(s.scale, 1.0)), int(s.get("msaa", 0))]
 
 
 ## One entry per distinct (shader set, instancing, vertex format, layers) below `root`.
@@ -138,10 +138,10 @@ func run(root: Node, sun: DirectionalLight3D, env: Environment, states: Array) -
 		var rep := _representative(t[1])
 		if rep == null:
 			continue
+		progress.emit(i, todo.size(), state_key(t[2]))
 		_apply(t[2])
 		_stage.add_child(rep)
 		_frame(rep)
-		progress.emit(i, todo.size(), state_key(t[2]))
 		var t0 := Time.get_ticks_usec()
 		_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
@@ -190,7 +190,6 @@ func _build(sun: DirectionalLight3D, env: Environment) -> void:
 func _apply(s: Dictionary) -> void:
 	_sun.shadow_enabled = s.shadow
 	_omni.visible = s.omni
-	_sun.visible = bool(s.get("sun", true))
 	_view.scaling_3d_scale = s.scale
 	_view.msaa_3d = VDQuality.MSAA[int(s.get("msaa", 0))]
 	var e: Environment = _stage.get_meta(&"env")
