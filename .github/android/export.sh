@@ -26,7 +26,9 @@ SUMS
   mv sdk/build-tools/android-16 sdk/build-tools/36.0.0
   unzip -q adb.zip -d sdk
 )
-if grep -qx 'version/code=12' export_presets.cfg; then
+if grep -qx 'version/code=13' export_presets.cfg; then
+  sha256sum -c ../.github/android/0.5.0-dev.5.inputs --quiet
+elif grep -qx 'version/code=12' export_presets.cfg; then
   sha256sum -c ../.github/android/0.5.0-dev.4.inputs --quiet
 elif grep -qx 'version/code=11' export_presets.cfg; then
   sha256sum -c ../.github/android/0.5.0-dev.3.inputs --quiet

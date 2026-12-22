@@ -48,7 +48,11 @@ jobs:
           echo "Game commit: $COMMIT" >> "$GITHUB_STEP_SUMMARY"
           code=$(sed -n 's/^version\/code=\([0-9]*\)$/\1/p' game/export_presets.cfg | head -1)
           [[ "$code" =~ ^[1-9][0-9]{0,8}$ && "$code" -ge 4 ]]
-          if [[ "$code" == 12 ]]; then
+          if [[ "$code" == 13 ]]; then
+            grep -Fxq 'version/name="0.5.0-dev.5"' game/export_presets.cfg
+            echo 'version=0.5.0-dev.5' >> "$GITHUB_OUTPUT"
+            echo 'update=false' >> "$GITHUB_OUTPUT"
+          elif [[ "$code" == 12 ]]; then
             echo 'version=0.5.0-dev.4' >> "$GITHUB_OUTPUT"
             echo 'update=false' >> "$GITHUB_OUTPUT"
           elif [[ "$code" == 11 ]]; then
@@ -167,6 +171,7 @@ jobs:
           case "$VERSION" in
             0.4.0) sha=b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552 ;;
             0.4.1) sha=92fc4eeb4621df4691bbbee972f01b6251c508ff1f959f364b48971cc1bfcd11 ;;
+            0.5.0-dev.5) sha=b189b95b4e6d46ee3da2e527a87fd49312f123f6011c0acd58564f4a7c8f2a29 ;;
             0.5.0-dev.4) sha=cae389226c7ff25d9ac12226497d61d061e5fa03d3257e2bed1560e47854d2f5 ;;
             0.5.0-dev.3) sha=d18c1ee57abec22a71a626688a5b2d83d2b68cfb285e72af09a7126d20f38e30 ;;
             0.5.0-dev.2) sha=7bffa15d4ce3796178347313e1a4139706a79a661f40c72da92924e93c8d78e1 ;;
