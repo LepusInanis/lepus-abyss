@@ -150,7 +150,7 @@ func run() -> void:
 	check(g.inventory.wood==5 and g.guide.step=="pick" and g.skills.xp.logging==3,"yield once")
 	g.guide.step = "animal"
 	g.guide.explaining = false
-	g.guide.event("animal",0,0)
+	g.guide.event("animal")
 	check(not g.guide.active and g.guide.step=="","optional lessons skipped")
 	app.command("lesson/replay")
 	check(g.guide.active and g.guide.step=="move" and g.guide.distance==0,"replay")

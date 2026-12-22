@@ -171,6 +171,7 @@ func pause_game(note: String = "") -> void:
 	scene.preview("", Vector2.ZERO, 0, false)
 	controls.reset()
 	screen = "pause"
+	learn("pause_panel")
 	ui.paused(note if note else "Seed    " + game.island.key.left(26))
 	Engine.max_fps = 20
 
@@ -207,7 +208,7 @@ func back() -> void:
 			visit_step(0)
 		"visit":
 			game.visit = null
-			if slot.write(game)!=OK:
+			if not commit_step("home"):
 				game.visit = inn.state
 				visit_error = true
 				visit_step(0)
@@ -249,7 +250,11 @@ func back() -> void:
 			slot = worlds.current()
 			ui.home(slot.exists())
 		"lesson":
-			if game:
+			if game and game.visit:
+				screen = "visit"
+				ui.visit_hud(settings)
+				visit_step(0)
+			elif game:
 				resume()
 			else:
 				screen = "home"
@@ -294,17 +299,10 @@ func back() -> void:
 				ui.home(slot.exists())
 		"home": get_tree().quit()
 
-func offer_lesson(section: String) -> bool:
-	if game.guide.offer(section,game.vitals.mode,game.encounter.mode):
-		game.encounter.cancel()
-		guide_dirty = true
-		return true
-	return false
-
 func prompt() -> void:
 	if not game or not game.guide.explaining or screen not in ["play","pack","place","fire","break","fish"]:
 		return
-	if game.guide.result_left>0 or ui.frame.has_node("Explanation"):
+	if ui.frame.has_node("Explanation"):
 		return
 	controls.reset()
 	if screen=="play":
@@ -321,7 +319,7 @@ func prompt() -> void:
 	ui.explain(game)
 
 func permitted(action: String) -> bool:
-	if not game or not game.guide.active or screen in ["arrange","help","pause","settings","licenses","lesson","look"]:
+	if not game or not game.guide.protected_intro() or screen in ["arrange","help","pause","settings","licenses","lesson","look"]:
 		return true
 	if action.begins_with("lesson/"):
 		return true
@@ -329,26 +327,19 @@ func permitted(action: String) -> bool:
 	if g.explaining:
 		return false
 	var op := action.get_slice("/",0)
-	if op=="hero":
-		return g.section()=="skills" or (g.section()=="survival" and action=="hero/stats")
-	var workshop_step := g.step in ["recipe","equip"]
 	if op in ["take","count"]:
-		return g.step in ["take_wood","take_stone"] or g.section()!="intro"
-	if op in ["gear","recipe","gear_item","station","cargo","cell","bag","drag","inspect","split","organize","dress"]:
-		return true
-	if workshop_step and (op in ["station_build","hearth","fire","group","build","preview","choose","rotate","snap","confirm"] or action=="tab/build"):
+		return g.step in ["take_wood","take_stone"]
+	if op in ["quick_equip","quick_pin","gear","recipe","gear_item","station","cargo","cell","bag","drag","inspect","split","organize","dress"]:
 		return true
 	if op in ["journal","pin","assign","unpin","swap","pause","back","help","resume","cancel","more","pack","filter","sort","all","pick","stop_fishing","repair"]:
 		return true
 	if op=="tab":
-		return action in ["tab/pack","tab/craft","tab/gear"] or action=="tab/"+g.section() or (action=="tab/build" and g.step in ["placed_camp","switch","placed_fire","fuel","light"])
+		return action in ["tab/pack","tab/craft","tab/gear"] or (action=="tab/build" and g.step in ["placed_camp","switch","placed_fire","fuel","light"])
 	if op in ["hand","equip"]:
 		var item := action.get_slice("/",1)
-		return item=="fists" or g.section()!="intro" or item in ["axe","pick"]
+		return item=="fists" or item in ["axe","pick"]
 	if op=="craft":
-		if g.section()=="intro":
-			return ui.selected in ["axe0","pick0"] and (g.step==ui.selected.left(-1) or not game.workshop.tools.has(ui.selected.left(-1)) and g.step in ["hand_axe","chop","hand_pick","mine","wear","placed_camp","fuel"])
-		return true
+		return ui.selected in ["axe0","pick0"] and (g.step==ui.selected.left(-1) or not game.workshop.tools.has(ui.selected.left(-1)) and g.step in ["hand_axe","chop","hand_pick","mine","wear","placed_camp","fuel"])
 	if op in ["zoom_in","zoom_out"]:
 		return g.step!="move"
 	if op in ["build","camp","group","choose","preview","rotate","snap","confirm"]:
@@ -359,27 +350,15 @@ func permitted(action: String) -> bool:
 	if op=="fire":
 		return g.step in ["fuel","light"] and action in ["fire/fuel","fire/"+g.step]
 	if op=="nearby":
-		return ui.nearest_action=="loot" or g.step in ["fuel","light"] or g.section()!="intro"
+		return ui.nearest_action=="loot" or g.step in ["fuel","light"]
 	if op=="collect":
 		if g.step in ["move","zoom"]:
 			return false
 		if g.step in ["pickup","gravel"]:
 			var id := game.nearest()
 			return not id or (not game.size_of(id) and game.island.objects[id].kind==("tree" if g.step=="pickup" else "stone"))
-		if game.hand in ["hoe","spade"] or (game.hand=="fists" and game.garden.index(game.position)>=0):
-			return g.section()=="farm" and (game.plot_action()==g.step or g.step=="harvest" and game.plot_action()=="water")
-		if game.hand=="rod":
-			return g.section()=="fish"
-		return game.hand in ["axe","pick","fists"] or g.step=="strike"
-	if op=="break":
-		if g.section()=="skills" and action=="break/open":
-			return true
-		return g.section()=="survival" and action in ["break/open","break/"+("water" if g.step=="drink" else "rest")]
-	if op=="farm":
-		return g.section()=="farm" and action=="farm/"+g.step and g.step in ["till","sow","water","harvest"]
-	if op=="cast":
-		return g.step in ["cast","catch"]
-	return {"guard":"block","dodge":"evade","strike":"strike","seed":"seed","sow":"seed"}.get(g.step,"")==op
+		return game.hand in ["axe","pick","fists"] and game.garden.index(game.position)<0
+	return false
 
 func command(action: String) -> void:
 	if screen=="working" and work_recipe:
@@ -416,7 +395,10 @@ func command(action: String) -> void:
 		if screen=="play" and not game.guide.explaining:
 			toast("Следуйте подсказке или коснитесь её для паузы")
 		return
+	var chapter := game.guide.section() if game and game.guide.active else ""
 	execute(action)
+	if game:
+		ui.coach(game,screen,chapter if not game.guide.active else "")
 	prompt()
 
 var work_duration := 0.0
@@ -446,12 +428,22 @@ func advance_work(id: String) -> void:
 		production.refresh()
 		return
 	work_recipe = ""
+	var intro_tool := game.guide.protected_intro() and key==game.guide.step+"0"
+	if not note:
+		var recipe: Array = game.workshop.recipes[key]
+		learn(recipe[2])
+		match recipe[1]:
+			"hand": learn("recipe")
+			"forge": learn("forged")
+			"fire": learn("cooked")
+		if intro_tool:
+			resume()
+			toast(persist("✓ Кирка готова" if key=="pick0" else "✓ Топор готов"))
+			return
 	if game.visit:
 		finish_visit_work(note)
 		return
 	if not note:
-		learn(game.workshop.recipes[key][2])
-		learn("recipe")
 		journal_clip = &"build" if ui.station in ["bench","forge","furnace"] else &"interact"
 		journal_grade = 0
 		note = persist("Готово"+game.finish_label)
@@ -467,6 +459,11 @@ func open_loot(id: String) -> void:
 	ui.selected = ""
 	ui.quantity = 1
 	screen = "loot"
+	if not id.begins_with("chest/"):
+		if game.encounter.loot.can_cut(id):
+			learn("carcass")
+		if game.encounter.loot.sources[id].kind=="ground":
+			learn("open_drop")
 	ui.loot_view(game)
 	if game.guide.active:
 		ui.highlight_action("take/all")
@@ -500,9 +497,14 @@ func loot_action(op: String, key: String) -> void:
 			else:
 				note = persist("Предмет в сундуке")
 		"take":
+			var obj: Dictionary = game.encounter.loot.sources.get(id,{})
 			var before := game.inventory.duplicate()
 			note = game.pickup(id,"" if key=="all" else ui.selected,0 if key=="all" else (ui.quantity if key=="part" else 1))
 			if before!=game.inventory:
+				if obj.get("kind","")=="ground":
+					learn("take_drop")
+				if obj.get("kind","")=="corpse" and obj.get("cut",false):
+					learn("claim")
 				for item in ["wood","stone"]:
 					if before[item]<game.inventory[item]:
 						learn("take_"+item)
@@ -525,6 +527,7 @@ func cargo_action(action: String) -> void:
 			c.cells.clear()
 			ui.from_slot = ""
 			c.sync(game.inventory,game.workshop.tools)
+			learn("tidy")
 			note = persist("Стопки объединены")
 		"inspect":
 			if ui.from_slot in c.cells:
@@ -549,15 +552,29 @@ func cargo_action(action: String) -> void:
 			elif ui.from_slot in c.cells:
 				note = c.move(ui.from_slot,key,ui.carry_n)
 				if not note:
+					learn("move_stack")
 					note = persist("Перемещено")
 					ui.from_slot = ""
 			elif key in c.cells:
 				ui.from_slot = key
 				ui.carry_n = c.cells[key][1]
+				learn("stack")
+				if c.cells[key][0] in game.equipment():
+					learn("find_gear")
+				if c.cells[key][0]=="pick":
+					learn("wear")
+				if c.cells[key][0] in ["axe","pick"]:
+					learn(c.cells[key][0])
 		_: return
 	ui.cargo_view(game,note)
 
 func execute(action: String) -> void:
+	if action.begins_with("lesson/") and screen in ["home","play","lesson","pause","visit"]:
+		teach(action.get_slice("/",1),action.get_slice("/",2))
+		return
+	if screen=="break" and action=="talent_selected" and ui.page=="talents":
+		learn("node")
+		return
 	if screen=="break" and (action.begins_with("rpg/") or action.begins_with("invest/") or action in ["wind","refund"]):
 		var r := game.skills.rpg
 		var key := action.get_slice("/",1)
@@ -582,6 +599,7 @@ func execute(action: String) -> void:
 		return
 	if action=="arrange" and game and screen=="settings":
 		screen = "arrange"
+		learn("layout")
 		ui.arrange(game,settings)
 		return
 	if screen=="arrange" and action.begins_with("hud/"):
@@ -590,6 +608,7 @@ func execute(action: String) -> void:
 			if settings.write()!=OK:
 				ui.arrange_info.text = "Не удалось сохранить расположение"
 				return
+			learn("layout_done")
 			screen = "settings"
 			ui.options(settings)
 		elif op=="cancel":
@@ -598,8 +617,8 @@ func execute(action: String) -> void:
 			ui.resize_layout(settings,op)
 		return
 	if action=="journal" and screen=="play":
-		if game.guide.active:
-			book("craft","club" if game.guide.step=="equip" else "")
+		if game.guide.protected_intro():
+			book("craft")
 		else:
 			screen = "journal"
 			controls.reset()
@@ -616,12 +635,18 @@ func execute(action: String) -> void:
 		screen = "cargo"
 		ui.from_slot = ""
 		ui.finger_id = -2
+		learn("bags")
+		learn("pack_panel")
+		if game.guide.active and game.guide.step=="wear":
+			ui.bag_id = "all"
 		ui.cargo_view(game)
 		return
 	if screen=="cargo" and action in ["quick_equip","quick_pin"] and ui.from_slot in game.cargo.cells:
 		var item: String = game.cargo.cells[ui.from_slot][0]
 		if item in game.equipment():
 			book("pack",item)
+			if action=="quick_pin":
+				learn("pin_item")
 			book_action("pin" if action=="quick_pin" else "equip/"+("fists" if item==game.hand else item))
 			if action=="quick_equip":
 				resume()
@@ -641,10 +666,14 @@ func execute(action: String) -> void:
 			var key := ui.selected
 			var i := game.hotbar.find(key) if action=="unpin" else int(action.get_slice("/",1))
 			if game.assign_slot(i,"" if action=="unpin" else key):
+				if action!="unpin":
+					learn("slot")
 				book(ui.page,key,persist("Панель сохранена · перетащите значок для обмена"))
 		return
 	if action.begins_with("hero/") and (screen=="break" or (screen=="pack" and ui.page in ["skills","gear"])):
 		var section := action.get_slice("/",1)
+		if section in ["attributes","tracks","talents"]:
+			learn(section)
 		if section=="skills":
 			book("skills")
 		elif section=="equipment":
@@ -663,6 +692,8 @@ func execute(action: String) -> void:
 			back()
 		else:
 			ui.navigate(action)
+			if ui.current.begins_with("animal/"):
+				learn("notes")
 		return
 	if action=="help" and game:
 		controls.reset()
@@ -671,7 +702,9 @@ func execute(action: String) -> void:
 		screen = "help"
 		ui.show_help(game,previous_screen,build_kind)
 		return
-	if action in ["visit","city"] and screen=="break" and game.sheltered() and not game.guide.active:
+	if action in ["visit","city"] and screen=="break" and game.sheltered() and not game.guide.protected_intro():
+		if action=="city":
+			learn("city")
 		game.visit = Journey.District.new(action=="city")
 		enter_visit()
 		save_visit()
@@ -682,6 +715,7 @@ func execute(action: String) -> void:
 		elif action=="oven" and game.visit.can_work() and game.visit.selected_workplace()==ui.oven.get_meta("target",""):
 			screen = "kitchen"
 			controls.reset()
+			learn("at_"+game.visit.selected_workplace())
 			ui.kitchen(game,"")
 		elif screen=="kitchen" and action.begins_with("cook/"):
 			var key := action.get_slice("/",1)
@@ -704,10 +738,6 @@ func execute(action: String) -> void:
 	if action.begins_with("rule/") and screen=="new":
 		ui.change_rule(action.get_slice("/",1))
 		return
-	if screen=="play" and action=="collect" and game.hand in ["hoe","rod","spade"] and offer_lesson("fish" if game.hand=="rod" else "farm"):
-		return
-	if screen=="play" and action in ["strike","evade","block","break/open"] and offer_lesson("survival" if action=="break/open" else "combat"):
-		return
 	if action in ["strike","evade","block"] and screen=="play":
 		fight(action)
 		return
@@ -715,6 +745,9 @@ func execute(action: String) -> void:
 		break_action("open")
 		return
 	if action.begins_with("break/") and screen in ["play","break"]:
+		if action=="break/open":
+			learn("summary")
+			learn("panel")
 		break_action(action.get_slice("/",1))
 		return
 	if screen=="play":
@@ -725,10 +758,9 @@ func execute(action: String) -> void:
 			if game.equip(id):
 				scene.traveler.stop()
 				scene.traveler.hold(id,game.workshop.grade(id))
-				if id in ["hoe","rod"]:
-					offer_lesson("farm" if id=="hoe" else "fish")
-				elif id in Journey.Data.Arsenal.WEAPONS and id!="fists":
-					offer_lesson("combat")
+				learn("put_away" if id=="fists" else "use_slot")
+				if id=="dagger":
+					learn("knife")
 				learn("hand_"+id)
 				if id in Journey.Data.Arsenal.WEAPONS and id!="fists":
 					learn("equip")
@@ -763,9 +795,6 @@ func execute(action: String) -> void:
 	if action.begins_with("world/") and not game:
 		world_action(action)
 		return
-	if action.begins_with("lesson/"):
-		teach(action.get_slice("/",1))
-		return
 	if screen == "place":
 		placement(action)
 		return
@@ -780,6 +809,8 @@ func execute(action: String) -> void:
 			if screen not in ["play","view"]:
 				return
 			screen = "view"
+			if action in ["turn_left","turn_right"]:
+				learn("camera")
 			controls.reset()
 			var p := scene.profile
 			match action:
@@ -812,7 +843,7 @@ func execute(action: String) -> void:
 		"load":
 			open_slot(slot)
 		"save", "leave":
-			if slot.write(game) != OK:
+			if not commit_step("save"):
 				pause_game("Ошибка сохранения")
 			elif action == "leave":
 				show_home()
@@ -828,6 +859,8 @@ func execute(action: String) -> void:
 				selecting_file = false
 				ui.options(settings,"Диалог сохранения недоступен")
 		"settings":
+			if game:
+				learn("preferences")
 			screen = action
 			ui.options(settings)
 		"licenses":
@@ -868,11 +901,8 @@ func execute(action: String) -> void:
 			if screen in ["pack","cargo"]:
 				resume()
 			elif screen=="play":
-				if game.guide.active:
-					book("pack")
-				else:
-					controls.reset()
-					execute("cargo")
+				controls.reset()
+				execute("cargo")
 		"nearby":
 			if screen!="play" or ui.focus_key!=ui.context(game).key:
 				return
@@ -915,6 +945,7 @@ func open_station(id: String) -> void:
 			first = key
 			break
 	if first:
+		learn("at_"+id)
 		book("craft",first)
 
 func hearth(key: String) -> void:
@@ -1077,66 +1108,91 @@ func customize(key: String) -> void:
 	scene.camera.look_at(focus)
 	ui.profile(draft)
 
-func teach(action: String) -> void:
-	if action=="go" and game and game.guide.explaining:
-		if game.guide.result_left>0:
+func teach(action: String, chapter: String="") -> void:
+	if screen=="lesson" and action in ["prev","next"]:
+		ui.read_tip(ui.lesson_index+(1 if action=="next" else -1))
+		return
+	if action=="start" or action=="select" and screen=="lesson":
+		controls.reset()
+		screen = "lesson"
+		ui.lesson(game,chapter)
+		return
+	if not game or not game.guide.enabled:
+		return
+	var guide := game.guide
+	if action=="go":
+		if not guide.explaining:
 			return
 		var cover := ui.frame.get_node_or_null("Explanation")
 		if cover:
 			ui.frame.remove_child(cover)
 			cover.queue_free()
-		game.guide.explaining = false
-		# A lesson can start on the equip action itself. Never demand a second copy.
-		if game.guide.step=="equip" and game.hand in Journey.Data.Arsenal.LIFE:
-			learn("equip")
+		guide.explaining = false
 		if screen=="play":
 			refresh_hud()
-		if screen=="fish":
-			ui.reeling = false
 		guide_dirty = true
 		return
-	if action=="start":
-		controls.reset()
-		screen = "lesson"
-		ui.lesson(game)
-		return
-	if not game or not game.guide.enabled or action not in ["end","continue","replay","skip"]:
-		return
-	var guide := game.guide
-	guide.explaining = false
-	guide.result_left = 0
 	match action:
-		"end": guide.active = false
+		"begin","restart","replay":
+			if action=="replay":
+				chapter = "intro"
+			if game.visit and chapter=="intro":
+				return
+			if not guide.select(chapter,game.vitals.mode,game.encounter.mode,action!="begin"):
+				return
+		"end":
+			guide.active = false
+			guide.explaining = false
 		"continue":
-			guide.active = guide.step!=""
-			guide.explaining = guide.active
-		"replay": guide.configure(true)
+			if not guide.step or game.visit and guide.section()=="intro":
+				return
+			guide.active = true
+			guide.explaining = false
 		"skip":
-			guide.active = guide.step!=""
-			guide.event(guide.step,game.vitals.mode,game.encounter.mode)
+			if not guide.step:
+				return
+			guide.explaining = false
+			guide.active = true
+			guide.event(guide.step,true)
 		_: return
-	if screen=="place":
-		scene.preview("",Vector2.ZERO,0,false)
-	if screen=="fish":
-		finish_fishing("Леска смотана")
+	if guide.protected_intro():
+		game.encounter.cancel()
+	if game.visit:
+		screen = "visit"
+		ui.visit_hud(settings)
+		visit_step(0)
+		save_visit()
+		return
 	resume()
 	if slot.write(game)!=OK:
 		toast("Ошибка сохранения")
 
+# A manual save / return from C02 must include its own lesson checkpoint.
+# Restore the lesson cursor as well as the visit if the save could not commit.
+func commit_step(key: String) -> bool:
+	var guide := game.guide
+	if not guide.active or guide.step!=key:
+		return slot.write(game)==OK
+	var before := guide.journal().duplicate(true)
+	guide.event(key)
+	if slot.write(game)==OK:
+		return true
+	guide.read_journal(before)
+	return false
+
 func learn(key: String) -> void:
-	if game.guide.event(key,game.vitals.mode,game.encounter.mode):
+	if game.guide.event(key):
 		guide_dirty = true
-		if game.guide.explaining:
-			game.guide.result_left = 2.4
-			controls.reset()
-			ui.highlight(null)
-		if screen=="play":
+		ui.highlight(null)
+		if screen=="visit":
+			ui.coach(game,screen)
+		if screen=="play" and is_instance_valid(ui.task):
 			ui.refresh_guide(game)
-			toast("Готово" if game.guide.active else "Урок завершён")
+			toast("✓ Шаг выполнен" if game.guide.active else "✓ Урок завершён · Пауза → Журнал уроков")
 
 func mark_destination() -> void:
 	ui.marker.hide()
-	if not game.guide.active or game.guide.result_left>0:
+	if not game.guide.active:
 		return
 	var step := game.guide.step
 	var point := Vector2.INF
@@ -1145,6 +1201,19 @@ func mark_destination() -> void:
 		var id := game.encounter.loot.nearest(game.position,INF,"wood" if step=="take_wood" else "stone")
 		if id:
 			point = game.encounter.loot.sources[id].at
+		elif game.guide.protected_intro():
+			# A bundle can expire while the player explores. Return to the
+			# productive action without spawning a free replacement.
+			game.guide.step = "chop" if step=="take_wood" else "mine"
+			guide_dirty = true
+	elif step in ["open_drop","take_drop","carcass","cut","claim"]:
+		for item: Dictionary in game.encounter.loot.sources.values():
+			if item.kind!=("ground" if step in ["open_drop","take_drop"] else "corpse"):
+				continue
+			var d := game.position.distance_squared_to(item.at)
+			if d<best:
+				best = d
+				point = item.at
 	elif step in ["pickup","gravel","chop","mine"]:
 		for id: String in game.island.objects:
 			var obj := game.island.objects[id]
@@ -1154,8 +1223,9 @@ func mark_destination() -> void:
 			if d<best:
 				best = d
 				point = obj.at
-	elif step in ["fuel","light"]:
-		var index := game.site.closest(game.position,["fire"],100)
+	elif step in ["fuel","light","at_fire","at_bench","at_furnace","at_forge","board","ingot","forged","cooked","city"]:
+		var kind: String = {"board":"bench","ingot":"furnace","forged":"forge","cooked":"fire"}.get(step,step.trim_prefix("at_") if step.begins_with("at_") else "fire")
+		var index := game.site.closest(game.position,[kind],100)
 		if index>=0:
 			point = game.site.parts[index].at
 	elif step in ["animal","strike"]:
@@ -1189,7 +1259,7 @@ func mark_destination() -> void:
 	if point.is_finite():
 		var p := scene.camera.unproject_position(game.island.point(point)+Vector3.UP*0.75)
 		ui.marker.position = (p-ui.frame.global_position-Vector2(20,40)).clamp(Vector2(20,90),ui.frame.size-Vector2(54,110))
-		ui.marker.show()
+		ui.marker.visible = not ui.task.visible or not ui.task.get_rect().intersects(ui.marker.get_rect())
 
 func open_slot(entry: SaveSlot) -> void:
 	var state := entry.read_game()
@@ -1458,6 +1528,7 @@ func enter_visit() -> void:
 	ui.in_world = true
 	ui.visit_hud(settings)
 	visit_step(0)
+	ui.coach(game,screen)
 
 func save_visit() -> void:
 	visit_error = slot.write(game)!=OK
@@ -1488,6 +1559,10 @@ func visit_step(delta: float) -> void:
 	ui.door_marker.visible = not w.room.is_empty() and w.level==0
 	ui.stair_marker.visible = not w.room.is_empty() and w.current.plan.has("stairs")
 	if w.room:
+		if w.current.plan.has("stairs"):
+			learn("inside")
+			if w.level==1 and not w.climbing:
+				learn("upstairs")
 		if w.level==0:
 			ui.project_marker(ui.door_marker,scene.camera,inn.to_global(w.doorway(0)))
 		if w.current.plan.has("stairs"):
@@ -1514,26 +1589,18 @@ func _process(_dt: float) -> void:
 		guard.frame(get_viewport(),scene)
 
 func _physics_process(delta: float) -> void:
-	if screen=="visit":
-		guard.tick(delta,settings,scene)
-		visit_step(delta)
-		return
 	if game and guide_dirty:
 		guide_dirty = false
 		if slot.write(game)!=OK:
 			push_warning("Could not persist tutorial step")
-	if game and screen=="play" and game.vitals.health<=0 and not game.guide.active:
+	if screen=="visit":
+		guard.tick(delta,settings,scene)
+		visit_step(delta)
+		return
+	if game and screen=="play" and game.vitals.health<=0 and not game.guide.protected_intro():
 		death()
 		return
 	if game and game.guide.explaining:
-		if game.guide.result_left>0:
-			if screen=="play":
-				scene.update_view(0,false)
-				ui.task.hide()
-				ui.marker.hide()
-			game.guide.result_left = maxf(0,game.guide.result_left-delta)
-			if not scene.traveler.fishing and scene.traveler.remaining>0:
-				game.guide.result_left = maxf(game.guide.result_left,0.05)
 		prompt()
 		return
 	if screen=="play":
@@ -1553,9 +1620,11 @@ func _physics_process(delta: float) -> void:
 		if not work_left:
 			var reason := game.cut(ui.loot_id)
 			if not reason:
+				learn("cut")
 				reason = persist("Туша разделана")
 			screen = "loot"
 			ui.loot_view(game,reason)
+			ui.coach(game,screen)
 		return
 	if screen == "rest":
 		rest_left -= delta
@@ -1598,12 +1667,6 @@ func _physics_process(delta: float) -> void:
 			game.walk(combat.dash,delta)
 	elif combat.target<0:
 		game.walk(axis.rotated(-scene.yaw),delta)
-	if not game.guide.step and "intro" in game.guide.seen and "wild" not in game.guide.seen:
-		for animal in game.ecology.animals:
-			if not animal.fish and animal.absent<=0 and game.position.distance_to(animal.pos)<6:
-				offer_lesson("wild")
-				prompt()
-				break
 	if game.guide.active and game.guide.step=="move":
 		game.guide.distance = minf(1,game.guide.distance+game.position.distance_to(previous))
 		if game.guide.distance>=1:
@@ -1613,7 +1676,7 @@ func _physics_process(delta: float) -> void:
 		game.update_temperature(settings.weather)
 		next_climate = 1.0
 	game.advance_time(delta,previous!=game.position)
-	if game.guide.active:
+	if game.guide.protected_intro():
 		combat.grace = 1
 		combat.warning = -1
 	var result := combat.advance(delta,game.ecology,game.site,game.position,game.vitals,game.inventory)
@@ -1656,8 +1719,6 @@ func book(tab: String, pick: String = "", note: String = "") -> void:
 	Engine.max_fps = 24
 	if game.guide.active and tab=="build" and game.guide.section()=="intro":
 		ui.build_group = 0
-	if tab in ["farm","fish","skills","craft"]:
-		offer_lesson("workshop" if tab=="craft" else tab)
 	if game.guide.active and tab=="craft" and game.guide.step in ["axe","pick"] and not pick:
 		pick = game.guide.step+"0"
 	if game.guide.active and tab=="pack" and game.guide.step in ["wear","pick","axe","repair"]:
@@ -1725,8 +1786,9 @@ func book_action(action: String) -> void:
 				scene.traveler.hold(key,game.workshop.grade(key))
 				learn("hand_"+key)
 				if key!="fists" and key in Journey.Data.Arsenal.WEAPONS:
-					offer_lesson("combat")
 					learn("equip")
+					if key=="dagger":
+						learn("knife")
 				note = persist("В руках   ·   "+game.hand_name())
 			else:
 				note = "Дождитесь завершения движения"
@@ -1744,8 +1806,6 @@ func book_action(action: String) -> void:
 					learn(key)
 				if key=="pick":
 					learn("wear")
-				if game.workshop.tools[key].left<Journey.Data.GRADES[game.workshop.tools[key].grade].uses:
-					offer_lesson("repair")
 			if ui.page=="skills":
 				learn("skills")
 			book(ui.page, key)
@@ -1758,6 +1818,7 @@ func book_action(action: String) -> void:
 			free_mode = false
 			cursor = game.position + game.direction * 1.5
 			ui.place_mode(build_kind)
+			learn("site")
 			if build_kind=="fire":
 				learn("switch")
 			if game.guide.active:
@@ -1833,11 +1894,14 @@ func refresh_ghost() -> void:
 
 func placement(action: String) -> void:
 	match action:
-		"rotate": turn = (turn + 1) % 4
+		"rotate":
+			turn = (turn + 1) % 4
+			learn("turn")
 		"snap":
 			if build_kind in Journey.Settlement.LOOSE:
 				free_mode = not free_mode
 		"cancel","choose":
+			learn("another")
 			scene.preview("", Vector2.ZERO, 0, false)
 			if action=="cancel":
 				resume()
@@ -1852,6 +1916,7 @@ func placement(action: String) -> void:
 			if reason == "":
 				scene.traveler.act(&"build",0,point-game.position)
 				learn("placed_"+build_kind)
+				learn("built")
 				cursor = point+Vector2.RIGHT.rotated(PI*turn/2)*2.0
 				var result := persist("Построено")
 				refresh_ghost()

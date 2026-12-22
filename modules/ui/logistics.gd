@@ -91,7 +91,7 @@ func cargo_view(g: Journey, note: String="") -> void:
 			info += "\nПрочность %d/%d"%[g.encounter.remaining(row[0]),Journey.Data.Arsenal.LIFE[row[0]]]
 		place(panel,Emblem.new(row[0]),Vector2.ZERO,Rect2(width+134,24,64,64))
 		button(panel,"−","split/down",Rect2(width+8,258,56,55))
-		button(panel,"Перенести "+str(carry_n),"split/half",Rect2(width+71,258,184,55)).add_theme_font_size_override("font_size",17)
+		button(panel,"½   ·   Выбрано "+str(carry_n),"split/half",Rect2(width+71,258,184,55)).add_theme_font_size_override("font_size",17)
 		button(panel,"+","split/up",Rect2(width+262,258,56,55))
 		button(panel,"Карточка предмета","inspect",Rect2(width+8,326,310,54),true)
 		if row[0] in g.equipment():
@@ -106,7 +106,102 @@ func cargo_view(g: Journey, note: String="") -> void:
 	var w := (width-32)/3
 	for i in 3:
 		button(panel,["Собрать","Снаряжение","Фильтры"][i],["organize","tab/gear","tab/pack"][i],Rect2(16+i*w,height-105,w-5,51)).add_theme_font_size_override("font_size",16)
-	text(panel,note if note else "Коснитесь стопки или перетащите её",Rect2(14,height-51,width-28,46),16,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var tip := "Коснитесь стопки или перетащите её"
+	if from_slot in c.cells:
+		tip = "½ делит стопку. Выберите место для переноса." if c.cells[from_slot][1]>1 else "Выберите свободную ячейку"
+	text(panel,note if note else tip,Rect2(14,height-51,width-28,46),16,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+# Reserve the margin above dialogs for a single current instruction. Never
+# place an input layer over controls, including during a drag or a timed cast.
+func coach(game: Journey, screen: String, completed: String="") -> void:
+	var g := game.guide
+	if screen not in ["pack","break","view","pause","settings","arrange","cargo","journal","fire","loot","slots","place","kitchen","visit"] or g.explaining:
+		return
+	if not g.active and not completed:
+		return
+	var step := g.step if g.active else ""
+	var line := str(g.STEPS[step][0]) if step else "✓  "+str(g.CHAPTERS[completed][0])+"  ·  Урок завершён"
+	var key := ""
+	match screen:
+		"pack":
+			if not completed:
+				return # book_shell already has a two-line instruction slot
+		"place":
+			key = {"switch":"choose","fuel":"cancel","turn":"rotate","another":"choose"}.get(step,"confirm")
+		"fire":
+			key = "fire/"+step if step in ["fuel","light"] else "fire/cook" if step=="at_fire" else "resume"
+		"loot":
+			key = "skin" if step=="cut" else "take/part" if step=="take_drop" else "take/all"
+		"break":
+			key = {"city":"city","drink":"break/water","rest":"break/rest","skills":"hero/skills","attributes":"hero/attributes","tracks":"hero/tracks","talents":"hero/talents"}.get(step,"resume")
+			if step=="node" and page=="talents":
+				key = ""
+		"journal":
+			key = "help" if step=="notes" else "station/hand"
+		"settings": key = "arrange" if step=="layout" else "back"
+		"arrange": key = "hud/save"
+		"view": key = "turn_right" if step=="camera" else "resume"
+		"visit":
+			key = "oven" if step.begins_with("at_") else "back" if step=="home" else ""
+		"pause":
+			key = {"save":"save","preferences":"settings"}.get(step,"resume")
+		"cargo":
+			key = cargo_tip(game,step)
+		"slots":
+			key = "assign/"+str(maxi(game.hotbar.find(""),0))
+		"kitchen":
+			if step in ["ingot","board"]:
+				key = "cook/"+step
+	if key and not completed:
+		highlight_action(key)
+	var strip := frame.get_node_or_null("GuideTip") as Label
+	if not strip:
+		var y := 107 if screen=="place" else 3
+		var width := minf(frame.size.x-36,1000)
+		strip = text(frame,"",Rect2(-width/2,y,width,28),16,Color("bcf4e6"),Vector2(0.5,0))
+		if screen=="visit":
+			strip.anchor_top = 1
+			strip.anchor_bottom = 1
+			strip.position.y = frame.size.y-38
+			strip.size.x = minf(width,frame.size.x-480)
+			strip.position.x = (frame.size.x-strip.size.x)/2
+		strip.name = "GuideTip"
+		strip.mouse_filter = MOUSE_FILTER_IGNORE
+		strip.add_theme_stylebox_override("normal",style(GLASS,10))
+	strip.text = line
+	if strip.get_theme_font("font").get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x>strip.size.x-12:
+		strip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		strip.size.y = 58
+		if screen=="visit":
+			strip.position.y = frame.size.y-66
+
+func cargo_tip(g: Journey, step: String) -> String:
+	if step=="pin_item" and from_slot in g.cargo.cells:
+		return "quick_pin"
+	if step=="tidy":
+		return "organize"
+	if step=="move_stack" and from_slot in g.cargo.cells:
+		for addr: String in boxes:
+			if addr not in g.cargo.cells:
+				return "cell/"+addr
+		return "bag/all"
+	if step in ["stack","move_stack","wear","repair","pin_item","find_gear","axe","pick","knife","equip"] or step.begins_with("hand_"):
+		var id: String = {"wear":"pick","knife":"dagger"}.get(step,step.trim_prefix("hand/").trim_prefix("hand_"))
+		for addr: String in g.cargo.cells:
+			var item: String = g.cargo.cells[addr][0]
+			var matches := item==id or step in ["stack","move_stack"]
+			if step=="equip":
+				matches = item in Journey.Data.Arsenal.LIFE
+			if step in ["pin_item","find_gear"]:
+				matches = item in g.equipment()
+			if step=="repair":
+				matches = item in g.workshop.tools and g.workshop.tools[item].left<g.Data.GRADES[g.workshop.tools[item].grade].uses
+			if not matches:
+				continue
+			if addr==from_slot:
+				return "inspect" if step=="repair" else "quick_equip"
+			return "cell/"+addr if addr in boxes else "bag/all"
+	return "back"
 
 func cargo_pointer(e: InputEvent) -> bool:
 	if not (e is InputEventScreenTouch or e is InputEventMouseButton):
@@ -207,6 +302,7 @@ func visit_hud(settings: Settings) -> void:
 	place(frame,stick,Vector2.ONE if settings.lefty else Vector2.DOWN,Rect2(-222 if settings.lefty else 36,-222,186,186))
 	button(frame,"К лагерю","back",Rect2(24,22,173,64))
 	button(frame,"?","help",Rect2(210,22,66,64))
+	button(frame,"Уроки","lesson/start",Rect2(24,96,132,54)).add_theme_font_size_override("font_size",17)
 	inn_hint = text(frame,"",Rect2(-296,26,592,56),17,CREAM,Vector2(0.5,0))
 	inn_hint.add_theme_stylebox_override("normal",style(GLASS,18))
 	door_marker = visit_tag("Выход")

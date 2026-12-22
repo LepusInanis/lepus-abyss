@@ -371,7 +371,7 @@ func paused(note: String = "") -> void:
 	button(panel, "Настройки", "settings", Rect2(32, 234, 400, 60))
 	button(panel, "Сохранить и выйти в меню", "leave", Rect2(32, 308, 400, 60))
 	button(panel, "Диагностика   ·   " + ("вкл" if diagnostics else "выкл"), "meter", Rect2(32, 382, 400, 60))
-	button(panel,"Обучение","lesson/start",Rect2(32,454,304,58))
+	button(panel,"Журнал уроков","lesson/start",Rect2(32,454,304,58))
 	button(panel,"?","help",Rect2(346,454,86,58))
 	text(panel, note, Rect2(12, 522, 440, 44), 18, GOLD)
 
@@ -644,7 +644,7 @@ func refresh(game: Journey) -> void:
 	energy_track.set_value(v.stamina)
 	condition.visible = true
 	heart.portrait = portrait_texture
-	var fighting := fight.mode!=0 and (not game.guide.active or game.guide.section()=="combat")
+	var fighting := fight.mode!=0 and not game.guide.protected_intro()
 	attack.visible = fighting and game.hand not in Journey.Data.TOOLS
 	dodge.visible = fighting
 	guard.visible = attack.visible and v.stamina>=9
@@ -715,7 +715,7 @@ func context(g: Journey) -> Dictionary:
 	var i := g.site.closest(g.position,["door","chest","bench","fire","forge","furnace"])
 	var id := g.drop_near()
 	var loot := g.encounter.loot
-	if id and (i<0 or not g.guide.active or g.guide.step in ["take_wood","take_stone"]):
+	if id and (i<0 or not g.guide.protected_intro() or g.guide.step in ["take_wood","take_stone"]):
 		var obj: Dictionary = loot.sources[id]
 		var title := "Обыскать" if obj.kind=="humanoid" else ("Разделать" if loot.can_cut(id) else ("Открыть" if obj.items.size()!=1 else loot.label(id)))
 		return {"id":id,"kind":"loot","key":"loot/"+id,"title":title,"at":g.island.point(obj.at)+Vector3.UP*0.62}

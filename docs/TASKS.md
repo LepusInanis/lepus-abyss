@@ -1,5 +1,9 @@
 # Реестр задач · RPG Foundation
 
+## TASK-015 · пп. 28–31, 35 · после 9da2f03
+
+Открыта. В codex/rpg-foundation-0.5.0 добавлены журнал и подсказки в Main, Guide, SaveSlot, Journey и UI. Отображаемое имя «Камень», внутренние gravel и stone сохранены. В паузе выберите «Журнал уроков», в городе «Уроки». Вводная глава и 22 дополнительные. Пройдены guide42, balance, book, quality, workshops, play, lessons15 и journey15 на Linux. Сценарий journey15 проходит девять глав одним героем без выдачи ресурсов. Остальные проверены на отдельных игровых состояниях. Далее проверить движения и G01.2 на объединённой ревизии. Новая APK по указанию владельца не создаётся. Установленная dev.4 не содержит этот журнал.
+
 ## TASK-015 · 0.5.0-dev.4 · сборка для приёмки
 
 [Скачать Android ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/51077467638/artifacts/17555521447) · [Проверка сборки](https://github.com/LepusInanis/lepus-abyss/actions/runs/51077467638). GitHub Actions завершён успешно. Второй runner скачал архив и проверил SHA-256 и прежний сертификат APK. Игровая ревизия 7391ef3, доставка a90f357 в codex/android-artifacts. В ZIP находится lepus-0.5.0-dev.4.apk, 97 335 205 байт. SHA-256 `cae389226c7ff25d9ac12226497d61d061e5fa03d3257e2bed1560e47854d2f5`. Пакет org.lepusinanis.abyss, code 12, ARMv7/ARM64, подписи v2 и v3, без INTERNET. Срок хранения 14 дней.

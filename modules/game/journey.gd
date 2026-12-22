@@ -671,8 +671,8 @@ func advance_time(delta: float, moving: bool) -> void:
 				site.revision += 1
 	recovery = maxf(0,recovery-delta)
 	clock = fposmod(clock+delta/480.0,1.0)
-	ecology.aggression = 0 if guide.active else encounter.mode
+	ecology.aggression = 0 if guide.protected_intro() else encounter.mode
 	ecology.advance(delta,clock,position,site)
 	garden.advance(delta*(1+skills.effect("farm")*0.4+skills.rpg.rank("soil")*0.1),clock,island)
-	if not guide.active:
+	if not guide.protected_intro():
 		vitals.advance(delta,moving)

@@ -19,7 +19,7 @@ static func serialize(game: Journey) -> String:
 	var record := {
 		"visit": game.visit.encode() if game.visit else null,
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
-		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "look": game.look, "wildlife": game.ecology.encode(),
+		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "lessons":game.guide.journal(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
@@ -117,6 +117,8 @@ func decode_text(data: String) -> Journey:
 	var game := Journey.new(d.seed,int(d.generator),d.get("clearing",false) if d.version>=5 else false)
 	if d.version >= 4:
 		if not game.guide.restore(d.get("guide")):
+			return null
+		if d.version>=9 and d.has("lessons") and not game.guide.read_journal(d.lessons):
 			return null
 	else:
 		# Existing players can start lessons explicitly. Keep v3 needs and hunting.
@@ -234,7 +236,7 @@ func decode_text(data: String) -> Journey:
 			return null
 		if d.visit!=null:
 			game.visit = Journey.District.restore(d.visit)
-			if not game.visit or game.guide.active or game.vitals.health<=0 or not game.sheltered():
+			if not game.visit or game.guide.protected_intro() or game.vitals.health<=0 or not game.sheltered():
 				return null
 	if not game.island.clear_at(game.position, Journey.RADIUS):
 		return null

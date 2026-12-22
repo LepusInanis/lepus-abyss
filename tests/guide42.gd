@@ -9,23 +9,21 @@ func _initialize() -> void:
 
 func go(expected: String) -> void:
 	var g := app.game
-	var t := g.clock
-	if g.guide.result_left>0:
-		assert(not app.ui.frame.has_node("Explanation"))
-		app._physics_process(1.9)
-		assert(not app.ui.frame.has_node("Explanation"))
-		app.scene.traveler.tick(5,false)
-	app._physics_process(1)
-	assert(t==g.clock and g.guide.explaining and g.guide.step==expected,expected+" got "+g.guide.step)
-	assert(app.ui.frame.has_node("Explanation"))
-	var overlay := app.ui.frame.get_node("Explanation")
-	assert(overlay.get_child(0).get_global_rect()==app.ui.get_global_rect())
-	if app.screen=="play":
+	assert(g.guide.step==expected,expected+" got "+g.guide.step)
+	if expected=="move":
+		var t := g.clock
+		app._physics_process(1)
+		assert(t==g.clock and g.guide.explaining)
+		var overlay := app.ui.frame.get_node("Explanation")
+		assert(overlay.get_child(0).get_global_rect()==app.ui.get_global_rect())
 		assert(not app.ui.task.visible and not overlay.get_child(1).get_global_rect().has_point(app.ui.size*0.5))
+		assert(app.slot.read_game().guide.explaining)
+		app.command("lesson/go")
+	assert(not g.guide.explaining and not app.ui.frame.has_node("Explanation"))
+	# One update with no elapsed time must be enough to persist the next action.
+	app._physics_process(0)
 	var copy := app.slot.read_game()
-	assert(copy and copy.guide.step==expected and copy.guide.explaining,expected)
-	app.command("lesson/go")
-	assert(not g.guide.explaining)
+	assert(copy and copy.guide.step==expected and not copy.guide.explaining,expected)
 	print("step ",expected)
 
 func run() -> void:
@@ -54,8 +52,7 @@ func run() -> void:
 	app.command("collect")
 	for key: String in ["axe","pick"]:
 		go(key)
-		app.command("pack")
-		app.command("tab/craft")
+		app.command("journal")
 		app.command("pick/hoe0")
 		app.command("craft")
 		assert(not g.workshop.tools.has("hoe"))
@@ -76,7 +73,11 @@ func run() -> void:
 		app.command("take/all")
 	go("wear")
 	app.command("pack")
-	app.command("pick/pick")
+	assert(app.screen=="cargo")
+	for addr: String in g.cargo.cells:
+		if g.cargo.cells[addr][0]=="pick":
+			app.command("cell/"+addr)
+			break
 	go("placed_camp")
 	app.command("resume")
 	g.position = Vector2.ZERO
@@ -99,14 +100,16 @@ func run() -> void:
 	app.command("fire/light")
 	assert(g.by_fire() and not g.guide.active and g.inventory.wood==0)
 	app.command("resume")
+	app.command("lesson/start")
+	app.command("lesson/begin/skills")
 	app.command("break/open")
 	app.command("hero/skills")
 	go("skills")
 	app.command("pick/logging")
 	assert(not g.guide.active)
 	app.command("resume")
-	app.command("pack")
-	app.command("tab/farm")
+	app.command("lesson/start")
+	app.command("lesson/begin/farm")
 	go("hand_hoe")
 	app.command("resume")
 	app.command("lesson/start")

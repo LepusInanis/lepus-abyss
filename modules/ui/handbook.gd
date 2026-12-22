@@ -136,7 +136,7 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 		status.text = "У станции" if game.station_ready(station) else Journey.Data.STATIONS[station].missing
 	elif page=="skills":
 		status.text = "Навыки растут по мере практики"
-	if game.guide.active and not game.guide.explaining:
+	if game.guide.active and not game.guide.explaining and page!="pack":
 		status.text = game.guide.STEPS[game.guide.step][0]
 	if note and (not game.guide.active or note!="Готово"):
 		status.text = note
@@ -263,7 +263,7 @@ func inventory_page(game: Journey) -> void:
 		if selected=="wood":
 			usage += "  ·  Ветки и рубка деревьев"
 		elif selected=="stone":
-			usage += "  ·  Галька и дробление валунов"
+			usage += "  ·  Камень с земли или из валунов"
 		if recipes:
 			usage += "\nМожно сделать — " + ", ".join(recipes.slice(0,3))
 		describe(Journey.ITEMS[selected], usage)

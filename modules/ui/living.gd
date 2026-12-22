@@ -80,7 +80,7 @@ func break_menu(game: Journey, note: String, section: String="stats") -> void:
 	button(card,"Поспать" if game.sheltered() else "Сон · лагерь или огонь","break/sleep",Rect2(432,370,396,51))
 	var visit := button(card,"В трактир","visit",Rect2(16,480,194,56))
 	var city := button(card,"В город","city",Rect2(219,480,194,56))
-	visit.disabled = not game.sheltered() or game.guide.active
+	visit.disabled = not game.sheltered() or game.guide.protected_intro()
 	city.disabled = visit.disabled
 	var hint := "Потребности отключены" if v.mode==0 else "Холод усиливает голод. Костёр и крыша согревают."
 	if visit.disabled:
@@ -241,6 +241,8 @@ func talent_page(g: Journey, note: String) -> void:
 	graph.node_selected.connect(func(i: int) -> void: talent_detail(g,i,""))
 	var selected_i := maxi(0,graph.ids.find(talent_id))
 	graph.select(selected_i)
+	# Programmatic preselection must not complete the discovery lesson.
+	graph.node_selected.connect(func(_i: int) -> void: command.emit("talent_selected"))
 	if note:
 		talent_detail(g,selected_i,note)
 	button(panel,"Вернуть очки талантов","refund",Rect2(684,500,330,54)).disabled = r.ranks.is_empty()

@@ -61,13 +61,13 @@ func _initialize() -> void:
 	var steps: Array = []
 	for key: String in g.guide.MODULES:
 		if key!="intro":
-			check(g.guide.offer(key,1,2),"offer "+key)
+			check(g.guide.select(key,1,2),"offer "+key)
 		while g.guide.active and steps.size()<=g.guide.STEPS.size():
 			steps.append(g.guide.step)
 			g.guide.explaining = false
-			g.guide.event(g.guide.step,1,2)
+			g.guide.event(g.guide.step)
 	check(steps==g.guide.STEPS.keys() and not g.guide.active,"full guide order")
 	g.guide.seen.assign(["intro"])
-	check(not g.guide.offer("survival",0,1) and not g.guide.offer("combat",1,0),"skip inactive rules")
+	check(not g.guide.select("survival",0,1) and not g.guide.select("combat",1,0),"skip inactive rules")
 	print("%d balance checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
