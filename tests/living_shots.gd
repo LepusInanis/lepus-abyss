@@ -29,10 +29,11 @@ func run() -> void:
 	scene.update_view(0,false)
 	await snap("living")
 	app.command("look/open")
-	app.command("look/0")
-	app.command("look/2")
+	app.creator.look.outfit = 1
+	app.creator.look.ears = 2
+	app.creator._rebuild_hero()
 	await snap("outfit")
-	app.back()
+	app.creator.apply()
 	app.command("break/open")
 	app.command("break/mode")
 	app.command("break/hunt")

@@ -94,6 +94,24 @@ func run() -> void:
 	assert(g.equip("dagger"))
 	g.encounter.loot.drop(g.position,{"meat":1},"corpse","deer")
 	app.start(g)
+	g.look.assign([4,6,2])
+	for save in [false,true]:
+		app.command("pause")
+		app.command("settings")
+		app.command("look/open")
+		assert(app.creator.look.ears==2 and app.creator.look.covering==3 and app.creator.look.outfit==3)
+		app.creator.set_race(&"human")
+		assert(app.creator.look.race==&"lepus")
+		app.creator.details.sex = "f"
+		if save:
+			app.creator.apply()
+			var restored := app.slot.read_game()
+			assert(restored and restored.identity.style.sex=="f" and restored.look==[4,6,2])
+		else:
+			app.back()
+			assert(not g.identity.appearance and g.identity.style.sex=="m")
+			app.command("resume")
+		await process_frame
 	app.open_loot("1")
 	app.loot_action("skin","")
 	assert(app.scene.traveler.rig.clip=="skin" and app.scene.traveler.rig.item=="skinning_knife")

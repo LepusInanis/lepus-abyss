@@ -893,6 +893,12 @@ func open_creator(state: Journey) -> void:
 	creator.nickname.text = state.identity.hero_name
 	creator.locked = state.identity.race if game else ""
 	creator.look = state.identity.appearance.duplicate()
+	if game and not creator.look:
+		# Edit a projection. Cancel keeps the three original indices and empty v1 profile.
+		var projected := Expedition.Traveler.Rig.Studio.legacy(state.look)
+		creator.look = VDRaces.default_appearance(&"lepus")
+		for key: String in ["ears","covering","outfit"]:
+			creator.look[key] = projected[key]
 	creator.closed.connect(back)
 	creator.applied.connect(finish_creator)
 	ui.add_child(creator)
@@ -920,7 +926,7 @@ func finish_creator(look: Dictionary) -> void:
 		ui.home(slot.exists(),"Не удалось создать мир")
 
 func customize(key: String) -> void:
-	if key=="open" and game.identity.appearance:
+	if key=="open" and (game.identity.appearance or (scene.use_studio and scene.traveler.rig)):
 		open_creator(game)
 		return
 	if key == "apply":
