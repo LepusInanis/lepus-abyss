@@ -47,9 +47,20 @@ def persona(label):
                 path(20+k%2,[(.082*t,-.104+.045*t*t,1.49+.05*t*t,.014),(.063*t,-.102+.029*t*t,1.457+.058*t*t,.018),(.047*t,-.086+.025*t*t,1.402+.077*t*t,.001)],7)
     if race=='lepus':
         part('Ruff','head')
-        for k in range(7):
-            x=(k-3)*.017
-            path(34 if not female else 35,[(x,-.036,1.662,.021),(x-.011,-.027,1.706,.023),(x+.028,.034,1.759-.014*abs(k-3),.001)])
+        # Staggered, tapered locks sweep across the brow. Roots sit inside
+        # the skull even at minimum length, separate from the ear meshes.
+        for k in range(-3,4):
+            x=k*.015
+            h=1.775-.005*k*k-.009*(k%2)
+            path(34 if not female else 35,[(x*.73,-.021,1.654,.017),
+                (x,-.048,1.686-.002*k*k,.022,.026),
+                (x+.012,-.043-.007*(k%2),h-.038,.018,.019),
+                (x+.029,-.02,h-.015,.011,.013),
+                (x+.048,.006,h,.001)],9,ref=(1,0,0))
+        for k in (-1,0,1):
+            x=.025*k
+            path(34,[(x-.024,-.036,1.676,.018),(x,-.064,1.705,.025),
+                (x+.022,-.087,1.687,.016),(x+.038,-.095,1.642+.014*abs(k),.001)],9,ref=(1,0,0))
     if race=='draconid':
         part('Crest','head')
         for s,_ in sides:

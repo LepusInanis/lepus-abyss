@@ -94,11 +94,17 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 				colors[i]*=Color(.53,.42,.39)
 			elif marking==3:
 				colors[i]=colors[i].lerp(Color.WHITE,.66)
-		if tag in [3,9]:
+		if tag==9:
+			var tip:=maxf(0,y-.207)
+			if hair==1:p.y+=tip*.28
+			if hair==2:p.z-=tip*.85
+			if hair==3:
+				p.y-=tip*.42
+				p.x-=tip*.49
+		if tag==3:
 			var top:=maxf(0,y-.155)
 			if hair==1:p.y+=top*.39
-			if hair==2:p.z-=top*.72
-			if hair==3:p.y-=top*.48
+			if hair==2:p.z-=top*.40
 		if tag==4:
 			var ear:=int(look.get("ears",0))
 			var length:=maxf(y-.204,0)

@@ -1475,10 +1475,10 @@
     },
     "lods": [
       {
-        "bytes": 2170340,
+        "bytes": 2194272,
         "triangles": {
           "Apron": 864,
-          "Body": 13034,
+          "Body": 13532,
           "Boots": 112,
           "Bracers": 296,
           "Cloak": 384,
@@ -1498,10 +1498,10 @@
         }
       },
       {
-        "bytes": 1483292,
+        "bytes": 1494036,
         "triangles": {
           "Apron": 414,
-          "Body": 6256,
+          "Body": 6494,
           "Boots": 92,
           "Bracers": 142,
           "Cloak": 184,
@@ -1521,10 +1521,10 @@
         }
       },
       {
-        "bytes": 1152156,
+        "bytes": 1158264,
         "triangles": {
           "Apron": 202,
-          "Body": 3062,
+          "Body": 3180,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1544,10 +1544,10 @@
         }
       },
       {
-        "bytes": 950524,
+        "bytes": 953236,
         "triangles": {
           "Apron": 90,
-          "Body": 1367,
+          "Body": 1419,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1662,10 +1662,10 @@
     },
     "lods": [
       {
-        "bytes": 2170336,
+        "bytes": 2194268,
         "triangles": {
           "Apron": 864,
-          "Body": 13034,
+          "Body": 13532,
           "Boots": 112,
           "Bracers": 296,
           "Cloak": 384,
@@ -1685,10 +1685,10 @@
         }
       },
       {
-        "bytes": 1483772,
+        "bytes": 1494756,
         "triangles": {
           "Apron": 414,
-          "Body": 6256,
+          "Body": 6494,
           "Boots": 92,
           "Bracers": 142,
           "Cloak": 184,
@@ -1708,10 +1708,10 @@
         }
       },
       {
-        "bytes": 1151924,
+        "bytes": 1158512,
         "triangles": {
           "Apron": 202,
-          "Body": 3062,
+          "Body": 3180,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
@@ -1731,10 +1731,10 @@
         }
       },
       {
-        "bytes": 952108,
+        "bytes": 954760,
         "triangles": {
           "Apron": 90,
-          "Body": 1367,
+          "Body": 1419,
           "Boots": 92,
           "Bracers": 132,
           "Cloak": 118,
