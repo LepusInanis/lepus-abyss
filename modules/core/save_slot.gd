@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 8
+const VERSION := 9
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -95,7 +95,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != 7 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != 7 and d.version != 8 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -149,6 +149,8 @@ func decode_text(data: String) -> Journey:
 			return null
 		game.inventory[key] = int(count)
 	if d.version>=7:
+		if d.version>=9 and (not d.get("identity") is Dictionary or not d.identity.has("style")):
+			return null
 		if not game.identity.restore(d.get("identity")):
 			return null
 		if not d.items.has("bag.field") or not game.cargo.restore(d.get("cargo"),game.inventory,game.workshop.tools):

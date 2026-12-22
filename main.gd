@@ -883,7 +883,8 @@ func open_creator(state: Journey) -> void:
 	controls.reset()
 	ui.frame.hide()
 	creator = preload("res://modules/ui/creator.gd").new()
-	creator.equipped = state.cargo.worn.values()
+	creator.equipped = state.cargo.worn.duplicate()
+	creator.details = state.identity.style.duplicate()
 	creator.nickname.text = state.identity.hero_name
 	creator.locked = state.identity.race if game else ""
 	creator.look = state.identity.appearance.duplicate()
@@ -895,7 +896,7 @@ func finish_creator(look: Dictionary) -> void:
 	if screen!="creator" or (game and game.identity.race!=look.race):
 		return
 	var identity := pending_world.identity
-	if not identity.restore({"race":String(look.race),"look":look,"name":creator.nickname.text}):
+	if not identity.restore({"race":String(look.race),"look":look,"style":creator.details,"name":creator.nickname.text}):
 		creator.title = "Проверьте внешность"
 		return
 	creator.hide()

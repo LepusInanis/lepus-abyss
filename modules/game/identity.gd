@@ -2,9 +2,12 @@ extends RefCounted
 var hero_name := "Путник"
 var race := "lepus"
 var appearance := {}
+const DEFAULT_STYLE := {"sex":"m","mood":"serious","tail":1.0}
+const MOODS := ["cute","neutral","serious","grim","intimidating"]
+var style := DEFAULT_STYLE.duplicate()
 
 func encode() -> Dictionary:
-	return {"name":hero_name,"race":race,"look":appearance}
+	return {"name":hero_name,"race":race,"look":appearance,"style":style}
 
 func restore(data: Variant) -> bool:
 	if not data is Dictionary or not data.get("name") is String or not data.get("race") is String or not data.get("look") is Dictionary:
@@ -14,6 +17,12 @@ func restore(data: Variant) -> bool:
 		return false
 	var id := StringName(data.race)
 	if id not in VDRaces.IDS or (not data.look and id!=&"lepus"):
+		return false
+	var details: Variant = data.get("style",DEFAULT_STYLE)
+	if not details is Dictionary or details.get("sex") not in ["m","f"] or details.get("mood") not in MOODS:
+		return false
+	var width: Variant = details.get("tail")
+	if not (width is float or width is int) or not is_finite(width) or width<0.75 or width>1.26:
 		return false
 	var next := {}
 	if data.look:
@@ -38,6 +47,7 @@ func restore(data: Variant) -> bool:
 				if n!=floorf(n) or n<0 or n>=limit:
 					return false
 				next[k] = int(n)
+	style = {"sex":details.sex,"mood":details.mood,"tail":float(width)}
 	race = data.race
 	hero_name = nickname
 	appearance = next

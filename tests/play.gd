@@ -57,8 +57,15 @@ func run() -> void:
 	app.creator.nickname.text = "Лира"
 	app.creator.set_race(&"human")
 	check(app.creator._height_label.visible,"appearance controls after changing race")
+	await process_frame
+	for b: Button in app.creator._opts.find_children("*","Button",true,false):
+		if b.text=="Женский" and b.is_visible_in_tree():
+			click(b.get_global_rect().get_center())
+			break
+	await process_frame
+	check(app.creator.portrait.model.scene_file_path.ends_with("human_f_0.glb"),"female Studio preview")
 	app.creator.apply()
-	check(app.game.identity.race=="human","chosen race")
+	check(app.game.identity.race=="human" and app.slot.read_game().identity.style.sex=="f","chosen race and sex")
 	check(app.screen == "play" and app.game.guide.active,"nonblocking tutorial")
 	app.command("lesson/next")
 	check(app.game.guide.step=="move","cannot skip by turning pages")

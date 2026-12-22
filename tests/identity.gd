@@ -11,6 +11,19 @@ func run() -> void:
 		assert(g.identity.restore({"race":String(race),"name":"Лира","look":profile}))
 		var copy := Main.SaveSlot.new().decode_text(Main.SaveSlot.serialize(g))
 		assert(copy and copy.identity.race==String(race) and copy.identity.appearance==profile)
+		var raw: Dictionary = JSON.parse_string(Main.SaveSlot.serialize(g))
+		raw.version = 8
+		raw.identity.erase("style")
+		var prior := Main.SaveSlot.new().decode_text(JSON.stringify(raw))
+		assert(prior and prior.identity.appearance==profile and prior.identity.style.sex=="m")
+		for sex: String in ["m","f"]:
+			g.identity.style = {"sex":sex,"mood":"grim","tail":1.26}
+			var saved := Main.SaveSlot.new().decode_text(Main.SaveSlot.serialize(g))
+			assert(saved and saved.identity.encode()==g.identity.encode())
+		for invalid: Variant in [null,{},{"sex":"n","mood":"cute","tail":1.0},{"sex":"f","mood":"grim","tail":2.0}]:
+			var entry := g.identity.encode()
+			entry.style = invalid
+			assert(not g.identity.restore(entry))
 		var model := VDHero.new()
 		model.look = copy.identity.appearance
 		root.add_child(model)
