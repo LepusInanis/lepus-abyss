@@ -121,6 +121,7 @@ var _in_test := false
 const TRIAL_PATH := "user://scale_once.cfg"
 const TRIALS := [{"scale": 0.5}, {"scale": 0.75}, {"scale": 1.0}, {"scale": 1.0, "msaa": 0}]
 var scale_trial := {}
+var _native_recovery := false
 var _saved_time: StringName
 var _trial_frames := 0
 var _graphics_change := 0
@@ -153,15 +154,20 @@ func _ready() -> void:
 	if recover:
 		session.event("recover", {"saved_quality": quality, "saved_time": time_of_day, "pending": pending})
 		quality = VDQuality.LOW
+		_native_recovery = true
 		time_of_day = &"day"
 		night = false
 		_save_settings()
-		note = "Прошлый запуск прервался. Включены LOW и день. Журнал доступен в диагностике."
+		note = "Прошлый запуск прервался. Включены LOW, день и масштаб 1.0. Журнал доступен в диагностике."
 	elif not scale_trial.is_empty():
 		VDQuality.overrides = scale_trial.duplicate()
 		night = true
 		time_of_day = &"night"
 		session.event("trial_boot", {"overrides": scale_trial, "preset": quality, "style": style})
+	# Stock LOW is itself scaled to 0.75. Keep the restart on a direct target
+	# until an explicit preset change. A one-shot trial takes precedence.
+	if _native_recovery and scale_trial.is_empty():
+		VDQuality.overrides = {"scale": 1.0}
 	location = VDLocation.new()
 	location.target_trace = _trace_target
 	location.style = style
@@ -239,6 +245,7 @@ func _load_settings() -> void:
 		night = bool(cf.get_value("preview", "night", false))
 		time_of_day = StringName(cf.get_value("preview", "time", "night" if night else "day"))
 		quality = clampi(int(cf.get_value("preview", "quality", quality)), 0, 3)
+		_native_recovery = quality == VDQuality.LOW and cf.get_value("preview", "native_recovery", false) == true
 		dev_mode = cf.get_value("preview", "dev", false) == true
 		fps_mode = clampi(int(cf.get_value("preview", "fps", 0)), 0, 2)
 		_hud_layout = VDHudLayout.normalize(cf.get_value("interface", "hud", {}))
@@ -262,6 +269,7 @@ func _save_settings() -> void:
 	cf.set_value("preview", "night", saved == &"night")
 	cf.set_value("preview", "time", String(saved))
 	cf.set_value("preview", "quality", quality)
+	cf.set_value("preview", "native_recovery", _native_recovery)
 	cf.set_value("preview", "dev", dev_mode)
 	cf.set_value("preview", "fps", fps_mode)
 	cf.set_value("interface", "hud", _hud_layout)
@@ -292,6 +300,10 @@ func _apply_look(p_style: StringName, p_night: bool, p_quality: int, p_time: Str
 	night = time_of_day == &"night"
 	quality = p_quality
 	if preset_changed:
+		if _native_recovery:
+			_native_recovery = false
+			if scale_trial.is_empty():
+				VDQuality.overrides.erase("scale")
 		diag.mark_pending(_pending_info())
 		_pending_time = 0.0
 	_grace = 6.0
@@ -394,6 +406,8 @@ func _before_graphics(why: String) -> void:
 func apply_overrides(o: Dictionary, time: StringName, why: String) -> void:
 	session.event("overrides", {"why": why, "overrides": o, "from": _probe()})
 	VDQuality.overrides = o.merged(scale_trial, true)
+	if _native_recovery and scale_trial.is_empty():
+		VDQuality.overrides.scale = 1.0
 	_apply_look(style, time == &"night", quality, time)
 
 

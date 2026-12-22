@@ -1779,12 +1779,23 @@ func _g01_checks() -> void:
 	app = VDPreview.new()
 	root.add_child(app)
 	await process_frame
-	check(app.quality == VDQuality.LOW and app.time_of_day == &"day" and VDQuality.overrides.is_empty(), "G01 recovered on day LOW")
+	check(app.quality == VDQuality.LOW and app.time_of_day == &"day" and VDQuality.overrides == {"scale": 1.0}, "G01 recovered on day LOW")
+	check(root.scaling_3d_scale == 1.0 and root.msaa_3d == 0 and not app.location.sun.shadow_enabled, "G01.2 no scaled target on recovery")
 	var events: Array = app.session.previous.events
 	var changes := events.filter(func(e): return e.kind == "before_configure")
 	check(not changes.is_empty() and changes[-1].info.overrides.sun == false, "G01 persisted before the suspect operation")
 	app.export_report()
 	check(app.diag.report().previous_session.abnormal and app.diag.report().last_crash_session.events == events, "G01 export previous session")
+	app.diag.clear_pending()
+	app.free()
+	await process_frame
+	app = VDPreview.new()
+	root.add_child(app)
+	await process_frame
+	app.apply_overrides({}, &"day", "reset")
+	check(app.quality == VDQuality.LOW and root.scaling_3d_scale == 1.0, "G01.2 recovery persists on ordinary restart")
+	app.set_look(&"B", false, VDQuality.MEDIUM, &"day")
+	check(is_equal_approx(root.scaling_3d_scale, 0.85), "G01.2 explicit preset clears recovery")
 	app.diag.clear_pending()
 	app.free()
 	VDQuality.simulate_mobile = mobile
