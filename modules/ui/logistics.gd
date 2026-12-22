@@ -16,34 +16,71 @@ func capacity(g: Journey) -> String:
 	return "%d/%d ячеек  ·  %.2f / %.1f кг"%[c.cells.size(),c.slots().size(),c.mass(g.inventory,g.workshop.tools)/1000.0,c.limit/1000.0]
 
 func cargo_view(g: Journey, note: String="") -> void:
+	clear()
 	page = "cargo"
-	book_shell()
 	var c := g.cargo
 	c.sync(g.inventory,g.workshop.tools)
-	if bag_id not in c.worn.values():
+	if bag_id!="all" and bag_id not in c.worn.values():
 		bag_id = c.worn.back
 	var bags := {}
 	for id: String in c.worn.values():
 		if id in Cargo.BAGS:
 			bags[id] = Cargo.label(id)
-	subtabs(bags,bag_id,"bag/")
-	boxes.clear()
-	var size: int = Cargo.BAGS[bag_id][1]
-	for i in size:
-		var addr := bag_id+":"+str(i)
-		var rect := Rect2(22+(i%7)*85,166+floori(i/7.0)*80,78,73)
-		var b := button(panel,"","cell/"+addr,rect,addr==from_slot)
-		boxes[addr] = b
-		if addr in c.cells:
-			var row: Array = c.cells[addr]
-			place(b,Emblem.new(row[0]),Vector2.ZERO,Rect2(12,5,50,50))
-			var count := text(b,str(row[1]),Rect2(42,38,34,29),16,DARK if addr==from_slot else GOLD)
-			count.mouse_filter = MOUSE_FILTER_IGNORE
-			show_wear(g,b,row[0],Rect2(7,64,64,5))
+	if bags.size()>1:
+		bags.all = "Все"
+	elif bag_id=="all":
+		bag_id = c.worn.back
+	var all := bag_id=="all"
+	var inspect := from_slot in c.cells or not c.excess.is_empty()
+	var width := 704 if all else 464
+	var height := 568 if all else 484
+	var total := width+(340 if inspect else 0)
+	panel = Panel.new()
+	panel.add_theme_stylebox_override("panel",VDUI.box(VDUI.PANEL,18))
+	place(frame,panel,Vector2(1,0.5),Rect2(-total-32,-height/2,total,height))
+	text(panel,capacity(g),Rect2(12,12,width-146,48),17,GOLD)
+	button(panel,"?","help",Rect2(width-124,10,50,48))
+	button(panel,"×","back",Rect2(width-66,10,50,48))
+	var x := 16
+	var stride := (width-32)/bags.size()
+	for id: String in bags:
+		var tab := button(panel,"","bag/"+id,Rect2(x,68,stride-5,52),bag_id==id)
+		tab.tooltip_text = bags[id]
+		if id=="all" or stride>205:
+			tab.text = bags[id]
+			tab.add_theme_font_size_override("font_size",17)
 		else:
-			b.text = str(i+1)
-	text(panel,capacity(g),Rect2(624,165,390,44),19,GOLD)
-	var info := "Коснитесь вещи, затем нужной ячейки. Можно перетащить вещь или выбрать другую сумку."
+			place(tab,Emblem.new(id),Vector2(0.5,0.5),Rect2(-19,-19,38,38))
+		x += stride
+	boxes.clear()
+	var extra_y := 129
+	for id: String in bags:
+		if id=="all" or not all and id!=bag_id:
+			continue
+		var secondary: bool = all and id!=c.worn.back
+		var columns := 4 if secondary else 7
+		var start_x := 448 if secondary else 17
+		var start_y := extra_y if secondary else 129
+		if all:
+			text(panel,bags[id],Rect2(start_x,start_y,columns*60,24),15,GOLD)
+			start_y += 26
+		for i in Cargo.BAGS[id][1]:
+			var addr := id+":"+str(i)
+			var rect := Rect2(start_x+i%columns*61,start_y+(i/columns)*59,56,55)
+			var b := button(panel,"","cell/"+addr,rect,addr==from_slot)
+			boxes[addr] = b
+			if addr in c.cells:
+				var row: Array = c.cells[addr]
+				place(b,Emblem.new(row[0]),Vector2.ZERO,Rect2(5,2,42,42))
+				var count := text(b,str(row[1]),Rect2(24,23,31,26),15,Color.WHITE)
+				count.add_theme_constant_override("outline_size",4)
+				count.mouse_filter = MOUSE_FILTER_IGNORE
+				show_wear(g,b,row[0],Rect2(4,48,48,4))
+			else:
+				b.add_theme_stylebox_override("normal",VDUI.box(Color("302b3ba0"),10))
+		if secondary:
+			extra_y = start_y+ceili(Cargo.BAGS[id][1]/4.0)*59+4
+	var info := ""
 	if from_slot in c.cells:
 		var row: Array = c.cells[from_slot]
 		info = Cargo.properties(row[0],row[1])
@@ -52,18 +89,24 @@ func cargo_view(g: Journey, note: String="") -> void:
 			info += "\nУровень %d · прочность %d/%d"%[tool.grade+1,tool.left,Journey.Data.GRADES[tool.grade].uses]
 		if row[0] in Journey.Data.Arsenal.LIFE:
 			info += "\nПрочность %d/%d"%[g.encounter.remaining(row[0]),Journey.Data.Arsenal.LIFE[row[0]]]
-		button(panel,"−","split/down",Rect2(638,365,70,60))
-		button(panel,"Перенести "+str(carry_n),"split/half",Rect2(715,365,208,60)).add_theme_font_size_override("font_size",17)
-		button(panel,"+","split/up",Rect2(930,365,70,60))
-		button(panel,"Карточка предмета","inspect",Rect2(638,435,362,59),true)
+		place(panel,Emblem.new(row[0]),Vector2.ZERO,Rect2(width+134,24,64,64))
+		button(panel,"−","split/down",Rect2(width+8,258,56,55))
+		button(panel,"Перенести "+str(carry_n),"split/half",Rect2(width+71,258,184,55)).add_theme_font_size_override("font_size",17)
+		button(panel,"+","split/up",Rect2(width+262,258,56,55))
+		button(panel,"Карточка предмета","inspect",Rect2(width+8,326,310,54),true)
+		if row[0] in g.equipment():
+			button(panel,"Взять в руки" if g.hand!=row[0] else "Убрать","quick_equip",Rect2(width+8,392,149,56)).add_theme_font_size_override("font_size",16)
+			button(panel,"На панель","quick_pin",Rect2(width+165,392,153,56)).add_theme_font_size_override("font_size",16)
 	elif c.excess:
 		info = "Излишки сохранены. Освободите место.\n"
 		for key: String in c.excess.keys().slice(0,3):
 			info += Cargo.label(key)+" ×"+str(c.excess[key])+"\n"
-	text(panel,info,Rect2(627,208,382,150),18).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button(panel,"Упорядочить","organize",Rect2(22,497,190,58))
-	button(panel,"Снаряжение","tab/gear",Rect2(220,497,190,58))
-	text(panel,note if note else "Количество меняется кнопками − и +",Rect2(420,495,590,64),17,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if info:
+		text(panel,info,Rect2(width+10,93,306,153),17).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var w := (width-32)/3
+	for i in 3:
+		button(panel,["Собрать","Снаряжение","Фильтры"][i],["organize","tab/gear","tab/pack"][i],Rect2(16+i*w,height-105,w-5,51)).add_theme_font_size_override("font_size",16)
+	text(panel,note if note else "Коснитесь стопки или перетащите её",Rect2(14,height-51,width-28,46),16,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func cargo_pointer(e: InputEvent) -> bool:
 	if not (e is InputEventScreenTouch or e is InputEventMouseButton):
@@ -170,17 +213,17 @@ func visit_hud(settings: Settings) -> void:
 	stair_marker = visit_tag("")
 	for i in 6:
 		button(frame,["↶","↷","−","+","↗","↘"][i],["ccw","cw","down","up","tilt_up","tilt_down"][i],Rect2(-172+76*(i%2),24+76*(i/2),68,66),false,Vector2.RIGHT)
-	oven = button(frame,"Приготовить","oven",Rect2(-254 if not settings.lefty else 30,-128,222,80),true,Vector2.ONE if not settings.lefty else Vector2.DOWN)
+	oven = world_button("oven")
 
 func kitchen(game: Journey, note: String) -> void:
-	var card := dialog("Кулинария" if game.station_ready("fire") else "Мастерская",564)
+	var card := dialog(Journey.Data.STATIONS[game.visit.selected_workplace()].title if game.visit.can_work() else "Мастерская",564)
 	var area := ScrollContainer.new()
 	place(card,area,Vector2.ZERO,Rect2(22,88,420,306))
 	area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var stack := VBoxContainer.new()
 	area.add_child(stack)
 	area.add_child(Swipe.new())
-	var workplaces := game.visit.workplaces()
+	var workplaces := [game.visit.selected_workplace()]
 	for key: String in game.workshop.recipes:
 		var r: Array = game.workshop.recipes[key]
 		if r[1] not in workplaces:

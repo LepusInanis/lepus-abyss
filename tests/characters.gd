@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 var checks := 0
@@ -69,7 +70,7 @@ func run() -> void:
 	check(actor.tool==&"hammer","build")
 	game.position = Vector2(3,-4)
 	scene.update_view(0,false)
-	game.craft("rod0")
+	Steps.craft(game,"rod0")
 	game.equip("rod")
 	app.command("pack")
 	app.command("tab/fish")
@@ -81,7 +82,7 @@ func run() -> void:
 	app.back()
 	check(not scene.traveler.fishing and actor.tool==&"fishing_rod","cancel fishing keeps manually selected rod")
 	game.position = Vector2.ZERO
-	game.craft("hoe0")
+	Steps.craft(game,"hoe0")
 	game.equip("hoe")
 	app.command("pack")
 	app.command("tab/farm")

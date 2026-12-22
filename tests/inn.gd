@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 var app := Main.new()
 
@@ -50,6 +51,7 @@ func run() -> void:
 	assert(app.ui.oven.visible and g.station_ready("fire"))
 	app.command("oven")
 	app.command("cook/game_stew")
+	Steps.drive(app)
 	assert(g.inventory.stew==1 and g.inventory.meat==0)
 	app.back()
 	go(1.6,2.5)

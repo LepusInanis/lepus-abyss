@@ -22,7 +22,7 @@ static func size_of(id: String, style: float) -> int:
 const GRADES := [
 	{"name":"Деревянный", "uses":40, "bonus":1, "extra":{}},
 	{"name":"Каменный", "uses":84, "bonus":2, "extra":{"stone":1}},
-	{"name":"Усиленный", "uses":144, "bonus":3, "extra":{"board":1,"stone":1}}
+	{"name":"Усиленный", "uses":144, "bonus":3, "extra":{"board":1,"ingot":1}}
 ]
 const FUEL_SECONDS := 120.0
 const FUEL_MAX := 600.0
@@ -42,23 +42,25 @@ const PIECES := {
 	"fire": ["Костёр", {"wood": 1, "stone": 1}]
 }
 const RECIPES := {
+	"ore":[{"stone":2},"hand","ore",1],
+	"ingot":[{"ore":1,"wood":1},"furnace","ingot",1],
 	"bag.pouch":[{"fiber":3},"hand","bag.pouch",1],
 	"bag.frame":[{"board":3,"fiber":4},"bench","bag.frame",1],
 	"bag.satchel":[{"fiber":5,"board":1},"bench","bag.satchel",1],
 	"bag.creel":[{"fiber":4,"wood":1},"bench","bag.creel",1],
 	"armor.hood":[{"fiber":4},"bench","armor.hood",1],
 	"armor.cloak":[{"fiber":6},"bench","armor.cloak",1],
-	"armor.bracers":[{"hide":1},"forge","armor.bracers",1],
-	"armor.pauldrons_leather":[{"hide":2},"forge","armor.pauldrons_leather",1],
-	"armor.cuirass_leather":[{"hide":3},"forge","armor.cuirass_leather",1],
-	"armor.greaves_iron":[{"board":2,"stone":3},"forge","armor.greaves_iron",1],
-	"boots":[{"hide":1,"fiber":1},"forge","boots",1],
+	"armor.bracers":[{"hide":1},"bench","armor.bracers",1],
+	"armor.pauldrons_leather":[{"hide":2},"bench","armor.pauldrons_leather",1],
+	"armor.cuirass_leather":[{"hide":3},"bench","armor.cuirass_leather",1],
+	"armor.greaves_iron":[{"ingot":2,"wood":1},"forge","armor.greaves_iron",1],
+	"boots":[{"hide":1,"fiber":1},"bench","boots",1],
 	"game_stew":[{"meat":1},"fire","stew",1],
 	"grain_bait":[{"wheat":1},"hand","bait",8],
 	"berry_bait":[{"berry":1},"hand","bait",6],
 	"stew":[{"radish":1,"wheat":1},"fire","stew",2],
 	"roe":[{"perch":1},"hand","bait",7],
-	"crystal_hook":[{"quartz":1},"furnace","bait",12],
+	"crystal_hook":[{"quartz":1,"wood":1},"furnace","bait",12],
 	"glue":[{"resin":1,"wood":1},"bench","board",3],
 	"shell_bait":[{"shell":1},"hand","bait",5],
 	"board":[{"wood":1},"bench","board",2],

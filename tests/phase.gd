@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Slot := preload("res://modules/core/save_slot.gd")
 const Journey := Slot.Journey
@@ -70,18 +71,19 @@ func crafting() -> void:
 	var g := Journey.new("Кедр",2)
 	g.inventory.wood = 25
 	g.inventory.stone = 8
-	check(g.craft("board") != "" and g.inventory.wood == 25, "bench required")
+	check(Steps.craft(g,"board") != "" and g.inventory.wood == 25, "bench required")
 	g.site.add("bench", Vector2(-1,1), 0)
-	check(g.craft("board") == "" and g.inventory.board == 2, "saw boards")
-	check(g.craft("axe0") == "" and g.craft("axe0") != "", "prevent waste")
-	check(g.craft("axe2") != "" and g.inventory.board==2,"forge required even beside bench")
+	check(Steps.craft(g,"board") == "" and g.inventory.board == 2, "saw boards")
+	check(Steps.craft(g,"axe0") == "" and Steps.craft(g,"axe0") != "", "prevent waste")
+	check(Steps.craft(g,"axe2") != "" and g.inventory.board==2,"forge required even beside bench")
+	g.inventory.ingot = 2
 	g.site.add("forge", Vector2(1,1), 0)
-	check(g.begin_order("axe2") and g.step_order(5) == "" and g.craft("axe1") != "", "upgrade only")
+	check(Steps.craft(g,"axe2")=="" and Steps.craft(g,"axe1") != "", "upgrade only")
 	var start: int = g.inventory.wood
 	g.gather()
 	check(g.inventory.wood == start + 2 and g.workshop.tools.axe.left == 144, "pickup saves wear")
 	for tool: String in ["rod", "hoe", "pick", "spade"]:
-		check(g.craft(tool + "0") == "", tool)
+		check(Steps.craft(g,tool + "0") == "", tool)
 	var loaded := roundtrip(g)
 	if loaded:
 		check(loaded.workshop.tools == g.workshop.tools, "tools persisted")
@@ -94,8 +96,8 @@ func farming() -> void:
 		var g := Journey.new("Роса",2)
 		g.gather()
 		check(g.farm("till",crop) != "", "hoe required")
-		g.craft("hoe0")
-		g.craft("spade0")
+		Steps.craft(g,"hoe0")
+		Steps.craft(g,"spade0")
 		g.equip("hoe")
 		check(g.farm("till",crop) == "" and g.farm("sow",crop) == "", "plant " + crop)
 		check(g.garden.conflict("base",Vector2.ZERO,0), "plot blocks construction")
@@ -118,7 +120,7 @@ func farming() -> void:
 func fishing() -> void:
 	var g := Journey.new("Сеть",2)
 	g.inventory.wood = 2
-	g.craft("rod0")
+	Steps.craft(g,"rod0")
 	g.equip("rod")
 	g.inventory.bait = 1
 	g.position = Vector2(-7,0)
@@ -137,13 +139,13 @@ func fishing() -> void:
 		if result: break
 	check(result == 1 and g.inventory.get(species) == 1, "land a fish")
 	check(g.reel(1.0/60,false) == 0 and g.inventory.get(species) == 1, "no duplicate catch")
-	check(g.craft("soup_" + species) != "", "fire required")
+	check(Steps.craft(g,"soup_" + species) != "", "fire required")
 	g.position = Vector2.ZERO
 	g.site.add("fire", Vector2(1,1), 0)
 	g.inventory.wood = 1
 	g.tend("fuel")
 	g.tend("light")
-	check(g.craft("soup_" + species) == "" and g.inventory.supper > 0, "cook catch")
+	check(Steps.craft(g,"soup_" + species) == "" and g.inventory.supper > 0, "cook catch")
 	var loaded := roundtrip(g)
 	if loaded:
 		check(loaded.line.casts == 2 and loaded.inventory.supper == g.inventory.supper, "catch persisted")
@@ -161,8 +163,8 @@ func skills() -> void:
 	g.skills.explore(Vector2.ZERO)
 	g.skills.explore(Vector2.ONE)
 	check(g.skills.xp.explore == 4, "one sector once")
-	g.craft("hoe0")
-	g.craft("hoe0")
+	Steps.craft(g,"hoe0")
+	Steps.craft(g,"hoe0")
 	check(g.skills.xp.craft == 3, "failed recipe no XP")
 	g.skills.award("mining",10000000)
 	check(g.skills.level("mining") > 999 and g.skills.effect("mining") < 1, "no level ceiling")
@@ -191,8 +193,8 @@ func expansion() -> void:
 				if g.nearest() != "": break
 		if g.position.x > 24 and g.nearest() != "": break
 	g.inventory.wood = 2
-	g.craft("axe0")
-	g.craft("pick0")
+	Steps.craft(g,"axe0")
+	Steps.craft(g,"pick0")
 	if g.nearest():
 		g.equip(g.required(g.nearest()))
 	var id := g.gather()

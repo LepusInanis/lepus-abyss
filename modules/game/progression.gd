@@ -14,6 +14,7 @@ const STATS := {"strength":["Сила","Вес груза"],"agility":["Ловк
 	"aim":["Точность","Подсечка"]}
 # Each inner array is a conjunction. Any completed route unlocks the node.
 const TREE := {
+	"temper":{"track":"smith","name":"Чутьё горна","type":"passive","cap":2,"routes":[],"effect":"Нагрев быстрее на 8% базовой скорости, +8 п. п. к оценке и медленнее остывание за ранг"},
 	"pack":{"track":"gather","name":"Укладка","type":"passive","cap":3,"routes":[],"effect":"+2 кг за ранг"},
 	"wind":{"track":"adventure","name":"Второе дыхание","type":"active","cap":1,"routes":[],"effect":"+30 сил раз в 90 с"},
 	"soil":{"track":"farmer","name":"Живая почва","type":"passive","cap":2,"routes":[],"effect":"+10% роста за ранг"},

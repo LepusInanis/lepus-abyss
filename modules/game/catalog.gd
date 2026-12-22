@@ -10,7 +10,7 @@ const ITEMS := {
 	"fat":"Жир","feather":"Перо","scale":"Чешуя",
 	"club":"Дубина","dagger":"Кинжал","sword":"Меч","spear":"Копьё",
 	"battleaxe":"Секира","maul":"Боевой молот","bow":"Лук","shield":"Щит",
-	"wood":"Дерево", "stone":"Камень", "board":"Брус", "fiber":"Шнур",
+	"ore":"Железная руда","ingot":"Слиток железа","wood":"Дерево", "stone":"Камень", "board":"Брус", "fiber":"Шнур",
 	"radish":"Редис", "wheat":"Пшеница", "berry":"Ягоды",
 	"perch":"Окунь", "mullet":"Кефаль", "trout":"Форель", "moonfish":"Лунник",
 	"supper":"Уха", "stew":"Похлёбка",
@@ -40,9 +40,9 @@ const GRADES := Balance.GRADES
 const STATIONS := {
 	"hand":{"title":"Ручное создание","at":"Вручную","verb":"Создать","missing":"","purpose":"Первые инструменты, шнур и простые наживки."},
 	"fire":{"title":"Кулинария","at":"У горящего костра","verb":"Приготовить","missing":"Нужен горящий костёр рядом","purpose":"Обогрев и готовка. Добавьте дрова и разожгите."},
-	"forge":{"title":"Кузнечное дело","at":"У кузницы","verb":"Изготовить","missing":"Подойдите к кузнице","purpose":"Оружие, щит и усиленные инструменты III."},
-	"bench":{"title":"Деревообработка","at":"У верстака","verb":"Изготовить","missing":"Подойдите к верстаку","purpose":"Брус, детали и инструменты II с каменной насадкой."},
-	"furnace":{"title":"Переплавка","at":"У печи","verb":"Переплавить","missing":"Подойдите к печи","purpose":"Переплавка кварца в стеклянные приманки."}
+	"forge":{"title":"Кузнечное дело","at":"У кузницы","verb":"Изготовить","missing":"Подойдите к кузнице","purpose":"Ковка оружия, поножей и усиленных инструментов III. Молот у наковальни. Топор тратит 1 ед. прочности на подгонку."},
+	"bench":{"title":"Верстак","at":"У верстака","verb":"Изготовить","missing":"Подойдите к верстаку","purpose":"Брус, детали и инструменты II с каменной насадкой."},
+	"furnace":{"title":"Переплавка","at":"У печи","verb":"Переплавить","missing":"Подойдите к печи","purpose":"Руду из камня плавят в слитки, кварц в стеклянные приманки. На каждую плавку нужно полено."}
 }
 const TOOL_STATIONS := ["hand","bench","forge"]
 # Inputs, production station, output stack, quantity.
@@ -56,11 +56,11 @@ static func recipes() -> Dictionary:
 		var target := advanced if TOOL_STATIONS[grade]=="forge" else result
 		for tool: String in TOOLS:
 			var cost: Dictionary = GRADES[grade].extra.duplicate()
-			cost["wood"] = 1
+			cost["wood"] = 2 if grade==2 else 1
 			var key := tool + str(grade)
 			target[key] = [cost,TOOL_STATIONS[grade],tool,1,grade]
 	for weapon: String in Arsenal.LIFE:
-		result[weapon] = [Arsenal.WEAPONS[weapon].materials,"forge",weapon,1]
+		result[weapon] = [Arsenal.WEAPONS[weapon].materials,"bench" if weapon in ["club","bow","shield"] else "forge",weapon,1]
 	result.merge(advanced)
 	result.merge(RECIPES.duplicate(true))
 	for fish: String in preload("res://modules/game/angling.gd").SPECIES:

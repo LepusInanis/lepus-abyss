@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 const Save := Main.SaveSlot
@@ -109,6 +110,7 @@ func run() -> void:
 	check(g.position==Vector2.ZERO,"modal blocks movement")
 	app.command("pick/axe0")
 	app.command("craft")
+	Steps.drive(app)
 	check(g.guide.step=="hand_axe" and save.read_game().guide.step=="hand_axe","real craft")
 	app.scene.traveler.tick(5,false)
 	app._physics_process(2.5)

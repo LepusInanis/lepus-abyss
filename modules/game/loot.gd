@@ -31,14 +31,14 @@ func advance(dt: float) -> void:
 func can_cut(id: String) -> bool:
 	return id in sources and sources[id].kind=="corpse" and not sources[id].cut and sources[id].species in CUTS
 
-func nearest(pos: Vector2, reach: float, required: String="") -> String:
+func nearest(pos: Vector2, reach: float, required: String="", clear: Callable=Callable()) -> String:
 	var result := ""
 	for id: String in sources:
 		var source: Dictionary = sources[id]
 		if required and not source.items.has(required):
 			continue
 		var distance := pos.distance_to(source.at)
-		if distance<=reach:
+		if distance<=reach and (not clear.is_valid() or clear.call(pos,source.at)):
 			reach = distance
 			result = id
 	return result

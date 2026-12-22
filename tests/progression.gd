@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 
 func _initialize() -> void:
@@ -51,9 +52,10 @@ func run() -> void:
 	g.inventory.wood = 18
 	g.inventory.stone = 16
 	g.encounter.mode = 1
+	g.inventory.ingot = 2
 	g.site.add("forge",Vector2(1,1),0)
 	assert(not g.begin_order("sword"))
-	assert(g.craft("axe0")=="" and g.craft("pick0")=="")
+	assert(Steps.craft(g,"axe0")=="" and Steps.craft(g,"pick0")=="")
 	var before := g.inventory.duplicate()
 	assert(g.craft("sword")!="" and g.begin_order("sword") and not g.begin_order("sword"))
 	assert(g.step_order(2)!="" and g.inventory==before)

@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 
 func _initialize() -> void:
@@ -54,7 +55,7 @@ func run() -> void:
 			break
 		g.position.y += 0.14
 	g.inventory.wood = 8
-	g.craft("rod0")
+	Steps.craft(g,"rod0")
 	scene.zoom = 7.5
 	scene.update_view(0,false)
 	app.command("pack")

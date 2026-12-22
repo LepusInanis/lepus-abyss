@@ -47,7 +47,7 @@ func show_help(game: Journey, where: String, kind: String) -> void:
 	frame.hide()
 	shade_help = ColorRect.new()
 	add_child(shade_help)
-	shade_help.color = Color("071823bc")
+	shade_help.color = Color("120f19bc")
 	shade_help.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	card_help = Panel.new()
 	card_help.add_theme_stylebox_override("panel",style(DARK,22))
@@ -59,7 +59,7 @@ func show_help(game: Journey, where: String, kind: String) -> void:
 	query.clear_button_enabled = true
 	query.max_length = 64
 	query.add_theme_font_size_override("font_size",19)
-	query.add_theme_stylebox_override("normal",style(Color("284b56")))
+	query.add_theme_stylebox_override("normal",style(Color("302f39")))
 	place(card_help,query,Vector2.ZERO,Rect2(380,16,514,54))
 	topic = button(card_help,"…","group",Rect2(22,84,332,54))
 	query.text_changed.connect(func(_term: String) -> void: show_results(""))
@@ -96,14 +96,14 @@ func show_article(id: String) -> void:
 		article.hide()
 		article.queue_free()
 	article = Panel.new()
-	article.add_theme_stylebox_override("panel",style(Color("193f4d")))
+	article.add_theme_stylebox_override("panel",style(Color("24212e")))
 	place(card_help,article,Vector2.ZERO,Rect2(382,85,598,453))
 	if id=="":
 		text(article,"Нет совпадений",Rect2(18,100,562,100))
 		return
 	var item: Dictionary = library.entries[id]
 	place(article,Emblem.new(item.icon),Vector2.ZERO,Rect2(22,18,76,76))
-	text(article,item.group,Rect2(100,14,470,30),18,Color("70dfc0"))
+	text(article,item.group,Rect2(100,14,470,30),18,Color("cfb7ff"))
 	var title := text(article,"",Rect2(104,43,470,58),24,GOLD)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.text = item.title
@@ -116,7 +116,7 @@ func show_article(id: String) -> void:
 		for i in 9:
 			var known := (int(item.map) & (1<<i))!=0
 			var tile := ColorRect.new()
-			tile.color = GOLD if known else Color("2e5967")
+			tile.color = GOLD if known else Color("433954")
 			place(article,tile,Vector2.ZERO,Rect2(394+56*(i%3),118+56*floori(i/3.0),52,52))
 	body.add_child(Swipe.new())
 	var y := 304

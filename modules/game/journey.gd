@@ -131,7 +131,7 @@ func nearest() -> String:
 			if not tutorial_target(id,guide.step):
 				continue
 		var d := position.distance_to(obj.at)
-		if d>radius:
+		if d>radius or not site.reachable(position,obj.at):
 			continue
 		var matches := required(id)==hand
 		if preferred and not matches:
@@ -176,14 +176,16 @@ func needs_tool(id: String) -> String:
 
 func drop_near() -> String:
 	var required_item: String = {"take_wood":"wood","take_stone":"stone"}.get(guide.step,"") if guide.active else ""
-	return encounter.loot.nearest(position,REACH+skills.effect("explore")*0.7,required_item)
+	return encounter.loot.nearest(position,REACH+skills.effect("explore")*0.7,required_item,site.reachable)
 
 func stock(id: String) -> Dictionary:
+	if visit:
+		return {}
 	if id.begins_with("chest/"):
 		var i := id.get_slice("/",1).to_int()
 		if i>=0 and i==site.closest(position,["chest"]):
 			return site.parts[i].stock
-	elif id in encounter.loot.sources and position.distance_to(encounter.loot.sources[id].at)<=REACH+skills.effect("explore")*0.7:
+	elif id in encounter.loot.sources and site.reachable(position,encounter.loot.sources[id].at) and position.distance_to(encounter.loot.sources[id].at)<=REACH+skills.effect("explore")*0.7:
 		return encounter.loot.sources[id].items
 	return {}
 
@@ -229,7 +231,7 @@ func pickup(id: String, key: String="", amount: int=0) -> String:
 
 func cut_problem(id: String) -> String:
 	var loot := encounter.loot
-	if not encounter.mode or not loot.can_cut(id) or loot.sources[id].at.distance_to(position)>REACH:
+	if visit or not encounter.mode or not loot.can_cut(id) or not site.reachable(position,loot.sources[id].at) or loot.sources[id].at.distance_to(position)>REACH:
 		return "Разделка недоступна"
 	if hand!="dagger" or encounter.target>=0 or encounter.guard>0:
 		return "Возьмите кинжал"
@@ -335,7 +337,7 @@ func build() -> String:
 
 func by_fire() -> bool:
 	for part in site.parts:
-		if part.kind=="fire" and part.lit and part.fuel>0 and position.distance_to(part.at)<=Settlement.INTERACTION_RANGE:
+		if part.kind=="fire" and part.lit and part.fuel>0 and position.distance_to(part.at)<=Settlement.INTERACTION_RANGE and site.reachable(position,part.at):
 			return true
 	return false
 
@@ -421,38 +423,48 @@ func station_ready(id: String) -> bool:
 		return by_fire()
 	return id in Data.STATIONS and (site.closest(position,[id])>=0 or regions.at_station(id,position))
 
-# No input is consumed until completion. Orders are cancelled on exit or reload.
+# Workpieces live only while the interactive work surface is open.
+const Production := preload("res://modules/game/production.gd")
 var order := ""
-var remaining_work := 0.0
-
-func work_time(key: String) -> float:
-	if key not in workshop.recipes or workshop.recipes[key][1]!="forge" or key=="club":
-		return 0
-	return 4.0-skills.rpg.stat("mind")*1.5
+var workpiece: Production
+var finish_label := ""
 
 func work_label(key: String) -> String:
-	return "%.1f с · топор · ремесло 6 опыта"%work_time(key) if work_time(key)>0 else "мгновенно"
+	var r: Array = workshop.recipes[key]
+	var name := Production.category(key,r)
+	var extra := " · топор и 6 опыта" if r[1]=="forge" else ""
+	return "%s · %d действ.%s"%[name,Production.plan(key,r).size(),extra]
 
 func begin_order(key: String) -> bool:
-	if order or not work_time(key) or craft_problem(key):
+	if order or craft_problem(key):
 		return false
 	order = key
-	remaining_work = work_time(key)
+	finish_label = ""
+	var r: Array = workshop.recipes[key]
+	workpiece = Production.new(key,r,skills.effect("craft"),skills.rpg.stat("mind"),
+		workshop.grade("axe") if r[1]=="forge" else -1,skills.rpg.rank("temper"))
 	return true
 
 func cancel_order() -> void:
 	order = ""
-	remaining_work = 0
+	workpiece = null
 
-func step_order(seconds: float) -> String:
-	if not order or seconds<=0 or not is_finite(seconds):
+func step_order(seconds: float, action: String="") -> String:
+	if not order or not is_finite(seconds) or seconds<0:
 		return "Нет работы"
-	remaining_work = maxf(0,remaining_work-seconds)
-	if remaining_work>0:
-		return "В работе"
-	var result := craft(order)
-	cancel_order()
-	return result
+	var issue := craft_problem(order)
+	if issue:
+		cancel_order()
+		return issue
+	workpiece.tick(seconds)
+	if action:
+		if not workpiece.act(action):
+			return "Нужен нагрев" if not workpiece.ready() else "Проверьте действие"
+		if not workpiece.current():
+			var result := craft(order)
+			cancel_order()
+			return result
+	return "В работе"
 
 func craft_problem(key: String) -> String:
 	if key not in workshop.recipes:
@@ -463,7 +475,7 @@ func craft_problem(key: String) -> String:
 	var problem := workshop.problem(key,inventory,recipe[1] if station_ready(recipe[1]) else "")
 	if problem:
 		return problem
-	if work_time(key):
+	if recipe[1]=="forge":
 		if skills.xp.craft<6:
 			return "Нужно 6 опыта ремесла"
 		if workshop.grade("axe")<0:
@@ -485,9 +497,30 @@ func craft(key: String) -> String:
 	var reason := craft_problem(key)
 	if reason:
 		return reason
-	if work_time(key) and (order!=key or remaining_work>0):
-		return "Завершите работу в кузнице"
+	if order!=key or not workpiece or workpiece.current():
+		return "Завершите все операции"
+	var r: Array = workshop.recipes[key]
+	# Wear the old tool before replacing it, including an upgrade of the axe.
+	if r[1]=="forge":
+		workshop.wear("axe")
+		if hand=="axe" and workshop.grade("axe")<0 and r[2]!="axe":
+			hand = "fists"
 	workshop.apply_recipe(key,inventory)
+	if workpiece.marks:
+		var quality := workpiece.finish()
+		finish_label = " · обработка %d%%"%roundi(quality*100)
+		# Finish changes starting condition, never max durability. Existing
+		# partly-used stacks cannot be refreshed by crafting a second copy.
+		if r.size()==5:
+			var tool: Dictionary = workshop.tools[r[2]]
+			tool.left = roundi(tool.left*(0.85+quality*0.15))
+		elif key in Data.Arsenal.LIFE and inventory[key]==1:
+			var cap: int = Data.Arsenal.LIFE[key]
+			var left := roundi(cap*(0.85+quality*0.15))
+			if left<cap:
+				encounter.durability[key] = left
+		if r[1]=="furnace" and quality>=0.9:
+			skills.award("craft",1,"smith")
 	offer_slot(workshop.recipes[key][2])
 	skills.award("craft", 3,{"forge":"smith","fire":"cook","furnace":"smith"}.get(workshop.recipes[key][1],"engineer"))
 	return ""
@@ -546,6 +579,8 @@ func cast(bait: bool) -> String:
 		return needs_tool("rod")
 	if not regions.allowed("fish",position):
 		return "В городе ловите рыбу с разрешённого причала"
+	if not line.near_water(island,position) or not site.reachable(position,line.spot):
+		return "Найдите открытый берег"
 	if not line.cast(island,position,clock,workshop.grade("rod"),bait):
 		return "Подойдите к воде"
 	tool_use("rod")

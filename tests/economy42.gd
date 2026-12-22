@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Save := preload("res://modules/core/save_slot.gd")
 func _initialize() -> void:
 	for grade in 3:
@@ -11,12 +12,13 @@ func _initialize() -> void:
 			g.inventory.board = 2
 		var recipe := "axe"+str(grade)
 		if grade==2:
+			g.inventory.ingot = 1
 			g.inventory.wood = 10
 			g.inventory.stone = 10
-			assert(g.craft("axe0")=="" and g.craft("pick0")=="")
-			assert(g.begin_order(recipe) and g.step_order(4)=="")
+			assert(Steps.craft(g,"axe0")=="" and Steps.craft(g,"pick0")=="")
+			assert(Steps.craft(g,recipe)=="")
 		else:
-			assert(g.craft(recipe)=="")
+			assert(Steps.craft(g,recipe)=="")
 		assert(g.hand=="fists")
 		assert(g.gather()=="" and not g.hit and g.uses==0)
 		assert(g.equip("axe"))
@@ -45,7 +47,7 @@ func _initialize() -> void:
 	var a := Save.Journey.new("Тест",3,true)
 	a.inventory.wood = 7
 	for key in a.Data.TOOLS:
-		assert(a.craft(key+"0")=="")
+		assert(Steps.craft(a,key+"0")=="")
 	assert(a.equip("pick"))
 	assert(a.farm("till","radish")!="" and a.cast(false)!="" and a.uses==0)
 	assert(a.equip("hoe") and a.farm("till","radish")=="" and a.uses==1)

@@ -40,6 +40,20 @@ func blocked(p: Vector2, radius: float) -> bool:
 			return true
 	return false
 
+# Same test for the prompt and the final transfer. Ignore the target door
+# itself, never a closed door between the player and a different object.
+func reachable(p: Vector2, q: Vector2, target: int=-1) -> bool:
+	for i in parts.size():
+		var wall := parts[i]
+		if i==target or wall.kind not in EDGES or wall.open:
+			continue
+		if p.distance_squared_to(wall.at)>pow(p.distance_to(q)+1.1,2):
+			continue
+		var extent := half(wall.kind,wall.turn)
+		if AABB(Vector3(wall.at.x-extent.x,-1,wall.at.y-extent.y),Vector3(2*extent.x,2,2*extent.y)).intersects_segment(Vector3(p.x,0,p.y),Vector3(q.x,0,q.y))!=null:
+			return false
+	return true
+
 func closest(p: Vector2, kinds: Array, distance: float = INTERACTION_RANGE) -> int:
 	var index := -1
 	for i in parts.size():
@@ -47,7 +61,7 @@ func closest(p: Vector2, kinds: Array, distance: float = INTERACTION_RANGE) -> i
 		if not part.kind in kinds:
 			continue
 		var d := p.distance_to(part.at)
-		if d <= distance:
+		if d <= distance and (not (part.kind in ["bench","fire","chest","forge","furnace","door"]) or reachable(p,part.at,i)):
 			distance = d
 			index = i
 	return index

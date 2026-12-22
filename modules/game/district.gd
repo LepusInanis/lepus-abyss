@@ -44,6 +44,23 @@ func point() -> Vector2:
 func station(id: String) -> bool:
 	return not walk.room.is_empty() and not walk.climbing and rules.at_station(id,point(),walk.level,walk.room)
 
+func nearest_station() -> Dictionary:
+	var result := {}
+	var distance := INF
+	if not walk.room or walk.climbing:
+		return result
+	for entry in rules.stations:
+		if entry.kind not in WORK or entry.building!=walk.room or entry.floor!=walk.level:
+			continue
+		var d := point().distance_to(entry.at)
+		if d<=entry.radius and d<distance:
+			distance = d
+			result = entry
+	return result
+
+func selected_workplace() -> String:
+	return nearest_station().get("kind","")
+
 func can_work() -> bool:
 	for kind: String in WORK:
 		if station(kind):

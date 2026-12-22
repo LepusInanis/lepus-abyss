@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 var app := Main.new()
@@ -42,8 +43,8 @@ func run() -> void:
 	g.inventory.stone = 13
 	g.site.add("bench",g.position+Vector2(1,1),0)
 	g.site.add("forge",g.position+Vector2(-1,1),0)
-	g.craft("axe1")
-	g.craft("club")
+	Steps.craft(g,"axe1")
+	Steps.craft(g,"club")
 	app.book("pack")
 	await process_frame
 	await process_frame

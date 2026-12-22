@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 
@@ -49,7 +50,7 @@ func render() -> void:
 	var g := app.game
 	g.inventory.wood = 30
 	g.inventory.stone = 30
-	g.craft("rod0")
+	Steps.craft(g,"rod0")
 	g.position = Vector2(3,-4)
 	app.scene.update_view(0,false)
 	app.command("pack")
@@ -59,7 +60,7 @@ func render() -> void:
 	if app.screen == "fish":
 		app.back()
 	g.position = Vector2.ZERO
-	g.craft("hoe0")
+	Steps.craft(g,"hoe0")
 	g.farm("till","radish")
 	g.farm("sow","radish")
 	g.farm("water","radish")

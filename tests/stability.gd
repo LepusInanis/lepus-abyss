@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Save := preload("res://modules/core/save_slot.gd")
 const Journey := Save.Journey
@@ -20,7 +21,7 @@ func run() -> void:
 		var game := Journey.new(key,2)
 		game.gather()
 		game.gather()
-		game.craft("hoe0")
+		Steps.craft(game,"hoe0")
 		game.equip("hoe")
 		game.farm("till","wheat")
 		game.farm("sow","wheat")

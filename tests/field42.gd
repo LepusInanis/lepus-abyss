@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 var app := Main.new()
 func _initialize() -> void:
@@ -21,7 +22,7 @@ func run() -> void:
 	var g := Main.Journey.new("Поля",3,true)
 	g.inventory.wood = 7
 	for key: String in g.Data.TOOLS:
-		assert(g.craft(key+"0")=="")
+		assert(Steps.craft(g,key+"0")=="")
 	g.encounter.mode = 1
 	app.start(g)
 	root.content_scale_size = Vector2i.ZERO
@@ -84,6 +85,7 @@ func run() -> void:
 		for p in g.garden.plots:
 			if p.water<0.25:
 				p.water = 1
+	app.refresh_hud() # The simulated 240 seconds bypassed the field refresh loop.
 	tap("collect")
 	assert(g.inventory.berry==2 and g.uses==2 and app.screen=="play")
 	print("Touch HUD · 3 aspect ratios, both sides, assign, clear, swap and toggle, field loop OK")

@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 const Save := Main.SaveSlot
 
@@ -10,7 +11,7 @@ func run() -> void:
 	g.encounter.mode = 1
 	g.inventory.wood = 14
 	g.inventory.fiber = 8
-	assert(g.craft("bag.pouch")=="" and g.craft("bag.pouch")!="")
+	assert(Steps.craft(g,"bag.pouch")=="" and Steps.craft(g,"bag.pouch")!="")
 	var c := g.cargo
 	var mass := c.mass(g.inventory,{})
 	assert(c.dress("bag.pouch",g.inventory,{})=="" and c.mass(g.inventory,{})==mass)

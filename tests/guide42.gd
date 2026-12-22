@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 const Save := Main.SaveSlot
 var app := Main.new()
@@ -60,6 +61,7 @@ func run() -> void:
 		assert(not g.workshop.tools.has("hoe"))
 		app.command("pick/"+key+"0")
 		app.command("craft")
+		Steps.drive(app)
 		go("hand_"+key)
 		app.command("resume")
 		app.command("hand/"+key)

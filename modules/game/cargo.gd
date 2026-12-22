@@ -12,7 +12,7 @@ const ARMOR := {
 	"armor.cuirass_leather":["chest",1800],"armor.bracers":["arms",400],
 	"armor.greaves_iron":["legs",2100],"armor.cloak":["cloak",700],"boots":["feet",550]
 }
-const MASS := {"wood":350,"stone":550,"board":250,"fiber":40,"quartz":160,"resin":70,
+const MASS := {"ore":740,"ingot":600,"wood":350,"stone":550,"board":250,"fiber":40,"quartz":160,"resin":70,
 	"shell":65,"bait":10,"meat":450,"hide":650,"bone":220,"fat":120,"horn":380,
 	"fang":50,"sinew":30,"feather":5,"scale":8,"perch":350,"mullet":520,"trout":630,
 	"moonfish":740,"radish":80,"wheat":65,"berry":20,"stew":250,"supper":280}

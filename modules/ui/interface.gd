@@ -4,10 +4,10 @@ const Swipe := preload("res://modules/ui/swipe.gd")
 const Glyph := preload("res://modules/ui/glyph.gd")
 const Settings := preload("res://modules/core/settings.gd")
 const Journey := preload("res://modules/game/journey.gd")
-const DARK := Color("102c39")
-const CREAM := Color("fff3d6")
-const GOLD := Color("ffcb78")
-const GLASS := Color("102c39ee")
+const DARK := Color("17151e")
+const CREAM := Color("f4f0fb")
+const GOLD := Color("c7abff")
+const GLASS := Color("17151eee")
 
 signal command(action: String)
 const Meter := preload("res://modules/ui/meter.gd")
@@ -26,7 +26,145 @@ var attack: Button
 var dodge: Button
 var danger: Label
 var enemy: Label
-var pickup_label: Label
+const ACTIONS := {"forge":"Ковать","furnace":"Переплавить","bench":"Изготовить","fire":"Готовить","chest":"Открыть","door":"Дверь","farm":"Огород"}
+var focus_key := ""
+var harvest_key := ""
+var target_at := Vector3.ZERO
+var harvest_at := Vector3.ZERO
+var hud_parts := {}
+var hud_origins := {}
+var portrait_texture: Texture2D
+var zoom_controls: Control
+var moving := ""
+var moving_pointer := -2
+var drag_pivot := Vector2.ZERO
+var chosen := "stick"
+var tools_box: Panel
+var arrange_info: Label
+var layout_copy := {}
+var icon_key := ""
+var portrait_view: SubViewport
+
+# One thumbnail per appearance, no live auxiliary 3D scene between edits.
+func portrait_for(g: Journey) -> void:
+	if DisplayServer.get_name()=="headless":
+		return
+	var key := str(g.identity.encode())+str(g.look)
+	if is_instance_valid(portrait_view) and icon_key==key:
+		return
+	if is_instance_valid(portrait_view):
+		portrait_view.queue_free()
+		portrait_view = null
+	icon_key = key
+	var rig := preload("res://modules/art/studio_rig.gd").new()
+	var appearance := g.identity.appearance if g.identity.appearance else rig.Studio.legacy(g.look)
+	rig.configure(appearance,g.identity.style,{},"portrait")
+	var holder := Node3D.new()
+	if not rig.build(holder,1,"fists","idle"):
+		holder.free()
+		return
+	portrait_view = SubViewport.new()
+	portrait_view.size = Vector2i(112,112)
+	portrait_view.own_world_3d = true
+	portrait_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	portrait_view.transparent_bg = true
+	add_child(portrait_view)
+	portrait_view.add_child(holder)
+	var light := DirectionalLight3D.new()
+	holder.add_child(light)
+	light.rotation_degrees = Vector3(-32,32,0)
+	light.light_energy = 1.5
+	var cam := Camera3D.new()
+	holder.add_child(cam)
+	var sk := rig.Studio.skeleton(rig.model)
+	var face := sk.to_global(sk.get_bone_global_rest(sk.find_bone("head"))*Vector3(0,0.12,0.04))
+	cam.fov = 31
+	cam.look_at_from_position(face+Vector3(-0.38,0.08,1.15),face,Vector3.UP)
+	portrait_texture = portrait_view.get_texture()
+	RenderingServer.frame_post_draw.connect(holder.queue_free,CONNECT_ONE_SHOT)
+
+func arrange(g: Journey, cfg: Settings) -> void:
+	layout_copy = cfg.layout.duplicate(true)
+	play(cfg)
+	refresh(g)
+	nearby.hide()
+	use.hide()
+	seeds.hide()
+	hint.hide()
+	moving = ""
+	moving_pointer = -2
+	for part: Control in hud_parts.values():
+		part.show()
+	strip_input(frame)
+	tools_box = Panel.new()
+	tools_box.add_theme_stylebox_override("panel",style(DARK))
+	place(frame,tools_box,Vector2(0.5,0.5),Rect2(-294,-74,588,148))
+	arrange_info = text(tools_box,"",Rect2(12,6,564,54),17)
+	for i in 5:
+		button(tools_box,["−","+","Сброс","Отмена","Готово"][i],"hud/"+["minus","plus","reset","cancel","save"][i],Rect2(15+112*i,70,106,58),i==4).add_theme_font_size_override("font_size",17)
+	update_layout(cfg)
+
+func strip_input(parent: Control) -> void:
+	parent.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.focus_mode = FOCUS_NONE
+	for node in parent.get_children():
+		if node is Control:
+			strip_input(node)
+
+func update_layout(cfg: Settings) -> void:
+	layout_hud(cfg)
+	for key: String in hud_parts:
+		hud_parts[key].modulate = Color.WHITE if key==chosen else Color(0.78,0.75,0.9,0.74)
+	arrange_info.text = "Перетащите элемент   ·   %s   %d%%"%[VDHudLayout.ELEMENTS[chosen],roundi(VDHudLayout.item(cfg.layout,chosen).s*100)]
+
+func resize_layout(cfg: Settings, op: String) -> void:
+	if op=="reset":
+		cfg.layout = VDHudLayout.defaults()
+	else:
+		var item := VDHudLayout.item(cfg.layout,chosen)
+		item.s += 0.1 if op=="plus" else -0.1
+		cfg.layout.items[chosen] = item
+		cfg.layout = VDHudLayout.normalize(cfg.layout)
+	update_layout(cfg)
+
+func drag_layout(cfg: Settings, e: InputEvent) -> bool:
+	if not (e is InputEventMouse or e is InputEventScreenTouch or e is InputEventScreenDrag):
+		return false
+	var touch := e is InputEventScreenTouch or e is InputEventScreenDrag
+	var who: int = e.index if touch else -1
+	if moving_pointer!=-2 and moving_pointer!=who:
+		return true
+	if e is InputEventMouseButton or e is InputEventScreenTouch:
+		if not e.pressed:
+			if moving:
+				moving_pointer = -2
+				moving = ""
+				tools_box.show()
+				return true
+			return false
+		if tools_box.get_global_rect().has_point(e.position):
+			return false
+		for key: String in hud_parts:
+			var box: Rect2 = hud_parts[key].get_global_rect()
+			if box.has_point(e.position):
+				moving = key
+				chosen = key
+				moving_pointer = who
+				drag_pivot = box.position-e.position
+				tools_box.hide()
+				update_layout(cfg)
+				return true
+	elif moving:
+		var item := VDHudLayout.item(cfg.layout,moving)
+		var box: Rect2 = hud_parts[moving].get_global_rect()
+		var delta: Vector2 = (e.position+drag_pivot-box.position)/frame.size
+		item.dx += delta.x
+		item.dy += delta.y
+		cfg.layout.items[moving] = item
+		cfg.layout = VDHudLayout.normalize(cfg.layout)
+		update_layout(cfg)
+		return true
+	return false
 var source_id := ""
 var phase: Glyph
 var nearest_action := "pack"
@@ -62,6 +200,8 @@ func safe_area() -> void:
 
 func clear() -> void:
 	for child in get_children():
+		if is_instance_valid(portrait_view) and child==portrait_view:
+			continue
 		remove_child(child)
 		child.queue_free()
 	frame = Control.new()
@@ -91,6 +231,7 @@ func style(color: Color, radius: int = 14) -> StyleBoxFlat:
 
 func text(parent: Control, content: String, box: Rect2, font_size: int = 21, color: Color = CREAM, anchor: Vector2 = Vector2.ZERO) -> Label:
 	var label := Label.new()
+	label.clip_text = true
 	label.text = content
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -106,8 +247,8 @@ func button(parent: Control, title: String, action: String, box: Rect2, primary:
 	var b := Button.new()
 	b.text = title
 	b.set_meta("action",action)
-	var color := GOLD if primary else GLASS
-	var radius := 16 if not title.is_empty() else int(box.size.x / 2)
+	var color := VDUI.ACCENT if primary else GLASS
+	var radius := 11 if not title.is_empty() else int(box.size.x / 2)
 	for state: String in ["normal", "hover", "pressed", "focus"]:
 		var panel := style(color, radius)
 		if state == "hover":
@@ -120,10 +261,10 @@ func button(parent: Control, title: String, action: String, box: Rect2, primary:
 			panel.border_color = CREAM
 			panel.shadow_size = 0
 		b.add_theme_stylebox_override(state, panel)
-	b.add_theme_stylebox_override("disabled",style(Color("27404c"),radius))
+	b.add_theme_stylebox_override("disabled",style(Color("312d3b"),radius))
 	b.add_theme_color_override("font_disabled_color",Color("ced9dc"))
 	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(key, DARK if primary else CREAM)
+		b.add_theme_color_override(key, Color.WHITE if primary else CREAM)
 	b.add_theme_font_size_override("font_size", 21)
 	b.clip_text = true
 	b.pressed.connect(func() -> void: command.emit(action))
@@ -162,7 +303,7 @@ func home(has_save: bool, note: String = "") -> void:
 func dialog(heading: String, height: int) -> Panel:
 	clear()
 	var shade := ColorRect.new()
-	shade.color = Color("08192685")
+	shade.color = Color("0e0c1385")
 	add_child(shade)
 	move_child(shade, 0)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -185,7 +326,7 @@ func new_world(_has_save: bool) -> void:
 	field.placeholder_text = "Ключ мира   ·   случайный"
 	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	field.add_theme_font_size_override("font_size", 22)
-	field.add_theme_stylebox_override("normal", style(Color("234754")))
+	field.add_theme_stylebox_override("normal", style(Color("332e42")))
 	place(card, field, Vector2.ZERO, Rect2(32,82,724,56))
 	button(card,"Создать героя", "start", Rect2(405,477,350,64),true)
 	button(card,"Назад", "home", Rect2(32,477,350,64))
@@ -268,9 +409,10 @@ func options(settings: Settings, note: String="") -> void:
 	button(panel,"Диагностика","diagnose",Rect2(26,395,183,61)).add_theme_font_size_override("font_size",17)
 	button(panel,"Стиль · "+["B","C","C ночью"][settings.style_mode],"style_mode",Rect2(218,395,192,61)).add_theme_font_size_override("font_size",17)
 	button(panel,"Применить","back",Rect2(426,395,384,61),true)
-	button(panel,"HUD · "+["90%","100%","112%"][settings.hud_size],"hud_size",Rect2(26,466,216,56))
-	button(panel,"Стик "+("справа" if settings.lefty else "слева"),"layout",Rect2(252,466,250,56))
-	button(panel,"Внешность","look/open",Rect2(512,466,298,56)).disabled = not in_world
+	button(panel,"HUD · "+["90%","100%","112%"][settings.hud_size],"hud_size",Rect2(26,466,154,56))
+	button(panel,"Стик "+("справа" if settings.lefty else "слева"),"layout",Rect2(188,466,203,56))
+	button(panel,"Внешность","look/open",Rect2(596,466,214,56)).disabled = not in_world
+	button(panel,"Сдвинуть HUD","arrange",Rect2(400,466,188,56)).disabled = not in_world
 	var notice := text(panel,"",Rect2(26,526,784,52),17,GOLD)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice.text = note if note else ("Для применения качества закройте игру и запустите снова." if settings.restart_quality>=0 else
@@ -304,7 +446,7 @@ func quick_refresh(game: Journey) -> void:
 	slots.assign(game.hotbar)
 	for i in slots.size():
 		var key := slots[i]
-		var cell := button(quick,"" if key else str(i+1),"hand/"+key,Rect2(-186+i*76,0,68,68))
+		var cell := button(quick,"" if key else str(i+1),"hand/"+key,Rect2(i*76,0,68,68))
 		cell.focus_mode = FOCUS_NONE
 		var edge := cell.get_theme_stylebox("normal") as StyleBoxFlat
 		edge.set_corner_radius_all(16)
@@ -385,60 +527,96 @@ func choose_slot(game: Journey, item: String) -> void:
 	button(panel_slot,"Убрать с панели","unpin",Rect2(18,240,426,62)).disabled = item not in game.hotbar
 	button(panel_slot,"Назад","back",Rect2(18,318,426,60))
 
+func group_at(key: String, node: Control, origin: Vector2, offset: Vector2) -> void:
+	hud_parts[key] = node
+	hud_origins[key] = [origin,offset]
+
+func layout_hud(settings: Settings) -> void:
+	for key: String in hud_parts:
+		var part: Control = hud_parts[key]
+		var default_pos: Array = hud_origins[key]
+		var pack := VDHudLayout.item(settings.layout,key)
+		var factor: float = [0.9,1.0,1.12][settings.hud_size]*pack.s
+		var scaled := part.size*factor
+		var origin: Vector2 = default_pos[0]
+		part.scale = Vector2.ONE*factor
+		var pos: Vector2 = (frame.size-scaled)*origin+default_pos[1]+frame.size*Vector2(pack.dx,pack.dy)
+		part.position = pos.clamp(Vector2.ONE*4,frame.size-scaled-Vector2.ONE*4)
+
+func world_button(action: String) -> Button:
+	var b := button(frame,"",action,Rect2(0,0,180,54))
+	b.hide()
+	b.add_theme_font_size_override("font_size",18)
+	for style_id in ["normal","hover","pressed"]:
+		var bg := b.get_theme_stylebox(style_id) as StyleBoxFlat
+		bg.set_corner_radius_all(20)
+		bg.set_border_width_all(1)
+		bg.border_color = Color("b999ff94")
+	b.button_down.connect(func() -> void: b.set_meta("held",b.get_meta("target","")))
+	return b
+
 func play(settings: Settings=Settings.new()) -> void:
 	clear()
-	var factor: float = [0.9,1.0,1.12][settings.hud_size]
+	hud_parts.clear()
 	var left := settings.lefty
-	button(frame,"?","help",Rect2(-308,18,64,64),false,Vector2.RIGHT)
-	button(frame,"","build",Rect2(-232,18,64,64),false,Vector2.RIGHT,"camp")
-	var profile := button(frame,"","break/open",Rect2(166,18,64,64))
-	heart = VDHeart.new(56)
+	var menu := Control.new()
+	place(frame,menu,Vector2.ZERO,Rect2(0,0,264,60))
+	button(menu,"","journal",Rect2(0,0,60,60),false,Vector2.ZERO,"journal").tooltip_text = "Занятия и справочник"
+	button(menu,"","build",Rect2(68,0,60,60),false,Vector2.ZERO,"camp").tooltip_text = "Строительство"
+	stock = button(menu,"","pack",Rect2(136,0,60,60),false,Vector2.ZERO,"bag")
+	stock.tooltip_text = "Сумки"
+	button(menu,"","pause",Rect2(204,0,60,60),false,Vector2.ZERO,"pause")
+	group_at("menu",menu,Vector2.RIGHT,Vector2(-18,16))
+	var status := Control.new()
+	place(frame,status,Vector2.ZERO,Rect2(0,0,287,68))
+	var profile := button(status,"","break/open",Rect2(0,0,68,68))
+	heart = VDHeart.new(62)
+	heart.portrait = portrait_texture
 	heart.mouse_filter = MOUSE_FILTER_IGNORE
-	place(profile,heart,Vector2.ZERO,Rect2(4,0,56,56))
-	button(frame,"↻","view",Rect2(-232,94,64,60),false,Vector2.RIGHT)
-	condition = text(frame,"",Rect2(238,24,290,52),17,CREAM)
-	condition.add_theme_stylebox_override("normal",style(GLASS,18))
+	place(profile,heart,Vector2.ZERO,Rect2(3,1,62,62))
+	condition = text(status,"",Rect2(74,6,213,56),15,CREAM)
+	condition.add_theme_stylebox_override("normal",style(GLASS,13))
 	condition.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	health_track = VDBar.new(VDUI.HEALTH,262,10)
-	energy_track = VDBar.new(VDUI.STAMINA,262,10)
-	place(condition,health_track,Vector2.ZERO,Rect2(14,24,262,10))
-	place(condition,energy_track,Vector2.ZERO,Rect2(14,36,262,10))
-	clock = text(frame,"",Rect2(18,22,136,56),21)
-	clock.add_theme_stylebox_override("normal",style(GLASS,28))
+	health_track = VDBar.new(VDUI.HEALTH,191,9)
+	energy_track = VDBar.new(VDUI.STAMINA,191,9)
+	place(condition,health_track,Vector2.ZERO,Rect2(11,25,191,9))
+	place(condition,energy_track,Vector2.ZERO,Rect2(11,38,191,9))
+	group_at("status",status,Vector2.ZERO,Vector2(16,14))
+	clock = text(frame,"",Rect2(-62,16,124,46),18,CREAM,Vector2(0.5,0))
+	clock.add_theme_stylebox_override("normal",style(GLASS,24))
 	phase = Glyph.new("sun")
-	place(clock,phase,Vector2.ZERO,Rect2(10,8,40,40))
-	stock = button(frame,"","pack",Rect2(-156,18,64,64),false,Vector2.RIGHT,"bag")
-	button(frame,"","pause",Rect2(-80,18,64,64),false,Vector2.RIGHT,"pause")
-	button(frame,"−","zoom_out",Rect2(-156,94,64,60),false,Vector2.RIGHT)
-	button(frame,"+","zoom_in",Rect2(-80,94,64,60),false,Vector2.RIGHT)
-	var pad := Control.new()
-	pad.mouse_filter = MOUSE_FILTER_IGNORE
-	place(frame,pad,Vector2.DOWN if left else Vector2.ONE,Rect2(14 if left else -248,-261,234,246))
-	pad.pivot_offset = Vector2(0 if left else 234,246)
-	pad.scale = Vector2.ONE*factor
-	attack = button(pad,"Удар","strike",Rect2(0,12,108,64))
-	guard = button(pad,"Блок","block",Rect2(118,12,116,64))
-	dodge = button(pad,"Уклон","evade",Rect2(0,88,108,68))
-	nearby = button(pad,"Рядом","nearby",Rect2(118,88,116,68))
-	use = button(pad,"Поднять","collect",Rect2(0,168,234,78),true)
-	for child: Button in pad.get_children():
-		child.focus_mode = FOCUS_NONE
-	pickup_label = text(frame,"",Rect2(0,0,290,38),17,GOLD)
-	pickup_label.add_theme_stylebox_override("normal",style(GLASS,12))
-	pickup_label.hide()
+	place(clock,phase,Vector2.ZERO,Rect2(7,3,40,40))
+	zoom_controls = Control.new()
+	place(frame,zoom_controls,Vector2.RIGHT,Rect2(-76,99,58,184))
+	button(zoom_controls,"↻","view",Rect2(0,0,56,56))
+	button(zoom_controls,"+","zoom_in",Rect2(0,64,56,56))
+	button(zoom_controls,"−","zoom_out",Rect2(0,128,56,56))
+	var edge := Vector2.DOWN if left else Vector2.ONE
+	var dir := 1 if left else -1
+	attack = button(frame,"","strike",Rect2(0,0,84,84),false,Vector2.ZERO,"strike")
+	guard = button(frame,"","block",Rect2(0,0,68,68),false,Vector2.ZERO,"block")
+	dodge = button(frame,"","evade",Rect2(0,0,68,68),false,Vector2.ZERO,"evade")
+	group_at("use",attack,edge,Vector2(dir*38,-40))
+	group_at("block",guard,edge,Vector2(dir*38,-154))
+	group_at("dodge",dodge,edge,Vector2(dir*152,-45))
+	for b: Button in menu.get_children()+status.find_children("*","Button",false,false)+zoom_controls.get_children():
+		b.focus_mode = FOCUS_NONE
+	nearby = world_button("nearby")
+	use = world_button("collect")
 	enemy = text(frame,"",Rect2(-182,96,364,49),19,CREAM,Vector2(0.5,0))
 	enemy.add_theme_stylebox_override("normal",style(GLASS,17))
 	danger = text(frame,"Угроза · блок или уклон",Rect2(-177,96,354,49),20,CREAM,Vector2(0.5,0))
 	danger.add_theme_stylebox_override("normal",style(Color("932f2a"),20))
 	stick = Glyph.new("stick")
-	place(frame,stick,Vector2.ONE if left else Vector2.DOWN,Rect2(-222 if left else 36,-222,186,186))
-	stick.pivot_offset = Vector2.ONE*93
-	stick.scale = Vector2.ONE*factor
+	place(frame,stick,Vector2.ZERO,Rect2(0,0,186,186))
+	group_at("stick",stick,Vector2.ONE if left else Vector2.DOWN,Vector2(-dir*34,-34))
 	quick_key = ""
 	quick = Control.new()
 	quick.mouse_filter = MOUSE_FILTER_IGNORE
-	place(frame,quick,Vector2(0.5,1),Rect2(0,-94,1,1))
-	quick.scale = Vector2.ONE*factor
+	place(frame,quick,Vector2.ZERO,Rect2(0,0,372,68))
+	group_at("hotbar",quick,Vector2(0.5,1),Vector2(0,-22))
+	layout_hud(settings)
+	frame.resized.connect(layout_hud.bind(settings))
 	seeds = button(frame,"","seed",Rect2(-152,-240,304,60),false,Vector2(0.5,1))
 	hint = text(frame,"",Rect2(-255,-160,510,48),17,CREAM,Vector2(0.5,1))
 	hint.add_theme_stylebox_override("normal",style(GLASS,23))
@@ -446,7 +624,8 @@ func play(settings: Settings=Settings.new()) -> void:
 	progress.show_percentage = false
 	progress.add_theme_stylebox_override("fill",style(GOLD,5))
 	progress.add_theme_stylebox_override("background",style(DARK,5))
-	place(frame,progress,Vector2(0.5,1),Rect2(-192,-108,384,9))
+	place(use,progress,Vector2.ZERO,Rect2(15,44,150,5))
+	progress.mouse_filter = MOUSE_FILTER_IGNORE
 	message = text(frame, "", Rect2(-238, 166, 476, 52), 20, GOLD, Vector2(0.5, 0))
 	message.add_theme_stylebox_override("normal", style(DARK, 24))
 	message.hide()
@@ -463,14 +642,15 @@ func refresh(game: Journey) -> void:
 	heart.queue_redraw()
 	health_track.set_value(v.health)
 	energy_track.set_value(v.stamina)
-	condition.visible = v.mode!=0 or fight.mode!=0
+	condition.visible = true
+	heart.portrait = portrait_texture
 	var fighting := fight.mode!=0 and (not game.guide.active or game.guide.section()=="combat")
-	attack.visible = fighting and game.hand=="fists"
+	attack.visible = fighting and game.hand not in Journey.Data.TOOLS
 	dodge.visible = fighting
-	guard.visible = fighting and game.hand not in Journey.Data.TOOLS
+	guard.visible = attack.visible and v.stamina>=9
 	guard.disabled = fight.guard_wait>0 or fight.evade>0
-	guard.text = "Защита" if fight.guard>0 else "Блок"
-	attack.text = "Ответ" if fight.opening>0 else ("Выстрел" if fight.weapon=="bow" else "Удар")
+	guard.tooltip_text = "Защита" if fight.guard>0 else "Блок"
+	attack.tooltip_text = "Ответ" if fight.opening>0 else ("Выстрел" if fight.weapon=="bow" else "Удар")
 	attack.disabled = fight.recovery>0 or fight.evade>0 or fight.guard>0
 	dodge.disabled = fight.cooldown>0
 	danger.visible = fight.warning>=0
@@ -489,72 +669,121 @@ func refresh(game: Journey) -> void:
 	condition.text = "ОЗ %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
-	var i := game.site.closest(game.position,["door","chest","bench","fire","forge","furnace"])
-	nearest_action = game.site.parts[i].kind if i >= 0 else "pack"
-	if i<0 and game.garden.index(game.position) >= 0:
-		nearest_action = "farm"
-	source_id = game.drop_near()
-	if source_id and (not game.guide.active or game.guide.step in ["take_wood","take_stone"] or nearest_action=="pack"):
-		nearest_action = "loot"
-	match nearest_action:
-		"loot": nearby.text = "Подобрать"
-		"farm": nearby.text = "Огород"
-		"pack": nearby.text = "Рюкзак"
-		_: nearby.text = Journey.Settlement.PIECES[nearest_action][0]
-	nearby.visible = nearest_action!="pack"
+	resolve_actions(game)
 	var minutes := int(game.clock * 1440)
 	clock.text = "      %02d:%02d" % [minutes / 60, minutes % 60]
 	var symbol := "sun" if minutes >= 360 and minutes < 1080 else "moon"
 	if phase.kind != symbol:
 		phase.kind = symbol
 		phase.queue_redraw()
-	var id := game.nearest()
+
+func resolve_actions(game: Journey) -> void:
+	var spec := context(game)
+	nearest_action = spec.kind
+	source_id = spec.id
+	focus_key = spec.key
+	target_at = spec.at
+	paint_prompt(nearby,spec.key,spec.title)
+	hint.hide()
+	seeds.hide()
 	progress.hide()
-	use.text = {"axe":"Рубить","pick":"Дробить","fists":"Подобрать","rod":"Рыбалка","spade":"Убрать грядку"}.get(game.hand,attack.text)
-	var plot_id := game.garden.index(game.position)
-	var farming := game.hand in ["hoe","spade"] or (game.hand=="fists" and plot_id>=0)
-	seeds.visible = farming and game.plot_action()=="sow"
-	if farming:
-		hint.show()
-		use.show()
-		var op := game.plot_action()
-		use.text = {"till":"Вскопать","sow":"Посадить","water":"Полить","harvest":"Собрать","dig":"Убрать грядку"}[op]
-		hint.text = "Мотыга · встаньте на ровную землю" if game.hand=="hoe" else "Лопата · встаньте на пустую грядку"
-		if game.hand=="spade" and plot_id<0:
-			use.text = "Убрать грядку"
-		if plot_id>=0:
-			var plot := game.garden.plots[plot_id]
-			if plot.crop:
-				hint.text = game.garden.detail(plot,game.clock,game.skills.effect("farm"))
-			else:
-				hint.text = "Грядка · влага %d%%"%[plot.water*100]
-				seeds.text = "‹   "+Journey.ITEMS[seed_id]+"  × %d   ›"%game.garden.seeds[seed_id]
+	var use_action := harvest(game)
+	harvest_key = use_action.key
+	harvest_at = use_action.at
+	paint_prompt(use,use_action.key,use_action.title)
+
+func paint_prompt(b: Button, key: String, title: String) -> void:
+	if b.get_meta("target","")==key and b.text==title:
 		return
-	if game.guide.active and game.guide.step in ["move","zoom"]:
-		hint.hide()
-		use.hide()
-		return
-	hint.show()
-	use.show()
-	if not id or game.hand not in ["axe","pick","fists"]:
-		hint.hide()
-		return
-	var tree: bool = game.island.objects[id].kind=="tree"
-	var size_id := game.size_of(id)
-	if not size_id:
-		use.text = "Подобрать"
-		hint.text = "Подобрать ветки" if tree else "Подобрать гальку"
+	b.set_meta("target",key)
+	if b.has_meta("fade"):
+		(b.get_meta("fade") as Tween).kill()
+	var fade := b.create_tween()
+	b.set_meta("fade",fade)
+	b.disabled = not key
+	if key:
+		b.text = title
+		if not b.visible:
+			b.modulate.a = 0.45
+		b.show()
+		fade.tween_property(b,"modulate:a",1.0,0.12)
 	else:
-		var grade := game.workshop.grade("axe" if tree else "pick")
-		if game.hand!=game.required(id):
-			hint.text = game.needs_tool(game.required(id))
-			return
-		var label := "Руками" if grade<0 else ("Топор" if tree else "Кирка")+" "+str(grade+1)
-		var left := int(Journey.Balance.WORK[size_id])-int(game.work.get(id,0))
-		hint.text = "%s  ·  %s  ·  ещё %d уд." % ["Дерево" if tree else "Валун", label, ceili(float(left)/game.power(id))]
-		progress.max_value = Journey.Balance.WORK[size_id]
-		progress.value = game.work.get(id,0)
-		progress.show()
+		fade.tween_property(b,"modulate:a",0.0,0.13)
+		fade.tween_callback(b.hide)
+
+func context(g: Journey) -> Dictionary:
+	var i := g.site.closest(g.position,["door","chest","bench","fire","forge","furnace"])
+	var id := g.drop_near()
+	var loot := g.encounter.loot
+	if id and (i<0 or not g.guide.active or g.guide.step in ["take_wood","take_stone"]):
+		var obj: Dictionary = loot.sources[id]
+		var title := "Обыскать" if obj.kind=="humanoid" else ("Разделать" if loot.can_cut(id) else ("Открыть" if obj.items.size()!=1 else loot.label(id)))
+		return {"id":id,"kind":"loot","key":"loot/"+id,"title":title,"at":g.island.point(obj.at)+Vector3.UP*0.62}
+	if i>=0:
+		var part := g.site.parts[i]
+		var title: String = ACTIONS[part.kind]
+		if part.kind=="door":
+			title = "Закрыть" if part.open else "Открыть"
+		elif part.kind=="fire" and not part.lit:
+			title = "Разжечь" if part.fuel>0 else "Добавить дрова"
+		return {"id":"","kind":part.kind,"key":part.kind+"/"+str(i),"title":title,"at":g.island.point(part.at)+Vector3.UP*1.55}
+	return {"id":"","kind":"pack","key":"","title":"","at":Vector3.ZERO}
+
+func harvest(g: Journey) -> Dictionary:
+	var none := {"key":"","title":"","at":Vector3.ZERO}
+	if g.guide.active and g.guide.step in ["move","zoom","take_wood","take_stone","fuel","light"]:
+		return none
+	if g.hand=="rod":
+		if g.line.near_water(g.island,g.position) and g.site.reachable(g.position,g.line.spot):
+			return {"key":"fish","title":"Рыбалка","at":g.island.point(g.line.spot)+Vector3.UP*0.6}
+		return none
+	var plot_id := g.garden.index(g.position)
+	if g.hand in ["hoe","spade"] or (g.hand=="fists" and plot_id>=0):
+		if plot_id<0 and g.hand=="spade":
+			return none
+		var op := g.plot_action()
+		var title: String = {"till":"Вскопать","sow":"Посадить","water":"Полить","harvest":"Собрать","dig":"Убрать грядку"}[op]
+		seeds.visible = op=="sow"
+		if plot_id>=0:
+			var plot := g.garden.plots[plot_id]
+			hint.visible = not plot.crop.is_empty()
+			if plot.crop:
+				hint.text = g.garden.detail(plot,g.clock,g.skills.effect("farm"))
+			else:
+				seeds.text = "‹   "+Journey.ITEMS[seed_id]+"  × %d   ›"%g.garden.seeds[seed_id]
+		return {"key":op+str(g.position.round()),"title":title,"at":g.island.point(g.position.round())+Vector3.UP*2.5}
+	if g.hand not in ["axe","pick","fists"]:
+		return none
+	var id := g.nearest()
+	if not id:
+		return none
+	var size_id := g.size_of(id)
+	var tree: bool = g.island.objects[id].kind=="tree"
+	var title := "Подобрать" if not size_id else ("Рубить" if tree else "Дробить")
+	if size_id:
+		if g.required(id)!=g.hand:
+			title = "Дерево" if tree else "Валун"
+		elif g.work.get(id,0)>0:
+			progress.max_value = Journey.Balance.WORK[size_id]
+			progress.value = g.work[id]
+			progress.show()
+	var pos: Vector3 = g.island.point(g.island.objects[id].at)
+	return {"key":id,"title":title,"at":pos+Vector3.UP*(1.8 if size_id else 0.55)}
+
+func anchor_prompt(b: Button, camera: Camera3D, at: Vector3, avoid: Rect2=Rect2()) -> void:
+	if not b.visible or b.disabled:
+		return
+	var pixel := camera.unproject_position(at)-frame.global_position
+	var location := pixel-Vector2(b.size.x/2,b.size.y)
+	var limit := frame.size-b.size-Vector2(6,96)
+	location = location.clamp(Vector2(6,84),limit)
+	if avoid.has_area() and avoid.grow(6).intersects(Rect2(location,b.size)):
+		location.y = avoid.end.y+8 if avoid.position.y<146 else avoid.position.y-b.size.y-8
+	b.position = location
+
+func project_actions(camera: Camera3D) -> void:
+	anchor_prompt(nearby,camera,target_at)
+	anchor_prompt(use,camera,harvest_at,nearby.get_rect() if nearby.visible else Rect2())
 
 func short_count(value: int) -> String:
 	return str(value) if value < 1000 else "%.1fк" % (value / 1000.0)

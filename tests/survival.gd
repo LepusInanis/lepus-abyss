@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 var checks := 0
 var failures := 0
@@ -70,7 +71,7 @@ func run() -> void:
 	game.tend("fuel")
 	game.tend("light")
 	game.inventory.perch = 1
-	check(game.craft("soup_perch")=="" and game.inventory.supper==1,"cook")
+	check(Steps.craft(game,"soup_perch")=="" and game.inventory.supper==1,"cook")
 	app.command("break/open")
 	app.command("break/eat")
 	check(v.food==55 and game.meals==3 and game.inventory.supper==0,"eat")

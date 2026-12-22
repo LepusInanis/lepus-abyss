@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 const Save := Main.SaveSlot
@@ -31,13 +32,13 @@ func run() -> void:
 	app.command("cancel")
 	assert(app.screen=="play" and g.site.parts.size()==3)
 	g.inventory.meat = 2
-	assert(g.craft("game_stew")!="")
+	assert(Steps.craft(g,"game_stew")!="")
 	app.refresh_hud()
 	app.command("nearby")
 	assert(app.screen=="fire")
 	app.command("fire/fuel")
 	app.command("fire/light")
-	assert(g.by_fire() and g.craft("game_stew")=="")
+	assert(g.by_fire() and Steps.craft(g,"game_stew")=="")
 	var saved := Save.new().decode_text(Save.serialize(g))
 	assert(saved and saved.by_fire())
 	saved.advance_time(35,false)

@@ -42,6 +42,17 @@ func _draw() -> void:
 				line(p+Vector2(0,-3),p+Vector2(18,-12),SAND,2)
 				disk(p,4.5,SAND)
 				disk(p,2,OAK)
+		"ingot":
+			poly([Vector2(-17,1),Vector2(7,-10),Vector2(14,-7),Vector2(17,3),Vector2(-7,14),Vector2(-17,10)],STEEL.darkened(0.4))
+			poly([Vector2(-17,1),Vector2(7,-10),Vector2(14,-7),Vector2(-8,4)],STEEL)
+			poly([Vector2(-17,1),Vector2(-8,4),Vector2(-7,14),Vector2(-17,10)],STEEL.darkened(0.24))
+			line(Vector2(-13,0),Vector2(6,-9),WHITE,2)
+		"ore":
+			poly([Vector2(-16,8),Vector2(-10,-9),Vector2(4,-15),Vector2(14,-4),Vector2(12,12),Vector2(-8,14)],Color("854b44"))
+			poly([Vector2(-16,8),Vector2(-10,-9),Vector2(4,-15),Vector2(1,2)],Color("da9259"))
+			line(Vector2(1,-11),Vector2(-2,4),STEEL,4)
+			line(Vector2(-2,4),Vector2(-10,10),WHITE,3)
+			line(Vector2(8,-2),Vector2(5,6),STEEL,3)
 		"stone","quartz","mining":
 			var color := Color("c6a1ef") if key=="quartz" else STEEL
 			poly([Vector2(-15,6),Vector2(-9,-9),Vector2(3,-14),Vector2(14,0),Vector2(9,11),Vector2(-7,12)],color.darkened(0.28))

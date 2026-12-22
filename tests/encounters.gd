@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 var checks := 0
 var failures := 0
@@ -93,7 +94,7 @@ func run() -> void:
 	g.site.add("fire",Vector2(-1,1),0)
 	g.tend("fuel")
 	g.tend("light")
-	check(g.craft("game_stew")=="" and g.inventory.stew==1,"cook game")
+	check(Steps.craft(g,"game_stew")=="" and g.inventory.stew==1,"cook game")
 	check(not c.clear_path(e,g.site,g.position,g.camps[0]),"camp blocks strikes")
 	boar.absent = 0
 	boar.alarm = 0
@@ -104,16 +105,18 @@ func run() -> void:
 	app.command("resume")
 	check(c.mode==1 and app.ui.dodge.visible,"hunt locked")
 	g.inventory.wood = 20
-	check(g.craft("club")!="" and g.inventory.wood==20,"weapons need a forge")
+	check(Steps.craft(g,"club")!="" and g.inventory.wood==20,"clubs need a workbench")
 	g.inventory.stone = 8
 	check(g.site.place(g.island,g.position,g.inventory,"forge",Vector2(0,-1),0)=="","place forge")
-	assert(g.craft("axe0")=="")
+	g.site.add("bench",Vector2(1,1),0)
+	assert(Steps.craft(g,"axe0")=="")
 	for key: String in g.Data.Arsenal.WEAPONS:
-		g.inventory.wood = 20
-		g.inventory.stone = 20
+		g.inventory.wood = 10
+		g.inventory.ingot = 2
+		g.inventory.stone = 8
 		g.inventory.fiber = 20
 		if key!="fists":
-			check((g.begin_order(key) and g.step_order(4)=="") if g.work_time(key)>0 else g.craft(key)=="","recipe "+key)
+			check(Steps.craft(g,key)=="","recipe "+key)
 		check(g.equip(key),"equip "+key)
 		boar.pos = Vector2.RIGHT
 		boar.health = 3

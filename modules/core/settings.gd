@@ -9,6 +9,7 @@ var sensitivity := 1
 var volume := 4
 var hud_size := 1
 var lefty := false
+var layout := VDHudLayout.defaults()
 var contrast := false
 var detailed := true
 var weather := 0
@@ -46,6 +47,7 @@ func read(path: String = PATH) -> void:
 		volume = clampi(audio,0,4) if audio is int else 4
 		var scale: Variant = file.get_value("ui","size",1)
 		hud_size = clampi(scale,0,2) if scale is int else 1
+		layout = VDHudLayout.normalize(file.get_value("ui","layout",{}))
 		lefty = file.get_value("ui","left",false)==true
 		contrast = file.get_value("ui","contrast",false)==true
 		var library: Variant = file.get_value("video", "library", true)
@@ -82,6 +84,7 @@ func write(path: String = PATH) -> Error:
 	file.set_value("audio","volume",volume)
 	file.set_value("ui","size",hud_size)
 	file.set_value("ui","left",lefty)
+	file.set_value("ui","layout",VDHudLayout.normalize(layout))
 	file.set_value("ui","contrast",contrast)
 	file.set_value("video","library",detailed)
 	file.set_value("video","weather",weather)

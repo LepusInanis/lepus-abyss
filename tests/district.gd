@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 const District := Main.Journey.District
 const Slot := Main.SaveSlot
@@ -96,7 +97,7 @@ func stations(g: Main.Journey) -> void:
 	app.back()
 	assert(app.screen=="kitchen" and not g.order and not g.inventory.get("sword",0))
 	app.command("cook/sword")
-	app._physics_process(5)
+	Steps.drive(app)
 	assert(app.screen=="kitchen" and g.inventory.sword==1)
 	app.back()
 	go("forge",0.6,1.91)
@@ -105,6 +106,7 @@ func stations(g: Main.Journey) -> void:
 	assert(g.station_ready("furnace"))
 	app.command("oven")
 	app.command("cook/crystal_hook")
+	Steps.drive(app)
 	assert(g.inventory.bait==12)
 	app.back()
 	arrive("workshop")
@@ -112,6 +114,7 @@ func stations(g: Main.Journey) -> void:
 	assert(g.station_ready("bench") and not g.station_ready("forge"))
 	app.command("oven")
 	app.command("cook/glue")
+	Steps.drive(app)
 	assert(g.inventory.board==3)
 	app.back()
 
@@ -128,8 +131,8 @@ func run() -> void:
 			break
 	assert(g.sheltered())
 	g.encounter.mode = 1
-	g.inventory.merge({"wood":12,"stone":8,"resin":1,"quartz":1},true)
-	assert(g.craft("axe0")=="" and g.craft("pick0")=="")
+	g.inventory.merge({"wood":12,"ingot":2,"stone":8,"resin":1,"quartz":1},true)
+	assert(Steps.craft(g,"axe0")=="" and Steps.craft(g,"pick0")=="")
 	g.inventory.spear = 1
 	g.inventory.shield = 1
 	assert(g.equip("spear") and g.assign_slot(0,"spear"))

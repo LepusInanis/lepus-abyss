@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 var app := Main.new()
@@ -49,13 +50,11 @@ func run() -> void:
 		check(app.scene.zoom == zoom,"touch zoom out")
 		tap(app.ui.stock.get_global_rect().get_center())
 		await process_frame
-		check(app.screen == "pack", "touch inventory")
-		if app.screen != "pack":
-			break
-		for tab: String in app.ui.tabs:
-			press(app.ui.tabs[tab])
-			await process_frame
-			check(app.ui.page == tab and bounds.encloses(app.ui.panel.get_global_rect()),"tab %s %s" % [tab,size])
+		check(app.screen == "cargo" and bounds.encloses(app.ui.panel.get_global_rect()), "touch inventory")
+		press("Фильтры")
+		check(app.screen == "pack" and app.ui.page=="pack","item browser")
+		press("Снаряжение")
+		check(app.ui.page=="gear","equipment tab")
 		press("×")
 		await process_frame
 		check(app.screen == "play", "close panel")
@@ -80,11 +79,11 @@ func run() -> void:
 		app.command("cancel")
 	app.game.position = Vector2(3,-4)
 	app.game.inventory.wood = 1
-	app.game.craft("rod0")
+	Steps.craft(app.game,"rod0")
 	app.command("hand/rod")
 	app.scene.update_view(0,false)
-	tap(app.ui.stock.get_global_rect().get_center())
-	press("Рыбалка")
+	app.refresh_hud()
+	tap(app.ui.use.get_global_rect().get_center())
 	press("Без наживки")
 	await process_frame
 	check(app.screen == "fish", "cast by touch")

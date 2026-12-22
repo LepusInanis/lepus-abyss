@@ -87,7 +87,7 @@ func run() -> void:
 	key(KEY_E)
 	check(app.game.inventory.stone == 1, "keyboard gathers stone")
 	key(KEY_I)
-	check(app.screen == "pack", "open inventory")
+	check(app.screen == "cargo" and app.ui.boxes.size()>=20, "open physical inventory")
 	key(KEY_I)
 	key(KEY_C)
 	app.command("preview")

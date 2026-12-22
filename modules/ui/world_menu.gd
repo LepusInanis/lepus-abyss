@@ -53,7 +53,7 @@ func highlight(node: Control) -> void:
 	edge.mouse_filter = MOUSE_FILTER_IGNORE
 	var border := style(Color.TRANSPARENT,90 if marked==stick else 15)
 	border.shadow_size = 0
-	border.border_color = Color("6cfad8")
+	border.border_color = Color("a9ffdf")
 	border.set_border_width_all(4)
 	edge.add_theme_stylebox_override("panel",border)
 	marked.add_child(edge)
@@ -89,7 +89,7 @@ func refresh_guide(game: Journey) -> void:
 	if key=="stick":
 		highlight(stick)
 	elif key.begins_with("tab/") or key=="cast/plain":
-		highlight(stock)
+		highlight_action("journal") if key=="tab/craft" else highlight(stock)
 	else:
 		highlight_action(key)
 
@@ -113,7 +113,7 @@ func guide_book(game: Journey) -> void:
 	if need:
 		var station_id: String = game.workshop.recipes[need][1]
 		if step=="equip" and page=="build":
-			action = "preview" if selected=="forge" else "pick/forge"
+			action = "preview" if selected=="bench" else "pick/bench"
 		elif step=="equip" and page=="gear" and selected in game.equipment() and selected in Journey.Data.Arsenal.LIFE:
 			action = "equip/"+selected
 		elif page!="craft":
@@ -158,7 +158,7 @@ func explain(game: Journey) -> void:
 	frame.add_child(cover)
 	cover.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var shade := ColorRect.new()
-	shade.color = Color("03182862")
+	shade.color = Color("09071062")
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
 	cover.add_child(shade)
 	var align_shade := func() -> void:
