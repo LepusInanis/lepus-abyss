@@ -38,6 +38,7 @@ func build(parent: Node3D, level: int, active: String, motion: String, phase: fl
 	var view := {"schema":1,"type":"gear.view","context_id":context,"state_rev":revision,"data":data}
 	var visual := details.duplicate()
 	visual.look = look
+	visual.editing = context=="creator"
 	var next := Studio.from_view(view,level,visual)
 	if not next:
 		return false
@@ -56,6 +57,13 @@ func build(parent: Node3D, level: int, active: String, motion: String, phase: fl
 	lod = level
 	revision += 1
 	return true
+
+# Rebuild the private skin once per rendered change, keeping animation time,
+# skeleton and equipment. Look always starts from the original C03A arrays.
+func reshape(fullness: float, tail: float) -> void:
+	look.build = fullness
+	details.tail = tail
+	Studio.Look.apply(model,look,details)
 
 func select(active: String, motion: String, duration: float=0, restart: bool=false) -> bool:
 	var next := pose(active,motion)

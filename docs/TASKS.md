@@ -1,5 +1,7 @@
 # Реестр задач · RPG Foundation
 
+TASK-014 · dev.3 · этап 1. От ade7320 вручную сопоставлены a2af96c и d71af30. Для studio/runtime проверено совпадение 24 GLB, dusk.png и исходной проекции с 1bb8b72. В look.gd добавлено сохранение исходной сетки редактора и отключение дополнительной геометрии волос. В modules/ui/creator.gd и swipe.gd, modules/art/studio_rig.gd оставлены один обработчик жестов, одна проекция UV2, фиксированная камера и примерка экипировки. В scripts/test.sh добавлен tests/creator.gd. Godot 4.7.2 Linux прошёл 746 проверок редактора, studio и identity. Метрики 37 групп ресурсов совпали с C03A, снимки через tests/cc01_shots.gd. Далее проверить крайние позы и комплекты, регрессию и доставку. Приёмка на устройстве открыта.
+
 ## TASK-014 · 0.5.0-dev.2 · code 10
 
 [Скачать Android ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231/artifacts/17512933651) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231). Проверка архива завершена. TASK-014 остаётся открытой до приёмки.

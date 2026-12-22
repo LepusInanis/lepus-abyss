@@ -27,7 +27,7 @@ run_scenario godot --headless --quit-after 5 2>&1 | tee -a "$log"
 run_scenario timeout 90 godot --headless --script tests/quality.gd 2>&1 | tee -a "$log"
 run_scenario timeout 90 godot --headless --script tests/mobile.gd 2>&1 | tee -a "$log"
 run_scenario timeout 60 godot --headless --script tests/balance.gd 2>&1 | tee -a "$log"
-for suite in g012 graphics42 regions42 economy42 site42 field42 guide42 workshops property identity progression integration5 architecture_contract inn district studio fauna; do
+for suite in creator g012 graphics42 regions42 economy42 site42 field42 guide42 workshops property identity progression integration5 architecture_contract inn district studio fauna; do
   run_scenario timeout 120 godot --headless --script "tests/$suite.gd" 2>&1 | tee -a "$log"
 done
 if grep -Eq 'SCRIPT ERROR|ERROR:|Failed to load' "$log"; then exit 1; fi

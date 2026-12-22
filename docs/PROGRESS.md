@@ -1,5 +1,7 @@
 # Прогресс разработки
 
+TASK-014 · dev.3 · этап 1. От ade7320 вручную сопоставлены a2af96c и d71af30. Для studio/runtime проверено совпадение 24 GLB, dusk.png и исходной проекции с 1bb8b72. В look.gd добавлено сохранение исходной сетки редактора и отключение дополнительной геометрии волос. В modules/ui/creator.gd и swipe.gd, modules/art/studio_rig.gd оставлены один обработчик жестов, одна проекция UV2, фиксированная камера и примерка экипировки. В scripts/test.sh добавлен tests/creator.gd. Godot 4.7.2 Linux прошёл 746 проверок редактора, studio и identity. Метрики 37 групп ресурсов совпали с C03A, снимки через tests/cc01_shots.gd. Далее проверить крайние позы и комплекты, регрессию и доставку. Приёмка на устройстве открыта.
+
 ## TASK-014 · 0.5.0-dev.2 · code 10
 
 **Доставлено для проверки владельцем.** [Скачать Android ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231/artifacts/17512933651) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231). Код игры fca272f, доставка 8114918 в codex/android-artifacts. Второй runner успешно скачал архив и проверил SHA-256 APK и прежний сертификат. Файл lepus-0.5.0-dev.2.apk, 96 666 227 байт, SHA-256 `7bffa15d4ce3796178347313e1a4139706a79a661f40c72da92924e93c8d78e1`. Пакет org.lepusinanis.abyss, ARMv7 и ARM64, подписи v2 и v3, без INTERNET. Артефакт хранится 14 дней. Содержимое экспорта прошло отдельную проверку в Linux. Установка на Android остаётся за владельцем.
