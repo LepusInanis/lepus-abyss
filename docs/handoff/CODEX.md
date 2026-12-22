@@ -1,4 +1,10 @@
-# TASK-014 · codex/rpg-foundation-0.5.0 · предыдущая поставка dev.3 ниже
+# TASK-014 · codex/rpg-foundation-0.5.0 · редактор и C03A · dev.3
+
+## TASK-014 · 0.5.0-dev.3 · передано на физическую проверку
+
+[Скачать Android ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/51054447387/artifacts/17544868790) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51054447387). Игровой коммит ed37fc9, доставка 1e49314 в codex/android-artifacts. Второй runner скачал архив и проверил SHA-256 APK и прежний сертификат. Файл lepus-0.5.0-dev.3.apk, 96 854 643 байта, SHA-256 `d18c1ee57abec22a71a626688a5b2d83d2b68cfb285e72af09a7126d20f38e30`. Пакет org.lepusinanis.abyss, code 11, ARMv7 и ARM64, подписи v2 и v3, без INTERNET. Срок хранения 14 дней.
+
+Продолжать с codex/rpg-foundation-0.5.0 по первому разделу TESTING.md. В README и INTEGRATION описаны выбор правок CC01, управление и снимки dev3-*.png. Linux прошёл проверку ресурсов из APK. Установка на Pixel, ночная стабильность и осмотр экипировки на устройстве ожидаются. Не переносить в игру служебную ветку доставки. Для следующего изменения игровых файлов потребуется новый код и подпись.
 
 TASK-014 · dev.3 · этап 2. В studio/runtime и modules/art/studio_rig.gd волосы человека прячутся под капюшон, подогнаны обувь и наголенники, кираса и сумки следуют телосложению без накопления смещений. В tests/fitting.gd прошли 48 сочетаний роста, телосложения и комплекта, 57 клипов по три фазы на шести моделях. Через tests/fitting_shots.gd просмотрены 36 кадров. На Linux прошли также creator, studio, identity, g012, graphics42, integration5, district, inn, property, progression, workshops, mobile, play, worlds, visuals, quality, layout, fauna. Экспорт настроен на code 11 в project.godot, export_presets.cfg и scripts/export-android.sh. Далее проверить подписанный пакет, доставку и на устройстве движения при крайних настройках. Выборка кадров не исключает локальных пересечений в других позах.
 
