@@ -60,15 +60,18 @@ func _init() -> void:
 	add_child(w)
 
 
-func setup(quality: int) -> void:
-	preset = VDQuality.get_preset(quality)
+func setup(quality: int, trace: Callable = Callable()) -> void:
+	# Glow is owned by this class and described by the incoming preset.
+	# Use the new policy, not the previous frame's glow_enabled.
+	var post := VDRenderTarget.needs_post(env, false)
+	preset = VDQuality.get_preset(quality, VDQuality.is_mobile(), post)
 	# on from MEDIUM up even at density 0: switching fog at dusk would give every material another
 	# shader variant in that frame
 	env.fog_enabled = quality >= VDQuality.MEDIUM
 	# Skip viewport / shadow atlas setup on energy-only and time-of-day changes.
 	var pipeline := [quality, preset.scale, preset.msaa, preset.shadow, preset.sun_shadow, preset.shadow_dist]
 	if is_inside_tree() and pipeline != _pipeline:
-		VDQuality.apply(get_viewport(), sun, quality)
+		VDQuality.apply(get_viewport(), sun, quality, trace, post)
 		_pipeline = pipeline
 
 

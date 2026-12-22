@@ -9,7 +9,7 @@ extends RefCounted
 
 enum { LOW, MEDIUM, HIGH, ULTRA }
 const NAMES := ["LOW", "MEDIUM", "HIGH", "ULTRA"]
-const MSAA := {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X}
+const MSAA := VDRenderTarget.MSAA
 
 ## lod: geometry level of trees / buildings (0 = finest); grass / flowers: density factors;
 ## shadow: atlas size (0 = no shadows); shadow_dist: metres; lights: dynamic OmniLight budget;
@@ -44,7 +44,7 @@ static func is_mobile() -> bool:
 	return simulate_mobile or OS.has_feature("mobile")
 
 
-static func get_preset(level: int, mobile: bool = OS.has_feature("mobile")) -> Dictionary:
+static func get_preset(level: int, mobile: bool = OS.has_feature("mobile"), post := false) -> Dictionary:
 	var p: Dictionary = (PRESETS[clampi(level, 0, 3)] as Dictionary).duplicate()
 	mobile = mobile or simulate_mobile
 	p.sun_shadow = true
@@ -62,16 +62,17 @@ static func get_preset(level: int, mobile: bool = OS.has_feature("mobile")) -> D
 	for k in overrides:
 		p[k] = overrides[k]
 	p.lights = p.omni
+	p.requested_msaa = int(p.msaa)
+	p.post = post or bool(p.glow)
+	p.msaa = VDRenderTarget.samples(p.requested_msaa, p.scale, p.post, VDRenderTarget.guarded(mobile))
 	return p
 
 
-static func apply(view: Viewport, sun: DirectionalLight3D, level: int) -> Dictionary:
-	var p := get_preset(level)
+static func apply(view: Viewport, sun: DirectionalLight3D, level: int,
+		trace: Callable = Callable(), post := false) -> Dictionary:
+	var p := get_preset(level, is_mobile(), post)
 	if view:
-		if not is_equal_approx(view.scaling_3d_scale, p.scale):
-			view.scaling_3d_scale = p.scale
-		if view.msaa_3d != MSAA[int(p.msaa)]:
-			view.msaa_3d = MSAA[int(p.msaa)]
+		VDRenderTarget.apply(view, p.scale, p.requested_msaa, p.post, VDRenderTarget.guarded(is_mobile()), trace)
 	if sun:
 		# Keep the directional in the scene even at exactly zero energy.
 		var shadows := int(p.shadow) > 0 and bool(p.sun_shadow)

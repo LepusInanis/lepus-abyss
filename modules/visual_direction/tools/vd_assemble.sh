@@ -31,7 +31,7 @@ sed '/^;/d' "$here/export/export_presets.cfg.in" > "$dir/export_presets.cfg"
 # G01 uses a disposable key and an independent app sandbox. Keep the production
 # preview templates unchanged, including on Claude's branches.
 if [[ "${G01:-false}" == true ]]; then
-	sed -i 's/^config\/version=.*/config\/version="0.4.0-g01"/; s/LepusAbyssVisualPreview"/LepusAbyssG01"/; s/Lepus Abyss Visual Preview"/Lepus Abyss G01"/' "$dir/project.godot"
-	sed -i 's/^package\/unique_name=.*/package\/unique_name="org.lepusinanis.abyss.g01"/; s/^package\/name=.*/package\/name="Lepus Abyss G01"/; s/^version\/name=.*/version\/name="0.4.0-g01"/' "$dir/export_presets.cfg"
+	sed -i 's/^config\/version=.*/config\/version="0.4.0-g01.2"/; s/LepusAbyssVisualPreview"/LepusAbyssG012"/; s/Lepus Abyss Visual Preview"/Lepus Abyss G01.2"/' "$dir/project.godot"
+	sed -i 's/^package\/unique_name=.*/package\/unique_name="org.lepusinanis.abyss.g012"/; s/^package\/name=.*/package\/name="Lepus Abyss G01.2"/; s/^version\/name=.*/version\/name="0.4.0-g01.2"/' "$dir/export_presets.cfg"
 fi
 echo "assembled $dir"

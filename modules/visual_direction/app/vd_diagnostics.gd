@@ -173,6 +173,8 @@ func export() -> PackedStringArray:
 	# Android scoped storage can block Documents. Carry the complete previous
 	# session in the clipboard too, including when the last launch was clean.
 	var clip := txt
+	if extra.has("current_session"):
+		clip += "\ncurrent_session=" + JSON.stringify(extra.current_session)
 	if extra.has("previous_session"):
 		clip += "\nprevious_session=" + JSON.stringify(extra.previous_session)
 	if extra.has("last_crash_session") and not extra.get("previous_session", {}).get("abnormal", false):

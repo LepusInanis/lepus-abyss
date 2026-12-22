@@ -25,11 +25,9 @@ const PASS_STEPS := [
 	["тени по пресету", {}, &"night"],
 	["без точечных источников", {"omni": 0}, &"night"],
 	["источники по пресету", {}, &"night"],
-	["без MSAA", {"msaa": 0}, &"night"],
-	["MSAA по пресету", {}, &"night"],
-	["масштаб 3D 0.75", {"scale": 0.75}, &"night"],
 ]
 
+var _trial_index := 1
 var _keep_over := {}
 var _keep_time: StringName
 var _keep_pill := false
@@ -59,7 +57,7 @@ func _ready() -> void:
 	col.add_theme_constant_override(&"separation", 6)
 	m.add_child(col)
 	col.add_child(VDUI.label("Ночной тест · диагностика", 17, VDUI.TEXT, true))
-	col.add_child(VDUI.label("«Начать» проверяет свет и время суток. «Тени и буферы» меняет проходы рендера.\nВозможны паузы. На LOW тени всегда выключены. Отчёт доступен в настройках.", 12, VDUI.TEXT_MUTE))
+	col.add_child(VDUI.label("«Начать» проверяет свет и время суток. «Тени и огни» проверяет источники.\nВозможны паузы. На LOW тени всегда выключены. Отчёт доступен в настройках.", 12, VDUI.TEXT_MUTE))
 	_status = VDUI.label("Готов", 14, VDUI.ACCENT_HI)
 	col.add_child(_status)
 	_table = VDUI.label("", 13, VDUI.TEXT_DIM)
@@ -74,7 +72,7 @@ func _ready() -> void:
 			_cancel = true
 		else:
 			run())
-	var safe := VDUI.button("Тени и буферы")
+	var safe := VDUI.button("Тени и огни")
 	safe.pressed.connect(func() -> void:
 		if not _running:
 			run(true))
@@ -91,6 +89,27 @@ func _ready() -> void:
 	for b in [_start, safe, reset, close]:
 		b.custom_minimum_size = Vector2(150, 48)
 		row.add_child(b)
+	col.add_child(VDUI.label("Ночь при новом запуске · выберите масштаб и закройте приложение кнопкой ниже.\nОткройте G01.2 снова. При 0.5 и 0.75 MSAA выключен. Проверка на один запуск.", 12, VDUI.TEXT_MUTE))
+	var scales := HBoxContainer.new()
+	scales.add_theme_constant_override(&"separation", 8)
+	col.add_child(scales)
+	var group := ButtonGroup.new()
+	for i in VDPreview.TRIALS.size():
+		var option := VDUI.button(["0.5", "0.75", "1.0", "1.0 без MSAA"][i])
+		option.toggle_mode = true
+		option.button_group = group
+		option.button_pressed = i == _trial_index
+		option.custom_minimum_size = Vector2(96, 48)
+		option.pressed.connect(func() -> void: _trial_index = i)
+		scales.add_child(option)
+	var launch := VDUI.button("Закрыть для теста", true)
+	launch.custom_minimum_size = Vector2(180, 48)
+	launch.pressed.connect(func() -> void:
+		if _running:
+			_status.text = "Сначала остановите текущий тест"
+		elif app and not app.schedule_trial(_trial_index):
+			_status.text = "Не удалось сохранить запуск")
+	scales.add_child(launch)
 	add_child(card)
 	var mg := VDUI.safe_margins(get_viewport())
 	card.position = Vector2(mg.position.x + 12, mg.position.y + 70)

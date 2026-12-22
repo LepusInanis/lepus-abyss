@@ -25,6 +25,7 @@ var worst_ms := 0.0             ## slowest single warm-up frame of the last run
 var compiled := 0               ## combinations drawn by the last run
 var cancelled := false
 
+var target_trace: Callable
 var _view: SubViewport
 var _stage: Node3D
 var _cam: Camera3D
@@ -190,10 +191,10 @@ func _build(sun: DirectionalLight3D, env: Environment) -> void:
 func _apply(s: Dictionary) -> void:
 	_sun.shadow_enabled = s.shadow
 	_omni.visible = s.omni
-	_view.scaling_3d_scale = s.scale
-	_view.msaa_3d = VDQuality.MSAA[int(s.get("msaa", 0))]
 	var e: Environment = _stage.get_meta(&"env")
 	e.glow_enabled = s.glow
+	VDRenderTarget.apply(_view, s.scale, int(s.get("msaa", 0)), VDRenderTarget.needs_post(e),
+		VDRenderTarget.guarded(VDQuality.is_mobile()), target_trace)
 
 
 ## A stand-alone copy of the node's drawing (no children, script, skeleton or LOD range).

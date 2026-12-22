@@ -66,6 +66,7 @@ var preset: Dictionary
 var sun: DirectionalLight3D
 var env: Environment
 var atmosphere: VDAtmosphere
+var target_trace: Callable
 var hero: CLCharacter
 ## Appearance of the hero (VDRaces appearance draft). Empty: the default Lepus. Set before
 ## configure() or change it live with set_hero_look().
@@ -101,8 +102,9 @@ func configure(p_style: StringName, p_night: bool, p_quality: int, p_time: Strin
 	time_of_day = p_time if DUSK.has(p_time) else (&"night" if p_night else &"day")
 	night = time_of_day == &"night"
 	quality = p_quality
-	preset = VDQuality.get_preset(quality)
 	_ensure_env()
+	atmosphere.setup(quality, target_trace)
+	preset = atmosphere.preset
 	geo = VDStyle.geo(style)
 	var key := "%s|%d" % [geo, quality]
 	var fresh := key != _built_key
@@ -111,7 +113,6 @@ func configure(p_style: StringName, p_night: bool, p_quality: int, p_time: Strin
 		_built_key = key
 	if fresh or lights == null or lights.omni_cap != int(preset.omni):
 		_make_lights()
-	atmosphere.setup(quality)
 	_abyss_goal = abyss_goal(style, time_of_day)
 	_dusk_goal = DUSK[time_of_day]
 	if not smooth or fresh:

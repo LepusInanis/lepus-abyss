@@ -62,7 +62,7 @@ jobs:
         if: env.G01 == 'true'
         run: |
           export XDG_DATA_HOME="$RUNNER_TEMP/g01-profile"
-          godot --headless --path "$BUILD" --script res://modules/visual_direction/tests/vd_test_runner.gd -- --only=g01 2>&1 | tee "$RUNNER_TEMP/g01.log"
+          godot --headless --path "$BUILD" --script res://modules/visual_direction/tests/vd_test_runner.gd -- --only=g01,scale 2>&1 | tee "$RUNNER_TEMP/g01.log"
           grep -E '^vd tests: [1-9][0-9]* checks, 0 failed' "$RUNNER_TEMP/g01.log"
           if grep -E '^(SCRIPT ERROR|ERROR|FAIL):' "$RUNNER_TEMP/g01.log"; then exit 1; fi
       - name: Verify and install export templates
@@ -118,7 +118,7 @@ jobs:
           (cd "$BUILD/build" && sha256sum LepusAbyssVisualPreview.exe | tee SHA256SUMS.txt)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: lepus-abyss-${{ env.G01 == 'true' && 'G01' || 'visual-preview' }}-${{ env.TARGET }}-${{ github.run_number }}
+          name: lepus-abyss-${{ env.G01 == 'true' && 'G01.2' || 'visual-preview' }}-${{ env.TARGET }}-${{ github.run_number }}
           path: |
             vd-build/build/*.apk
             vd-build/build/*.exe

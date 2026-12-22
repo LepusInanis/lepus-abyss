@@ -25,8 +25,8 @@ SETTINGS
 apk="$dir/build/lepus-abyss-visual-preview-debug.apk"
 package=org.lepusinanis.abyss.preview
 if [[ "${G01:-false}" == true ]]; then
-	package=org.lepusinanis.abyss.g01
-	apk="$dir/build/Lepus-Abyss-G01.apk"
+	package=org.lepusinanis.abyss.g012
+	apk="$dir/build/Lepus-Abyss-G01.2.apk"
 fi
 "$godot" --headless --path "$dir" --export-debug "Android Preview" "$apk"
 tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
