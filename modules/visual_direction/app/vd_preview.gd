@@ -1,6 +1,6 @@
 class_name VDPreview
 extends Node
-## "Lepus: Abyss - Visual Preview" v3 (0.3.0): the owner's on-device viewer (TASK-ART-008 prototypes, TASK-ART-009 overhaul, TASK-ART-010 RPG foundation).
+## "Lepus: Abyss - Visual Preview" 0.4.0 (diagnostic build of TASK-ART-011): the owner's on-device viewer (TASK-ART-008 prototypes, TASK-ART-009 overhaul, TASK-ART-010 RPG foundation).
 ## TASK-ART-009 (v2): the approved look B, the look C and Auto (C in the evening and at night) at any
 ## preset, day / evening / night with smooth transitions; style A only as the development archive
 ## (key 0 or the --archive argument). The mobile HUD with a
@@ -457,7 +457,7 @@ func _build_sheet() -> void:
 	col.add_theme_constant_override(&"separation", 8)
 	m.add_child(col)
 	col.add_child(VDUI.label("Lepus: Abyss — Visual Preview", 18, VDUI.TEXT, true))
-	col.add_child(VDUI.label("v3 · %s · Прототипы интерфейса" % ProjectSettings.get_setting("application/config/version", "dev"), 14, VDUI.TEXT_MUTE))
+	col.add_child(VDUI.label("%s · Прототипы интерфейса" % ProjectSettings.get_setting("application/config/version", "dev"), 14, VDUI.TEXT_MUTE))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override(&"h_separation", 8)

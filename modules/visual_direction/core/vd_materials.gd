@@ -14,12 +14,15 @@ const DIR := "res://modules/visual_direction/shaders/"
 
 static var _sets := {}
 static var _copies := []   ## [[base, copy, kept_keys]] per-object copies (see copy_of)
-static var _detail: NoiseTexture2D
+static var _zones := []    ## [[base material, zone material, kept keys]]
+static var _detail: ImageTexture
 
 
 static func get_set(style: StringName) -> Dictionary:
 	if _sets.has(style):
 		return _sets[style]
+	if String(style).contains("."):
+		return _zone_set(style)
 	var s := {}
 	s.lit = _mat("vd_lit")
 	s.foliage = _mat("vd_foliage")
@@ -37,7 +40,9 @@ static func get_set(style: StringName) -> Dictionary:
 	s.trees.set_shader_parameter(&"flutter", 0.025)
 	s.terrain = _mat("vd_terrain")
 	s.terrain.set_shader_parameter(&"detail", detail_texture())
+	_ground_colors(s.terrain, style)
 	s.water = _mat("vd_water")
+	s.water.set_shader_parameter(&"detail", detail_texture())
 	s.fire = _mat("vd_fire")
 	s.fire_small = _mat("vd_fire")
 	s.fire_small.set_shader_parameter(&"flame", 0.7)
@@ -60,6 +65,29 @@ static func get_set(style: StringName) -> Dictionary:
 	if style == &"C":
 		s.fire.set_shader_parameter(&"outer", Color(1.0, 0.36, 0.22))
 		s.fire_small.set_shader_parameter(&"outer", Color(1.0, 0.36, 0.22))
+	_sets[style] = s
+	return s
+
+
+const GROUND_KEYS := [&"dirt", &"path", &"sand", &"sand_wet", &"lakebed", &"rock"]
+
+
+static func _ground_colors(m: ShaderMaterial, style: StringName) -> void:
+	for k: StringName in GROUND_KEYS:
+		m.set_shader_parameter(k, VDStyle.c(style, String(k)))
+
+
+## A natural zone shares every material of its base style except the ground and the water.
+static func _zone_set(style: StringName) -> Dictionary:
+	var b := get_set(VDStyle.base(style))
+	var s := b.duplicate()
+	s.terrain = (b.terrain as ShaderMaterial).duplicate()
+	_ground_colors(s.terrain, style)
+	s.water = (b.water as ShaderMaterial).duplicate()
+	for e: Array in [[&"shallow", "water_shallow"], [&"deep", "water_deep"], [&"foam", "foam"]]:
+		s.water.set_shader_parameter(e[0], VDStyle.c(style, e[1]))
+	_zones.append([b.terrain, s.terrain, GROUND_KEYS])
+	_zones.append([b.water, s.water, [&"shallow", &"deep", &"foam"]])
 	_sets[style] = s
 	return s
 
@@ -106,6 +134,8 @@ static func configure_look(geo: StringName, l: Dictionary, abyss: float, dusk: f
 		s.water.set_shader_parameter(&"shallow", VDStyle.c(&"B", "water_shallow").lerp(VDStyle.c(&"C", "water_shallow"), abyss))
 		s.water.set_shader_parameter(&"deep", VDStyle.c(&"B", "water_deep").lerp(VDStyle.c(&"C", "water_deep"), abyss))
 		s.water.set_shader_parameter(&"glow_amount", 0.35 * abyss)
+	s.water.set_shader_parameter(&"sky", VDStyle.lc(l.bg))
+	if abyss_look:
 		var outer := Color(1.0, 0.38, 0.08).lerp(Color(1.0, 0.36, 0.22), abyss)   # vd_fire default -> C
 		s.fire.set_shader_parameter(&"outer", outer)
 		s.fire_small.set_shader_parameter(&"outer", outer)
@@ -124,7 +154,7 @@ static func copy_of(base: ShaderMaterial, kept: Array = [&"vd_fade"]) -> ShaderM
 
 
 static func sync_copies() -> void:
-	for c in _copies:
+	for c in _copies + _zones:
 		var base: ShaderMaterial = c[0]
 		var m: ShaderMaterial = c[1]
 		for u in base.shader.get_shader_uniform_list():
@@ -143,25 +173,54 @@ static func set_push(style: StringName, center: Vector3) -> void:
 		(_sets[style].grass as ShaderMaterial).set_shader_parameter(&"push_center", center)
 
 
-static func detail_texture() -> NoiseTexture2D:
-	if _detail == null:
+## Tiling 256 px RGBA texture of the ground and the water (built once, about 0.35 MB):
+## r soft noise, g grass strokes, b pebbles, a caustic web.
+static func detail_texture() -> ImageTexture:
+	if _detail:
+		return _detail
+	const N := 256
+	var ch := []
+	for e: Array in [[FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.0175, 3, 4242], [FastNoiseLite.TYPE_CELLULAR, 0.055, 1, 77], [FastNoiseLite.TYPE_CELLULAR, 0.024, 1, 9]]:
 		var n := FastNoiseLite.new()
-		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		n.frequency = 0.035
-		n.fractal_octaves = 3
-		n.seed = 4242
-		_detail = NoiseTexture2D.new()
-		_detail.width = 128
-		_detail.height = 128
-		_detail.seamless = true
-		_detail.generate_mipmaps = true
-		_detail.noise = n
+		n.noise_type = e[0]
+		n.frequency = e[1]
+		n.fractal_octaves = e[2]
+		n.fractal_type = FastNoiseLite.FRACTAL_FBM if int(e[2]) > 1 else FastNoiseLite.FRACTAL_NONE
+		n.seed = e[3]
+		if e[0] == FastNoiseLite.TYPE_CELLULAR:
+			n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE if ch.size() == 1 else FastNoiseLite.RETURN_DISTANCE2_SUB
+		var im := n.get_seamless_image(N, N, ch.size() > 0)   # pebbles / web: near the cell point / border = bright
+		im.convert(Image.FORMAT_L8)
+		ch.append(im.get_data())
+	var blades := PackedByteArray()
+	blades.resize(N * N)
+	blades.fill(105)
+	var r := RandomNumberGenerator.new()
+	r.seed = 31
+	for i in 2600:   # short strokes, mostly one way
+		var p := Vector2(r.randf() * N, r.randf() * N)
+		var d := Vector2.from_angle(r.randfn(1.35, 0.45))
+		var v := r.randi_range(60, 230)
+		for k in r.randi_range(5, 12):
+			blades[posmod(int(p.y), N) * N + posmod(int(p.x), N)] = v
+			p += d
+	var out := PackedByteArray()
+	out.resize(N * N * 4)
+	for i in N * N:
+		out[i * 4] = ch[0][i]
+		out[i * 4 + 1] = blades[i]
+		out[i * 4 + 2] = ch[1][i]
+		out[i * 4 + 3] = ch[2][i]
+	var img := Image.create_from_data(N, N, false, Image.FORMAT_RGBA8, out)
+	img.generate_mipmaps()
+	_detail = ImageTexture.create_from_image(img)
 	return _detail
 
 
 static func clear() -> void:
 	_sets.clear()
 	_copies.clear()
+	_zones.clear()
 
 
 static func _mat(file: String) -> ShaderMaterial:

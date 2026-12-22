@@ -5,11 +5,11 @@ extends RefCounted
 ## MultiMesh materials (per-instance fade when they hide the hero).
 ##   VDNature.get_mesh(&"oak", &"B", variant, lod)
 ##
-## Kinds: oak, pine, birch, bush, rock, boulder, stump, log, grass, flowers, mushrooms, reeds,
+## Kinds: oak, pine, birch, bush, rock, boulder, stump, log, grass, flowers, mushrooms, reeds, fern, lily (B and C),
 ## menhir (mossy standing stone; obsidian with violet runes in style C), crystals (style C).
 
 const KINDS := [&"oak", &"pine", &"birch", &"bush", &"rock", &"boulder", &"stump", &"log", &"grass",
-	&"flowers", &"mushrooms", &"reeds", &"menhir", &"crystals"]
+	&"flowers", &"mushrooms", &"reeds", &"fern", &"lily", &"menhir", &"crystals"]
 ## Approximate canopy sphere for the see-through fade: [height of centre, radius] as factors.
 const TREE_KINDS := [&"oak", &"pine", &"birch"]
 
@@ -46,7 +46,7 @@ static func build(kind: StringName, style: StringName, variant: int, lod: int) -
 		match kind:
 			&"bush":
 				return _two(a, b, m.lit, m.foliage)
-			&"flowers":
+			&"flowers", &"fern", &"lily":
 				return b.commit(null, m.grass)
 			&"mushrooms":
 				return a.commit(null, m.glow if VDStyle.shape(style).abyss else m.lit)
@@ -296,6 +296,9 @@ static func _log(m: VDMesh, style: StringName, v: int, lod: int) -> void:
 static func _grass(m: VDMesh, style: StringName, v: int, lod: int) -> void:
 	var r := m.rng
 	var blades := 9 if lod == 0 else 6
+	if style != &"A":
+		VDFlora.grass(m, style, v, lod)
+		return
 	var c0 := VDStyle.c(style, "grass_dark")
 	var c1 := VDStyle.c(style, "grass_tip") if v % 3 != 2 else VDStyle.c(style, "grass_dry")
 	for i in blades:
@@ -335,6 +338,9 @@ static func _mushrooms(m: VDMesh, style: StringName, v: int, abyss: bool) -> voi
 
 
 static func _reeds(m: VDMesh, style: StringName, _v: int) -> void:
+	if style != &"A":
+		VDFlora.reeds(m, style, _v)
+		return
 	var r := m.rng
 	var c0 := VDStyle.c(style, "grass_dark")
 	var c1 := VDStyle.c(style, "grass_dry")

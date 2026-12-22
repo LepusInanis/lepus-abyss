@@ -10,7 +10,7 @@
 name: Visual Preview
 on:
   push:
-    branches: [claude/visual-direction-0.4.2, claude/visual-overhaul-0.4.3, claude/rpg-foundation-0.4.4]
+    branches: [claude/visual-direction-0.4.2, claude/visual-overhaul-0.4.3, claude/rpg-foundation-0.4.4, claude/world-graphics-ui-0.4.5]
     paths:
       - .github/workflows/visual-preview.yml
       - modules/visual_direction/**

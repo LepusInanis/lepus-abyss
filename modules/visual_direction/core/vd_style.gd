@@ -124,13 +124,27 @@ const LIGHT := {
 }
 
 
+## Palettes of natural zones over B: zone id -> {key: colour} (VDZone). Style ids "B.<zone>".
+static var zone_palettes := {}
+
+
+## Base style of an id: "B.autumn" -> B.
+static func base(style: StringName) -> StringName:
+	return StringName(String(style).get_slice(".", 0)) if String(style).contains(".") else style
+
+
 static func c(style: StringName, key: String) -> Color:
+	if not PAL.has(style) and String(style).contains("."):
+		var z: Dictionary = zone_palettes.get(StringName(String(style).get_slice(".", 1)), {})
+		if z.has(key):
+			return Color.html(z[key])
+		style = base(style)
 	var p: Dictionary = PAL.get(style, PAL[&"A"])
 	return Color.html(p.get(key, "ff00ff"))
 
 
 static func shape(style: StringName) -> Dictionary:
-	return SHAPE.get(style, SHAPE[&"A"])
+	return SHAPE.get(base(style), SHAPE[&"A"])
 
 
 static func light(style: StringName, night: bool) -> Dictionary:

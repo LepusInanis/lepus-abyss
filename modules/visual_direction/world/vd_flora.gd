@@ -14,13 +14,16 @@ extends RefCounted
 ##   rock       layered stone (strata ledges, lighter edges, lichen spots, moss on top)
 ##   boulder    the same at boulder size with 3–4 loose stones around the base
 ##   flowers    0 daisies, 1 buttercups, 2 bellflower spikes, each with a leaf rosette
+##   grass      soft tufts lit like the ground, roots in the ground colour (VDNature calls grass())
+##   reeds      cattails; fern: arching fronds; lily: floating pads, 1 with a flower (TASK-ART-011)
 ##   mushrooms  caps with pale spots / rims, gills in shadow; C: violet glowing caps
 ## Geometry is vertex coloured (no textures); bark and leaves reuse VDTrees helpers.
 
-const KINDS := [&"bush", &"stump", &"log", &"rock", &"boulder", &"flowers", &"mushrooms"]
+const KINDS := [&"bush", &"stump", &"log", &"rock", &"boulder", &"flowers", &"mushrooms", &"fern", &"lily"]
 ## Triangle budgets per LOD (tests check the worst variant).
 const BUDGET := {&"bush": [1400, 650], &"stump": [900, 420], &"log": [1300, 600], &"rock": [500, 260],
-	&"boulder": [1200, 560], &"flowers": [420, 420], &"mushrooms": [420, 420]}
+	&"boulder": [1200, 560], &"flowers": [420, 420], &"mushrooms": [420, 420],
+	&"fern": [240, 160], &"lily": [160, 160], &"grass": [40, 24], &"reeds": [150, 150]}
 
 
 ## Fills a (rigid: bark / stone, lit material) and b (swaying: leaves / flowers). Returns true if
@@ -44,6 +47,10 @@ static func build(kind: StringName, style: StringName, variant: int, lod: int, a
 			_flowers(ctx)
 		&"mushrooms":
 			_mushrooms(ctx)
+		&"fern":
+			_fern(ctx)
+		&"lily":
+			_lily(ctx)
 		_:
 			return false
 	return true
@@ -446,3 +453,93 @@ static func _mushrooms(ctx: Dictionary) -> void:
 				var a := TAU * k / 3.0 + r.randf()
 				m.blob(top + Vector3(cos(a) * 0.04 * s, 0.055 * s, sin(a) * 0.04 * s), Vector3(0.012, 0.005, 0.012) * s, 0, 0.0,
 					[spot, spot], 0.0, 0.0)
+
+
+## Tufts that grow out of the painted ground: the roots carry its colour and the normals point up,
+## so a meadow is one soft surface instead of dark spikes.
+static func grass(m: VDMesh, style: StringName, v: int, lod: int) -> void:
+	var r := m.rng
+	var c0 := VDStyle.c(style, "grass").lerp(VDStyle.c(style, "grass_dark"), 0.12)
+	var c1 := VDStyle.c(style, "grass_tip").lerp(VDStyle.c(style, "grass2"), 0.45) if v % 3 != 2 else VDStyle.c(style, "grass_dry").lerp(VDStyle.c(style, "grass2"), 0.35)
+	var n := 7 if lod == 0 else 5
+	for i in n:
+		var a := TAU * (i + r.randf() * 0.7) / n
+		var d := Vector3(cos(a), 0, sin(a))
+		var inner := i % 3 == 0
+		m.blade(d * r.randf_range(0.02, 0.12), d, r.randf_range(0.34, 0.46) if inner else r.randf_range(0.2, 0.32),
+			r.randf_range(0.07, 0.1), c0, c1, 0.2 if inner else r.randf_range(0.5, 0.85), 2)
+	_soften(m, 0.92)
+	for k in m.vcount():
+		m.col[k].a = maxf(m.col[k].a, 0.9)
+
+
+static func _soften(m: VDMesh, up: float) -> void:
+	for k in m.vcount():
+		m.nrm[k] = m.nrm[k].lerp(Vector3.UP, up).normalized()
+
+
+static func reeds(m: VDMesh, style: StringName, _v: int) -> void:
+	var r := m.rng
+	var c0 := VDStyle.c(style, "grass_dark")
+	var c1 := VDStyle.c(style, "grass2").lerp(VDStyle.c(style, "grass_dry"), 0.4)
+	for i in 8:
+		var a := TAU * (i + r.randf() * 0.6) / 8.0
+		var d := Vector3(cos(a), 0, sin(a))
+		m.blade(d * r.randf_range(0.02, 0.2), d, r.randf_range(0.7, 1.25), 0.075, c0, c1, r.randf_range(0.08, 0.35), 2)
+	_soften(m, 0.55)
+	for i in 3:
+		var p := Vector3(r.randf_range(-0.16, 0.16), 0, r.randf_range(-0.16, 0.16))
+		var h := r.randf_range(1.0, 1.35)
+		var tip := p + Vector3(r.randf_range(-0.08, 0.08), h, r.randf_range(-0.08, 0.08))
+		m.tube([p, tip], [0.012, 0.009], 3, c0, c1, false, 1.0)
+		m.tube([tip, tip + Vector3(0, 0.05, 0), tip + Vector3(0, 0.2, 0), tip + Vector3(0, 0.23, 0)], [0.012, 0.034, 0.032, 0.006], 4, Color.html("5a3a22"), Color.html("7a5230"), true, 1.0)
+		for k in range(maxi(0, m.vcount() - 16), m.vcount()):
+			m.uv[k].x = maxf(m.uv[k].x, 0.9)
+
+
+static func _fern(ctx: Dictionary) -> void:
+	var r: RandomNumberGenerator = ctx.r
+	var m: VDMesh = ctx.leaves
+	var style: StringName = ctx.style
+	var c0 := VDStyle.c(style, "leaf_dark")
+	var c1 := VDStyle.c(style, "leaf").lerp(VDStyle.c(style, "leaf_light"), 0.5)
+	var fronds := 7 if int(ctx.lod) == 0 else 5
+	var segs := 5 if int(ctx.lod) == 0 else 4
+	for f in fronds:
+		var a := TAU * (f + r.randf() * 0.5) / fronds
+		var d := Vector3(cos(a), 0, sin(a))
+		var side := d.cross(Vector3.UP)
+		var len := r.randf_range(0.5, 0.75)
+		for s in segs:   # pairs of leaflets along an arch, shorter towards the tip
+			var t := (s + 0.6) / segs
+			var p := d * len * t + Vector3.UP * len * (1.5 * t - 1.35 * t * t)
+			var w := len * 0.34 * (1.0 - t * 0.75) + 0.03
+			var fw := d * len * 0.2 + Vector3.UP * len * (0.3 - 0.52 * t)
+			var c := c0.lerp(c1, 0.25 + 0.75 * t)
+			for sg: float in [-1.0, 1.0]:
+				var i0 := m._add(p - fw * 0.35, Vector3.UP, Color(c.darkened(0.18), 0.7), t * 0.7)
+				var i1 := m._add(p + side * sg * w - Vector3.UP * w * 0.25, Vector3.UP, Color(c, 1.0), t)
+				var i2 := m._add(p + fw * 0.75, Vector3.UP, Color(c.lightened(0.05), 0.95), t)
+				m.tri(i0, i1, i2)
+
+
+static func _lily(ctx: Dictionary) -> void:
+	var r: RandomNumberGenerator = ctx.r
+	var m: VDMesh = ctx.leaves
+	var style: StringName = ctx.style
+	var c := VDStyle.c(style, "leaf").lerp(VDStyle.c(style, "grass2"), 0.35)
+	for i in 4:
+		var a := TAU * i / 4.0 + r.randf()
+		var p := Vector3(cos(a), 0, sin(a)) * r.randf_range(0.2, 0.42) + Vector3.UP * 0.012 * i
+		var rad := r.randf_range(0.15, 0.24)
+		var cut := r.randf() * TAU
+		var mid := m._add(p, Vector3.UP, c.darkened(0.12))
+		var prev := -1
+		for k in 12:   # a round pad with the notch
+			var ang := cut + 0.25 + (TAU - 0.5) * k / 11.0
+			var at := m._add(p + Vector3(cos(ang), 0.05, sin(ang)) * rad, Vector3.UP, c.lerp(VDStyle.c(style, "leaf_light"), 0.35))
+			if prev >= 0:
+				m.tri(mid, prev, at)
+			prev = at
+	if int(ctx.v) % 2 == 1:
+		_bloom(m, Vector3(0.05, 0.07, 0), Vector3.UP, 0.13, 8, VDStyle.c(style, "flower1"), VDStyle.c(style, "flower2"), 0.0)

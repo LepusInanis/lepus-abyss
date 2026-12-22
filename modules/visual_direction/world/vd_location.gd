@@ -65,7 +65,7 @@ var _motes_mat: StandardMaterial3D
 var preset: Dictionary
 var sun: DirectionalLight3D
 var env: Environment
-var world_env: WorldEnvironment
+var atmosphere: VDAtmosphere
 var hero: CLCharacter
 ## Appearance of the hero (VDRaces appearance draft). Empty: the default Lepus. Set before
 ## configure() or change it live with set_hero_look().
@@ -83,6 +83,8 @@ var _light_defs := []   ## [[pos, colour, energy, range, night_only, priority]]
 var _fires: Array[Node3D] = []
 var _ao := PackedFloat32Array()
 var _built_key := ""
+var _shape := {}
+var _ground := {}
 var _rng := RandomNumberGenerator.new()
 
 
@@ -109,7 +111,7 @@ func configure(p_style: StringName, p_night: bool, p_quality: int, p_time: Strin
 		_built_key = key
 	if fresh or lights == null or lights.omni_cap != int(preset.omni):
 		_make_lights()
-	VDQuality.apply(get_viewport(), sun, quality)
+	atmosphere.setup(quality)
 	_abyss_goal = abyss_goal(style, time_of_day)
 	_dusk_goal = DUSK[time_of_day]
 	if not smooth or fresh:
@@ -195,38 +197,35 @@ static func height(x: float, z: float) -> float:
 	return land
 
 
-func _splat(x: float, z: float, h: float, slope: float) -> Color:
-	var sh := VDStyle.shape(geo)
-	var tn: float = sh.terrain_noise
+## What lies on the ground (VDGround paint function).
+func _paint(x: float, z: float, h: float, slope: float) -> Array:
+	var tn: float = _shape.terrain_noise
 	var n1 := _n(x * 0.7, z * 0.7, 0.21) * 0.5 + 0.5
 	var n2 := _n(x * 2.3 + 11.0, z * 2.1, 0.45) * 0.5 + 0.5
-	var c := VDStyle.c(geo, "grass").lerp(VDStyle.c(geo, "grass2"), smoothstep(0.3, 0.8, n1))
-	c = c.lerp(VDStyle.c(geo, "grass_dark"), smoothstep(0.55, 0.95, 1.0 - n1) * 0.55 * tn)
-	c = c.lerp(VDStyle.c(geo, "grass_dry"), smoothstep(0.72, 0.95, n2) * 0.45 * tn)
+	var c: Color = _ground.grass.lerp(_ground.grass2, smoothstep(0.3, 0.8, n1))
+	c = c.lerp(_ground.grass_dark, smoothstep(0.55, 0.95, 1.0 - n1) * 0.55 * tn)
+	c = c.lerp(_ground.grass_dry, smoothstep(0.72, 0.95, n2) * 0.45 * tn)
 	# forest floor: darker grass with leaf litter
 	var forest := smoothstep(11.0, 17.0, Vector2(x + 1.0, (z - 0.5) * 1.3).length())
-	c = c.lerp(VDStyle.c(geo, "grass_dark").lerp(VDStyle.c(geo, "dirt"), 0.25 * tn), forest * 0.55)
-	# pads: packed earth around the forge and fires, trampled grass at the house and garden
-	for k in PLACES:
+	c = c.lerp(_ground.grass_dark.lerp(_ground.dirt, 0.25 * tn), forest * 0.55)
+	# packed earth around the forge and fires, a little at the house and garden
+	var earth := 0.42 * forest * smoothstep(0.55, 0.9, n2) * tn
+	for k: StringName in PLACES:
 		var pl: Array = PLACES[k]
 		var r := float(pl[2])
 		if r <= 0.0:
 			continue
+		var worn: bool = k in [&"forge", &"campfire", &"campfire_out"]
+		var rr := r * (0.75 if worn else 0.95)
 		var d := Vector2(x, z).distance_to(pl[0])
-		var amount := 0.85 if k in [&"forge", &"campfire", &"campfire_out"] else 0.35
-		var rr := r * (0.75 if k in [&"forge", &"campfire", &"campfire_out"] else 0.95)
-		c = c.lerp(VDStyle.c(geo, "dirt"), (1.0 - smoothstep(rr * 0.6, rr + 0.4 * n2, d)) * amount)
+		earth = maxf(earth, (1.0 - smoothstep(rr * 0.6, rr + 0.4 * n2, d)) * (0.9 if worn else 0.38))
 	var pd := path_dist(x, z)
 	var w := 0.62 + 0.22 * n2
-	c = c.lerp(VDStyle.c(geo, "dirt"), 1.0 - smoothstep(w, w + 0.35, pd))
-	c = c.lerp(VDStyle.c(geo, "path"), (1.0 - smoothstep(w * 0.45, w * 0.9, pd)) * 0.85)
+	earth = maxf(earth, 1.0 - smoothstep(w * 0.4, w + 0.45, pd))
 	var u := lake_u(x, z)
-	var sand := 1.0 - smoothstep(1.0, 1.2 + 0.08 * n2, u)
-	c = c.lerp(VDStyle.c(geo, "sand"), sand)
-	if h < WATER_Y + 0.12:
-		c = VDStyle.c(geo, "sand_wet").lerp(VDStyle.c(geo, "lakebed"), smoothstep(WATER_Y, WATER_Y - 1.2, h))
-	c = c.lerp(VDStyle.c(geo, "rock"), smoothstep(0.35, 0.6, slope) * 0.7)
-	return c
+	var sand := 1.0 - smoothstep(1.0, 1.24 + 0.08 * n2, u)
+	var wet := smoothstep(WATER_Y + 0.16, WATER_Y, h) * 0.5 + smoothstep(WATER_Y - 0.05, WATER_Y - 1.2, h) * 0.5
+	return [c, Vector4(earth, sand, smoothstep(0.35, 0.6, slope) * 0.8, wet if sand > 0.0 else 0.0), _ao_at(x, z)]
 
 
 # ------------------------------------------------------------------ build
@@ -274,39 +273,17 @@ func _build() -> void:
 
 
 func _build_terrain() -> void:
-	var step: float = preset.terrain_step
-	var n := int(HALF * 2.0 / step)
-	var b := VDMesh.new(1)
-	var hs := PackedFloat32Array()
-	hs.resize((n + 1) * (n + 1))
-	for j in n + 1:
-		for i in n + 1:
-			hs[j * (n + 1) + i] = height(-HALF + i * step, -HALF + j * step)
-	for j in n + 1:
-		for i in n + 1:
-			var x := -HALF + i * step
-			var z := -HALF + j * step
-			var h := hs[j * (n + 1) + i]
-			var hx := hs[j * (n + 1) + mini(i + 1, n)] - hs[j * (n + 1) + maxi(i - 1, 0)]
-			var hz := hs[mini(j + 1, n) * (n + 1) + i] - hs[maxi(j - 1, 0) * (n + 1) + i]
-			var nrm := Vector3(-hx, 2.0 * step, -hz).normalized()
-			var c := _splat(x, z, h, 1.0 - nrm.y + absf(hx + hz) * 0.0)
-			c.a = _ao_at(x, z)
-			b.pos.append(Vector3(x, h, z))
-			b.nrm.append(nrm)
-			b.col.append(c)
-			b.uv.append(Vector2.ZERO)
-	for j in n:
-		for i in n:
-			var a := j * (n + 1) + i
-			b.tri(a, a + 1, a + n + 1)
-			b.tri(a + 1, a + n + 2, a + n + 1)
+	_shape = VDStyle.shape(geo)
+	for k in ["grass", "grass2", "grass_dark", "grass_dry", "dirt"]:
+		_ground[k] = VDStyle.c(geo, k)
+	var g := VDGround.new(Rect2(-HALF, -HALF, HALF * 2.0, HALF * 2.0), preset.terrain_step)
+	g.build(height, _paint)
 	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
-	mi.mesh = b.commit(null, VDMaterials.get_set(geo).terrain)
+	mi.mesh = g.mesh(VDMaterials.get_set(geo).terrain)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	content.add_child(mi)
-	stats.terrain_tris = b.tri_count()
+	stats.terrain_tris = g.tri_count()
 
 
 func _build_water() -> void:
@@ -522,7 +499,7 @@ func _mm(kind: StringName, variant: int, xfs: Array, mat_custom := false, shadow
 	mmi.name = "MM_%s_%d" % [kind, variant]
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if kind in [&"grass", &"flowers", &"reeds"]:
+	if kind in [&"grass", &"flowers", &"reeds", &"lily", &"fern"]:
 		mmi.layers = 1 << (VDLightBudget.LAYER_SMALL_PLANTS - 1)   # mobile point lights skip it
 	content.add_child(mmi)
 
@@ -619,14 +596,23 @@ func _build_scatter() -> void:
 		shrooms.append([_ground_xf(p.x, p.y, r.randf() * TAU, r.randf_range(1.0, 1.4))])
 	_mm(&"mushrooms", 0, shrooms)
 	var reeds := []
+	var lilies := [[], []]
 	for i in 16:
 		var a := r.randf_range(-2.4, 2.6)
 		var u := r.randf_range(0.97, 1.08)
 		var p := LAKE_C + Vector2(cos(a) * LAKE_R.x, sin(a) * LAKE_R.y) * u
 		if absf(p.y + 3.4) < 1.6 and p.x < 10.0:
 			continue
-		reeds.append([_ground_xf(p.x, p.y, r.randf() * TAU, r.randf_range(0.8, 1.2), 0.05)])
+		var xf := _ground_xf(p.x, p.y, r.randf() * TAU, r.randf_range(0.8, 1.2), 0.05)
+		if i % 4 == 1 and geo != &"A":   # every fourth clump floats a little further out
+			p = LAKE_C + (p - LAKE_C) * 0.84
+			xf.origin = Vector3(p.x, WATER_Y + 0.03, p.y)
+			lilies[(i / 4) % 2].append([xf])
+		else:
+			reeds.append([xf])
 	_mm(&"reeds", 0, reeds, false, false)
+	for v in 2:
+		_mm(&"lily", v, lilies[v], false, false)
 	# single large pieces
 	for e in [[&"boulder", 0, Vector2(-13.4, 6.6), 20.0], [&"boulder", 1, Vector2(11.6, 9.4), 80.0], [&"boulder", 2, Vector2(-3.4, -13.0), 140.0],
 			[&"boulder", 0, Vector2(16.4, -10.5), 200.0], [&"stump", 0, Vector2(-4.6, -8.2), 0.0], [&"stump", 1, Vector2(5.6, -9.2), 60.0],
@@ -840,49 +826,18 @@ func _build_effects() -> void:
 # ------------------------------------------------------------------ light and environment
 
 func _ensure_env() -> void:
-	if sun == null:
-		sun = DirectionalLight3D.new()
-		sun.name = "Sun"
-		add_child(sun)
-	if world_env == null:
-		env = Environment.new()
-		world_env = WorldEnvironment.new()
-		world_env.environment = env
-		add_child(world_env)
+	if atmosphere == null:
+		atmosphere = VDAtmosphere.new()
+		atmosphere.name = "Atmosphere"
+		add_child(atmosphere)
+		sun = atmosphere.sun
+		env = atmosphere.env
 
 
 func _apply_look() -> void:
 	var a := smoothstep(0.0, 1.0, abyss)
-	var l := VDStyle.look_light(geo, a, dusk)
-	sun.light_color = VDStyle.lc(l.sun)
-	sun.light_energy = l.sun_energy
-	var ang: Vector2 = l.sun_angle
-	sun.rotation_degrees = Vector3(ang.x, ang.y, 0)
-	sun.shadow_opacity = l.shadow_opacity
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = VDStyle.lc(l.bg)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = VDStyle.lc(l.ambient)
-	env.ambient_light_energy = l.ambient_energy
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	# without the glow post effect (mobile policy) its soft-light lift is replaced by exposure
-	var glow_lift: float = l.glow if not preset.glow else 0.0
-	env.tonemap_exposure = l.exposure * (1.0 + 0.28 * glow_lift)
-	env.tonemap_white = 6.0
-	var fog_d: float = l.fog_density
-	# always on from MEDIUM up (density 0 by day): switching fog at dusk would make every material
-	# need another shader variant in that frame (TASK-ART-011)
-	env.fog_enabled = quality >= VDQuality.MEDIUM
-	env.fog_light_color = VDStyle.lc(l.fog)
-	env.fog_density = fog_d
-	env.fog_sky_affect = 0.0
-	var glow: float = l.glow
-	env.glow_enabled = preset.glow and glow > 0.01
-	env.glow_intensity = glow
-	env.glow_strength = 0.9
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.0
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	atmosphere.apply(geo, a, dusk)
+	var l := atmosphere.light
 	_update_lights(a)
 	_update_abyss_layer(a)
 	VDMaterials.configure_look(geo, l, a, dusk, preset)

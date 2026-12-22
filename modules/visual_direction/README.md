@@ -1,4 +1,21 @@
-# Lepus: Abyss — Visual Direction 0.4.4 (TASK-ART-010, Visual Preview v3 — in progress)
+# Lepus: Abyss — Visual Direction 0.4.5 (TASK-ART-011: world graphics, rendering, mobile interface)
+
+Branch `claude/world-graphics-ui-0.4.5` (from `claude/rpg-foundation-0.4.4`, PR #14). A library for Game
+Core; nothing here is wired into the game. **Start with `docs/INTEGRATION_011.md`.** State and next steps:
+`PROGRESS.md`.
+
+| Part | Files | Screenshots |
+|---|---|---|
+| Night: shader warm-up, light budget, atmosphere | `core/vd_shader_warmup.gd`, `vd_light_budget.gd`, `vd_atmosphere.gd` | `world_looks_011.jpg` |
+| Ground, grass, water, 8 natural zones | `world/vd_ground.gd`, `vd_zone.gd`, `vd_flora.gd`, `shaders/` | `world_zones_011.jpg` |
+| Cutaway around the hero, interiors | `core/vd_occlusion.gd` | `cutaway_011.jpg` |
+| HUD with a player layout | `ui/vd_hud.gd`, `vd_hud_layout.gd`, `vd_hud_editor.gd` | `ui_hud_011.jpg` |
+| Six main menus, touch scrolling, drag and drop | `menus/`, `ui/vd_touch_scroll.gd`, `vd_item_drag.gd` | `ui_menus_011.jpg` |
+| Hands-on crafts, talent tree | `menus/vd_activity.gd`, `vd_station.gd`, `vd_talents.gd` | `ui_crafts_011.jpg` |
+
+The sections below describe 0.4.4 and earlier.
+
+## Lepus: Abyss — Visual Direction 0.4.4 (TASK-ART-010, Visual Preview v3 — in progress)
 
 Branch `claude/rpg-foundation-0.4.4` (from `claude/visual-overhaul-0.4.3`, PR #13). Nothing here
 is wired into the game; Codex integrates. Progress and the continuation point: `PROGRESS.md`.

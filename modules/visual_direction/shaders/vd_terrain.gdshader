@@ -1,6 +1,9 @@
-// Lepus: Abyss visual direction - ground. Vertex colours carry the painted splat (grass, path,
-// soil, sand, rock, moss); a small tiling noise texture adds soft world-space variation
-// (detail_strength = 0 on LOW, so the texture lookup is skipped).
+// Lepus: Abyss visual direction - ground (mesh layout: world/vd_ground.gd).
+//   COLOR.rgb  grass / forest floor colour of the zone, COLOR.a baked AO
+//   UV  = (earth, sand)   UV2 = (rock, wetness)      layer weights 0..1
+// One tiling RGBA detail texture shapes every layer: r soft noise, g grass strokes, b pebbles,
+// a caustic web. The noise also breaks the borders between layers, so paths and shores get crisp
+// organic edges that do not depend on the density of the mesh. LOW: detail_strength = 0, no lookup.
 shader_type spatial;
 render_mode cull_back, diffuse_lambert_wrap, specular_disabled;
 #include "res://modules/visual_direction/shaders/vd_common.gdshaderinc"
@@ -8,9 +11,15 @@ render_mode cull_back, diffuse_lambert_wrap, specular_disabled;
 uniform float saturation = 1.0;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
-uniform float detail_strength = 0.18;
-uniform float detail_scale = 0.11;
+uniform float detail_strength = 0.22;
+uniform float detail_scale = 0.09;
 uniform float ao_strength = 0.8;
+uniform vec4 dirt : source_color = vec4(0.61, 0.48, 0.32, 1.0);
+uniform vec4 path : source_color = vec4(0.69, 0.55, 0.37, 1.0);
+uniform vec4 sand : source_color = vec4(0.84, 0.75, 0.54, 1.0);
+uniform vec4 sand_wet : source_color = vec4(0.65, 0.58, 0.41, 1.0);
+uniform vec4 lakebed : source_color = vec4(0.43, 0.41, 0.28, 1.0);
+uniform vec4 rock : source_color = vec4(0.56, 0.57, 0.55, 1.0);
 
 varying vec3 v_wp;
 
@@ -19,12 +28,35 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = vd_grade(COLOR.rgb, saturation, tint.rgb);
+	vec4 w = vec4(UV, UV2);
+	vec3 g = COLOR.rgb;
+	vec3 e = dirt.rgb;
+	vec3 s = sand.rgb;
+	vec3 k = rock.rgb;
 	if (detail_strength > 0.0) {
-		float n = texture(detail, v_wp.xz * detail_scale).r;
-		float n2 = texture(detail, v_wp.xz * detail_scale * 3.7 + vec2(0.37, 0.11)).r;
-		c *= 1.0 + (n - 0.5) * detail_strength * 1.6 + (n2 - 0.5) * detail_strength * 0.8;
+		vec4 big = texture(detail, v_wp.xz * detail_scale);
+		vec4 fine = texture(detail, v_wp.xz * detail_scale * 4.3 + vec2(0.37, 0.11));
+		float n = big.r - 0.5;
+		float m = fine.r - 0.5;
+		float edge = n * 0.75 + (fine.g - 0.5) * 0.30;
+		w.xyz = smoothstep(vec3(0.36), vec3(0.62), w.xyz + edge * (1.0 - abs(w.xyz * 2.0 - 1.0)));
+		float d = detail_strength;
+		g *= 1.0 + d * (n * 1.5 + (fine.g - 0.5) * 1.5);
+		g = mix(g, g * vec3(1.12, 1.04, 0.80), smoothstep(0.08, 0.30, n) * d * 2.0 * smoothstep(0.0, 0.2, g.g - g.b));      // dry patches (not on snow)
+		e = mix(e, path.rgb, smoothstep(0.55, 1.0, UV.x));
+		e *= 1.0 + d * (n * 1.2 + m * 0.8);
+		e = mix(e, k * 1.08, smoothstep(0.70, 0.84, fine.b) * smoothstep(0.42, 0.62, big.r) * 0.6);                       // pebbles
+		s *= 1.0 + d * (n * 0.7 + 0.16 * sin(v_wp.x * 6.5 + v_wp.z * 3.4 + big.r * 9.0) * (1.0 - UV2.y));
+		s = mix(s, k * 1.15, smoothstep(0.70, 0.80, fine.b) * 0.45 * smoothstep(0.05, 0.4, UV2.y));
+		k *= 1.0 + d * (n * 1.8 + m * 1.6);
+	} else {
+		w.xyz = smoothstep(vec3(0.30), vec3(0.70), w.xyz);
+		e = mix(e, path.rgb, smoothstep(0.55, 1.0, UV.x));
 	}
+	s = mix(s, sand_wet.rgb * (s / max(sand.rgb, vec3(0.01))), smoothstep(0.0, 0.45, w.w));
+	s = mix(s, lakebed.rgb, smoothstep(0.5, 1.0, w.w));
+	vec3 c = mix(mix(mix(g, e, w.x), s, w.y), k, w.z);
+	c = vd_grade(c, saturation, tint.rgb);
 	float ao = mix(1.0, COLOR.a, ao_strength);
 	ALBEDO = vd_albedo(c) * mix(1.0, ao, 0.6);
 	AO = ao;

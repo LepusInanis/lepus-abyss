@@ -6,11 +6,13 @@ extends Node
 ## * An object fades only while it really stands between the camera and the hero: rays from the
 ##   camera to the hero's chest and head are tested against the object's tight shape (an oriented
 ##   box of walls + roof, or a crown sphere + trunk), never against a box that includes props.
-## * Only the part over the hero opens: the shaders cut a soft circle around the hero, and only
-##   fragments nearer to the camera than the hero (vd_cut in vd_common.gdshaderinc).
+## * Only the part over the hero opens: a clean round cutaway that grows and closes (no dither
+##   dots, no blending), and only in front of the hero (vd_cut in vd_common.gdshaderinc).
+## * Shadows of an opened object stay: the shadow pass is never cut.
 ## * Hysteresis: "occluding" switches on after ON_DELAY s of continuous hits and off after
 ##   OFF_DELAY s without; the amount then eases at FADE_SPEED per second. No toggling at edges.
-## * Inside a building's footprint its roof fades out completely and comes back on leaving.
+## * Inside a building's footprint its roof opens completely and comes back on leaving; walls keep
+##   their lower 0.9 m, so a room stays a room. Floors, furniture and props are never registered.
 ## * Nothing is scaled. Small things (grass, resources, animals) are never registered.
 ##
 ## Works with perspective and orthogonal cameras (Codex's game camera is orthogonal).
@@ -28,7 +30,8 @@ signal occluding_changed(id: int, on: bool)
 const ON_DELAY := 0.12
 const OFF_DELAY := 0.35
 const FADE_SPEED := 3.2
-const HOLE_SCALE := 2.3    ## hole radius relative to the hero's on-screen height (soft edge from 62 %)
+const HOLE_SCALE := 2.7    ## opening radius relative to the hero's on-screen height
+const KEEP_BASE := 0.9     ## inside a building walls stay whole up to this height above the floor
 
 var camera: Camera3D
 var target: Node3D
@@ -36,6 +39,7 @@ var enabled := true
 var objects: Array = []     ## {kind, mats|mms+index, shape..., on, timer, amount, roof_mats, roof}
 var shared: Array = []      ## materials that receive the hole uniform every frame
 var hole := Vector4(0.5, 0.5, 0.0, 0.0)
+var keep_y := -1000.0
 var stats := {"objects": 0, "occluding": 0, "toggles": 0}
 
 
@@ -93,8 +97,10 @@ func update(delta: float) -> void:
 	var r := maxf(absf(c.y - top.y), 8.0) * HOLE_SCALE / maxf(vs.y, 1.0)
 	var depth := -(camera.global_transform.affine_inverse() * (hp + Vector3(0, 0.8, 0))).z
 	hole = Vector4(c.x / maxf(vs.x, 1.0), c.y / maxf(vs.y, 1.0), r, depth)
+	keep_y = hp.y + KEEP_BASE if _is_inside(hp) else -1000.0
 	for m: ShaderMaterial in shared:
 		m.set_shader_parameter(&"vd_hole", hole)
+		m.set_shader_parameter(&"vd_keep_y", keep_y)
 	var count := 0
 	for i in objects.size():
 		var o: Dictionary = objects[i]
@@ -122,16 +128,29 @@ func update(delta: float) -> void:
 		if o.on:
 			count += 1
 		if o.kind == &"box" and not (o.roof_mats as Array).is_empty():
-			var local: Vector3 = (o.fp_inv as Transform3D) * hp
-			var fh: Vector3 = o.fp_half
-			var inside := fh != Vector3.ZERO and absf(local.x) < fh.x and absf(local.z) < fh.z
+			var inside := _in_footprint(o, hp)
 			var rg := move_toward(float(o.roof), 1.0 if inside else 0.0, delta * FADE_SPEED)
 			if rg != float(o.roof):
 				o.roof = rg
 				for m: ShaderMaterial in o.roof_mats:
-					m.set_shader_parameter(&"vd_full", 0.92 * smoothstep(0.0, 1.0, rg))
+					m.set_shader_parameter(&"vd_full", smoothstep(0.0, 1.0, rg))
 	stats.objects = objects.size()
 	stats.occluding = count
+
+
+func _in_footprint(o: Dictionary, p: Vector3) -> bool:
+	var fh: Vector3 = o.get("fp_half", Vector3.ZERO)
+	if fh == Vector3.ZERO:
+		return false
+	var local: Vector3 = (o.fp_inv as Transform3D) * p
+	return absf(local.x) < fh.x and absf(local.z) < fh.z
+
+
+func _is_inside(p: Vector3) -> bool:
+	for o: Dictionary in objects:
+		if _in_footprint(o, p):
+			return true
+	return false
 
 
 func _hits(o: Dictionary, a: Vector3, b: Vector3) -> bool:

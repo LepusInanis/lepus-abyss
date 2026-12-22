@@ -27,8 +27,10 @@ func _initialize() -> void:
 		["static", _static_checks], ["trees", _tree_checks], ["flora", _flora_checks], ["heroes", _hero_checks],
 		["gear", _gear_checks], ["inventory", _inv_checks], ["stations", _station_checks], ["bestiary", _bestiary_checks],
 		["render", _render_state_checks], ["scroll", _scroll_checks], ["location", _location_checks], ["talents", _talent_checks], ["app", _app_checks],
-		["ui", _ui_checks], ["menus", _menu_checks]]
+		["ui", _ui_checks], ["menus", _menu_checks], ["world", _world_checks]]
 	await process_frame   # nodes added before the first frame are not ready yet
+	# sizes in the checks are logical pixels: the app project stretches its canvas, the sandbox does not
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	for s: Array in sections:
 		if only.is_empty() or s[0] in only:
 			var before := _checks
@@ -769,7 +771,7 @@ func _night_checks(loc: VDLocation) -> void:
 	check(lb.sources.size() == loc._light_defs.size() and lb.sources.size() >= 5, "every light source kept (%d)" % lb.sources.size())
 	var pools := lb.get_node_or_null(^"LightPools") as MultiMeshInstance3D
 	var halos := lb.get_node_or_null(^"LightHalos") as MultiMeshInstance3D
-	check(pools != null and halos != null and pools.multimesh.instance_count == lb.sources.size() and halos.multimesh.instance_count == lb.sources.size(), "fake pools / halos: one instance per source, 2 draw calls")
+	check(pools != null and halos != null and pools.multimesh.visible_instance_count == lb.sources.size() and halos.multimesh.visible_instance_count == lb.sources.size(), "fake pools / halos: one instance per source, 2 draw calls")
 	var lit_ok := true
 	for o: OmniLight3D in omni:
 		lit_ok = lit_ok and not o.shadow_enabled and o.omni_range <= VDLightBudget.RANGE_MAX_MOBILE + 0.001
@@ -1413,6 +1415,18 @@ func _menu_checks() -> void:
 	check(st.activity == null and st.model.count_of("ingot_copper") == 1 and st._msg.contains("Отличная"), "work done: item given, result named")
 	st.free()
 
+	# the character screen of a real host never shows demo values
+	var host := FakeHost.new()
+	root.add_child(host)
+	var ch := VDCharacter.new()
+	ch.setup(host)
+	root.add_child(ch)
+	for t: Array in ch.tabs:
+		ch.show_tab(t[0])
+	check(int(ch.data.level) == 3 and (ch.data.skills as Array).is_empty() and int(ch.data.xp) == 0, "host data only, no demo values, every tab builds")
+	ch.free()
+	host.free()
+
 	# models: a provider wins, null falls back to the old library
 	var prov := FakeModels.new()
 	VDModelSource.provider = prov
@@ -1423,6 +1437,11 @@ func _menu_checks() -> void:
 	y.free()
 	VDModelSource.provider = null
 	root.size = Vector2i(1152, 648)
+
+
+class FakeHost extends Node:
+	func character_view() -> Dictionary:
+		return {"level": 3}
 
 
 class FakeModels extends RefCounted:
@@ -1577,3 +1596,128 @@ func _ui_checks() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(VDPreview.SETTINGS))
 	root.size = Vector2i(1152, 648)
 	await _frames(1)
+
+
+# ------------------------------------------------------------------ TASK-ART-011, sections 3, 4, 13
+
+func _world_checks() -> void:
+	# zones: data only, never denser than the forest, distinct ground, shared shaders and shapes
+	var preset := VDQuality.get_preset(VDQuality.MEDIUM)
+	var zones := load("res://modules/visual_direction/tests/vd_zone_shot.gd") as Script
+	var counts := {}
+	var grounds := {}
+	for z: StringName in VDZone.DEFS:
+		var def := VDZone.get_def(z)
+		check(String(def.title) != "" and not (def.trees as Array).is_empty(), "zone %s is described" % z)
+		for k in def.palette:
+			check((VDStyle.PAL[&"B"] as Dictionary).has(k), "zone %s: %s is a palette key" % [z, k])
+		for k: StringName in [&"tree", &"grass", &"flowers", &"bush", &"rock", &"mushrooms", &"reeds"]:
+			check(VDZone.amount(z, k) <= VDZone.amount(VDZone.REFERENCE, k), "zone %s: %s no denser than the forest" % [z, k])
+		var n := Node3D.new()
+		root.add_child(n)
+		counts[z] = zones.build(n, z, preset)
+		n.free()
+		grounds[VDZone.floor_color(z, 0.5).to_html()] = true
+	check(counts.values().max() <= counts[VDZone.REFERENCE], "no zone holds more plants than the forest: %s" % counts)
+	check(grounds.size() == VDZone.DEFS.size(), "every zone has its own ground colour")
+	var base := VDMaterials.get_set(&"B")
+	var own := VDMaterials.get_set(VDZone.style(&"snow"))
+	check(own.trees == base.trees and own.lit == base.lit and own.terrain != base.terrain and own.terrain.shader == base.terrain.shader, "a zone adds two materials and no shader")
+	VDMaterials.configure_look(&"B", VDStyle.look_light(&"B", 1.0, 1.0), 1.0, 1.0, preset)
+	check(own.terrain.get_shader_parameter(&"tint") == base.terrain.get_shader_parameter(&"tint")
+		and own.water.get_shader_parameter(&"glow_amount") == base.water.get_shader_parameter(&"glow_amount")
+		and own.terrain.get_shader_parameter(&"sand") != base.terrain.get_shader_parameter(&"sand"), "look and time reach the zones, their colours stay")
+	VDZone.register(&"glass_moor", {"title": "Моя зона", "palette": {"grass": "ff0000"}, "amounts": {"grass": 9.0}, "tree_amount": 5.0})
+	check(VDStyle.c(VDZone.style(&"glass_moor"), "grass") == Color.html("ff0000") and VDZone.amount(&"glass_moor", &"grass") == 1.0
+		and VDZone.amount(&"glass_moor", &"tree") == 1.0 and VDZone.pick_tree(&"glass_moor", 0.99) == &"pine", "the game's own zone: palette, capped density")
+	VDZone._own.clear()
+	check(VDZone.style(&"nowhere") == &"B", "unknown zone looks like the forest")
+	for k: StringName in [&"fern", &"lily", &"grass", &"reeds"]:
+		for lod in 2:
+			var tris := 0
+			for v in 3:
+				var m := VDNature.get_mesh(k, &"B", v, lod)
+				tris = maxi(tris, (m.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3)
+			check(tris > 0 and tris <= int(VDFlora.BUDGET[k][lod]), "%s L%d: %d triangles (budget %d)" % [k, lod, tris, VDFlora.BUDGET[k][lod]])
+	# ground chunks: borders of neighbours agree in height and normal
+	var h := func(x: float, z: float) -> float: return sin(x * 0.7) + cos(z * 0.5)
+	var paint := func(_x: float, _z: float, _y: float, _s: float) -> Array: return [Color.GREEN, Vector4(0.2, 0, 0, 0), 1.0]
+	var a := VDGround.new(Rect2(0, 0, 8, 8), 1.0)
+	var b := VDGround.new(Rect2(8, 0, 8, 8), 1.0)
+	a.build(h, paint)
+	b.build(h, paint)
+	var seam := true
+	for j in 9:
+		seam = seam and (a._arr[Mesh.ARRAY_VERTEX][j * 9 + 8] as Vector3).is_equal_approx(b._arr[Mesh.ARRAY_VERTEX][j * 9])
+		seam = seam and (a._arr[Mesh.ARRAY_NORMAL][j * 9 + 8] as Vector3).is_equal_approx(b._arr[Mesh.ARRAY_NORMAL][j * 9])
+	check(seam and a.tri_count() == 128, "ground chunks join without a seam")
+
+	# lights registered while running
+	var lb := VDLightBudget.new()
+	root.add_child(lb)
+	lb.setup([], VDQuality.HIGH, func(_x: float, _z: float) -> float: return 0.0, true)
+	lb.set_look(1.0, 0.0)
+	for i in 100:
+		lb.add_source({"id": "lamp%d" % i, "kind": &"lantern", "pos": Vector3(i * 3.0, 2.0, 0.0), "ground": 0.0})
+	lb.focus = Vector3(150, 0, 0)
+	await process_frame
+	lb.settle()
+	var near := true
+	for sl in lb._slot:
+		near = near and absf(lb.sources[sl.src].pos.x - 150.0) <= 6.0
+	check(near and lb.find_children("*", "OmniLight3D", true, false).size() == VDLightBudget.MOBILE_OMNI[2] and lb._pools.multimesh.visible_instance_count == 100,
+		"100 lamps of a town: %d real lights at the hero, 2 draw calls" % VDLightBudget.MOBILE_OMNI[2])
+	lb.set_look(0.0, 0.0)
+	check(lb.stats.lit == 0, "lanterns are off by day")
+	lb.set_look(1.0, 0.0)
+	var mmi := lb._pools
+	lb.add_source({"id": "spell", "kind": &"magic", "pos": Vector3(150, 1, 1)})
+	await process_frame
+	lb.settle()
+	check(lb._pools == mmi and lb._slot.any(func(sl: Dictionary) -> bool: return lb.sources[sl.src].id == "spell"), "a spell gets a real light, buffers are reused")
+	lb.move_source("spell", Vector3(152, 1, 1))
+	check(lb._omni.any(func(o: OmniLight3D) -> bool: return o.position == Vector3(152, 1, 1)), "a moving source takes its light along")
+	for i in 100:
+		lb.remove_source("lamp%d" % i)
+	await process_frame
+	check(lb.sources.size() == 1 and lb._slot.all(func(sl: Dictionary) -> bool: return int(sl.src) <= 0), "sources removed, no slot points past the list")
+	lb.remove_source("spell")
+	await process_frame
+	check(lb.stats.sources == 0 and lb.stats.omni_on == 0, "nothing left")
+	lb.free()
+
+	# atmosphere: places without sky ignore the clock and never toggle fog or shadows
+	var at := VDAtmosphere.new()
+	root.add_child(at)
+	at.setup(VDQuality.HIGH)
+	at.apply(&"B", 0.0, 0.0, &"dungeon")
+	var day := at.env.ambient_light_color
+	var fog := at.env.fog_enabled
+	at.apply(&"B", 0.0, 1.0, &"dungeon")
+	check(at.env.ambient_light_color == day and at.env.fog_enabled == fog, "a dungeon looks the same at noon and at night")
+	at.apply(&"B", 0.0, 0.0)
+	check(at.env.ambient_light_color != day and at.sun.light_energy > 1.0 and at.env.fog_enabled == fog, "back on the surface by day")
+	at.free()
+
+	# cutaway: walls keep their base inside, no dither anywhere
+	var occ := VDOcclusion.new()
+	var cam := Camera3D.new()
+	var hero := Node3D.new()
+	for n: Node in [occ, cam, hero]:
+		root.add_child(n)
+	occ.enabled = false
+	occ.camera = cam
+	occ.target = hero
+	cam.look_at_from_position(Vector3(0, 12, 9), Vector3.ZERO)
+	var mat := VDMaterials.copy_of(base.lit)
+	occ.add_building([mat], [], Transform3D(), Vector3(3, 1.5, 3), Transform3D(), Vector3(3, 0, 3))
+	occ.update(0.1)
+	check(is_equal_approx(mat.get_shader_parameter(&"vd_keep_y"), VDOcclusion.KEEP_BASE), "inside: walls stay whole up to %.1f m" % VDOcclusion.KEEP_BASE)
+	hero.position = Vector3(0, 0, -9)
+	occ.update(0.1)
+	check(float(mat.get_shader_parameter(&"vd_keep_y")) < -100.0, "outside: the whole height may open")
+	for f in ["vd_lit", "vd_foliage"]:
+		var code := FileAccess.get_file_as_string("res://modules/visual_direction/shaders/%s.gdshader" % f)
+		check(code.contains("!IN_SHADOW_PASS") and not code.contains("bayer"), "%s: shadows are never cut, no dither" % f)
+	for n: Node in [occ, cam, hero]:
+		n.free()

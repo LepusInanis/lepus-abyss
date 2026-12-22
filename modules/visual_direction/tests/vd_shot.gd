@@ -14,6 +14,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(args.out)
 	VDNature.use_flora = not args.has("no-flora")
 	VDQuality.simulate_mobile = args.has("mobile")   # mobile caps (light budget, no glow)
+	await process_frame   # nodes added earlier are not ready yet
 	var loc := VDLocation.new()
 	loc.style = &"A"
 	root.add_child(loc)

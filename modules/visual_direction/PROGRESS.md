@@ -12,8 +12,8 @@ performance, HUD and menus. The old procedural models stay only as a fallback.
 | 011-2 touch scrolling | **done** | `ui/vd_touch_scroll.gd`, commit 394a91e |
 | 011-3 talent tree | **done** | commit 2605b8d |
 | 011-4 simpler interface | **done** (see below) | six main menus, HUD layout editor, drag and drop, activities |
-| 011-5 world graphics, light contract, camera | in progress | |
-| 011-6 contracts, docs, screenshots | in progress | `docs/INTEGRATION_011.md` |
+| 011-5 world graphics, light contract, camera | **done** (see below) | ground, grass, water, 8 zones, atmosphere, lights at run time, cutaway |
+| 011-6 contracts, docs, screenshots | **done** | `docs/INTEGRATION_011.md`, `docs/screenshots/*_011.jpg` |
 
 ### 011-4 — what changed
 
@@ -30,11 +30,48 @@ performance, HUD and menus. The old procedural models stay only as a fallback.
 * Models: `creatures/vd_model_source.gd` takes Character Studio models through a provider and falls
   back to the old library; `ui/vd_model_view.gd` rotates and zooms them.
 
-### 011-4 — results (sandbox, headless)
+### 011-5 — what changed
 
-`tests/vd_test_runner.gd`: **2423 checks, 0 failed** (new sections `ui` 250, `menus` 34). The Studio
-adapter was tried by hand with `studio/glb` of `codex/character-creature-studio` (human / lepus / deer
-shown correctly); those files are not copied here. Touch input was simulated, not tried on a phone.
+* Ground: `world/vd_ground.gd` + new `vd_terrain.gdshader`. Layer weights instead of painted colours, so
+  paths and shores have crisp organic edges on any mesh density. One RGBA detail texture (0.35 MB).
+* Grass tufts carry the ground's colour; new cattails, ferns, lilies (every fourth reed clump became a
+  lily: no more objects than before). Far grass sinks instead of dithering.
+* Water: light web in the shallows, broken shore foam, travelling lines, sky at flat angles.
+* Zones: `world/vd_zone.gd`, 8 data-only zones over shared models; density is capped at the forest's.
+* `core/vd_atmosphere.gd`: sun, ambient, fog for the surface, dungeon, cave, tower, Abyss.
+* `core/vd_light_budget.gd`: sources can be added, moved and removed while the game runs; 10 ready kinds.
+* Cutaway: a clean circle instead of dither dots, shadows are never cut, walls keep their lower 0.9 m
+  inside a building.
+
+### 011 — results (sandbox: Linux, Godot 4.7.2, llvmpipe; not Android numbers)
+
+* `tests/vd_test_runner.gd`: **2617 checks, 0 failed**, in the sandbox and in the assembled app project.
+* Mobile caps, 1496×672, before (eebe380) -> after, median frame of 24, one run each: MEDIUM day 58 -> 55 ms,
+  HIGH day 195 -> 178, HIGH night 195 -> 182, ULTRA night 249 -> 219. Draw calls 221 -> 223 (HIGH day),
+  triangles 394k -> 378k, video memory +0.5 MB. These only rank the two versions on this machine.
+* Touch input was simulated. The Studio adapter was tried by hand with `studio/glb` of ea86e02 (human,
+  lepus, deer shown); those files are not copied here.
+
+### Known issues / limits (011)
+
+* **The night crash is not confirmed as fixed on the phone.** The preview 0.4.0 (code 5) is the diagnostic
+  build: Settings -> Диагностика -> night test, then the report.
+* The preview APK is signed with a disposable key unless PREVIEW_DEBUG_KEYSTORE_* secrets exist: remove the
+  old preview before installing.
+* Zones are shown on small patches; no zone is placed in a real world yet. Rock and earth patterns stretch on
+  steep slopes (the texture is projected from above).
+* `limit_grams` and the command names of `VDInvRemote` are a proposal for Game Core, not an agreed contract.
+* `VDCreator` still builds the old `VDHero`: Character Studio has no list of appearance options yet.
+* A headless run ends with one leaked CanvasItem warning in the section `menus`; the cause was not found.
+* Fishing has its view (`VDActivity`), but no screen of the preview opens it.
+
+### Next subtask and how to continue (Claude or Codex)
+
+1. Owner: run the night test of 0.4.0 on the Pixel and send the report. If it still closes, start from
+   `docs/NIGHT_PERFORMANCE.md` and the `last_failure` of the session log.
+2. Game Core: adopt in the order of `docs/INTEGRATION_011.md` section 1 (warm-up and light budget first).
+3. Agree on the inventory commands; then connect `VDBags` / `VDLoot` to the game.
+4. Repeat the Studio adapter check with C03 71c774d or later.
 
 ## TASK-ART-010 — Character, Inventory & RPG Visual Foundation (branch `claude/rpg-foundation-0.4.4`, from `claude/visual-overhaul-0.4.3`)
 

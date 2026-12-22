@@ -3,8 +3,8 @@ extends VDMenu
 ## Character window (opened by the heart; TASK-ART-010, less text at a time in TASK-ART-011).
 ## One subject per tab: characteristics, equipment on the turning hero, practical skills (they grow
 ## by doing), directions, talents, effects, reputation, statistics. Data: app.character_view(), a
-## dictionary with any of the DEMO keys below; a missing key keeps its demo value in the preview,
-## the game sends all of them.
+## dictionary with any of the DEMO keys below; without that method the demo is
+## shown. With it a missing key is simply empty: demo values never mix with the game's.
 
 const SKILLS := [
 	[&"skill_logging", "Лесное дело", 18, 0.62], [&"skill_mining", "Горное дело", 11, 0.35], [&"skill_building", "Строительство", 9, 0.8],
@@ -77,6 +77,8 @@ func _build_tab(id: StringName) -> void:
 	data.gear = VDGear.KITS.get(_kit(), [])
 	data.weapons = VDGear.KIT_WEAPONS.get(_kit(), [])
 	if app and app.has_method(&"character_view"):
+		for k: String in data:   # the game's screen never falls back to demo values
+			data[k] = [] if data[k] is Array else 0
 		data.merge(app.character_view(), true)
 	if id == &"gear":
 		body.add_child(fill(_gear_tab()))

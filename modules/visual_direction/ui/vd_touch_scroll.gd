@@ -66,9 +66,7 @@ static func watch(root: Node) -> void:
 	var tree := root.get_tree()
 	var on_add := func(n: Node) -> void:
 		if supports(n) and (n == root or root.is_ancestor_of(n)):
-			(func() -> void:
-				if is_instance_valid(n):
-					attach(n)).call_deferred()
+			_attach_id.call_deferred(n.get_instance_id())   # it may be freed in the same frame
 	tree.node_added.connect(on_add)
 	root.tree_exiting.connect(func() -> void:
 		if tree.node_added.is_connected(on_add):
@@ -280,3 +278,9 @@ static func _find_top(n: Node, p: Vector2, layer: int, best: Array) -> void:
 			if not inside and (k.clip_contents or k is ScrollContainer):
 				continue
 		_find_top(c, p, layer, best)
+
+
+static func _attach_id(id: int) -> void:
+	var n := instance_from_id(id) as Node
+	if n and n.is_inside_tree():
+		attach(n)

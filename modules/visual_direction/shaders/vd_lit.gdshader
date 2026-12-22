@@ -20,10 +20,11 @@ uniform bool use_custom_fade = false;   // MultiMesh: INSTANCE_CUSTOM.x = fade
 uniform float vd_fade = 0.0;   // occlusion amount of this object (per-object material copy; no
                                // per-instance shader uniforms: Compatibility has 4096 slots, 16 per instance)
 uniform float vd_full = 0.0;   // hide everywhere (roof while the hero is inside)
+uniform float vd_keep_y = -1000.0;   // set by VDOcclusion: walls keep their base while the hero is inside
 uniform vec4 vd_hole = vec4(0.5, 0.5, 0.0, 0.0);   // set every frame by VDOcclusion
 
 varying float v_fade;
-varying float v_dist;   // distance fade of small plants (grass)
+varying vec3 v_wp;
 
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -36,20 +37,24 @@ void vertex() {
 		VERTEX += (inverse(MODEL_MATRIX) * vec4(off, 0.0)).xyz;
 	}
 	v_fade = vd_fade;
-	v_dist = 0.0;
+	v_wp = wp;
 	if (use_custom_fade) {
 		v_fade = max(v_fade, INSTANCE_CUSTOM.x);
 	}
 }
 
 void fragment() {
-	float cut = max(vd_cut(v_fade, vd_full, vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z), v_dist);
-	if (cut > 0.001 && cut >= vd_bayer(FRAGCOORD.xy)) {
-		discard;
+	float rim_dark = 1.0;
+	if (!IN_SHADOW_PASS && max(v_fade, vd_full) > 0.001) {
+		float e = vd_cut(v_fade, vd_full, vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z, v_wp, vd_keep_y, 0.0);
+		if (e < 0.0) {
+			discard;
+		}
+		rim_dark = vd_rim(e);
 	}
 	vec3 c = vd_albedo(vd_grade(COLOR.rgb, saturation, tint.rgb));
 	float ao = mix(1.0, COLOR.a, ao_strength);
-	ALBEDO = c * mix(1.0, ao, 0.6);
+	ALBEDO = c * mix(1.0, ao, 0.6) * rim_dark;
 	AO = ao;
 	ROUGHNESS = roughness;
 	SPECULAR = specular;
