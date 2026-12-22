@@ -11,6 +11,7 @@ var velocity := 0.0
 var dragging := false
 var last_ms := 0
 var pressed: Button
+var slider: HSlider
 
 func _ready() -> void:
 	area = get_parent()
@@ -27,6 +28,12 @@ func _process(dt: float) -> void:
 func hit(p: Vector2) -> Button:
 	for node: Button in area.find_children("*","Button",true,false):
 		if node.is_visible_in_tree() and not node.disabled and node.get_global_rect().has_point(p):
+			return node
+	return null
+
+func hit_slider(p: Vector2) -> HSlider:
+	for node: HSlider in area.find_children("*","HSlider",true,false):
+		if node.editable and node.is_visible_in_tree() and node.get_global_rect().has_point(p):
 			return node
 	return null
 
@@ -58,9 +65,21 @@ func _input(e: InputEvent) -> void:
 		last_ms = now
 		velocity = 0
 		dragging = false
-		pressed = hit(p)
+		slider = hit_slider(p)
+		pressed = hit(p) if not slider else null
 	get_viewport().set_input_as_handled()
 	if finger!=id:
+		return
+	# Capture a slider for the entire gesture, including the release outside
+	# the scroll area. Do not forward a second emulated mouse event.
+	if is_instance_valid(slider):
+		if not (e is InputEventScreenTouch and e.canceled):
+			var rect := slider.get_global_rect()
+			var ratio := clampf((p.x-rect.position.x)/rect.size.x,0,1)
+			slider.ratio = 1.0-ratio if slider.is_layout_rtl() else ratio
+		if not motion and not e.pressed:
+			finger = -2
+			slider = null
 		return
 	dragging = dragging or origin.distance_to(p)>DEAD_ZONE
 	if dragging:

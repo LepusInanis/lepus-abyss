@@ -1,5 +1,6 @@
 extends RefCounted
 ## One C03 instance per visible character. Changing hands does not rebuild the body.
+const Appearance := preload("res://modules/art/studio_appearance.gd")
 const Studio := preload("res://studio/runtime/studio.gd")
 const TASK_ITEMS := {"mine":"pick","dig":"spade","hoe":"hoe","chop":"axe","fish_cast":"rod",
 	"fish_wait":"rod","fish_reel":"rod","water":"watering_can","build":"hammer","plant":"seed_pouch","skin":"skinning_knife"}
@@ -14,6 +15,7 @@ var look: Dictionary
 var details: Dictionary
 var worn: Dictionary
 var context: String
+var editor: Appearance
 
 func configure(shape: Dictionary, style: Dictionary, slots: Dictionary, where: String) -> void:
 	look = shape.duplicate()
@@ -37,10 +39,27 @@ func build(parent: Node3D, level: int, active: String, motion: String, phase: fl
 		"worn":worn,"clip":motion,"phase":phase}
 	var view := {"schema":1,"type":"gear.view","context_id":context,"state_rev":revision,"data":data}
 	var visual := details.duplicate()
-	visual.look = look
+	# Keep the original C03 projection for legacy three-index saves.
+	var custom := look.has_all(["eyes","covering","hair","hair_color","outfit","build"])
+	visual.look = Appearance.geometry(look) if custom else look
+	var editing := custom and context=="creator"
+	if editing:
+		visual.look.build = 0.5
+		visual.tail = 1.0
 	var next := Studio.from_view(view,level,visual)
 	if not next:
 		return false
+	if custom:
+		var skin := Appearance.new()
+		var waist := 0.0
+		if editing:
+			var sk := Studio.skeleton(next)
+			waist = lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,
+				sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,0.64)
+		skin.apply(next,look,editing,waist)
+		if editing:
+			editor = skin
+			editor.reshape(look.build,details.get("tail",1.0))
 	var speed := player.speed_scale if is_instance_valid(player) else 1.0
 	if is_instance_valid(model):
 		model.hide()
