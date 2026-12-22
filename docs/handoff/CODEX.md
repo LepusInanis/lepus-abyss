@@ -1,4 +1,8 @@
-# TASK-015 · codex/rpg-foundation-0.5.0 · dev.4
+# TASK-015 · codex/rpg-foundation-0.5.0 · dev.5
+
+## TASK-015 · кандидат 0.5.0-dev.5 · code 13
+
+Основа 66a6f4c в codex/rpg-foundation-0.5.0. Владелец согласовал единую сборку для физической приёмки. В project.godot, export_presets.cfg и scripts/export-android.sh изменены только версия и имя файла. Подпись v2/v3, сертификат dev.4, org.lepusinanis.abyss, ARMv7 и ARM64 проверены. На Linux ресурсы APK прошли journey15 и field_ui. Четыре сохранения из пакета dev.4 прочитаны, записаны с резервом и повторно открыты в пакете dev.5. Далее проверить доставку через Actions и обновление на Pixel. TASK-015 остаётся открытой.
 
 ## TASK-015 · пункты 27–36 · открыта, ожидается отзыв по dev.4
 
