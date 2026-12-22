@@ -1,5 +1,9 @@
 # Реестр задач · RPG Foundation
 
+## TASK-FIX-CC01 и TASK-FIX-C03A · v0.5.0-dev.2
+
+Готово к проверке на устройстве. Исправлены ввод, рост, телосложение, варианты причёсок и четыре канала одежды. Рука и талия исправлены в моделях Character Studio. Ветка `codex/fix-cc01`, код c6c6720, ресурсы edf2b6b. [Отчёт и проверка на Pixel](handoff/FIX-CC01.md).
+
 ## TASK-014 · 0.5.0-dev.2 · code 10
 
 [Скачать Android ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231/artifacts/17512933651) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/50977952231). Проверка архива завершена. TASK-014 остаётся открытой до приёмки.
