@@ -250,7 +250,9 @@ func back() -> void:
 			slot = worlds.current()
 			ui.home(slot.exists())
 		"lesson":
-			if game and game.visit:
+			if ui.showing_controls:
+				ui.lesson(game,ui.chapter_id)
+			elif game and game.visit:
 				screen = "visit"
 				ui.visit_hud(settings)
 				visit_step(0)
@@ -1109,7 +1111,14 @@ func customize(key: String) -> void:
 	ui.profile(draft)
 
 func teach(action: String, chapter: String="") -> void:
-	if screen=="lesson" and action in ["prev","next"]:
+	if action=="keys" and chapter.is_valid_int() and int(chapter)>=0 and int(chapter)<ui.CONTROLS.size():
+		if screen!="lesson":
+			ui.chapter_id = game.guide.section() if game else "intro"
+		screen = "lesson"
+		controls.reset()
+		ui.controls_card(game,int(chapter))
+		return
+	if screen=="lesson" and not ui.showing_controls and action in ["prev","next"]:
 		ui.read_tip(ui.lesson_index+(1 if action=="next" else -1))
 		return
 	if action=="start" or action=="select" and screen=="lesson":

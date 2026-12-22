@@ -200,9 +200,33 @@ func run() -> void:
 	await process_frame
 	quit()
 
+func swipe_list(list_name: String) -> void:
+	await process_frame
+	await process_frame
+	var area := app.ui.frame.find_child(list_name,true,false) as ScrollContainer
+	var chapter := app.ui.chapter_id
+	var finger := InputEventScreenTouch.new()
+	finger.position = area.get_global_rect().position+Vector2(96,302)
+	finger.pressed = true
+	root.push_input(finger,true)
+	var motion := InputEventScreenDrag.new()
+	motion.relative = Vector2(0,-120)
+	motion.position = finger.position+motion.relative
+	root.push_input(motion,true)
+	var release := InputEventScreenTouch.new()
+	release.position = motion.position
+	release.pressed = false
+	root.push_input(release,true)
+	assert(app.ui.chapter_id==chapter and app.screen=="lesson")
+	assert(area.scroll_vertical>=100,list_name+" swipe "+str(area.scroll_vertical))
+
 func journal() -> void:
 	assert(Guide.MODULES.size()==Guide.CHAPTERS.size())
 	app.command("lesson/start")
+	await swipe_list("Lessons")
+	app.command("lesson/keys/0")
+	await swipe_list("Controls")
+	app.back()
 	root.content_scale_size = Vector2i.ZERO
 	for size: Vector2i in [Vector2i(1152,648),Vector2i(1440,648),Vector2i(1152,864)]:
 		root.size = size
@@ -216,6 +240,16 @@ func journal() -> void:
 				assert(tip.get_line_count()<=3 and tip.get_line_height()*tip.get_line_count()<=tip.size.y,tip.text)
 				assert(app.ui.frame.get_global_rect().encloses(tip.get_global_rect()))
 				app.command("lesson/next")
+		for i in app.ui.CONTROLS.size():
+			app.command("lesson/keys/"+str(i))
+			assert(app.ui.showing_controls)
+			var scroll := app.ui.frame.find_child("Controls",true,false) as ScrollContainer
+			assert(app.ui.frame.get_global_rect().encloses(scroll.get_global_rect()))
+			for row: Panel in scroll.get_child(0).get_children():
+				var body := row.get_child(-1) as Label
+				assert(body.get_line_count()<=3 and body.get_line_count()*body.get_line_height()<=body.size.y,body.text)
+		app.back()
+		assert(app.screen=="lesson" and not app.ui.showing_controls)
 		assert(g.guide.step=="move" and not g.guide.seen)
 		await process_frame
 	app.command("lesson/restart/skin")
