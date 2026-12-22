@@ -99,6 +99,7 @@ func sample() -> void:
 			s.ms_p95 = snappedf(st.frame_ms_p95, 0.1)
 	s.static_mb = snappedf(OS.get_static_memory_usage() / 1048576.0, 0.1)
 	s.video_mb = snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1)
+	s.buffer_mb = snappedf(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, 0.1)
 	s.texture_mb = snappedf(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, 0.1)
 	s.draw = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	s.prims = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
@@ -118,7 +119,8 @@ func sample() -> void:
 func event(kind: String, info: Dictionary = {}) -> void:
 	if kind != "stall":
 		_last_change = kind + (" " + String(info.get("why", "")) if info.has("why") else "")
-	_events.append({"t": snappedf(_uptime, 0.1), "kind": kind, "info": info,
+	_events.append({"t": snappedf(_uptime, 0.1), "kind": kind, "info": info.duplicate(true),
+		"ticks_ms": Time.get_ticks_msec(), "frame": Engine.get_frames_drawn(),
 		"clock": Time.get_time_string_from_system()})
 	if _events.size() > EVENTS:
 		_events.pop_front()
@@ -129,7 +131,9 @@ func log_data() -> Dictionary:
 	return {"app": "Lepus: Abyss - Visual Preview", "started": _started,
 		"version": ProjectSettings.get_setting("application/config/version", "dev"),
 		"state": _state, "uptime_s": snappedf(_uptime, 0.1), "model": OS.get_model_name(),
-		"gpu": RenderingServer.get_video_adapter_name(), "renderer": RenderingServer.get_current_rendering_method(),
+		"gpu": RenderingServer.get_video_adapter_name(), "api": RenderingServer.get_video_adapter_api_version(),
+		"driver": RenderingServer.get_current_rendering_driver_name(), "os_version": OS.get_version(),
+		"renderer": RenderingServer.get_current_rendering_method(),
 		"software_renderer": VDDiagnostics.is_software(), "samples": _samples, "events": _events}
 
 
@@ -172,7 +176,7 @@ static func summary(prev: Dictionary) -> String:
 	if prev.is_empty() or not prev.get("abnormal", false):
 		return ""
 	var lines := PackedStringArray()
-	lines.append("Прошлый запуск (%s) завершился аварийно через %d с." % [prev.get("started", "?"), int(prev.get("uptime_s", 0))])
+	lines.append("Прошлый запуск (%s) прервался через %d с." % [prev.get("started", "?"), int(prev.get("uptime_s", 0))])
 	var samples: Array = prev.get("samples", [])
 	if not samples.is_empty():
 		var last: Dictionary = samples[-1]

@@ -110,13 +110,22 @@ const SAFE_SECONDS := 3.0
 const SAFE_FRAMES := 12
 const SAFE_STEPS := [{}, {"omni": 0, "glow": false, "shadow_dist": 18.0},
 	{"omni": 0, "glow": false, "shadow_dist": 18.0, "msaa": 0},
-	{"omni": 0, "glow": false, "msaa": 0, "scale": 0.7, "sun_shadow": false}]
+	{"omni": 0, "glow": false, "msaa": 0, "sun_shadow": false}]
 var safe_step := 0
 var _low_t := 0.0
 var _low_n := 0
 var _warming := false
 var _warm_runs := 0
-var _skip_warm := false
+var _in_test := false
+# A one-shot scale request is consumed before creating any 3D camera.
+const TRIAL_PATH := "user://scale_once.cfg"
+const TRIALS := [{"scale": 0.5}, {"scale": 0.75}, {"scale": 1.0}, {"scale": 1.0, "msaa": 0}]
+var scale_trial := {}
+var _native_recovery := false
+var _saved_time: StringName
+var _trial_frames := 0
+var _graphics_change := 0
+var _draw_pending := false
 var _cover: ColorRect        ## "Подготовка графики" while shader variants compile
 var _cover_label: Label
 var _cover_bar: ProgressBar
@@ -133,13 +142,34 @@ func _ready() -> void:
 	add_child(session)
 	_load_settings()
 	var note := VDSessionLog.summary(session.previous)
-	if not diag.crashed_before.is_empty() and not diag.crashed_before.get("old", false):
-		var bad := int(diag.crashed_before.get("level", quality))
-		if quality >= bad:
-			quality = maxi(VDQuality.LOW, bad - 1)
-		note = "Прошлый запуск не завершился на %s. Выбран %s." % [diag.crashed_before.get("preset", "?"), VDQuality.NAMES[quality]]
-		session.event("preset_fallback", {"crashed": diag.crashed_before, "now": VDQuality.NAMES[quality]})
+	# An abnormal foreground end can occur long after the preset sentinel
+	# expired. A normal exit / Android background eviction is not a GPU crash.
+	var prev := session.previous
+	var unfinished: bool = prev.get("abnormal", false) == true and not prev.get("old", false)
+	var pending: bool = not diag.crashed_before.is_empty() and not diag.crashed_before.get("old", false)
+	VDQuality.overrides = {}
+	var recover: bool = unfinished or (pending and prev.get("state", "") not in ["paused", "exited"])
+	_saved_time = time_of_day
+	scale_trial = consume_trial(recover)
+	if recover:
+		session.event("recover", {"saved_quality": quality, "saved_time": time_of_day, "pending": pending})
+		quality = VDQuality.LOW
+		_native_recovery = true
+		time_of_day = &"day"
+		night = false
+		_save_settings()
+		note = "Прошлый запуск прервался. Включены LOW, день и масштаб 1.0. Журнал доступен в диагностике."
+	elif not scale_trial.is_empty():
+		VDQuality.overrides = scale_trial.duplicate()
+		night = true
+		time_of_day = &"night"
+		session.event("trial_boot", {"overrides": scale_trial, "preset": quality, "style": style})
+	# Stock LOW is itself scaled to 0.75. Keep the restart on a direct target
+	# until an explicit preset change. A one-shot trial takes precedence.
+	if _native_recovery and scale_trial.is_empty():
+		VDQuality.overrides = {"scale": 1.0}
 	location = VDLocation.new()
+	location.target_trace = _trace_target
 	location.style = style
 	location.night = night
 	location.time_of_day = time_of_day
@@ -149,8 +179,10 @@ func _ready() -> void:
 	_pending_time = 0.0
 	VDTouchScroll.watch(self)
 	get_viewport().disable_3d = true   # nothing is drawn before its shaders are ready
-	add_child(location)
-	location.configure(style, night, quality, time_of_day)
+	_before_graphics("start")
+	add_child(location)   # VDLocation._ready configures itself
+	if location.time_of_day != time_of_day:
+		location.configure(style, night, quality, time_of_day)
 	location.smooth = true   # later look / time changes blend (no rebuild between B and C)
 	camera = VDCamera.new()
 	camera.target = location.hero
@@ -167,6 +199,41 @@ func _ready() -> void:
 	warm("start", location.preset)
 
 
+## Close explicitly, never reconfigure a live scene at the end of a test.
+func schedule_trial(index: int) -> bool:
+	if _warming or _in_test or index < 0 or index >= TRIALS.size():
+		return false
+	var cf := ConfigFile.new()
+	cf.set_value("trial", "index", index)
+	if cf.save(TRIAL_PATH) != OK:
+		return false
+	session.event("trial_next_launch", {"target": TRIALS[index], "current": _probe()})
+	diag.clear_pending()
+	session.close()
+	get_tree().quit()
+	return true
+
+
+static func consume_trial(recover: bool) -> Dictionary:
+	if not FileAccess.file_exists(TRIAL_PATH):
+		return {}
+	var cf := ConfigFile.new()
+	var ok := cf.load(TRIAL_PATH) == OK
+	if DirAccess.remove_absolute(ProjectSettings.globalize_path(TRIAL_PATH)) != OK or recover or not ok:
+		return {}
+	var index: Variant = cf.get_value("trial", "index", -1)
+	if index is int and index >= 0 and index < TRIALS.size():
+		return TRIALS[index].duplicate()
+	return {}
+
+
+func _trace_target(kind: String, current: Dictionary, target: Dictionary) -> void:
+	session.event(kind, {"id": _graphics_change, "current": current, "target": target,
+		"time": time_of_day, "style": style, "preset": VDQuality.NAMES[quality],
+		"shadow": location.sun.shadow_enabled if location.sun else false,
+		"glow": location.env.glow_enabled if location.env else false, "trial": scale_trial})
+
+
 # ------------------------------------------------------------------ settings
 
 func _load_settings() -> void:
@@ -178,6 +245,7 @@ func _load_settings() -> void:
 		night = bool(cf.get_value("preview", "night", false))
 		time_of_day = StringName(cf.get_value("preview", "time", "night" if night else "day"))
 		quality = clampi(int(cf.get_value("preview", "quality", quality)), 0, 3)
+		_native_recovery = quality == VDQuality.LOW and cf.get_value("preview", "native_recovery", false) == true
 		dev_mode = cf.get_value("preview", "dev", false) == true
 		fps_mode = clampi(int(cf.get_value("preview", "fps", 0)), 0, 2)
 		_hud_layout = VDHudLayout.normalize(cf.get_value("interface", "hud", {}))
@@ -197,9 +265,11 @@ func _load_settings() -> void:
 func _save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("preview", "style", String(style))
-	cf.set_value("preview", "night", night)
-	cf.set_value("preview", "time", String(time_of_day))
+	var saved := time_of_day if scale_trial.is_empty() else _saved_time
+	cf.set_value("preview", "night", saved == &"night")
+	cf.set_value("preview", "time", String(saved))
 	cf.set_value("preview", "quality", quality)
+	cf.set_value("preview", "native_recovery", _native_recovery)
 	cf.set_value("preview", "dev", dev_mode)
 	cf.set_value("preview", "fps", fps_mode)
 	cf.set_value("interface", "hud", _hud_layout)
@@ -218,28 +288,37 @@ func _pending_info() -> Dictionary:
 ## seconds of rendering, so a driver crash on the owner's phone is reported on the next start.
 ## Look B / C / auto (or archive A) and time of day blend smoothly; only a preset change rebuilds.
 func set_look(p_style: StringName, p_night: bool, p_quality: int, p_time: StringName = &"") -> void:
+	if _in_test:
+		return
+	_apply_look(p_style, p_night, p_quality, p_time)
+
+
+func _apply_look(p_style: StringName, p_night: bool, p_quality: int, p_time: StringName) -> void:
 	var preset_changed := p_quality != quality
 	style = p_style
 	time_of_day = p_time if VDLocation.DUSK.has(p_time) else (&"night" if p_night else &"day")
 	night = time_of_day == &"night"
 	quality = p_quality
 	if preset_changed:
+		if _native_recovery:
+			_native_recovery = false
+			if scale_trial.is_empty():
+				VDQuality.overrides.erase("scale")
 		diag.mark_pending(_pending_info())
 		_pending_time = 0.0
-	if session:
-		session.event("look", {"style": String(style), "time": String(time_of_day), "preset": VDQuality.NAMES[quality],
-			"overrides": VDQuality.overrides})
 	_grace = 6.0
-	var p := VDQuality.get_preset(quality)
-	var cold := not _skip_warm and (preset_changed or VDShaderWarmup.missing(location, VDShaderWarmup.play_states(p)) > 0)
+	var p := VDQuality.get_preset(quality, VDQuality.is_mobile(), VDRenderTarget.needs_post(location.env, false))
+	var cold := preset_changed or VDShaderWarmup.missing(location, VDShaderWarmup.play_states(p)) > 0
+	_before_graphics("look")
 	if cold:
 		_set_warming(true)   # hide the world first: the new state must not be drawn cold
 	location.configure(style, night, quality, time_of_day)
-	_save_settings()
+	if not _in_test:
+		_save_settings()
 	_refresh_toolbar()
 	diag.reset()
 	if cold:
-		warm("look", p)
+		warm("look", location.preset)
 
 
 ## Compiles every light state of preset `p` behind a cover, a few milliseconds per frame, then
@@ -250,8 +329,13 @@ func warm(why: String, p: Dictionary, extra_states: Array = []) -> void:
 	var states := VDShaderWarmup.play_states(p) + extra_states
 	session.event("warmup", {"why": why, "states": states.map(VDShaderWarmup.state_key), "missing": VDShaderWarmup.missing(location, states)})
 	var w := VDShaderWarmup.new()
+	w.target_trace = _trace_target
 	add_child(w)
-	w.progress.connect(func(i: int, n: int, _l: String) -> void:
+	var last := {"state": ""}
+	w.progress.connect(func(i: int, n: int, state: String) -> void:
+		if last.state != state:
+			last.state = state
+			session.event("before_warm_state", {"id": _graphics_change, "state": state, "index": i, "total": n})
 		_cover_bar.max_value = n
 		_cover_bar.value = i)
 	var t0 := Time.get_ticks_msec()
@@ -308,14 +392,23 @@ func _update_world_draw() -> void:
 	get_viewport().disable_3d = _warming or _backdrop != null
 
 
-## Diagnostic / safe-mode overrides over the preset (VDQuality.overrides), applied at `time`.
-## `cold` skips the shader warm-up: only the night test uses it, to repeat the v3 behaviour.
-func apply_overrides(o: Dictionary, time: StringName, why: String, cold := false) -> void:
-	session.event("overrides", {"why": why, "overrides": o, "cold": cold})
-	VDQuality.overrides = o
-	_skip_warm = cold
-	set_look(style, time == &"night", quality, time)
-	_skip_warm = false
+## Write the target before changing light passes, viewport buffers or the point pool.
+func _before_graphics(why: String) -> void:
+	_graphics_change += 1
+	var p := VDQuality.get_preset(quality, VDQuality.is_mobile(), VDRenderTarget.needs_post(location.env, false))
+	session.event("before_configure", {"id": _graphics_change, "why": why, "time": time_of_day,
+		"style": style, "preset": VDQuality.NAMES[quality], "overrides": VDQuality.overrides,
+		"shadow": int(p.shadow) > 0 and p.sun_shadow, "shadow_size": p.shadow,
+		"omni": p.omni, "msaa_samples": p.msaa, "scale": p.scale, "glow_allowed": p.glow})
+	_draw_pending = true
+
+
+func apply_overrides(o: Dictionary, time: StringName, why: String) -> void:
+	session.event("overrides", {"why": why, "overrides": o, "from": _probe()})
+	VDQuality.overrides = o.merged(scale_trial, true)
+	if _native_recovery and scale_trial.is_empty():
+		VDQuality.overrides.scale = 1.0
+	_apply_look(style, time == &"night", quality, time)
 
 
 func _probe() -> Dictionary:
@@ -329,6 +422,15 @@ func _probe() -> Dictionary:
 		d.msaa = get_viewport().msaa_3d
 		d.scale = get_viewport().scaling_3d_scale
 		d.shadow = location.sun.shadow_enabled
+		d.sun_visible = location.sun.is_visible_in_tree()
+		d.sun_energy = location.sun.light_energy
+		d.shadow_opacity = location.sun.shadow_opacity
+		d.window = str(get_viewport().get_window().size)
+		d.render_target = VDRenderTarget.snapshot(get_viewport())
+		d.post = VDRenderTarget.needs_post(location.env) or not is_equal_approx(d.scale, 1.0)
+		d.scale_trial = scale_trial
+		d.buffer_mib = Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0
+		d.video_mib = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
 	if not VDQuality.overrides.is_empty():
 		d.overrides = VDQuality.overrides
 	return d
@@ -357,7 +459,7 @@ func _watch_fps(delta: float) -> void:
 	session.event("safe_mode", {"step": safe_step, "fps": Engine.get_frames_per_second(), "overrides": o})
 	apply_overrides(o, time_of_day, "safe_mode %d" % safe_step)
 	hud.toast("Низкий FPS: безопасный режим %d (%s). Сброс — в настройках." % [safe_step,
-		{1: "без точечного света, короткие тени", 2: "+ без MSAA", 3: "+ масштаб 0.7, без теней"}[safe_step]])
+		{1: "без точечного света, короткие тени", 2: "+ без MSAA", 3: "+ без теней"}[safe_step]])
 
 
 static func is_low_frame(delta: float) -> bool:
@@ -637,6 +739,7 @@ func export_report() -> void:
 	if not crash.is_empty():
 		diag.extra.last_crash_session = crash
 	session.event("export")
+	diag.extra.current_session = session.log_data()
 	var paths := diag.export()
 	hud.toast("Отчёт скопирован в буфер" + ("" if paths.is_empty() else "; сохранено: %d" % paths.size()), &"action_confirm")
 	for p in paths:
@@ -691,7 +794,10 @@ func _open(id: StringName, p_tab: StringName) -> void:
 func _freeze_world(on: bool) -> void:
 	if on:
 		if _backdrop == null:
-			var img := get_viewport().get_texture().get_image()
+			var img: Image
+			if DisplayServer.get_name() != "headless":
+				session.event("before_menu_readback", _probe())
+				img = get_viewport().get_texture().get_image()
 			if img == null or img.is_empty():   # headless / no frame yet: a dark backdrop
 				img = Image.create(4, 4, false, Image.FORMAT_RGB8)
 				img.fill(Color(0.06, 0.06, 0.08))
@@ -713,6 +819,8 @@ func _freeze_world(on: bool) -> void:
 
 func _drop_panel() -> void:
 	if _panel and is_instance_valid(_panel):
+		if _panel_id == &"night_test":
+			_panel.call(&"stop_test")
 		_panel.visible = false   # at once: a menu that is on its way out must not take another event
 		_panel.queue_free()
 	_panel = null
@@ -871,7 +979,20 @@ func _walkable(x: float, z: float) -> bool:
 
 
 func _process(delta: float) -> void:
-	if _pending_time >= 0.0:
+	if _draw_pending and not get_viewport().disable_3d:
+		_draw_pending = false
+		var change := _graphics_change
+		session.event("before_world_draw", {"id": change, "actual": _probe()})
+		RenderingServer.frame_post_draw.connect(func() -> void:
+			session.event("world_drawn", {"id": change, "target": VDRenderTarget.snapshot(get_viewport())}), CONNECT_ONE_SHOT)
+	if not scale_trial.is_empty() and not get_viewport().disable_3d and _trial_frames < 120:
+		_trial_frames += 1
+		if _trial_frames in [2, 30, 120]:
+			session.event("trial_frame", {"frame_in_trial": _trial_frames, "actual": _probe()})
+			if _trial_frames == 2:
+				hud.toast("Ночная проверка · масштаб %.2f · MSAA %s" % [scale_trial.scale,
+					"выкл" if get_viewport().msaa_3d == Viewport.MSAA_DISABLED else "2×"])
+	if _pending_time >= 0.0 and not get_viewport().disable_3d:
 		_pending_time += delta
 		if _pending_time > STABLE_SECONDS:
 			diag.clear_pending()

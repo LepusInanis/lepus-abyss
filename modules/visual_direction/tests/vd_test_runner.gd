@@ -26,7 +26,7 @@ func _initialize() -> void:
 	var sections := [
 		["static", _static_checks], ["trees", _tree_checks], ["flora", _flora_checks], ["heroes", _hero_checks],
 		["gear", _gear_checks], ["inventory", _inv_checks], ["stations", _station_checks], ["bestiary", _bestiary_checks],
-		["render", _render_state_checks], ["scroll", _scroll_checks], ["location", _location_checks], ["talents", _talent_checks], ["app", _app_checks],
+		["render", _render_state_checks], ["g01", _g01_checks], ["scale", _scale_checks], ["scroll", _scroll_checks], ["location", _location_checks], ["talents", _talent_checks], ["app", _app_checks],
 		["ui", _ui_checks], ["menus", _menu_checks], ["world", _world_checks]]
 	await process_frame   # nodes added before the first frame are not ready yet
 	# sizes in the checks are logical pixels: the app project stretches its canvas, the sandbox does not
@@ -301,7 +301,7 @@ func _render_state_checks() -> void:
 		VDQuality.overrides = o
 		keys[str(VDShaderWarmup.play_states(VDQuality.get_preset(3, true)).map(VDShaderWarmup.state_key))] = true
 	VDQuality.overrides = {}
-	check(keys.size() == 6, "every pipeline-changing override is a warm-up state of its own")
+	check(keys.size() == 5, "moon energy reuses its pipeline, shadow/scale/MSAA/glow changes do not")
 	var root3 := Node3D.new()
 	for i in 3:
 		var mi := MeshInstance3D.new()
@@ -1721,3 +1721,161 @@ func _world_checks() -> void:
 		check(code.contains("!IN_SHADOW_PASS") and not code.contains("bayer"), "%s: shadows are never cut, no dither" % f)
 	for n: Node in [occ, cam, hero]:
 		n.free()
+
+## G01: execute the app path, including the parts that used to persist a
+## transient look, hide the directional and skip rollback on Android Back.
+func _g01_checks() -> void:
+	var mobile := VDQuality.simulate_mobile
+	VDQuality.simulate_mobile = true
+	VDQuality.overrides = {}
+	var app := VDPreview.new()
+	root.add_child(app)
+	await process_frame
+	var sun := app.location.sun
+	var rebuilds := [0]
+	app.location.rebuilt.connect(func() -> void: rebuilds[0] += 1)
+	for q in 4:
+		app.set_look(&"B", false, q, &"day")
+		var count: int = rebuilds[0]
+		for style in [&"B", &"C"]:
+			for tod in [&"day", &"evening", &"night", &"day"]:
+				app.set_look(style, tod == &"night", q, tod)
+				app.location.snap_look()
+				var expected := VDStyle.look_light(&"B", float(style == &"C"), VDLocation.DUSK[tod])
+				check(is_equal_approx(sun.light_energy, expected.sun_energy) and sun.light_color.is_equal_approx(VDStyle.lc(expected.sun)), "G01 palette and energy")
+				check(sun.rotation_degrees.is_equal_approx(Vector3(expected.sun_angle.x, expected.sun_angle.y, 0)), "G01 direction")
+			for shadows in [true, false]:
+				var normal := {"sun_shadow": shadows}
+				app.apply_overrides(normal, &"night", "reference")
+				app.location.snap_look()
+				var ref := sun.light_energy
+				var keys := VDShaderWarmup.play_states(app.location.preset)
+				for change: Dictionary in [{"sun": false}, {"sun_energy": 0.001}, {}]:
+					app.apply_overrides(normal.merged(change), &"night", "test")
+					app.location.snap_look()
+					var target: float = change.get("sun_energy", ref) if change.get("sun", true) else 0.0
+					check(sun == app.location.sun and sun.is_visible_in_tree() and is_equal_approx(sun.light_energy, target), "G01 single directional, exact energy")
+					check(sun.shadow_enabled == (shadows and q > 0) and keys == VDShaderWarmup.play_states(app.location.preset), "G01 shadow pass and warm key stable")
+					check(not app.location.env.glow_enabled and root.msaa_3d == (Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED), "G01 mobile targets")
+				app.apply_overrides({}, &"night", "restore")
+		check(rebuilds[0] == count, "G01 no rebuild on light changes")
+	app.apply_overrides({"omni": 0}, &"evening", "saved")
+	app.open_panel(&"night_test")
+	app._panel.call("run")
+	await create_timer(0.5).timeout
+	check(app._in_test and app.time_of_day == &"night", "G01 panel started")
+	var cf := ConfigFile.new()
+	check(cf.load(VDPreview.SETTINGS) == OK and cf.get_value("preview", "time") == "evening", "G01 transient overrides not saved")
+	app._back()
+	await process_frame
+	check(not app._in_test and app.time_of_day == &"evening" and VDQuality.overrides == {"omni": 0}, "G01 Back restores the old state")
+	# Simulate an abnormal foreground end AFTER the initial preset sentinel
+	# expired. Leave a real journal on disk for the next app instance.
+	app.diag.clear_pending()
+	app.apply_overrides({"sun": false}, &"night", "interrupted")
+	app.session.enabled = false
+	app.free()
+	await process_frame
+	app = VDPreview.new()
+	root.add_child(app)
+	await process_frame
+	check(app.quality == VDQuality.LOW and app.time_of_day == &"day" and VDQuality.overrides == {"scale": 1.0}, "G01 recovered on day LOW")
+	check(root.scaling_3d_scale == 1.0 and root.msaa_3d == 0 and not app.location.sun.shadow_enabled, "G01.2 no scaled target on recovery")
+	var events: Array = app.session.previous.events
+	var changes := events.filter(func(e): return e.kind == "before_configure")
+	check(not changes.is_empty() and changes[-1].info.overrides.sun == false, "G01 persisted before the suspect operation")
+	app.export_report()
+	check(app.diag.report().previous_session.abnormal and app.diag.report().last_crash_session.events == events, "G01 export previous session")
+	app.diag.clear_pending()
+	app.free()
+	await process_frame
+	app = VDPreview.new()
+	root.add_child(app)
+	await process_frame
+	app.apply_overrides({}, &"day", "reset")
+	check(app.quality == VDQuality.LOW and root.scaling_3d_scale == 1.0, "G01.2 recovery persists on ordinary restart")
+	app.set_look(&"B", false, VDQuality.MEDIUM, &"day")
+	check(is_equal_approx(root.scaling_3d_scale, 0.85), "G01.2 explicit preset clears recovery")
+	app.diag.clear_pending()
+	app.free()
+	VDQuality.simulate_mobile = mobile
+	for path in [VDSessionLog.CURRENT, VDSessionLog.PREVIOUS, VDSessionLog.CRASH, VDPreview.SETTINGS]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _scale_checks() -> void:
+	var mobile := VDQuality.simulate_mobile
+	VDQuality.simulate_mobile = true
+	VDQuality.overrides = {}
+	var view := SubViewport.new()
+	view.size = Vector2i(481, 271)
+	root.add_child(view)
+	var events := []
+	var observe := func(kind: String, current: Dictionary, target: Dictionary) -> void:
+		events.append(kind)
+		if kind == "before_scale":
+			check(current.scale == view.scaling_3d_scale and current.msaa_enum == 0, "G01.2 logged before setter, MSAA already off")
+		if kind == "scale_set":
+			check(current.scale == target.scale, "G01.2 scale readback")
+	VDRenderTarget.apply(view, 1.0, 2, false, true, observe)
+	events.clear()
+	VDRenderTarget.apply(view, 0.75, 2, false, true, observe)
+	check(events == ["before_msaa", "msaa_set", "before_scale", "scale_set"], "G01.2 disable before downscale")
+	check(VDRenderTarget.snapshot(view).internal_px_est == [360, 203], "G01.2 bilinear pixel truncation")
+	events.clear()
+	VDRenderTarget.apply(view, 0.75, 2, false, true, observe)
+	check(events.is_empty(), "G01.2 no redundant setters")
+	VDRenderTarget.apply(view, 1.0, 2, false, true, observe)
+	check(events == ["before_scale", "scale_set", "before_msaa", "msaa_set"], "G01.2 restore native before MSAA")
+	VDRenderTarget.apply(view, 1.0, 2, true, true)
+	check(view.msaa_3d == Viewport.MSAA_DISABLED, "G01.2 post path protected")
+	check(VDRenderTarget.samples(2, 0.75, true, false) == 2, "G01.2 other renderers unaffected")
+	view.free()
+	for q in 4:
+		for scale in [0.5, 0.75, 1.0]:
+			for glow in [false, true]:
+				VDQuality.overrides = {"scale": scale, "glow": glow}
+				var preset := VDQuality.get_preset(q)
+				var expected := 2 if q >= 2 and scale == 1.0 and not glow else 0
+				check(preset.msaa == expected, "G01.2 effective MSAA")
+				for state: Dictionary in VDShaderWarmup.play_states(preset):
+					check(state.msaa == expected, "G01.2 warm targets follow main viewport")
+	VDQuality.overrides = {}
+	var cfg := ConfigFile.new()
+	cfg.set_value("preview", "quality", VDQuality.ULTRA)
+	cfg.set_value("preview", "style", "C")
+	cfg.set_value("preview", "time", "evening")
+	cfg.save(VDPreview.SETTINGS)
+	var request := ConfigFile.new()
+	request.set_value("trial", "index", 1)
+	request.save(VDPreview.TRIAL_PATH)
+	check(VDPreview.consume_trial(true).is_empty() and not FileAccess.file_exists(VDPreview.TRIAL_PATH), "G01.2 recovery takes priority")
+	request.save(VDPreview.TRIAL_PATH)
+	# Start from native size and verify the actual persisted ordering.
+	root.scaling_3d_scale = 1.0
+	var app := VDPreview.new()
+	root.add_child(app)
+	await process_frame
+	check(app.time_of_day == &"night" and app.style == &"C" and not FileAccess.file_exists(VDPreview.TRIAL_PATH), "G01.2 one-shot consumed before setup")
+	check(root.scaling_3d_scale == 0.75 and root.msaa_3d == 0 and app.location.sun.shadow_enabled, "G01.2 trial on ULTRA")
+	var journal: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(VDSessionLog.CURRENT))
+	var kinds: Array = journal.events.map(func(e): return e.kind)
+	check(kinds.has("before_scale") and kinds.find("before_scale") < kinds.find("scale_set") and kinds.find("scale_set") < kinds.find("before_world_draw"), "G01.2 durable markers")
+	app.apply_overrides({"sun": false}, &"night", "moon")
+	check(app.location.sun.visible and app.location.sun.light_energy == 0 and root.scaling_3d_scale == 0.75, "G01.2 moon regression")
+	app.apply_overrides({}, &"night", "restore")
+	check(app.location.sun.light_energy > 0 and root.scaling_3d_scale == 0.75, "G01.2 no hidden scale rollback")
+	cfg.load(VDPreview.SETTINGS)
+	check(cfg.get_value("preview", "time") == "evening", "G01.2 previous time preserved")
+	app.diag.clear_pending()
+	app.free()
+	await process_frame
+	app = VDPreview.new()
+	root.add_child(app)
+	await process_frame
+	check(app.scale_trial.is_empty() and app.time_of_day == &"evening" and root.scaling_3d_scale == 1.0 and root.msaa_3d == Viewport.MSAA_2X, "G01.2 normal next launch")
+	app.diag.clear_pending()
+	app.free()
+	VDQuality.simulate_mobile = mobile
+	for path in [VDSessionLog.CURRENT, VDSessionLog.PREVIOUS, VDSessionLog.CRASH, VDPreview.SETTINGS]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

@@ -33,6 +33,7 @@ var env: Environment
 var preset: Dictionary = VDQuality.get_preset(VDQuality.HIGH)
 ## The light in use now (VDStyle.LIGHT keys, colours as Color); materials take their grading from it.
 var light := {}
+var _pipeline := []
 
 
 static func register_place(id: StringName, values: Dictionary) -> void:
@@ -59,13 +60,19 @@ func _init() -> void:
 	add_child(w)
 
 
-func setup(quality: int) -> void:
-	preset = VDQuality.get_preset(quality)
+func setup(quality: int, trace: Callable = Callable()) -> void:
+	# Glow is owned by this class and described by the incoming preset.
+	# Use the new policy, not the previous frame's glow_enabled.
+	var post := VDRenderTarget.needs_post(env, false)
+	preset = VDQuality.get_preset(quality, VDQuality.is_mobile(), post)
 	# on from MEDIUM up even at density 0: switching fog at dusk would give every material another
 	# shader variant in that frame
 	env.fog_enabled = quality >= VDQuality.MEDIUM
-	if is_inside_tree():
-		VDQuality.apply(get_viewport(), sun, quality)
+	# Skip viewport / shadow atlas setup on energy-only and time-of-day changes.
+	var pipeline := [quality, preset.scale, preset.msaa, preset.shadow, preset.sun_shadow, preset.shadow_dist]
+	if is_inside_tree() and pipeline != _pipeline:
+		VDQuality.apply(get_viewport(), sun, quality, trace, post)
+		_pipeline = pipeline
 
 
 ## style: B or C geometry ids ("A" only for the archive); abyss 0 B .. 1 C; dusk 0 day .. 1 night.
@@ -75,7 +82,9 @@ func apply(style: StringName, abyss: float, dusk: float, place: StringName = &"s
 	for k: String in over:
 		light[k] = Color.html(over[k]) if over[k] is String else over[k]
 	sun.light_color = VDStyle.lc(light.sun)
-	sun.light_energy = light.sun_energy
+	# Reapply during time/style blends. Hiding the node would change GLES3
+	# specializations for the entire scene, including the warm-up viewport.
+	sun.light_energy = float(preset.get("sun_energy", light.sun_energy)) if preset.sun else 0.0
 	var ang: Vector2 = light.sun_angle
 	sun.rotation_degrees = Vector3(ang.x, ang.y, 0)
 	sun.shadow_opacity = light.shadow_opacity

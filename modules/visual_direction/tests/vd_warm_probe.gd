@@ -35,7 +35,7 @@ func _initialize() -> void:
 	await _step("B day (first world frame)", {}, &"B", &"day", cold)
 	for st in [[&"B", &"evening"], [&"B", &"night"], [&"C", &"night"], [&"C", &"evening"], [&"C", &"day"], [&"auto", &"night"]]:
 		await _step("%s %s" % st, {}, st[0], st[1], cold)
-	for d in [["moon shadows off", {"sun_shadow": false}], ["moon hidden", {"sun": false}], ["no point lights", {"omni": 0}],
+	for d in [["moon shadows off", {"sun_shadow": false}], ["moon energy zero", {"sun": false}], ["no point lights", {"omni": 0}],
 			["scale 0.75", {"scale": 0.75}], ["glow (v2)", {"glow": true}]]:
 		await _step("night, " + d[0], d[1], &"B", &"night", cold)
 	await _step("night again", {}, &"B", &"night", cold)

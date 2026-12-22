@@ -1,44 +1,36 @@
 extends Control
-## "Ночной тест" (diagnostic mode; TASK-ART-010, reworked in TASK-ART-011).
-##
-## Which v3 step was the owner's "no moonlight" crash: «без теней луны» (overrides
-## {sun_shadow: false}) — the only v3 step that took moonlight work away. It is CHEAPER per frame
-## than the normal night, but it makes the Compatibility renderer move the moon from its own pass
-## into the base pass, i.e. every material needs another shader program, and v3 compiled all of
-## them inside one frame. See docs/NIGHT_PERFORMANCE.md.
-##
-## Now every step first warms its shader variants (VDShaderWarmup, one per frame, behind a cover)
-## and records the worst frame of the SWITCH separately from the steady frame time, so "expensive
-## state" and "expensive transition" can be told apart on the phone. Each step is written to the
-## session log before it starts and its result right after it, so a crash keeps all finished
-## steps. «Повторить v3» makes the same switch without the warm-up (risky, once per app start:
-## a program that was compiled already stays compiled).
-## No numbers are invented: only engine frame times are recorded.
-
+## G01. Keep independent variables separate. The default test changes values
+## on the existing directional only. The second test explicitly changes passes.
 signal closed
 
 const SETTLE := 2.0
 const MEASURE := 4.0
-## [title, overrides, special]; special: "" | "flip" (repeated switches) | "stay" (long stay)
+## [title, overrides, time]. Keep the reference frame between unrelated changes.
 const STEPS := [
-	["ночь как есть", {}, ""],
-	["без точечных источников", {"omni": 0}, ""],
-	["без теней луны", {"sun_shadow": false}, ""],
-	["луна выключена", {"sun": false}, ""],
-	["масштаб 3D 0.75", {"scale": 0.75}, ""],
-	["без MSAA", {"msaa": 0}, ""],
-	["8 точечных источников", {"omni": 8}, ""],
-	["тени луны вкл/выкл ×12", {"sun_shadow": false}, "flip"],
-	["день-вечер-ночь ×4", {}, "times"],
-	["долгая ночь 45 с", {}, "stay"],
+	["ночь как есть", {}, &"night"],
+	["луна выключена · 0", {"sun": false}, &"night"],
+	["слабая луна · 0.001", {"sun_energy": 0.001}, &"night"],
+	["свет восстановлен", {}, &"night"],
+	["день", {}, &"day"],
+	["вечер", {}, &"evening"],
+	["ночь · 45 с", {}, &"night"],
+	["снова день", {}, &"day"],
 ]
-## The v3 switch without preparation, then the v2 one (glow).
-const COLD_STEPS := [
-	["ночь как есть", {}, ""],
-	["v3: без теней луны, без прогрева", {"sun_shadow": false}, "cold"],
-	["v2: glow, без прогрева", {"glow": true}, "cold"],
+const PASS_STEPS := [
+	["ночь как есть", {}, &"night"],
+	["без теней луны", {"sun_shadow": false}, &"night"],
+	["без теней · 0", {"sun_shadow": false, "sun": false}, &"night"],
+	["без теней · 0.001", {"sun_shadow": false, "sun_energy": 0.001}, &"night"],
+	["без теней · свет возвращён", {"sun_shadow": false}, &"night"],
+	["тени по пресету", {}, &"night"],
+	["без точечных источников", {"omni": 0}, &"night"],
+	["источники по пресету", {}, &"night"],
 ]
 
+var _trial_index := 1
+var _keep_over := {}
+var _keep_time: StringName
+var _keep_pill := false
 var allows_movement := true
 var app: Node
 var results: Array = []
@@ -65,7 +57,7 @@ func _ready() -> void:
 	col.add_theme_constant_override(&"separation", 6)
 	m.add_child(col)
 	col.add_child(VDUI.label("Ночной тест · диагностика", 17, VDUI.TEXT, true))
-	col.add_child(VDUI.label("%d шагов, около 2 минут, на текущем пресете и стиле. Каждый шаг пишется в журнал до начала.\n«Повторить v3» включает те же режимы без подготовки шейдеров: возможны пауза или вылет." % STEPS.size(), 12, VDUI.TEXT_MUTE))
+	col.add_child(VDUI.label("«Начать» проверяет свет и время суток. «Тени и огни» проверяет источники.\nВозможны паузы. На LOW тени всегда выключены. Отчёт доступен в настройках.", 12, VDUI.TEXT_MUTE))
 	_status = VDUI.label("Готов", 14, VDUI.ACCENT_HI)
 	col.add_child(_status)
 	_table = VDUI.label("", 13, VDUI.TEXT_DIM)
@@ -80,7 +72,7 @@ func _ready() -> void:
 			_cancel = true
 		else:
 			run())
-	var safe := VDUI.button("Повторить v3")
+	var safe := VDUI.button("Тени и огни")
 	safe.pressed.connect(func() -> void:
 		if not _running:
 			run(true))
@@ -97,6 +89,27 @@ func _ready() -> void:
 	for b in [_start, safe, reset, close]:
 		b.custom_minimum_size = Vector2(150, 48)
 		row.add_child(b)
+	col.add_child(VDUI.label("Ночь при новом запуске · выберите масштаб и закройте приложение кнопкой ниже.\nОткройте G01.2 снова. При 0.5 и 0.75 MSAA выключен. Проверка на один запуск.", 12, VDUI.TEXT_MUTE))
+	var scales := HBoxContainer.new()
+	scales.add_theme_constant_override(&"separation", 8)
+	col.add_child(scales)
+	var group := ButtonGroup.new()
+	for i in VDPreview.TRIALS.size():
+		var option := VDUI.button(["0.5", "0.75", "1.0", "1.0 без MSAA"][i])
+		option.toggle_mode = true
+		option.button_group = group
+		option.button_pressed = i == _trial_index
+		option.custom_minimum_size = Vector2(96, 48)
+		option.pressed.connect(func() -> void: _trial_index = i)
+		scales.add_child(option)
+	var launch := VDUI.button("Закрыть для теста", true)
+	launch.custom_minimum_size = Vector2(180, 48)
+	launch.pressed.connect(func() -> void:
+		if _running:
+			_status.text = "Сначала остановите текущий тест"
+		elif app and not app.schedule_trial(_trial_index):
+			_status.text = "Не удалось сохранить запуск")
+	scales.add_child(launch)
 	add_child(card)
 	var mg := VDUI.safe_margins(get_viewport())
 	card.position = Vector2(mg.position.x + 12, mg.position.y + 70)
@@ -105,66 +118,80 @@ func _ready() -> void:
 		_show()
 
 
-func run(cold := false) -> void:
-	if app == null:
+func run(passes := false) -> void:
+	if app == null or _running or app.is_warming():
 		return
-	var steps: Array = COLD_STEPS if cold else STEPS
+	var steps: Array = PASS_STEPS if passes else STEPS
 	_running = true
 	_cancel = false
 	_start.text = "Остановить"
-	results.clear()
-	var keep_over: Dictionary = VDQuality.overrides.duplicate()
-	var keep_time: StringName = app.get(&"time_of_day")
+	results = []
+	_table.text = ""
+	_keep_over = VDQuality.overrides.duplicate()
+	_keep_time = app.time_of_day
+	_keep_pill = app._pill.visible
+	app._pill.visible = false
+	app._in_test = true
 	for i in steps.size():
-		if _cancel or not is_inside_tree():
-			break
 		var s: Array = steps[i]
-		var o: Dictionary = s[1]
-		_status.text = "Шаг %d/%d: %s" % [i + 1, steps.size(), s[0]]
-		var why := "night_test %d %s" % [i + 1, s[0]]
-		# several frames before the switch: the label is on screen and the log on disk
+		_status.text = "Шаг %d/%d · %s" % [i + 1, steps.size(), s[0]]
 		await _wait(0.3)
-		var switch_ms := 0.0
-		if s[2] == "times":
-			for k in 12:
-				switch_ms = maxf(switch_ms, await _switch({}, [&"day", &"evening", &"night"][k % 3], why, false, 0.5))
-		elif s[2] == "flip":
-			for k in 24:
-				switch_ms = maxf(switch_ms, await _switch(o if k % 2 == 0 else {}, &"night", why, false, 0.25))
-		switch_ms = maxf(switch_ms, await _switch(o, &"night", why, s[2] == "cold", SETTLE))
-		var r := await _measure(45.0 if s[2] == "stay" else MEASURE)
+		if _cancel:
+			break
+		var timing := await _switch(s[1], s[2], "night_test %d %s" % [i + 1, s[0]])
+		if _cancel:
+			break
+		var r := await _measure(45.0 if not passes and i == 6 else MEASURE)
+		if _cancel:
+			break
+		r.merge(timing)
 		r.step = s[0]
-		r.overrides = o
-		r.cold = s[2] == "cold"
-		r.switch_ms = snappedf(switch_ms, 0.1)
+		r.overrides = s[1]
+		r.actual = app._probe()
 		results.append(r)
 		app.session.event("night_step", r)
 		_show()
-	app.call(&"apply_overrides", keep_over, keep_time, "night_test end")
+	if _running:
+		_status.text = "Остановлено" if _cancel else "Готово · результаты войдут в отчёт"
+		stop_test()
+
+
+## Synchronous rollback also for Android Back, replacing a panel or closing
+## it during an await. Never depend on a freed panel resuming its coroutine.
+func stop_test() -> void:
+	if not _running:
+		return
 	_running = false
+	_cancel = true
+	app._in_test = false
+	app._pill.visible = _keep_pill
+	app.apply_overrides(_keep_over, _keep_time, "night_test end")
 	_start.text = "Начать"
-	_status.text = "Готово: результаты сохранены и войдут в «Экспорт»" if not results.is_empty() else "Остановлено"
-	if app:
-		app.set(&"night_results", results.duplicate())
+	app.night_results = results.duplicate()
 	_save()
 
 
-## Switches the look and returns the worst frame from the moment the world is visible again.
-func _switch(o: Dictionary, time: StringName, why: String, cold: bool, settle: float) -> float:
-	app.call(&"apply_overrides", o.duplicate(), time, why, cold)
-	while app.call(&"is_warming") and is_inside_tree():
+## Wall time includes synchronous setup, any warm-up and the first visible
+## frame. Keep the slowest subsequent frame separate from the switch.
+func _switch(o: Dictionary, time: StringName, why: String) -> Dictionary:
+	var start := Time.get_ticks_usec()
+	app.apply_overrides(o, time, why)
+	while app.is_warming() and not _cancel:
 		await get_tree().process_frame
+	if _cancel:
+		return {}
+	var ready_at := Time.get_ticks_usec()
+	await get_tree().process_frame
+	var first := Time.get_ticks_usec()
+	var last := first
 	var worst := 0.0
-	var t := 0.0
-	var last := Time.get_ticks_usec()
-	while t < settle and not _cancel and is_inside_tree():
+	while not _cancel and ((last - first) < SETTLE * 1e6 or app.location.is_transitioning()):
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
-		var ms := (now - last) / 1000.0
+		worst = maxf(worst, (now - last) / 1000.0)
 		last = now
-		worst = maxf(worst, ms)
-		t += ms / 1000.0
-	return worst
+	return {"switch_ms": (first - start) / 1000.0, "setup_ms": (ready_at - start) / 1000.0,
+		"first_ms": (first - ready_at) / 1000.0, "settle_max_ms": worst}
 
 
 func _wait(sec: float) -> void:
@@ -178,9 +205,12 @@ func _measure(sec: float) -> Dictionary:
 	var times := PackedFloat32Array()
 	var t := 0.0
 	var draw := 0
+	var last := Time.get_ticks_usec()
 	while t < sec and not _cancel and is_inside_tree():
 		await get_tree().process_frame
-		var d := get_process_delta_time()
+		var now := Time.get_ticks_usec()
+		var d := maxf(0.000001, (now - last) / 1e6)
+		last = now
 		times.append(d * 1000.0)
 		t += d
 		draw = maxi(draw, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))

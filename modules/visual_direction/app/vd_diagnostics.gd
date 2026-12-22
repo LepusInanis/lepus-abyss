@@ -144,7 +144,7 @@ func text_report() -> String:
 		var c: Dictionary = d.last_crash_session
 		lines.append("Last abnormal session: %s, version %s" % [c.get("started", "?"), c.get("version", "?")])
 		for e: Dictionary in (c.get("events", []) as Array).slice(-14):
-			lines.append("  %s s %s %s" % [e.get("t", "?"), e.get("kind", "?"), JSON.stringify(e.get("info", {})).left(220)])
+			lines.append("  %s ms %s %s" % [e.get("ticks_ms", "?"), e.get("kind", "?"), JSON.stringify(e.get("info", {}))])
 	for r: Dictionary in d.get("night_test", []):
 		lines.append("Night test «%s»: FPS %.1f, switch %.0f ms, frame %.1f ms, p95 %.1f ms, draw %d, video %.0f MB" % [r.step,
 			r.get("fps_avg", 0.0), r.get("switch_ms", 0.0), r.get("ms_avg", 0.0), r.get("ms_p95", 0.0), r.get("draw_max", 0), r.get("video_mb", 0.0)])
@@ -170,7 +170,16 @@ func export() -> PackedStringArray:
 		var p := base.path_join("preview-%s" % stamp)
 		if _save(p + ".json", json) and _save(p + ".txt", txt):
 			out.append(ProjectSettings.globalize_path(p + ".json"))
-	DisplayServer.clipboard_set(txt)
+	# Android scoped storage can block Documents. Carry the complete previous
+	# session in the clipboard too, including when the last launch was clean.
+	var clip := txt
+	if extra.has("current_session"):
+		clip += "\ncurrent_session=" + JSON.stringify(extra.current_session)
+	if extra.has("previous_session"):
+		clip += "\nprevious_session=" + JSON.stringify(extra.previous_session)
+	if extra.has("last_crash_session") and not extra.get("previous_session", {}).get("abnormal", false):
+		clip += "\nlast_crash_session=" + JSON.stringify(extra.last_crash_session)
+	DisplayServer.clipboard_set(clip)
 	return out
 
 
