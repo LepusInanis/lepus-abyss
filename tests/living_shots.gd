@@ -62,7 +62,7 @@ func run() -> void:
 	if app.screen!="fish":
 		push_error("No fishing spot")
 	else:
-		scene.traveler.actor.player.advance(2.0)
+		scene.traveler.rig.player.advance(2.0)
 		scene.target.hide()
 	await snap("angler")
 	var path := app.slot.path

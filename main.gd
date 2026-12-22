@@ -174,6 +174,8 @@ func death() -> void:
 	controls.reset()
 	game.encounter.cancel()
 	scene.traveler.stop()
+	if scene.traveler.rig:
+		scene.traveler.pose(game.hand,"death",1.3)
 	screen = "death"
 	Engine.max_fps = 20
 	var note := "Снаряжение и вещи сохранены" if slot.write(game)==OK else "Ошибка записи мира"
@@ -217,6 +219,7 @@ func back() -> void:
 			scene.traveler.stop()
 			resume()
 		"working":
+			scene.traveler.stop()
 			work_recipe = ""
 			game.cancel_order()
 			if game.visit:
@@ -418,7 +421,7 @@ func loot_action(op: String, key: String) -> void:
 				work_left = work_duration
 				screen = "working"
 				ui.working("Разделка")
-				scene.traveler.act(&"interact")
+				scene.traveler.act(&"skin" if scene.traveler.rig else &"interact",0,Vector2.ZERO,work_duration)
 				return
 		"deposit":
 			var index := game.site.closest(game.position,["chest"])
@@ -573,6 +576,7 @@ func execute(action: String) -> void:
 					work_duration = game.remaining_work
 					screen = "working"
 					ui.working("Кузница")
+					scene.traveler.act(&"build",0,Vector2.ZERO,work_duration)
 					return
 				finish_visit_work(game.craft(key))
 		elif screen=="visit" and action in ["ccw","cw","down","up","tilt_up","tilt_down"]:
@@ -612,6 +616,7 @@ func execute(action: String) -> void:
 				id = "fists"
 			if game.equip(id):
 				scene.traveler.stop()
+				scene.traveler.hold(id,game.workshop.grade(id))
 				if id in ["hoe","rod"]:
 					offer_lesson("farm" if id=="hoe" else "fish")
 				elif id in Journey.Data.Arsenal.WEAPONS and id!="fists":
@@ -821,13 +826,13 @@ func fight(action: String) -> void:
 	if action=="block":
 		if combat.block(game.vitals):
 			learn("guard")
-			scene.traveler.defend(combat.weapon)
+			scene.traveler.defend(combat.weapon,combat.guard)
 		else:
 			toast("Для блока нужны силы и передышка")
 	elif action=="evade":
 		if combat.dodge(Input.get_vector("west","east","north","south").rotated(-scene.yaw),game.direction,game.vitals):
 			learn("dodge")
-			scene.traveler.stop()
+			scene.traveler.evade(game.hand,combat.evade)
 		else:
 			toast("Передышка перед уклонением")
 	else:
@@ -1334,6 +1339,7 @@ func visit_step(delta: float) -> void:
 	scene.traveler.move(inn.spot,inn.facing,delta,old!=inn.walk.position)
 	scene.traveler.hold(game.hand,game.workshop.grade(game.hand))
 	scene.follow(inn.spot,delta,int(inn.loaded>=0))
+	scene.traveler.detail(scene.camera,scene.preset)
 	var w := inn.walk
 	ui.oven.visible = game.visit.can_work()
 	ui.oven.text = "Приготовить" if game.visit.station("fire") else "Мастерская"
@@ -1574,6 +1580,7 @@ func book_action(action: String) -> void:
 			if game.equip(key):
 				journal_clip = &""
 				scene.traveler.stop()
+				scene.traveler.hold(key,game.workshop.grade(key))
 				learn("hand_"+key)
 				if key!="fists" and key in Journey.Data.Arsenal.WEAPONS:
 					offer_lesson("combat")
@@ -1645,7 +1652,7 @@ func book_action(action: String) -> void:
 				work_duration = game.remaining_work
 				screen = "working"
 				ui.working("Кузница")
-				scene.traveler.act(clip)
+				scene.traveler.act(clip,0,Vector2.ZERO,work_duration)
 				return
 			note = game.craft(ui.selected)
 		"salvage":

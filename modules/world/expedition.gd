@@ -34,6 +34,7 @@ var game: Journey
 var hero: Node3D
 const Traveler := preload("res://modules/art/traveler.gd")
 var traveler := Traveler.new()
+var use_studio := true
 var models: Dictionary[String, Node3D] = {}
 var camera := Camera3D.new()
 var sun: DirectionalLight3D
@@ -178,14 +179,18 @@ func replace_hero(look: Array) -> void:
 		provider.hero_appearance = Traveler.appearance(look)
 		provider.draw_fishing_line = true
 		provider.cancel_host_motion = false
-	if game.identity.appearance:
+	hero = null
+	if use_studio:
+		var shape := game.identity.appearance if game.identity.appearance else Traveler.Rig.Studio.legacy(look)
+		hero = traveler.field(shape,game.cargo.worn,game.identity.style,2,game.hand)
+	if not hero and game.identity.appearance:
 		var avatar := VDHero.new()
 		avatar.look = game.identity.appearance.duplicate()
 		avatar.wear(game.cargo.worn.values())
 		var holder := CLHeroRoot.new()
 		holder.setup(avatar,avatar.get_height(),false)
 		hero = holder
-	else:
+	elif not hero:
 		hero = visual("traveler",0)
 	hero.position = game.island.point(game.position)
 	add_child(hero)
@@ -358,7 +363,7 @@ func update_view(delta: float, moving: bool) -> void:
 		lighting()
 		next_light = 0.2
 	var pos := game.island.point(game.position)
-	if hero is CLHeroRoot:
+	if hero is CLHeroRoot or traveler.rig:
 		traveler.move(pos,game.direction,delta,moving)
 		traveler.hold(game.hand,game.workshop.grade(game.hand))
 	else:
@@ -368,6 +373,7 @@ func update_view(delta: float, moving: bool) -> void:
 		hero.rotation.y = atan2(game.direction.x, game.direction.y)
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	follow(pos,delta)
+	traveler.detail(camera,preset)
 	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
 		return
 	last_cell = game.position
@@ -555,7 +561,7 @@ func sync_garden() -> void:
 var fishing_line: MeshInstance3D
 
 func show_line(grade: int) -> void:
-	if hero is CLHeroRoot:
+	if hero is CLHeroRoot or traveler.rig:
 		traveler.cast(game.line.spot,grade)
 		return
 	var m := Landscape.Facets.new()

@@ -59,7 +59,7 @@ func run() -> void:
 	app.command("break/sleep")
 	check(app.screen=="break","needs fire")
 	app.command("break/rest")
-	check(app.screen=="rest" and app.scene.traveler.actor.action==&"sit","sit")
+	check(app.screen=="rest" and app.scene.traveler.rig.clip==&"sit","sit")
 	app.back()
 	check(app.screen=="play" and v.fatigue==100,"interrupt")
 	game.gather()
@@ -77,7 +77,7 @@ func run() -> void:
 	app.command("break/open")
 	var clock := game.clock
 	app.command("break/sleep")
-	check(app.screen=="rest" and app.scene.traveler.actor.action==&"sleep","sleep")
+	check(app.screen=="rest" and app.scene.traveler.rig.clip==&"sleep","sleep")
 	for i in 151:
 		app._physics_process(1.0/30)
 	check(app.screen=="play" and game.clock>clock+0.12 and v.fatigue<15 and v.health>50,"recover while world advances")

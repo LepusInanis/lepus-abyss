@@ -84,10 +84,11 @@ func run() -> void:
 	app.command("tab/fish")
 	g.equip("rod")
 	app.command("cast/plain")
-	var angler := scene.traveler.actor
-	angler.player.advance(2.0)
-	var line := angler.get_node_or_null("FishingLine") as MeshInstance3D
-	check(app.screen == "fish" and line != null and line.visible and angler.line_target.is_finite(), "cast in journal")
+	var angler := scene.traveler
+	angler.rig.player.advance(2.0)
+	angler.tick(0.01,true)
+	var line := angler.thread
+	check(app.screen == "fish" and line != null and line.visible and angler.target.is_finite() and angler.rig.clip=="fish_reel", "cast in journal")
 	app.back()
 	check(app.screen == "play" and g.line.fish == "", "stop fishing")
 	app.command("break/open")

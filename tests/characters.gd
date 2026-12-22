@@ -20,6 +20,8 @@ func run() -> void:
 	app.start(Main.Journey.new("Лагуна",2))
 	var game := app.game
 	var scene := app.scene
+	# Exercise the legacy renderer independently of the C03 action matrix.
+	scene.use_studio = false
 	app.command("pause")
 	app.command("settings")
 	app.command("look/open")

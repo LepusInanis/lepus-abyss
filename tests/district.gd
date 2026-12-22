@@ -150,11 +150,16 @@ func run() -> void:
 	streets(g.visit)
 	flights()
 	stations(g)
-	for race in VDRaces.IDS:
+	for variant in 2*VDRaces.IDS.size():
+		var race := VDRaces.IDS[variant/2]
+		var sex := "m" if variant%2==0 else "f"
 		var profile := VDRaces.default_appearance(race)
 		profile.height = VDRaces.RACES[race].height[1]
 		profile.build = VDRaces.RACES[race].build[1]
 		assert(g.identity.restore({"race":String(race),"name":"Лира","look":profile}))
+		g.identity.style.sex = sex
+		app.start(g)
+		assert(app.scene.traveler.rig.model.scene_file_path.contains(String(race)+"_"+sex))
 		arrive("tavern")
 		go("tavern",2.99,2.5)
 		go("tavern",2.99,-2.43)
@@ -165,15 +170,16 @@ func run() -> void:
 		var saved := app.slot.read_game()
 		assert(saved and not app.slot.recovered and saved.visit.walk.level==1)
 		assert(saved.cargo.worn==g.cargo.worn and saved.hotbar==g.hotbar and saved.hand=="spear")
+		assert(saved.identity.style.sex==sex)
 		assert(saved.inventory.shield==1 and saved.identity.race==String(race))
 		app.start(saved)
 		g = saved
 		assert(app.screen=="visit" and app.scene.indoor and app.inn.spot.is_equal_approx(previous))
-		assert(app.scene.traveler.attachment.get_bone_idx()>=0 and app.scene.traveler.actor.gear_meshes.size()>0)
+		assert(app.scene.traveler.attachment.get_bone_idx()>=0 and not app.scene.traveler.rig.model.get_meta("worn_meshes").is_empty())
 		assert(g.cargo.mass(g.inventory,g.workshop.tools)==mass)
 		assert(g.cargo.encode(g.inventory,g.workshop.tools)==contents)
 		for id: String in g.cargo.worn.values():
-			assert(id in app.scene.traveler.actor.gear,id)
+			assert(app.scene.traveler.Rig.Studio.GEAR[id] in app.scene.traveler.rig.model.get_meta("worn_meshes"),id)
 		for weapon: String in ["shield","sword","spear"]:
 			assert(g.equip(weapon))
 			app.visit_step(0)

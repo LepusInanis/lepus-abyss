@@ -5,7 +5,72 @@ const FUR := [&"snow",&"cream",&"ash",&"hazel",&"cocoa",&"ink",&"dusk"]
 const EARS := [&"up",&"lop",&"split"]
 const TIERS := [0,1,2]
 var actor: CLCharacter
-var root: CLHeroRoot
+var root: Node3D
+const Rig := preload("res://modules/art/studio_rig.gd")
+var rig: Rig
+var gait := "idle"
+var selected := "fists"
+var target := Vector3.ZERO
+var thread: MeshInstance3D
+var keep_moving := false
+
+func field(shape: Dictionary, slots: Dictionary, style: Dictionary, level: int, active: String) -> Node3D:
+	var holder := Node3D.new()
+	var candidate := Rig.new()
+	candidate.configure(shape,style,slots,"world")
+	if not candidate.build(holder,level,active,"idle"):
+		holder.free()
+		return null
+	rig = candidate
+	root = holder
+	actor = null
+	fishing = false
+	remaining = 0
+	thread = null
+	last = Vector3.INF
+	gait = "idle"
+	selected = active
+	sync_prop()
+	return holder
+
+func sync_prop() -> void:
+	attachment = rig.mount
+	held_weapon = rig.item if rig.item in Rig.Studio.WEAPONS else ""
+	visible_item = rig.item
+
+func detail(camera: Camera3D, quality: int) -> void:
+	if not rig or remaining>0 or fishing:
+		return
+	var viewport := camera.get_viewport()
+	var px := viewport.get_visible_rect().size.y*viewport.get_final_transform().get_scale().y
+	var height := VDRaces.top_height(StringName(rig.look.race))*rig.model.scale.y
+	rig.resize(height*px/camera.size,quality)
+	sync_prop()
+
+func pose(item: String, clip: String, duration: float=0) -> void:
+	if rig.select(item,clip,duration,true):
+		sync_prop()
+		remaining = duration if duration>0 else rig.player.current_animation_length
+
+func line_to_water() -> void:
+	if not thread:
+		thread = MeshInstance3D.new()
+		thread.mesh = ImmediateMesh.new()
+		thread.name = "FishingLine"
+		var cord := StandardMaterial3D.new()
+		cord.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cord.albedo_color = Color("ffefd1")
+		thread.material_override = cord
+		root.add_child(thread)
+	var prop := rig.mount.get_child(0) as Node3D
+	var tip := root.to_local(prop.to_global(Vector3(0.23,1.895,0)))
+	var mesh := thread.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	mesh.surface_add_vertex(tip)
+	mesh.surface_add_vertex(root.to_local(target))
+	mesh.surface_end()
+
 var remaining := 0.0
 var fishing := false
 var facing := Vector2.ZERO
@@ -24,6 +89,8 @@ func bind(node: CLHeroRoot) -> void:
 	visible_item = ""
 	attachment = null
 	root = node
+	rig = null
+	thread = null
 	actor = node.character
 	actor.auto_locomotion = false
 	actor.auto_tools = false
@@ -36,18 +103,27 @@ func move(pos: Vector3, direction: Vector2, delta: float, moving: bool) -> void:
 	var speed := 0.0
 	if moving and delta > 0 and last.is_finite():
 		speed = Vector2(pos.x-last.x,pos.z-last.z).length()/delta
-		if remaining > 0:
+		if remaining > 0 and not keep_moving:
 			stop()
 	last = pos
 	root.position = pos
+	gait = ("run" if speed>2.5 else "walk") if moving else "idle"
 	if remaining <= 0 and not fishing:
 		root.rotation.y = atan2(direction.x,direction.y)
+		if rig:
+			return
 		if not moving and is_instance_valid(attachment):
 			armed("stance_"+str(POSE.get(held_weapon,"1h")))
 		else:
 			actor.set_locomotion(speed)
 
 func act(clip: StringName, grade: int = 0, direction: Vector2 = Vector2.ZERO, duration: float = 0) -> void:
+	if rig:
+		if not direction.is_zero_approx():
+			root.rotation.y = atan2(direction.x,direction.y)
+		keep_moving = false
+		pose(Rig.TASK_ITEMS.get(String(clip),"fists"),clip,duration)
+		return
 	if not actor:
 		return
 	stop()
@@ -63,10 +139,18 @@ func act(clip: StringName, grade: int = 0, direction: Vector2 = Vector2.ZERO, du
 func cast(point: Vector2, grade: int) -> void:
 	act(&"fish_cast",grade,point - Vector2(root.position.x,root.position.z))
 	fishing = true
-	actor.line_target = Vector3(point.x,0.075,point.y)
+	target = Vector3(point.x,0.075,point.y)
+	if rig:
+		line_to_water()
+	else:
+		actor.line_target = target
 
 func tick(delta: float, reel: bool) -> void:
-	if fishing:
+	if fishing and rig:
+		if rig.clip!="fish_cast" or not rig.player.is_playing():
+			rig.select("rod","fish_reel" if reel else "fish_wait")
+		line_to_water()
+	elif fishing:
 		if actor.action != &"fish_cast":
 			var clip := &"fish_reel" if reel else &"fish_wait"
 			if actor.action != clip:
@@ -74,7 +158,11 @@ func tick(delta: float, reel: bool) -> void:
 	elif remaining > 0:
 		remaining -= delta
 		if remaining <= 0:
-			stop()
+			if rig:
+				keep_moving = false
+				hold(selected,-1)
+			else:
+				stop()
 
 const POSE := {"spear":"spear","bow":"bow","maul":"2h","battleaxe":"2h"}
 const STRIKE := {"spear":"thrust_spear","bow":"bow_release","maul":"smash_2h","battleaxe":"swing_2h",
@@ -122,7 +210,14 @@ func attach_weapon(id: String) -> void:
 	holder.add_child(prop)
 
 func hold(item: String, grade: int) -> void:
-	if fishing or remaining>0 or not actor:
+	selected = item
+	if fishing or remaining>0:
+		return
+	if rig:
+		if rig.select(item,gait):
+			sync_prop()
+		return
+	if not actor:
 		return
 	var stamp := item+str(grade)
 	if visible_item==stamp:
@@ -136,6 +231,18 @@ func hold(item: String, grade: int) -> void:
 		attach_weapon(item)
 
 func stop() -> void:
+	keep_moving = false
+	if rig:
+		if thread:
+			thread.hide()
+			thread.queue_free()
+			thread = null
+		fishing = false
+		remaining = 0
+		selected = "fists"
+		rig.select("fists","idle")
+		sync_prop()
+		return
 	visible_item = ""
 	if is_instance_valid(attachment):
 		attachment.hide()
@@ -151,6 +258,8 @@ func stop() -> void:
 # The field model leaves a visible seam above the soles in the close-up.
 # Add trim to the preview rig only, without editing shared library meshes.
 func portrait_trim() -> void:
+	if rig:
+		return
 	var welt := BoxMesh.new()
 	welt.size = Vector3(0.108,0.066,0.183)
 	var leather := StandardMaterial3D.new()
@@ -169,6 +278,15 @@ const Arms := preload("res://modules/art/arms.gd")
 var attachment: BoneAttachment3D
 
 func combat_clip(id: String, motion: String, aim: Vector2, duration: float) -> void:
+	if rig:
+		if aim:
+			root.rotation.y = atan2(aim.x,aim.y)
+		var clip: String = STRIKE[id]
+		if motion=="block":
+			clip = Rig.pose(id,"idle") if id in Rig.Studio.SHAFT else "block"
+		keep_moving = true
+		pose(id,clip,duration)
+		return
 	stop()
 	if not aim.is_zero_approx():
 		root.rotation.y = atan2(aim.x,aim.y)
@@ -181,7 +299,15 @@ func combat_clip(id: String, motion: String, aim: Vector2, duration: float) -> v
 	armed("block" if motion=="block" else STRIKE[id],duration)
 
 func attack(id: String, aim: Vector2, delay: float) -> void:
-	combat_clip(id,"strike",aim,delay*2.0)
+	# C03 bow release occurs at phase .29. Contact of a melee strike is at .50.
+	combat_clip(id,"strike",aim,delay/0.29 if rig and id=="bow" else delay*2.0)
 
-func defend(id: String) -> void:
-	combat_clip(id,"block",Vector2.ZERO,0.45)
+func defend(id: String, duration: float=0.45) -> void:
+	combat_clip(id,"block",Vector2.ZERO,duration)
+
+func evade(item: String, duration: float) -> void:
+	if rig:
+		keep_moving = true
+		pose(item,"dodge_back",duration)
+	else:
+		stop()
