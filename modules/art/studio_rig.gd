@@ -73,7 +73,7 @@ func reshape(fullness: float, tail: float) -> void:
 # Move the worn belt, torso plates and pack with the same falloff as the
 # tunic. Never stretch the sleeves, hand mounts or the cached shared mesh.
 func fit_layers() -> void:
-	if not worn or (context!="creator" and is_equal_approx(look.get("build",0.5),0.5)):
+	if not worn:
 		return
 	var sk := Studio.skeleton(model)
 	var waist := lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,
@@ -95,7 +95,7 @@ func fit_layers() -> void:
 				fit[j] = true
 		for i in vertices.size():
 			if fit.has(joints[i*stride]):
-				vertices[i] = Studio.Look.torso(vertices[i],waist,look.get("build",0.5)-0.5)
+				vertices[i] = Studio.Look.Contours.silhouette(vertices[i],waist,look.get("build",0.5)-0.5,details.get("sex","m")=="f")
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		var adjusted := ArrayMesh.new()
 		adjusted.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
@@ -116,9 +116,13 @@ func select(active: String, motion: String, duration: float=0, restart: bool=fal
 		mount = model.find_child("Mount_"+active,true,false)
 		item = active
 		revision += 1
+	Studio.pose_hands(model,active,next)
 	clip = next
 	player.speed_scale = player.get_animation(clip).length/duration if duration>0 else 1.0
-	return Studio.play(model,clip)
+	# Blend in real time. Work and attacks must complete their wind-up
+	# before the first contact event, even with a high skill multiplier.
+	var fade := minf(.12,duration*.21) if duration>0 else .14
+	return Studio.play(model,clip,0,fade)
 
 static func pixels(viewport: Viewport, size: float, shape: Dictionary) -> float:
 	var px := viewport.get_visible_rect().size.y*viewport.get_final_transform().get_scale().y

@@ -1,5 +1,7 @@
 extends RefCounted
 ## TASK-014 visual consumer. Core owns race, timing, inventory and damage.
+const Motion := preload("res://studio/runtime/motion.gd")
+const Hands := preload("res://studio/runtime/hands.gd")
 const Look = preload("res://studio/runtime/look.gd")
 const Wardrobe=preload("res://studio/runtime/wardrobe.gd")
 const Grip = preload("res://studio/runtime/grip.gd")
@@ -35,16 +37,38 @@ static func create_weapon(id: StringName,lod:=0) -> Node3D:
 static func skeleton(model: Node3D) -> Skeleton3D:
 	return model.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
 
-static func play(model: Node3D,clip: String,phase:=0.0) -> bool:
+static func play(model: Node3D,clip: String,phase:=0.0,blend:=0.0) -> bool:
 	var player:=model.find_child("AnimationPlayer",true,false) as AnimationPlayer
 	if not player or not player.has_animation(clip) or not is_finite(phase):return false
+	Motion.adapt(player,clip)
 	var anim:=player.get_animation(clip)
 	if clip in LOOP or clip.begins_with("stance_"):anim.loop_mode=Animation.LOOP_LINEAR
-	player.stop()
-	skeleton(model).reset_bone_poses()
-	player.play(clip)
+	if blend<=0 or not player.is_playing():
+		player.stop()
+		skeleton(model).reset_bone_poses()
+	player.play(clip,blend)
 	player.seek(clampf(phase,0,1)*anim.length,true)
 	return true
+
+static func pose_hands(model: Node3D, active: String, clip: String) -> void:
+	var key := "open"
+	if active in SHAFT:
+		key = "shaft"
+	elif active in ["shield","bow"]:
+		key = "left"
+	elif active!="fists":
+		key = "right"
+	elif clip.begins_with("punch") or clip.begins_with("block"):
+		key = "punch"
+	var node := model.find_child("Hands",true,false) as MeshInstance3D
+	if node.get_meta("state","")==key:
+		return
+	var cache: Dictionary = node.get_meta("shapes",{})
+	if not cache.has(key):
+		cache[key] = Hands.new().build(skeleton(model),node.skin,node.get_meta("profile"),key)
+	node.set_meta("shapes",cache)
+	node.set_meta("state",key)
+	node.mesh = cache[key]
 
 static func mount(model: Node3D,id: String,lod: int) -> bool:
 	if id in ["","fists"]:return true
@@ -125,6 +149,17 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	model.set_meta("worn_meshes",nodes.duplicate())
 	Look.apply(model,look,visual)
 	Wardrobe.combine(model, race)
+	var body := model.find_child("Body",true,false) as MeshInstance3D
+	var hands := MeshInstance3D.new()
+	hands.name = "Hands"
+	hands.skin = body.skin
+	hands.skeleton = body.skeleton
+	hands.transform = body.transform
+	var dyes := Look.palette(look)
+	hands.set_meta("profile",{"coat":dyes[7],"light":dyes[8],"race":race,"female":sex=="f","lod":lod})
+	body.get_parent().add_child(hands)
+	pose_hands(model,id,clip)
+	Motion.install(model,hands.get_meta("profile"))
 	if not mount(model,id,lod) or not mount(model,off,lod) or not play(model,clip,phase):
 		model.free()
 		return null

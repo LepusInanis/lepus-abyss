@@ -13,6 +13,38 @@ var _face_button: Button
 var _message: Label
 var _reshape := false
 var _head_height := 0.0
+var _zoom := 1.0
+var _pitch := .065
+var _preview_fingers := {}
+
+func _on_view_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed and not e.canceled:
+			_preview_fingers[e.index] = e.position
+		else:
+			_preview_fingers.erase(e.index)
+		return
+	if e is InputEventScreenDrag:
+		if not _preview_fingers.has(e.index):
+			return
+		var old := _preview_fingers.values()
+		_preview_fingers[e.index] = e.position
+		if old.size()>=2:
+			var now := _preview_fingers.values()
+			var distance: float = now[0].distance_to(now[1])
+			if distance>16:
+				_zoom = clampf(_zoom*old[0].distance_to(old[1])/distance,.59,1.23)
+			return
+		_yaw_target += e.relative.x*.55
+		_pitch = clampf(_pitch+e.relative.y*.003,-.22,.42)
+	elif e is InputEventMouseButton and e.device!=InputEvent.DEVICE_ID_EMULATION:
+		if e.button_index==MOUSE_BUTTON_LEFT:
+			_drag = e.pressed
+		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			_zoom = clampf(_zoom*(.90 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.11),.59,1.23)
+	elif e is InputEventMouseMotion and _drag:
+		_yaw_target += e.relative.x*.55
+		_pitch = clampf(_pitch+e.relative.y*.003,-.22,.42)
 var _color_labels := {}
 var _outfit_label: Label
 var _hair_row: Control
@@ -36,6 +68,8 @@ func _build_tab(id: StringName) -> void:
 		if button not in _anim_chips.values():
 			_face_button = button
 	_face_button.pressed.connect(func() -> void:
+		_zoom = 1
+		_pitch = .065
 		if close_up and cos(deg_to_rad(_yaw_target))<0:
 			_yaw_target += 180)
 	var turn := VDUI.chip("Повернуть",false,13)
@@ -145,10 +179,15 @@ func _process(delta: float) -> void:
 	if close_up:
 		var head := h*0.86 if hero.visible else _head_height
 		target = head*float(look.height)
-		distance = (1.45 if _race()==&"human" else 1.84)*float(look.height)
-	_focus = _focus.lerp(Vector3.UP*target,k)
-	_dist = lerpf(_dist,distance,k)
-	_cam.look_at_from_position(_focus+Vector3(0,0.10,1).normalized()*_dist,_focus,Vector3.UP)
+		distance = (1.06 if _race()==&"human" else 1.51)*float(look.height)
+	var focus := Vector3.UP*target
+	if close_up and not hero.visible:
+		var rig := Rig.Studio.skeleton(portrait.model)
+		var head_pose := rig.get_bone_global_pose(rig.find_bone("head"))
+		focus = rig.to_global(head_pose*Vector3(0,.128 if _race()==&"human" else .163,.035))
+	_focus = _focus.lerp(focus,k)
+	_dist = lerpf(_dist,distance*_zoom,k)
+	_cam.look_at_from_position(_focus+Vector3(0,_pitch,1).normalized()*_dist,_focus,Vector3.UP)
 	if not hero.visible and not portrait.player.is_playing() and anim in [&"wave",&"chop",&"build"]:
 		play_anim(anim)
 

@@ -259,7 +259,28 @@ func run() -> void:
 		check(not c.show_gear and c.portrait.model.get_meta("worn_meshes").is_empty(),"hide gear")
 		click(c._face_button)
 		check(c.close_up,"close-up")
+		var initial_zoom := c._zoom
+		var left := InputEventScreenTouch.new()
+		left.index = 5
+		left.position = Vector2(40,80)
+		left.pressed = true
+		c._on_view_input(left)
+		var right := InputEventScreenTouch.new()
+		right.index = 7
+		right.position = Vector2(120,80)
+		right.pressed = true
+		c._on_view_input(right)
+		var pinch := InputEventScreenDrag.new()
+		pinch.index = 7
+		pinch.position = Vector2(210,80)
+		c._on_view_input(pinch)
+		check(c._zoom<initial_zoom and c._zoom>=.59,"bounded portrait pinch")
+		left.pressed = false
+		right.pressed = false
+		c._on_view_input(left)
+		c._on_view_input(right)
 		click(c._face_button)
+		check(c._preview_fingers.is_empty() and c._zoom==1,"reset after portrait")
 		var before_random := c.portrait.revision
 		for b: Button in c.find_children("*","Button",true,false):
 			if b.text=="Повернуть":

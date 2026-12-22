@@ -1,5 +1,6 @@
 extends RefCounted
 ## Edit a private skin once per appearance change, never the cached geometry.
+const Contours := preload("res://studio/runtime/contours.gd")
 const MOODS := {"cute":-1.0,"neutral":-0.5,"serious":0.0,"grim":0.4,"intimidating":0.82}
 # VDRaces.OPTIONS / OUTFITS, in sRGB. Kept standalone for Studio tooling.
 const COVER := {
@@ -40,10 +41,6 @@ static func omit(arrays: Array,tags: PackedVector2Array,zone: int) -> void:
 			keep.append(indices[i+2])
 	arrays[Mesh.ARRAY_INDEX]=keep
 
-static func torso(p: Vector3, waist: float, fullness: float) -> Vector3:
-	var f := maxf(0,1-absf(p.y-waist)/.33)
-	return Vector3(p.x*(1+.39*fullness*f),p.y,p.z*(1+.28*fullness*f))
-
 static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var race: String=look.race
 	var bounds: Array=HEIGHT[race]
@@ -56,6 +53,9 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var torso_ids := PackedInt32Array()
 	var tail_ids := PackedInt32Array()
 	var arrays:=original.surface_get_arrays(0)
+	preload("res://studio/runtime/hands.gd").remove_mittens(arrays,body.skin)
+	if actor.scene_file_path.ends_with("_0.glb"):
+		Contours.portrait(arrays)
 	var pos: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 	var tags: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV2]
@@ -67,6 +67,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var sk:=actor.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
 	var base:=sk.get_bone_global_rest(sk.find_bone("head")).origin.y
 	var waist:=lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,.4)
+	var female: bool = visual.get("sex","m")=="f"
 	var eyes:=base+(.108 if race=="human" else .132)
 	var hair:=clampi(int(look.get("hair",0)),0,3)
 	var marking:=clampi(int(look.get("markings",0)),0,3)
@@ -94,6 +95,15 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		var y:=p.y-base
 		if tag in [8,10]:
 			torso_ids.append(i)
+			# Round the seam at the top of the inseam, ease the straight cut
+			# of the old trouser into the knee and hip.
+			if tag==8 and dye==2:
+				var seam := 1.0-smoothstep(.0,.108,absf(p.x))
+				p.y -= .019*seam*(1.0-smoothstep(.02,.11,absf(p.y/waist-.77)))
+				p.z *= 1+.10*seam
+		if tag==11:
+			var span := smoothstep(.16,.31,absf(p.x)/waist)
+			p.x *= 1+span*(-.028 if female else .025)
 		# Keep the outer metal caps clear of the leather uppers and cuff.
 		if tag==0 and dye in [3,4] and p.y<knee.y:
 			var center := signf(p.x)*ankle.x
@@ -102,6 +112,14 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 				p.z *= 0.78
 			elif foot_guard and p.y<ankle.y*1.28 and p.z>0.0:
 				p.x = lerpf(center,p.x,0.91)
+		if tag in [1,2,3,7,9,13,14,15]:
+			var jaw := 1.0-smoothstep(.04,.145,y)
+			p.x *= 1+(.045 if not female else -.05)*jaw
+			if tag==2 and dye==7:
+				var flush := (1-smoothstep(.01,.053,absf(y-.066)))*smoothstep(.04,.077,absf(p.x))*smoothstep(.01,.08,p.z)
+				colors[i] = colors[i].lerp(Color("ce795e") if race=="human" else dyes[8],flush*.16)
+			if tag==14:
+				colors[i] = colors[i].darkened(.32*smoothstep(eyes,eyes+.024,p.y))
 		if tag==13:
 			p.y+=brow*(absf(p.x)-(.05 if race=="human" else .073))*.36
 		if tag in [1,14]:
@@ -160,7 +178,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		surface.vertex_color_use_as_albedo=true
 		surface.vertex_color_is_srgb=true
 	var anchor := sk.get_bone_global_rest(sk.find_bone("tail")).origin if race=="lepus" else Vector3.ZERO
-	var morph := {"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
+	var morph := {"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
 		"anchor":anchor,"lepus":race=="lepus","material":surface}
 	if visual.get("editing",false):
 		body.set_meta("morph",morph)
@@ -172,7 +190,7 @@ static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, wid
 	var arrays: Array = base.arrays.duplicate()
 	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 	for i: int in base.torso:
-		pos[i] = torso(pos[i],base.waist,fullness)
+		pos[i] = Contours.silhouette(pos[i],base.waist,fullness,base.female)
 	var size := clampf(width,0.75,1.26)
 	var anchor: Vector3 = base.anchor
 	for i: int in base.tail:

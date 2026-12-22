@@ -1,5 +1,7 @@
 # Реестр задач · RPG Foundation
 
+TASK-015 A · dev.4. В studio/runtime добавлены hands, contours, motion, исправлены look, studio и импорт атласа. Обновлены traveler, studio_rig, creator и тесты. Прошли creator 752, fitting и studio в Linux. Визуальная выборка шести героев с пятью хватами. Пальцы собраны в позы кисти, нет индивидуального IK каждого пальца. Проверить на Pixel крупный план и замах с древком.
+
 ## TASK-014 · 0.5.0-dev.3 · передано на физическую проверку
 
 [Скачать Android ZIP](https://github.com/LepusInanis/lepus-abyss/actions/runs/51054447387/artifacts/17544868790) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51054447387). Игровой коммит ed37fc9, доставка 1e49314 в codex/android-artifacts. Второй runner скачал архив и проверил SHA-256 APK и прежний сертификат. Файл lepus-0.5.0-dev.3.apk, 96 854 643 байта, SHA-256 `d18c1ee57abec22a71a626688a5b2d83d2b68cfb285e72af09a7126d20f38e30`. Пакет org.lepusinanis.abyss, code 11, ARMv7 и ARM64, подписи v2 и v3, без INTERNET. Срок хранения 14 дней.

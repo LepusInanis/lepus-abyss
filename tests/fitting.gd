@@ -27,6 +27,16 @@ func poses(r: Rig) -> void:
 		assert(left>=0 and right>=0,name)
 		var length := sk.get_bone_rest(left).origin.length()
 		assert(length>0.01 and absf(length-sk.get_bone_rest(right).origin.length())<0.0001,name)
+	var shapes := {}
+	for grip: Array in [["fists","idle"],["axe","chop"],["sword","slash_1h"],["bow","bow_draw"],["fists","punch_1"]]:
+		assert(r.select(grip[0],grip[1]))
+		var finger_mesh := vertices(r,"Hands")
+		var key := hash(finger_mesh)
+		assert(not shapes.has(key))
+		shapes[key] = true
+		for point in finger_mesh:
+			assert(point.is_finite())
+	assert(r.select("fists","idle"))
 	var clips := r.player.get_animation_list()
 	assert(clips.size()>=57)
 	for clip in clips:

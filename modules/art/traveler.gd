@@ -28,6 +28,7 @@ func field(shape: Dictionary, slots: Dictionary, style: Dictionary, level: int, 
 	fishing = false
 	remaining = 0
 	thread = null
+	last_direction = false
 	last = Vector3.INF
 	gait = "idle"
 	selected = active
@@ -108,6 +109,8 @@ var fishing := false
 var facing := Vector2.ZERO
 var visible_item := ""
 var last := Vector3.INF
+var last_direction := false
+var stride_rate := 1.0
 
 static func appearance(look: Array) -> CLAppearance:
 	var result := CLAppearance.preset(OUTFITS[look[0]])
@@ -129,6 +132,7 @@ func bind(node: CLHeroRoot) -> void:
 	actor.pause_offscreen = false
 	remaining = 0
 	fishing = false
+	last_direction = false
 	last = Vector3.INF
 
 func move(pos: Vector3, direction: Vector2, delta: float, moving: bool) -> void:
@@ -138,11 +142,16 @@ func move(pos: Vector3, direction: Vector2, delta: float, moving: bool) -> void:
 		if remaining > 0 and not keep_moving:
 			stop()
 	last = pos
+	var first_move := not last_direction
 	root.position = pos
 	gait = ("run" if speed>2.5 else "walk") if moving else "idle"
 	if remaining <= 0 and not fishing:
-		root.rotation.y = atan2(direction.x,direction.y)
+		var angle := atan2(direction.x,direction.y)
+		root.rotation.y = angle if first_move or delta<=0 else rotate_toward(root.rotation.y,angle,delta*12.0)
+		last_direction = true
 		if rig:
+			var normal := (2.12 if gait=="run" else .92)*rig.model.scale.y
+			stride_rate = clampf(speed/normal,.68,1.65) if moving and speed>0.1 else 1.0
 			return
 		if not moving and is_instance_valid(attachment):
 			armed("stance_"+str(POSE.get(held_weapon,"1h")))
@@ -247,6 +256,7 @@ func hold(item: String, grade: int) -> void:
 		return
 	if rig:
 		if rig.select(item,gait):
+			rig.player.speed_scale = stride_rate if gait!="idle" else 1.0
 			sync_prop()
 		return
 	if not actor:
