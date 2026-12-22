@@ -1,8 +1,14 @@
 extends Node3D
 
 const Ecology := preload("res://modules/game/ecology.gd")
+const PERIOD := [0.0,0.05,0.125]
 const CAPS := [9,14,20,26]
-var actors: Dictionary[int,CLAnimal] = {}
+const Fauna := preload("res://modules/art/studio_fauna.gd")
+var fauna := Fauna.new()
+var actors: Dictionary[int,Node3D] = {}
+var players: Dictionary[int,AnimationPlayer] = {}
+var intervals := {}
+var levels := {}
 var last_tick := -1
 var last_focus := Vector2.INF
 var level := 1
@@ -16,6 +22,12 @@ func sync(e: Ecology, focus: Vector2, delta: float) -> void:
 	for id in actors:
 		var actor := actors[id]
 		var a := e.animals[id]
+		if players.has(id):
+			intervals[id] += delta
+			var period: float = PERIOD[levels[id]]
+			if intervals[id]>=period:
+				players[id].advance(intervals[id])
+				intervals[id] = 0.0
 		var target := e.world.point(a.pos)
 		target.y = target.y+a.flight if not a.fish else (-0.012 if surface else -0.07)
 		if delta==0 or actor.position.distance_squared_to(target)>4:
@@ -41,8 +53,18 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 			actors[id].hide()
 			actors[id].queue_free()
 			actors.erase(id)
+			players.erase(id)
+			intervals.erase(id)
+			levels.erase(id)
+	var replacements := 1
 	for id in visible_ids:
 		var a := e.animals[id]
+		var lod := Fauna.level(a.pos.distance_to(focus),levels.get(id,-1),level)
+		if a.kind in Fauna.Studio.ANIMALS and (not actors.has(id) or
+				(players.has(id) and replacements>0 and levels[id]!=lod)):
+			var replacing := actors.has(id)
+			if install(e,a,lod) and replacing:
+				replacements -= 1
 		if not actors.has(id):
 			var variant := int(e.world.sample(id,123,991)*3)
 			var animal := CharacterLibrary.create_animal(StringName(a.kind),variant)
@@ -55,7 +77,50 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 			if level == 0:
 				for mesh in animal.lod_meshes:
 					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		animate(actors[id],a)
+		if players.has(id):
+			var clip := motion(a)
+			if players[id].current_animation!=clip:
+				Fauna.Studio.play(actors[id],clip)
+		else:
+			animate(actors[id] as CLAnimal,a)
+
+func motion(a: Ecology.Creature) -> String:
+	if a.state in ["eat","drink"]:
+		return "eat"
+	if a.state in ["alert","sleep"]:
+		return a.state
+	if a.speed>0:
+		return "run" if a.speed>1.7 else "walk"
+	return "idle"
+
+func install(e: Ecology, a: Ecology.Creature, lod: int) -> bool:
+	var id := a.id
+	var clip := motion(a)
+	var phase := 0.0
+	if players.has(id) and players[id].current_animation==clip:
+		phase = players[id].current_animation_position/maxf(0.001,players[id].current_animation_length)
+	var data := {"species":a.kind,"variant":"common","combat_rank":"normal","clip":clip,"phase":phase}
+	var model := fauna.create(data,lod,"island/"+str(id),e.ticks)
+	if not model:
+		return false
+	if actors.has(id):
+		model.transform = actors[id].transform
+		actors[id].hide()
+		actors[id].queue_free()
+	else:
+		model.position = e.world.point(a.pos)
+		model.rotation.y = atan2(a.dir.x,a.dir.y)
+	actors[id] = model
+	levels[id] = lod
+	intervals[id] = 0.0
+	var player := model.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	players[id] = player
+	if level==0 or lod==2:
+		for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(model)
+	return true
 
 func animate(actor: CLAnimal, a: Ecology.Creature) -> void:
 	var clip := &"idle"

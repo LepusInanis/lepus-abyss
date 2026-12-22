@@ -72,6 +72,7 @@ func check_race(race: StringName, sex: String) -> void:
 	for entry: Array in [[160,1],[150,2],[185,2],[94,2],[75,3],[96,3],[120,2],[210,1]]:
 		r.player.seek(r.player.current_animation_length*0.37,true)
 		r.resize(entry[0],2)
+		assert(node.find_children("*","Skeleton3D",true,false).size()==1)
 		assert(r.lod==entry[1] and is_equal_approx(r.player.current_animation_position/r.player.current_animation_length,0.37))
 		grip(r,"spear")
 	assert(Rig.detail(300,1,0)==2)

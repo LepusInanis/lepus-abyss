@@ -44,6 +44,7 @@ func build(parent: Node3D, level: int, active: String, motion: String, phase: fl
 	var speed := player.speed_scale if is_instance_valid(player) else 1.0
 	if is_instance_valid(model):
 		model.hide()
+		model.get_parent().remove_child(model)
 		model.queue_free()
 	model = next
 	parent.add_child(model)
@@ -73,6 +74,10 @@ func select(active: String, motion: String, duration: float=0, restart: bool=fal
 	clip = next
 	player.speed_scale = player.get_animation(clip).length/duration if duration>0 else 1.0
 	return Studio.play(model,clip)
+
+static func pixels(viewport: Viewport, size: float, shape: Dictionary) -> float:
+	var px := viewport.get_visible_rect().size.y*viewport.get_final_transform().get_scale().y
+	return VDRaces.top_height(StringName(shape.race))*float(shape.get("height",1.0))*px/size
 
 # Projected height in screen pixels, with a dead band on each boundary.
 static func detail(px: float, previous: int, quality: int) -> int:

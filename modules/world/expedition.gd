@@ -130,6 +130,7 @@ func setup(state: Journey, quality: int) -> void:
 	add_child(backdrop)
 	CLActor.lod_camera_offset = CAMERA.length()
 	WLWeapon.lod_camera_offset = CAMERA.length()
+	preset = quality
 	wildlife.level = quality
 	wildlife.surface = quality==0 or not terrain.detailed
 	add_child(wildlife)
@@ -182,7 +183,8 @@ func replace_hero(look: Array) -> void:
 	hero = null
 	if use_studio:
 		var shape := game.identity.appearance if game.identity.appearance else Traveler.Rig.Studio.legacy(look)
-		hero = traveler.field(shape,game.cargo.worn,game.identity.style,2,game.hand)
+		var px := Traveler.Rig.pixels(get_viewport(),zoom,shape)
+		hero = traveler.field(shape,game.cargo.worn,game.identity.style,Traveler.Rig.detail(px,-1,preset),game.hand)
 	if not hero and game.identity.appearance:
 		var avatar := VDHero.new()
 		avatar.look = game.identity.appearance.duplicate()
@@ -207,6 +209,7 @@ func _process(delta: float) -> void:
 
 func set_quality(level: int) -> void:
 	preset = level
+	wildlife.level = level
 	kit.matte.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	kit.matte.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX if level == 0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	for chunk in chunks.values():

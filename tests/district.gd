@@ -159,7 +159,13 @@ func run() -> void:
 		assert(g.identity.restore({"race":String(race),"name":"Лира","look":profile}))
 		g.identity.style.sex = sex
 		app.start(g)
-		assert(app.scene.traveler.rig.model.scene_file_path.contains(String(race)+"_"+sex))
+		var model := app.scene.traveler.rig.model
+		assert(model.scene_file_path.contains(String(race)+"_"+sex))
+		for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+			if part.name in ["Body","Worn"]:
+				var top := part.get_aabb().end.y*model.scale.y
+				for plan: Dictionary in g.visit.views.values():
+					assert(top<plan.portals[0].height*plan.scale)
 		arrive("tavern")
 		go("tavern",2.99,2.5)
 		go("tavern",2.99,-2.43)

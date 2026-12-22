@@ -12,6 +12,7 @@ var gait := "idle"
 var selected := "fists"
 var target := Vector3.ZERO
 var thread: MeshInstance3D
+const ROD_EYE := Vector3(0.088,1.89,0)
 var keep_moving := false
 
 func field(shape: Dictionary, slots: Dictionary, style: Dictionary, level: int, active: String) -> Node3D:
@@ -41,10 +42,7 @@ func sync_prop() -> void:
 func detail(camera: Camera3D, quality: int) -> void:
 	if not rig or remaining>0 or fishing:
 		return
-	var viewport := camera.get_viewport()
-	var px := viewport.get_visible_rect().size.y*viewport.get_final_transform().get_scale().y
-	var height := VDRaces.top_height(StringName(rig.look.race))*rig.model.scale.y
-	rig.resize(height*px/camera.size,quality)
+	rig.resize(Rig.pixels(camera.get_viewport(),camera.size,rig.look),quality)
 	sync_prop()
 
 func pose(item: String, clip: String, duration: float=0) -> void:
@@ -52,8 +50,30 @@ func pose(item: String, clip: String, duration: float=0) -> void:
 		sync_prop()
 		remaining = duration if duration>0 else rig.player.current_animation_length
 
+# The pinned rod includes a short parked line and float. During a cast replace
+# only those triangles on a private mesh. The shared PackedScene stays intact.
+func cast_rod() -> void:
+	var rod := rig.mount.get_child(0).find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
+	var arrays := rod.mesh.surface_get_arrays(0)
+	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for i in range(0,idx.size(),3):
+		if maxf(pos[idx[i]].x,maxf(pos[idx[i+1]].x,pos[idx[i+2]].x))>0.14:
+			continue
+		keep.append(idx[i])
+		keep.append(idx[i+1])
+		keep.append(idx[i+2])
+	if keep.size()>0 and keep.size()<idx.size():
+		arrays[Mesh.ARRAY_INDEX] = keep
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		mesh.surface_set_material(0,rod.mesh.surface_get_material(0))
+		rod.mesh = mesh
+
 func line_to_water() -> void:
 	if not thread:
+		cast_rod()
 		thread = MeshInstance3D.new()
 		thread.mesh = ImmediateMesh.new()
 		thread.name = "FishingLine"
@@ -62,8 +82,20 @@ func line_to_water() -> void:
 		cord.albedo_color = Color("ffefd1")
 		thread.material_override = cord
 		root.add_child(thread)
+		var bob := MeshInstance3D.new()
+		var float_mesh := SphereMesh.new()
+		float_mesh.radius = 0.05
+		float_mesh.height = 0.14
+		float_mesh.radial_segments = 8
+		float_mesh.rings = 4
+		bob.mesh = float_mesh
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color("ec552a")
+		bob.material_override = paint
+		thread.add_child(bob)
+		bob.position = root.to_local(target)
 	var prop := rig.mount.get_child(0) as Node3D
-	var tip := root.to_local(prop.to_global(Vector3(0.23,1.895,0)))
+	var tip := root.to_local(prop.to_global(ROD_EYE))
 	var mesh := thread.mesh as ImmediateMesh
 	mesh.clear_surfaces()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
