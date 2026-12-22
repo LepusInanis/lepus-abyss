@@ -40,6 +40,10 @@ static func omit(arrays: Array,tags: PackedVector2Array,zone: int) -> void:
 			keep.append(indices[i+2])
 	arrays[Mesh.ARRAY_INDEX]=keep
 
+static func torso(p: Vector3, waist: float, fullness: float) -> Vector3:
+	var f := maxf(0,1-absf(p.y-waist)/.33)
+	return Vector3(p.x*(1+.39*fullness*f),p.y,p.z*(1+.28*fullness*f))
+
 static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var race: String=look.race
 	var bounds: Array=HEIGHT[race]
@@ -48,10 +52,9 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var face:=clampi(int(look.get("face",0)),0,2)
 	var brow: float=MOODS.get(visual.get("mood","serious"),0.0)
 	var body:=actor.find_child("Body",true,false) as MeshInstance3D
-	# Game Core keeps the untouched shared mesh only for live slider edits.
-	if visual.get("editing",false) and not body.has_meta("base_mesh"):
-		body.set_meta("base_mesh",body.mesh)
-	var original:=body.get_meta("base_mesh",body.mesh) as ArrayMesh
+	var original := body.mesh as ArrayMesh
+	var torso_ids := PackedInt32Array()
+	var tail_ids := PackedInt32Array()
 	var arrays:=original.surface_get_arrays(0)
 	var pos: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
@@ -68,9 +71,17 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var hair:=clampi(int(look.get("hair",0)),0,3)
 	var marking:=clampi(int(look.get("markings",0)),0,3)
 	if race=="lepus" and hair==0:omit(arrays,tags,9)
-	if race=="human" and hair==3:
-		omit(arrays,tags,3) # Scalp, side locks, braids and ties.
-		omit(arrays,tags,7) # Additional facial hair. Brows belong to the eyes.
+	var worn: Array = actor.get_meta("worn_meshes",[])
+	if race=="human":
+		# Tuck braids under a hood without changing the saved haircut.
+		if hair==3 or "Hood" in worn:
+			omit(arrays,tags,3)
+		if hair==3:
+			omit(arrays,tags,7)
+	var shin_guard := "Greaves" in worn
+	var foot_guard := "Boots" in worn
+	var ankle := sk.get_bone_global_rest(sk.find_bone("foot_l")).origin.abs()
+	var knee := sk.get_bone_global_rest(sk.find_bone("lower_leg_l")).origin.abs()
 	if race=="draconid" and look.get("crest",0)==2:omit(arrays,tags,6)
 	for i in pos.size():
 		var p:=pos[i]
@@ -82,9 +93,15 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		var dst: int=neutral[dye] if dye else tile
 		var y:=p.y-base
 		if tag in [8,10]:
-			var f:=maxf(0,1-absf(p.y-waist)/.33)
-			p.x*=1+.39*fullness*f
-			p.z*=1+.28*fullness*f
+			torso_ids.append(i)
+		# Keep the outer metal caps clear of the leather uppers and cuff.
+		if tag==0 and dye in [3,4] and p.y<knee.y:
+			var center := signf(p.x)*ankle.x
+			if shin_guard and p.y>ankle.y*1.28:
+				p.x = lerpf(center,p.x,0.84)
+				p.z *= 0.78
+			elif foot_guard and p.y<ankle.y*1.28 and p.z>0.0:
+				p.x = lerpf(center,p.x,0.91)
 		if tag==13:
 			p.y+=brow*(absf(p.x)-(.05 if race=="human" else .073))*.36
 		if tag in [1,14]:
@@ -131,23 +148,42 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 					if p.x<0:p.y-=(y-.23)*.62
 		if tag==6 and look.get("crest",0)==1:p.z*=1.31
 		if tag==5:
-			var size:=clampf(visual.get("tail",1.0),.75,1.26)
-			p.x*=size
-			if race=="lepus":
-				var anchor:=sk.get_bone_global_rest(sk.find_bone("tail")).origin
-				p.y=anchor.y+(p.y-anchor.y)*size
-				p.z=anchor.z+(p.z-anchor.z)*size
+			tail_ids.append(i)
 		pos[i]=p
 		uv[i]+=Vector2(dst%8-cell.x,7-floori(dst/8.0)-cell.y)/8.0
 	arrays[Mesh.ARRAY_COLOR]=colors
 	arrays[Mesh.ARRAY_VERTEX]=pos
 	arrays[Mesh.ARRAY_TEX_UV]=uv
-	var edited:=ArrayMesh.new()
-	edited.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var surface:=original.surface_get_material(0)
 	if surface is BaseMaterial3D:
 		surface=surface.duplicate()
 		surface.vertex_color_use_as_albedo=true
 		surface.vertex_color_is_srgb=true
-	edited.surface_set_material(0,surface)
-	body.mesh=edited
+	var anchor := sk.get_bone_global_rest(sk.find_bone("tail")).origin if race=="lepus" else Vector3.ZERO
+	var morph := {"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
+		"anchor":anchor,"lepus":race=="lepus","material":surface}
+	if visual.get("editing",false):
+		body.set_meta("morph",morph)
+	reshape(body,morph,fullness,visual.get("tail",1.0))
+
+# A drag only changes a few hundred vertices. Keep editor and field on the
+# same path without another skeleton, material or full recolour per frame.
+static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, width: float) -> void:
+	var arrays: Array = base.arrays.duplicate()
+	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
+	for i: int in base.torso:
+		pos[i] = torso(pos[i],base.waist,fullness)
+	var size := clampf(width,0.75,1.26)
+	var anchor: Vector3 = base.anchor
+	for i: int in base.tail:
+		var p := pos[i]
+		p.x *= size
+		if base.lepus:
+			p.y = anchor.y+(p.y-anchor.y)*size
+			p.z = anchor.z+(p.z-anchor.z)*size
+		pos[i] = p
+	arrays[Mesh.ARRAY_VERTEX] = pos
+	var edited := ArrayMesh.new()
+	edited.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	edited.surface_set_material(0,base.material)
+	body.mesh = edited

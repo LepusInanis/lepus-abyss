@@ -122,9 +122,9 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	model.set_meta("pack","Field" in nodes or "Frame" in nodes or "Daypack" in nodes)
 	for ob in model.find_children("*","MeshInstance3D",true,false):
 		ob.visible=ob.name=="Body" or str(ob.name) in nodes
-	Look.apply(model,look,visual)
 	model.set_meta("worn_meshes",nodes.duplicate())
-	Wardrobe.combine(model)
+	Look.apply(model,look,visual)
+	Wardrobe.combine(model, race)
 	if not mount(model,id,lod) or not mount(model,off,lod) or not play(model,clip,phase):
 		model.free()
 		return null

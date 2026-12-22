@@ -48,6 +48,7 @@ func build(parent: Node3D, level: int, active: String, motion: String, phase: fl
 		model.get_parent().remove_child(model)
 		model.queue_free()
 	model = next
+	fit_layers()
 	parent.add_child(model)
 	player = model.find_child("AnimationPlayer",true,false)
 	player.speed_scale = speed
@@ -61,9 +62,45 @@ func build(parent: Node3D, level: int, active: String, motion: String, phase: fl
 # Rebuild the private skin once per rendered change, keeping animation time,
 # skeleton and equipment. Look always starts from the original C03A arrays.
 func reshape(fullness: float, tail: float) -> void:
+	var refit: bool = look.build!=fullness
 	look.build = fullness
 	details.tail = tail
-	Studio.Look.apply(model,look,details)
+	var body := model.find_child("Body",true,false) as MeshInstance3D
+	Studio.Look.reshape(body,body.get_meta("morph"),fullness-0.5,tail)
+	if refit:
+		fit_layers()
+
+# Move the worn belt, torso plates and pack with the same falloff as the
+# tunic. Never stretch the sleeves, hand mounts or the cached shared mesh.
+func fit_layers() -> void:
+	if not worn or (context!="creator" and is_equal_approx(look.get("build",0.5),0.5)):
+		return
+	var sk := Studio.skeleton(model)
+	var waist := lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,
+		sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,0.4)
+	for part: MeshInstance3D in sk.find_children("*","MeshInstance3D",true,false):
+		if part.name!="Worn" and part.name not in model.get_meta("worn_meshes",[]):
+			continue
+		if context=="creator" and not part.has_meta("neutral"):
+			part.set_meta("neutral",part.mesh)
+		var original := part.get_meta("neutral",part.mesh) as ArrayMesh
+		var arrays := original.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var stride := joints.size()/vertices.size()
+		var fit := {}
+		for j in part.skin.get_bind_count():
+			var bone := part.skin.get_bind_name(j)
+			if bone in [&"hips",&"spine",&"chest",&"backpack",&"belt_l",&"belt_r",&"belt_back"]:
+				fit[j] = true
+		for i in vertices.size():
+			if fit.has(joints[i*stride]):
+				vertices[i] = Studio.Look.torso(vertices[i],waist,look.get("build",0.5)-0.5)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		var adjusted := ArrayMesh.new()
+		adjusted.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		adjusted.surface_set_material(0,original.surface_get_material(0))
+		part.mesh = adjusted
 
 func select(active: String, motion: String, duration: float=0, restart: bool=false) -> bool:
 	var next := pose(active,motion)
