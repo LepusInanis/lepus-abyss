@@ -14,6 +14,21 @@ vec3 vd_grade(vec3 c, float saturation, vec3 tint) {
 	return mix(vec3(l), c, saturation) * tint;
 }
 
+#ifdef FIELD_BLEND
+// Field trees only. Fade towards a soft upright silhouette in metres.
+// A shadow-only twin retains the original opaque wind shader.
+float field_transmission(vec4 hero, vec2 screen, vec2 pixels, float depth) {
+	vec2 m = (screen - hero.xy) * vec2(pixels.x / pixels.y, 1.0) / hero.z;
+	m.y -= clamp(m.y, -0.62, 0.43);
+	float side = length(m * vec2(1.0, 0.87));
+	float front = smoothstep(0.06, 0.46, hero.w - depth);
+	float edge = 1.0 - smoothstep(0.05, 1.72, side);
+	// Many leaves can overlap along one view ray. Keep their combined
+	// coverage low around the player, preserve the tree near its edges.
+	return mix(1.0, 0.021 + 0.979 * pow(1.0 - edge, 3.0), front);
+}
+#endif
+
 // Camera occlusion (see core/vd_occlusion.gd). A clean round opening instead of a dither screen:
 // no dots around the hero, nothing to sort or blend. Returns the distance to the edge of the
 // opening in screen heights: below 0 the fragment is cut, the first few pixels above 0 are the rim.

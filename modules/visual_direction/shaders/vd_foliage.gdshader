@@ -65,6 +65,9 @@ void vertex() {
 
 void fragment() {
 	float rim_dark = 1.0;
+#ifdef FIELD_BLEND
+	ALPHA = field_transmission(vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z);
+#else
 	if (!IN_SHADOW_PASS && max(v_fade, vd_full) > 0.001) {
 		float e = vd_cut(v_fade, vd_full, vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z, v_wp, vd_keep_y, 0.07);
 		if (e < 0.0) {
@@ -72,6 +75,7 @@ void fragment() {
 		}
 		rim_dark = vd_rim(e);
 	}
+#endif
 	vec3 c = vd_albedo(vd_grade(COLOR.rgb, saturation, tint.rgb));
 	float ao = mix(1.0, COLOR.a, ao_strength);
 	ALBEDO = c * mix(1.0, ao, 0.7) * rim_dark;

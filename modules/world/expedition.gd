@@ -227,36 +227,105 @@ func terrain_shadows(chunk: Node3D) -> void:
 	chunk.get_child(0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if preset >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 var canopy: Dictionary = {}
+var blend_shaders := {}
+var masked: Dictionary[String, MeshInstance3D] = {}
 
 func field_resource(obj: Dictionary) -> Node3D:
 	var zone := terrain.zone(obj.at)
 	var tree: bool = obj.kind=="tree"
 	var kind := VDZone.pick_tree(zone,obj.style) if tree else &"boulder"
 	var mesh := MeshInstance3D.new()
-	mesh.mesh = VDZone.mesh(zone,kind,int(obj.style*4)%4,climate.atmosphere.preset.lod)
-	# Two shared per-scene materials. vd_cut checks camera depth per fragment,
-	# so the opening never touches geometry behind the player or the shadow pass.
-	if tree:
-		for i in mesh.mesh.get_surface_count():
-			var base := mesh.mesh.surface_get_material(i) as ShaderMaterial
-			if not canopy.has(base):
-				var copy := base.duplicate() as ShaderMaterial
-				copy.set_shader_parameter("use_custom_fade",false)
-				copy.set_shader_parameter("vd_fade",1.0)
-				canopy[base] = copy
-			mesh.set_surface_override_material(i,canopy[base])
+	var lod: int = climate.atmosphere.preset.lod
+	mesh.mesh = VDZone.mesh(zone,kind,int(obj.style*4)%4,lod) if tree else terrain.strata.boulder(zone,int(obj.style*12)%12,lod)
+	# Every tree uses the shared opaque material until it crosses the
+	# camera-to-player corridor. Only nearby occluders enter the alpha pass.
 	var holder := Node3D.new()
 	holder.add_child(mesh)
 	return holder
 
-func cutaway(pos: Vector3) -> void:
-	if canopy.is_empty() or not camera.is_inside_tree():
+func fade_tree(id: String) -> void:
+	var mesh := models[id].get_child(0) as MeshInstance3D
+	for i in mesh.mesh.get_surface_count():
+		if mesh.material_override==kit.matte:
+			mesh.material_override = null
+		var base := mesh.mesh.surface_get_material(i) as ShaderMaterial
+		if not base:
+			base = VDMaterials.get_set(&"B").lit
+		if not canopy.has(base):
+			var copy := base.duplicate() as ShaderMaterial
+			if not blend_shaders.has(base.shader):
+				var shader := Shader.new()
+				shader.code = "#define FIELD_BLEND\n"+base.shader.code
+				blend_shaders[base.shader] = shader
+			copy.shader = blend_shaders[base.shader]
+			copy.set_shader_parameter("use_custom_fade",false)
+			canopy[base] = copy
+		mesh.set_surface_override_material(i,canopy[base])
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shade := MeshInstance3D.new()
+	shade.mesh = mesh.mesh
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	mesh.add_child(shade)
+	masked[id] = shade
+
+func clear_fade(id: String) -> void:
+	var shade := masked[id]
+	masked.erase(id)
+	if not is_instance_valid(shade):
 		return
-	var center := pos+Vector3.UP*0.85
+	var mesh := shade.get_parent() as MeshInstance3D
+	shade.free()
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if not climate:
+		mesh.material_override = kit.matte
+	for i in mesh.mesh.get_surface_count():
+		mesh.set_surface_override_material(i,null)
+
+var previous_hero := Vector3.INF
+var previous_axis := Vector3.ZERO
+var previous_mask := Vector4.ZERO
+
+func cutaway(pos: Vector3) -> void:
+	if not camera.is_inside_tree():
+		return
+	var center := pos+Vector3.UP*0.88
 	var at := camera.unproject_position(center)/get_viewport().get_visible_rect().size
-	var hole := Vector4(at.x,at.y,1.12/camera.size,-camera.to_local(center).z)
+	var capsule := Vector4(at.x,at.y,1.0/camera.size,-camera.to_local(center).z)
+	var axis := camera.basis.z
+	# Avoid a broad-phase allocation every frame while the camera rests.
+	if pos==previous_hero and axis.is_equal_approx(previous_axis) and capsule.is_equal_approx(previous_mask):
+		return
+	previous_hero = pos
+	previous_axis = axis
+	previous_mask = capsule
+	var dir := Vector2(axis.x,axis.z).normalized()
+	var near: Array[String] = []
+	# A short cylinder bounds each rotating crown. The shader then tests
+	# actual fragments in front of the character, including camera lag.
+	for id: String in game.island.nearby(game.position,13):
+		if not models.has(id) or game.island.objects[id].kind!="tree" or not game.size_of(id):
+			continue
+		var model := models[id]
+		var delta := model.position-center
+		var d := Vector2(delta.x,delta.z)
+		var margin := 2.15 if id in masked else 1.86
+		if d.dot(dir)<-margin or absf(d.cross(dir))>margin+2.0:
+			continue
+		if not model.get_child_count() or not model.get_child(0) is MeshInstance3D:
+			continue
+		var bounds := (model.get_child(0) as MeshInstance3D).get_aabb()
+		var radius := maxf(bounds.size.x,bounds.size.z)*model.scale.x*0.55
+		var v := camera.basis.y.dot(delta)
+		if absf(d.cross(dir))>radius+margin or v>radius+margin or v+bounds.end.y*model.scale.y*camera.basis.y.y < -margin-radius:
+			continue
+		near.append(id)
+		if not id in masked:
+			fade_tree(id)
+	for id in masked.keys():
+		if id not in near:
+			clear_fade(id)
 	for copy: ShaderMaterial in canopy.values():
-		copy.set_shader_parameter("vd_hole",hole)
+		copy.set_shader_parameter("vd_hole",capsule)
 
 func spawn(id: String) -> void:
 	var obj := game.island.objects[id]
@@ -271,6 +340,10 @@ func spawn(id: String) -> void:
 		node = field_resource(obj)
 	else:
 		node = visual(obj.kind, obj.style)
+	if not climate and not loose and obj.kind=="tree" and node is MeshInstance3D:
+		var tree := node as MeshInstance3D
+		node = Node3D.new()
+		node.add_child(tree)
 	if loose and obj.kind=="tree":
 		node.free()
 		node = Node3D.new()
@@ -294,14 +367,34 @@ func spawn(id: String) -> void:
 	if obj.kind != "camp":
 		node.rotation.y = obj.style * TAU
 		node.scale = Vector3.ONE * ((0.49 if obj.kind=="stone" else 1.0) if loose else (0.85 + 0.3 * obj.style))
-	if not loose and obj.kind in ["tree","camp","stone"]:
+	if not loose and obj.kind in ["camp","stone"]:
 		occlusion.bind(node)
 	chunks[cell].add_child(node)
 	models[id] = node
+	previous_hero = Vector3.INF
 	if climate and obj.kind == "camp":
 		register_lights(node)
 
+var impacts := preload("res://modules/art/strike.gd").new()
+
+func strike_resource(id: String, tree: bool, aim: Vector2, finished: bool) -> void:
+	if not models.has(id):
+		return
+	var model := models[id]
+	var dir := Vector3(aim.x,0,aim.y).normalized() if not aim.is_zero_approx() else Vector3.FORWARD
+	var spot := model.position + (Vector3.UP*(0.91 if tree else 0.47)-dir*(0.21 if tree else 0.51))*model.scale.x
+	# Gather has already committed. Keep only a visual until contact and
+	# retire it with its own chunk if the hero leaves the area.
+	if finished:
+		models.erase(id)
+		masked.erase(id)
+	var action := model.create_tween()
+	action.tween_interval(maxf(0.01,traveler.remaining*0.5))
+	action.tween_callback(impacts.contact.bind(model,spot,dir,tree,preset,finished))
+
 func remove_model(id: String) -> void:
+	if id in masked:
+		clear_fade(id)
 	if models.has(id):
 		models[id].queue_free()
 	models.erase(id)

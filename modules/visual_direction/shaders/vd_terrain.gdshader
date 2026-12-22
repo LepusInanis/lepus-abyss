@@ -22,8 +22,10 @@ uniform vec4 lakebed : source_color = vec4(0.43, 0.41, 0.28, 1.0);
 uniform vec4 rock : source_color = vec4(0.56, 0.57, 0.55, 1.0);
 
 varying vec3 v_wp;
+varying float v_steep;
 
 void vertex() {
+	v_steep = 1.0 - NORMAL.y;
 	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -48,7 +50,20 @@ void fragment() {
 		e = mix(e, k * 1.08, smoothstep(0.70, 0.84, fine.b) * smoothstep(0.42, 0.62, big.r) * 0.6);                       // pebbles
 		s *= 1.0 + d * (n * 0.7 + 0.16 * sin(v_wp.x * 6.5 + v_wp.z * 3.4 + big.r * 9.0) * (1.0 - UV2.y));
 		s = mix(s, k * 1.15, smoothstep(0.70, 0.80, fine.b) * 0.45 * smoothstep(0.05, 0.4, UV2.y));
-		k *= 1.0 + d * (n * 1.8 + m * 1.6);
+		// Tilted bedding follows world height across chunk boundaries.
+		if (v_wp.y > 1.45) {
+			float slope = smoothstep(0.04, 0.27, v_steep);
+			float bed = v_wp.y * 1.42 + dot(v_wp.xz, vec2(0.23, -0.15)) + n * 0.29;
+			float seam = fract(bed);
+			vec3 granite = mix(vec3(0.40, 0.42, 0.52), vec3(0.71, 0.69, 0.66), smoothstep(-0.32, 0.33, n - m * 0.45));
+			k = mix(k, granite, 0.80);
+			k *= 1.0 - (1.0 - smoothstep(0.0,0.13,seam)) * (0.09 + slope * 0.24)
+				+ smoothstep(0.83,1.0,seam) * (0.05 + 0.16*slope);
+			k *= mix(vec3(1.0), vec3(0.68,0.76,0.86), slope);
+			w.z = max(w.z, slope * smoothstep(1.45, 2.15, v_wp.y));
+			k = mix(k, vec3(0.81,0.88,0.90), (1.0-slope) * smoothstep(3.65,5.5,v_wp.y + 0.8*n));
+		}
+		k *= 1.0 + d * (n * 0.95 + m * 0.80);
 	} else {
 		w.xyz = smoothstep(vec3(0.30), vec3(0.70), w.xyz);
 		e = mix(e, path.rgb, smoothstep(0.55, 1.0, UV.x));

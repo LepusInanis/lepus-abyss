@@ -17,6 +17,10 @@ var choice := 0
 func setup(hero: Node3D, quality: int) -> void:
 	# Configure before attaching. The Game Core owns the window and atlas.
 	atmosphere.setup(quality)
+	# The ortho rig sits 22 m from the player. Exponential fog was applied
+	# across those empty 22 m even at the character's feet.
+	atmosphere.env.fog_mode = Environment.FOG_MODE_DEPTH
+	atmosphere.env.fog_depth_curve = 1.65
 	add_child(atmosphere)
 	VLMaterials.set_wetness(0.0)
 	VLMaterials.set_snow(0.0)
@@ -38,5 +42,12 @@ func sync(island: Island, pos: Vector2, clock: float, abyss: float, dusk: float)
 	atmosphere.time_of_day = clock
 	atmosphere.apply(&"B",abyss,dusk)
 	atmosphere.sun.light_energy *= 1.0-0.45*atmosphere.overcast
-	atmosphere.env.fog_density += 0.028*atmosphere.fog_amount
+	var mist := clampf(atmosphere.fog_amount/0.612,0,1)
+	var env := atmosphere.env
+	env.fog_depth_begin = lerpf(23.5,21.7,mist)
+	env.fog_depth_end = lerpf(38.0,30.5,mist)
+	env.fog_density = clampf(env.fog_density*12.0 + mist*0.59,0,0.66)
+	var haze := Color("83a6b5").lerp(Color("9285b0"),abyss)
+	env.fog_light_color = env.fog_light_color.lerp(haze,0.58*mist*(1.0-dusk))
+	env.fog_light_energy = lerpf(0.87,0.64,dusk)
 	VDMaterials.configure_look(&"B",atmosphere.light,abyss,dusk,atmosphere.preset)

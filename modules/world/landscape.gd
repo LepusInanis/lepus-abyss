@@ -4,6 +4,8 @@ const Island := preload("res://modules/world/island.gd")
 const Kit := preload("res://modules/art/field_kit.gd")
 const Facets := Kit.Facets
 const Water := preload("res://modules/art/lagoon.gdshader")
+const Strata := preload("res://modules/art/strata.gd")
+var strata := Strata.new()
 var detailed := false
 var island: Island
 var kit: Kit
@@ -71,7 +73,8 @@ func field_mesh(land: Facets) -> ArrayMesh:
 			var base := VDZone.floor_color(zone(p),patch)
 			var color := base.lerp(Color("dae5ec"),smoothstep(4.4,5.8,v.y))
 			var sand := 1.0-smoothstep(0.16,0.55,v.y)
-			var rock := smoothstep(1.85,2.8,v.y)*(1.0-smoothstep(4.4,5.8,v.y))
+			# Exposed stone and scree underneath the snow line.
+			var rock := smoothstep(1.72,2.75,v.y)*(1.0-smoothstep(4.2,5.35,v.y))
 			layers[p] = [color,Vector2(0.42*patch,sand),Vector2(rock,1.0-smoothstep(-0.08,0.22,v.y))]
 		land.colors[i] = layers[p][0]
 		uv.append(layers[p][1])
@@ -122,6 +125,13 @@ func chunk(at: Vector2i) -> Node3D:
 	if detailed:
 		ground.material_override = VDMaterials.get_set(&"B").terrain
 		vegetation(node,at,Vector2(start))
+		if island.version>=2:
+			var shelves := Strata.escarpment(island,start,VDQuality.get_preset(VLQuality.level).lod)
+			if shelves:
+				var cliff := MeshInstance3D.new()
+				cliff.mesh = shelves
+				cliff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				node.add_child(cliff)
 	if not water.vertices.is_empty():
 		var surface := kit.instance(water.mesh())
 		surface.material_override = sea
