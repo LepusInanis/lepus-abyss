@@ -5,6 +5,7 @@ var created_frame := Engine.get_frames_drawn()
 const Climate := preload("res://modules/art/climate.gd")
 var climate: Climate
 var weather_mode := 0
+var safe_day := false
 const Journey := preload("res://modules/game/journey.gd")
 const Landscape := preload("res://modules/world/landscape.gd")
 const Island := Journey.Island
@@ -73,9 +74,11 @@ func follow(pos: Vector3, dt: float, region_inside: int=-1) -> void:
 
 func light_budget() -> int:
 	var limit := int(VLQuality.get_setting("max_lights"))
-	return mini(4,limit) if OS.has_feature("android") else limit
+	return mini(limit,VDLightBudget.cap_for(preset,true)) if VDQuality.is_mobile() else limit
 
 func active_style() -> String:
+	if safe_day:
+		return "B"
 	return "C" if style_mode==1 or (style_mode==2 and (game.clock<0.25 or game.clock>=0.75)) else "B"
 
 var last_cell := Vector2.INF
@@ -118,13 +121,12 @@ func setup(state: Journey, quality: int) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color("0a618a")
 	if terrain.detailed:
-		ocean.material = VLMaterials.get_material(&"water")
 		ocean.subdivide_width = 96
 		ocean.subdivide_depth = 96
 	else:
 		ocean.material = mat
 	var backdrop := MeshInstance3D.new()
-	backdrop.mesh = ocean
+	backdrop.mesh = terrain.sea_mesh(ocean) if terrain.detailed else ocean
 	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	backdrop.position.y = 0.0 if terrain.detailed else -0.06
 	add_child(backdrop)
@@ -150,8 +152,8 @@ func setup(state: Journey, quality: int) -> void:
 		climate = Climate.new()
 		climate.choice = weather_mode
 		add_child(climate)
-		climate.setup(hero,CAMERA.length(),game.clock)
-		sky = climate.atmosphere.environment
+		climate.setup(hero,quality)
+		sky = climate.atmosphere.env
 		sun = climate.atmosphere.sun
 	else:
 		var world := WorldEnvironment.new()
@@ -215,6 +217,7 @@ func set_quality(level: int) -> void:
 	for chunk in chunks.values():
 		terrain_shadows(chunk)
 
+	VDQuality.apply(null,sun,level)
 	sun.shadow_enabled = level > 0
 	sun.directional_shadow_max_distance = [0.0,23.0,36.0,42.0][level]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if level < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -222,6 +225,38 @@ func set_quality(level: int) -> void:
 func terrain_shadows(chunk: Node3D) -> void:
 	# Keep contact shadows from actors and props. Skip terrain self shadows on mobile presets.
 	chunk.get_child(0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if preset >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+var canopy: Dictionary = {}
+
+func field_resource(obj: Dictionary) -> Node3D:
+	var zone := terrain.zone(obj.at)
+	var tree: bool = obj.kind=="tree"
+	var kind := VDZone.pick_tree(zone,obj.style) if tree else &"boulder"
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = VDZone.mesh(zone,kind,int(obj.style*4)%4,climate.atmosphere.preset.lod)
+	# Two shared per-scene materials. vd_cut checks camera depth per fragment,
+	# so the opening never touches geometry behind the player or the shadow pass.
+	if tree:
+		for i in mesh.mesh.get_surface_count():
+			var base := mesh.mesh.surface_get_material(i) as ShaderMaterial
+			if not canopy.has(base):
+				var copy := base.duplicate() as ShaderMaterial
+				copy.set_shader_parameter("use_custom_fade",false)
+				copy.set_shader_parameter("vd_fade",1.0)
+				canopy[base] = copy
+			mesh.set_surface_override_material(i,canopy[base])
+	var holder := Node3D.new()
+	holder.add_child(mesh)
+	return holder
+
+func cutaway(pos: Vector3) -> void:
+	if canopy.is_empty() or not camera.is_inside_tree():
+		return
+	var center := pos+Vector3.UP*0.85
+	var at := camera.unproject_position(center)/get_viewport().get_visible_rect().size
+	var hole := Vector4(at.x,at.y,1.12/camera.size,-camera.to_local(center).z)
+	for copy: ShaderMaterial in canopy.values():
+		copy.set_shader_parameter("vd_hole",hole)
 
 func spawn(id: String) -> void:
 	var obj := game.island.objects[id]
@@ -231,7 +266,11 @@ func spawn(id: String) -> void:
 	if provider is VLFieldProvider:
 		provider.biome = &"forest" if game.island.biome(obj.at) == "Лес" else &"meadow"
 	var loose: bool = obj.kind!="camp" and game.size_of(id)==0
-	var node := visual(obj.kind, obj.style)
+	var node: Node3D
+	if climate and not loose and obj.kind in ["tree","stone"]:
+		node = field_resource(obj)
+	else:
+		node = visual(obj.kind, obj.style)
 	if loose and obj.kind=="tree":
 		node.free()
 		node = Node3D.new()
@@ -290,30 +329,40 @@ func budget_lights() -> void:
 		if fire and fire.embers:
 			fire.embers.emitting = active
 
-func lighting() -> void:
-	base_lighting()
-	if pigments:
-		pigments.set_shader_parameter("dusk",smoothstep(0.22,0.31,absf(game.clock-0.5)))
-		pigments.set_shader_parameter("abyss",1.0 if active_style()=="C" else 0.0)
-	# Palette only. No second environment, light, clock or particle emitter.
-	sky.adjustment_enabled = active_style()=="C"
-	if sky.adjustment_enabled:
-		sky.adjustment_contrast = 1.08
-		sky.adjustment_saturation = 1.22
+func preheat(trace: Callable) -> void:
+	var warm := VDShaderWarmup.new()
+	add_child(warm)
+	warm.target_trace = trace
+	var policy := climate.atmosphere.preset.duplicate()
+	policy.scale = get_viewport().scaling_3d_scale
+	policy.msaa = 0
+	policy.omni = light_budget()
+	await warm.run(self,sun,sky,VDShaderWarmup.play_states(policy))
+	warm.queue_free()
 
-func base_lighting() -> void:
+func lighting() -> void:
+	var clock := 0.5 if safe_day else game.clock
+	var dusk := smoothstep(0.20,0.31,absf(clock-0.5))
+	var abyss := 1.0 if active_style()=="C" else 0.0
+	if pigments:
+		pigments.set_shader_parameter("dusk",dusk)
+		pigments.set_shader_parameter("abyss",abyss)
 	if climate:
-		climate.sync(game.island,game.position,game.clock)
+		climate.sync(game.island,game.position,clock,abyss,dusk)
+		for base: ShaderMaterial in canopy:
+			for param in ["tint","saturation","rim","backlight"]:
+				if base.get_shader_parameter(param)!=null:
+					canopy[base].set_shader_parameter(param,base.get_shader_parameter(param))
 		return
-	var phase := TAU * (game.clock - 0.25)
-	var light := smoothstep(-0.16, 0.28, sin(phase))
-	var noon := smoothstep(0.08, 0.75, sin(phase))
-	sun.rotation_degrees = Vector3(-24 - 32 * noon, -42 + cos(phase) * 60, 0)
-	sun.light_energy = lerpf(0.39, 0.48, light)
-	var day := Color("ffab73").lerp(Color("fff1d3"), noon)
-	sun.light_color = Color("879fea").lerp(day, light)
-	sky.ambient_light_color = Color("778bde").lerp(Color("d2eaff"), light)
-	sky.ambient_light_energy = lerpf(0.42, 0.49, light)
+	# Simple models still share the G01.2 palette. No second light rig.
+	var light := VDStyle.look_light(&"B",abyss,dusk)
+	var angles: Vector2 = light.sun_angle
+	sun.rotation_degrees = Vector3(angles.x,angles.y,0)
+	sun.light_energy = light.sun_energy
+	sun.light_color = VDStyle.lc(light.sun)
+	sky.ambient_light_color = VDStyle.lc(light.ambient)
+	sky.ambient_light_energy = light.ambient_energy
+	sky.background_color = VDStyle.lc(light.bg)
 
 var bundles := {}
 var loot_anchor := Vector2.INF
@@ -376,6 +425,7 @@ func update_view(delta: float, moving: bool) -> void:
 		hero.rotation.y = atan2(game.direction.x, game.direction.y)
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	follow(pos,delta)
+	cutaway(pos)
 	traveler.detail(camera,preset)
 	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
 		return

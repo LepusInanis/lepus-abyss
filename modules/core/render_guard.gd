@@ -6,6 +6,66 @@ var recovered := false
 var previous := {}
 var pending := false
 var next_sample := 0.0
+var changes: Array = []
+var previous_targets: Array = []
+var last_crash: Array = []
+var tracking := false
+var transition := 0
+var frames := 0
+
+func read_events(suffix: String) -> Array:
+	if FileAccess.file_exists(path+suffix):
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path+suffix))
+		if data is Array:
+			return data
+	return []
+
+func trace(phase: String, current: Dictionary, target: Dictionary={}) -> void:
+	changes.append({"id":transition,"ms":Time.get_ticks_msec(),"phase":phase,"current":current,"target":target})
+	if changes.size()>16:
+		changes.pop_front()
+	save_note(path+".targets",changes)
+
+func frame(view: Viewport, world: Node) -> void:
+	if frames>=120 or not world:
+		return
+	frames += 1
+	if frames not in [1,2,30,120]:
+		return
+	var current := VDRenderTarget.snapshot(view)
+	current.merge(lighting(world))
+	current.frame = frames
+	trace("before_world_draw" if frames==1 else "trial_frame",current)
+	if frames==1 and DisplayServer.get_name()!="headless":
+		if RenderingServer.frame_post_draw.is_connected(drawn):
+			RenderingServer.frame_post_draw.disconnect(drawn)
+		RenderingServer.frame_post_draw.connect(drawn.bind(view,transition),CONNECT_ONE_SHOT)
+
+func drawn(view: Viewport, id: int) -> void:
+	if id==transition and is_instance_valid(view):
+		trace("world_drawn",VDRenderTarget.snapshot(view))
+
+func lighting(world: Node) -> Dictionary:
+	return {"sun_visible":world.sun.is_visible_in_tree(),"energy":world.sun.light_energy,
+		"glow":world.sky.glow_enabled,"adjustment":world.sky.adjustment_enabled,
+		"post":VDRenderTarget.needs_post(world.sky),"shadows":world.sun.shadow_enabled}
+
+func report(settings: Settings, world: Node) -> Dictionary:
+	return {"current":snapshot(settings,"menu",world),"previous_failure":previous,
+		"target_changes":changes,"previous_targets":previous_targets,"last_crash_session":last_crash}
+
+func foreground(active: bool, settings: Settings) -> void:
+	if active and not tracking:
+		return
+	if active:
+		save_note(path+".active",snapshot(settings,"foreground"))
+		if pending:
+			save_note(path+".pending",snapshot(settings,"resumed"))
+	else:
+		for suffix in [".active",".pending"]:
+			if FileAccess.file_exists(path+suffix):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
+	trace("resume" if active else "pause",{"remaining":remaining})
 
 func _init(prefix: String="user://render") -> void:
 	path = prefix
@@ -23,7 +83,10 @@ func snapshot(settings: Settings, phase: String, world: Node=null) -> Dictionary
 		"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"resources":Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
 		"triangles":Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)}
+	info.merge({"ms":Time.get_ticks_msec(),"id":transition,"safe":settings.safe_target,"restart":settings.restart_quality})
 	if world:
+		info.merge(lighting(world))
+		info.target = VDRenderTarget.snapshot(world.get_viewport())
 		info.merge({"style":world.active_style(),"light_budget":world.light_budget(),"indoor":world.indoor,
 			"active_lights":world.local_lights.filter(func(lamp: Variant) -> bool: return is_instance_valid(lamp) and lamp.visible).size(),
 			"chunks":world.chunks.size(),"models_loaded":world.models.size(),"lights":world.local_lights.size(),
@@ -32,31 +95,52 @@ func snapshot(settings: Settings, phase: String, world: Node=null) -> Dictionary
 			"shadows":world.sun.shadow_enabled,"materials_cached":VLMaterials._cache.size()})
 	return info
 
-func save_note(file_name: String, data: Dictionary) -> bool:
-	var f := FileAccess.open(file_name,FileAccess.WRITE)
+func save_note(file_name: String, data: Variant) -> bool:
+	var f := FileAccess.open(file_name+".tmp",FileAccess.WRITE)
 	if not f:
 		return false
 	var ok := f.store_string(JSON.stringify(data))
 	f.flush()
-	return ok and f.get_error()==OK
+	ok = ok and f.get_error()==OK
+	f.close()
+	return ok and DirAccess.rename_absolute(ProjectSettings.globalize_path(file_name+".tmp"),ProjectSettings.globalize_path(file_name))==OK
 
 func boot(settings: Settings, config: String=Settings.PATH) -> void:
 	if FileAccess.file_exists(path+".failed"):
 		var report: Variant = JSON.parse_string(FileAccess.get_file_as_string(path+".failed"))
 		if report is Dictionary:
 			previous = report
-	if not FileAccess.file_exists(path+".pending"):
+	previous_targets = read_events(".targets")
+	last_crash = read_events(".crash")
+	var marker := path+".pending" if FileAccess.file_exists(path+".pending") else path+".active"
+	if not FileAccess.file_exists(marker):
+		if settings.restart_quality>=0:
+			var level := settings.restart_quality
+			settings.restart_quality = -1
+			# Consume exactly once, even if the process dies before the first frame.
+			if settings.write(config)==OK:
+				settings.quality = level
+				settings.safe_target = false
+				if begin(settings) and settings.write(config)==OK:
+					return
+				settings.read(config)
 		return
-	var last: Variant = JSON.parse_string(FileAccess.get_file_as_string(path+".pending"))
+	var last: Variant = JSON.parse_string(FileAccess.get_file_as_string(marker))
+	last_crash = previous_targets
+	save_note(path+".crash",last_crash)
 	previous = last if last is Dictionary else {}
 	save_note(path+".failed",previous)
 	recovered = true
+	settings.restart_quality = -1
+	settings.safe_target = true
 	settings.quality = 0
 	settings.detailed = false
 	settings.weather = 1
 	settings.cap = 30
 	if settings.write(config)==OK:
 		finish()
+		if FileAccess.file_exists(path+".active"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".active"))
 
 func signature(settings: Settings) -> String:
 	return "%s|%d|%s|%d"%[ProjectSettings.get_setting("application/config/version"),settings.quality,settings.detailed,settings.weather]
@@ -65,6 +149,8 @@ func validated(settings: Settings) -> bool:
 	return FileAccess.file_exists(path+".ok") and FileAccess.get_file_as_string(path+".ok")==signature(settings)
 
 func begin(settings: Settings) -> bool:
+	transition += 1
+	frames = 0
 	pending = save_note(path+".pending",snapshot(settings,"applying"))
 	remaining = 15
 	next_sample = 2

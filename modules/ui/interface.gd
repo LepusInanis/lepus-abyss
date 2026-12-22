@@ -43,6 +43,7 @@ var first: Button
 var frame: Control
 
 func _ready() -> void:
+	theme = VDUI.menu_theme()
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	get_viewport().size_changed.connect(safe_area)
@@ -252,7 +253,7 @@ func options(settings: Settings, note: String="") -> void:
 	panel.get_child(0).position.x += 186
 	var weather := preload("res://modules/art/climate.gd").NAMES
 	var labels := [
-		"Графика   ·   "+settings.LEVELS[settings.quality],
+		"Графика   ·   "+settings.quality_label(),
 		"Кадры/с   ·   "+str(settings.cap),
 		"Модели   ·   "+("Детальные" if settings.detailed else "Простые"),
 		"Погода   ·   "+(weather[settings.weather] if settings.detailed else "выкл"),
@@ -272,7 +273,8 @@ func options(settings: Settings, note: String="") -> void:
 	button(panel,"Внешность","look/open",Rect2(512,466,298,56)).disabled = not in_world
 	var notice := text(panel,"",Rect2(26,526,784,52),17,GOLD)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notice.text = note if note else ("Ultra на Android ограничен. При сбое следующий запуск вернёт Low." if settings.quality==3 else "После смены графики игра проверит стабильность запуска.")
+	notice.text = note if note else ("Для применения качества закройте игру и запустите снова." if settings.restart_quality>=0 else
+		"Ultra на Android ограничен. При сбое следующий запуск вернёт Low." if settings.quality==3 else "После смены графики игра проверит стабильность запуска.")
 
 func wear_bar(cell: Button, tool: Dictionary, box: Rect2) -> void:
 	var bar := ProgressBar.new()
@@ -310,8 +312,22 @@ func quick_refresh(game: Journey) -> void:
 			edge.set_border_width_all(3)
 			edge.border_color = GOLD
 		if key:
-			place(cell,preload("res://modules/ui/emblem.gd").new(key),Vector2.ZERO,Rect2(12,7,44,44))
-			show_wear(game,cell,key,Rect2(9,54,50,6))
+			var slot := VDSlot.new(64)
+			slot.mouse_filter = MOUSE_FILTER_IGNORE
+			slot.selected = key==game.hand
+			var data := {"id":key}
+			if ILIcons.resolve(key)!=ILIcons.UNKNOWN or ResourceLoader.exists(VDUI.OWN_ICONS+key.replace(".","_")+".png"):
+				data.icon = VDUI.icon(key)
+			if game.workshop.tools.has(key):
+				data.durability = game.workshop.tools[key].left
+				data.max_durability = Journey.Data.GRADES[game.workshop.tools[key].grade].uses
+			elif key in Journey.Data.Arsenal.LIFE:
+				data.durability = game.encounter.remaining(key)
+				data.max_durability = Journey.Data.Arsenal.LIFE[key]
+			slot.set_item(data)
+			place(cell,slot,Vector2.ZERO,Rect2(2,2,64,64))
+			if not data.has("icon"):
+				place(cell,preload("res://modules/ui/emblem.gd").new(key),Vector2.ZERO,Rect2(12,7,44,44))
 
 func slot_at(point: Vector2) -> int:
 	for cell: Button in quick.get_children():

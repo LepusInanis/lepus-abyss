@@ -49,8 +49,12 @@ func _ready() -> void:
 	slot = worlds.current()
 	settings.read()
 	guard.boot(settings)
-	if OS.has_feature("android") and settings.quality>1 and not guard.validated(settings) and not guard.begin(settings):
+	guard.tracking = OS.has_feature("android")
+	if guard.tracking:
+		guard.foreground(true,settings)
+	if guard.tracking and not guard.pending and not guard.validated(settings) and not guard.begin(settings):
 		settings.quality = 0
+		settings.safe_target = true
 		settings.detailed = false
 	apply_settings()
 	controls.setup()
@@ -62,7 +66,9 @@ func _ready() -> void:
 	show_home("После сбоя включён Low" if guard.recovered else "")
 
 func apply_settings() -> void:
-	settings.apply(get_viewport())
+	if not scene or guard.frames==0:
+		guard.trace("before_configure",VDRenderTarget.snapshot(get_viewport()),{"preset":settings.quality})
+	settings.apply(get_viewport(),guard.trace)
 	ui.contrast = settings.contrast
 	controls.radius = [84.0,67.0,49.0][settings.sensitivity]
 
@@ -77,6 +83,7 @@ func show_world(state: Journey) -> void:
 	scene = Expedition.new()
 	scene.kit = kit
 	scene.style_mode = settings.style_mode
+	scene.safe_day = settings.safe_target
 	scene.views = settings.views
 	if settings.detailed:
 		scene.provider = CLFieldProvider.new()
@@ -85,6 +92,8 @@ func show_world(state: Journey) -> void:
 		scene.provider = CLProvider.new()
 	add_child(scene)
 	scene.setup(state, settings.budget())
+	if guard.tracking and scene.climate:
+		scene.preheat(guard.trace)
 
 func show_home(note: String = "") -> void:
 	screen = "home"
@@ -710,7 +719,10 @@ func execute(action: String) -> void:
 			else:
 				pause_game("Мир сохранён")
 		"diagnose":
-			var doc := JSON.stringify({"last_frame":measured,"current":guard.snapshot(settings,"menu",scene),"previous_failure":guard.previous,"note":"Zero memory counters can mean unavailable."},"  ")
+			var report := guard.report(settings,scene)
+			report.last_frame = measured
+			report.note = "Zero memory counters can mean unavailable."
+			var doc := JSON.stringify(report,"  ")
 			selecting_file = true
 			if ui.choose_file(true,report_chosen.bind(doc),true)!=OK:
 				selecting_file = false
@@ -722,7 +734,7 @@ func execute(action: String) -> void:
 			screen = action
 			ui.licenses()
 		"style_mode","hud_size","layout","quality", "fps", "models", "weather", "stick", "volume", "contrast":
-			if action in ["quality","models","weather"]:
+			if action in ["models","weather"] or (action=="quality" and not OS.has_feature("android")):
 				graphics_dirty = true
 			if action=="style_mode":
 				settings.style_mode = (settings.style_mode+1)%3
@@ -743,7 +755,7 @@ func execute(action: String) -> void:
 			elif action == "weather":
 				settings.weather = (settings.weather + 1) % Expedition.Climate.NAMES.size()
 			elif action == "quality":
-				settings.quality = (settings.quality + 1) % Settings.LEVELS.size()
+				settings.choose_quality()
 			else:
 				settings.cap = Settings.CAPS[(Settings.CAPS.find(settings.cap) + 1) % Settings.CAPS.size()]
 			if not graphics_dirty:
@@ -1196,6 +1208,10 @@ func interact(action: String) -> void:
 func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
+	if guard.tracking and what==NOTIFICATION_APPLICATION_PAUSED:
+		guard.foreground(false,settings)
+	elif guard.tracking and what==NOTIFICATION_APPLICATION_RESUMED:
+		guard.foreground(true,settings)
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if screen!="applying":
 			back()
@@ -1312,7 +1328,7 @@ var visit_idle := -1.0
 func enter_visit() -> void:
 	inn = Inn.new()
 	scene.add_child(inn)
-	inn.setup(settings.budget(),scene.active_style()=="C",game.clock,game.visit)
+	inn.setup(settings.budget(),scene.active_style()=="C",0.5 if scene.safe_day else game.clock,game.visit)
 	scene.traveler.stop()
 	controls.reset()
 	screen = "visit"
@@ -1368,8 +1384,16 @@ func visit_step(delta: float) -> void:
 	if visit_error or not visit_notice:
 		ui.inn_hint.text = "Не удалось сохранить визит" if visit_error else inn.hint()
 
+func _exit_tree() -> void:
+	guard.foreground(false,settings)
+
+func _process(_dt: float) -> void:
+	if scene and guard.frames<120:
+		guard.frame(get_viewport(),scene)
+
 func _physics_process(delta: float) -> void:
 	if screen=="visit":
+		guard.tick(delta,settings,scene)
 		visit_step(delta)
 		return
 	if game and guide_dirty:

@@ -31,11 +31,7 @@ func tint(p: Vector3) -> Color:
 func tile(land: Facets, water: Facets, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	land.face(a, b, c, color)
 	if detailed:
-		# Blend by vertex height so adjacent chunks share identical weights.
-		for i in range(land.colors.size() - 3, land.colors.size()):
-			var h := land.vertices[i].y
-			var snow := smoothstep(4.4,5.8,h)
-			land.colors[i] = Color(0,1.0 - smoothstep(0.16,0.55,h),smoothstep(1.85,2.8,h) - snow,snow)
+		# Weights are evaluated once per shared vertex in field_mesh.
 		return
 	if minf(a.y, minf(b.y, c.y)) < 0:
 		for p: Vector3 in [a, b, c]:
@@ -60,6 +56,51 @@ func scatter(m: Facets, x: int, z: int) -> void:
 			if t > 0.78 and i < 3:
 				m.lump(tip, Vector3(0.087, 0.062, 0.087), Color("fff2cb") if t < 0.84 else Color("f37a31"), 4)
 
+func zone(at: Vector2) -> StringName:
+	return {"Лес":&"forest","Горы":&"highland","Побережье":&"coast"}.get(island.biome(at),&"meadow")
+
+func field_mesh(land: Facets) -> ArrayMesh:
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var layers := {}
+	for i in land.vertices.size():
+		var v := land.vertices[i]
+		var p := Vector2(v.x,v.z)
+		if not layers.has(p):
+			var patch := island.noise(p/3.4,40)
+			var base := VDZone.floor_color(zone(p),patch)
+			var color := base.lerp(Color("dae5ec"),smoothstep(4.4,5.8,v.y))
+			var sand := 1.0-smoothstep(0.16,0.55,v.y)
+			var rock := smoothstep(1.85,2.8,v.y)*(1.0-smoothstep(4.4,5.8,v.y))
+			layers[p] = [color,Vector2(0.42*patch,sand),Vector2(rock,1.0-smoothstep(-0.08,0.22,v.y))]
+		land.colors[i] = layers[p][0]
+		uv.append(layers[p][1])
+		uv2.append(layers[p][2])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = land.vertices
+	arrays[Mesh.ARRAY_NORMAL] = land.normals
+	arrays[Mesh.ARRAY_COLOR] = land.colors
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
+
+func sea_mesh(plane: PlaneMesh) -> ArrayMesh:
+	var arrays := plane.get_mesh_arrays()
+	var uv := PackedVector2Array()
+	for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		var p := Vector2(v.x,v.z)
+		# Approximate shore distance using the generator's 0.32 bank slope.
+		var depth := maxf(0,-island.ground(p)) if p.length()<47 else 4.0
+		uv.append(Vector2(minf(1.0,depth/2.4),depth/0.32))
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mesh.surface_set_material(0,VDMaterials.get_set(&"B").water)
+	return mesh
+
 func chunk(at: Vector2i) -> Node3D:
 	var node := Node3D.new()
 	var land := Facets.new()
@@ -76,10 +117,10 @@ func chunk(at: Vector2i) -> Node3D:
 			tile(land, water, a, c, d, color.darkened(0.018))
 			if not detailed:
 				scatter(land, x, z)
-	var ground := kit.instance(land.mesh())
+	var ground := kit.instance(field_mesh(land) if detailed else land.mesh())
 	node.add_child(ground)
 	if detailed:
-		ground.material_override = VLMaterials.get_material(&"terrain")
+		ground.material_override = VDMaterials.get_set(&"B").terrain
 		vegetation(node,at,Vector2(start))
 	if not water.vertices.is_empty():
 		var surface := kit.instance(water.mesh())

@@ -2,18 +2,22 @@ extends Node3D
 
 const Island := preload("res://modules/world/island.gd")
 const NAMES := ["Авто", "Ясно", "Дождь", "Снег", "Туман"]
-var atmosphere := VLAtmosphere.new()
+
+# Weather supplies two scalar inputs. Only Journey advances the clock.
+class FieldSky extends VDAtmosphere:
+	var overcast := 0.0
+	var fog_amount := 0.0
+	var time_of_day := 0.5
+	const advance_time := false
+
+var atmosphere := FieldSky.new()
 var weather := VLWeather.new()
 var choice := 0
 
-func setup(hero: Node3D, distance: float, clock: float) -> void:
-	# Journey owns the only clock. Weather never advances simulation time.
-	atmosphere.advance_time = false
-	atmosphere.time_of_day = clock
-	atmosphere.camera_distance = distance
-	atmosphere.shadow_distance = 42.0
+func setup(hero: Node3D, quality: int) -> void:
+	# Configure before attaching. The Game Core owns the window and atlas.
+	atmosphere.setup(quality)
 	add_child(atmosphere)
-	atmosphere.set_process(false)
 	VLMaterials.set_wetness(0.0)
 	VLMaterials.set_snow(0.0)
 	weather.atmosphere = atmosphere
@@ -23,11 +27,7 @@ func setup(hero: Node3D, distance: float, clock: float) -> void:
 	weather.intensity = 0.72
 	add_child(weather)
 
-func sync(island: Island, pos: Vector2, clock: float) -> void:
-	var biome := island.biome(pos)
-	var palette: StringName = {"Лес":&"forest","Горы":&"tundra","Побережье":&"beach"}.get(biome,&"meadow")
-	if palette != atmosphere.biome:
-		atmosphere.biome = palette
+func sync(island: Island, pos: Vector2, clock: float, abyss: float, dusk: float) -> void:
 	var next: VLWeather.Kind = VLWeather.Kind.CLEAR
 	match island.forecast(pos,clock,choice):
 		2: next = VLWeather.Kind.RAIN
@@ -36,6 +36,7 @@ func sync(island: Island, pos: Vector2, clock: float) -> void:
 	if weather.kind != next:
 		weather.kind = next
 	atmosphere.time_of_day = clock
-	# Retain the shadow budget of the mobile presets.
-	if VLQuality.level <= VLQuality.Level.MEDIUM:
-		atmosphere.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	atmosphere.apply(&"B",abyss,dusk)
+	atmosphere.sun.light_energy *= 1.0-0.45*atmosphere.overcast
+	atmosphere.env.fog_density += 0.028*atmosphere.fog_amount
+	VDMaterials.configure_look(&"B",atmosphere.light,abyss,dusk,atmosphere.preset)

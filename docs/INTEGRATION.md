@@ -1,5 +1,15 @@
 # Game Core · TASK-014 · контракты v1
 
+## TASK-014 · цепочка рендера dev.2
+
+[ART-011](https://github.com/LepusInanis/lepus-abyss/blob/1a2ce2e6b4e383f952737122cbfcf8eafee75e38/modules/visual_direction/docs/INTEGRATION_011.md) входит в [G01.2](https://github.com/LepusInanis/lepus-abyss/blob/58e13b2bb83715ddea5a3967b4ac2c7064d8ccfc/modules/visual_direction/docs/G012_GAME_CORE.md). Использованы файлы runtime из второго среза. Не примешивать Preview, его настройки, демоданные и старую атмосферу.
+
+- Только Settings задаёт основную цель через VDRenderTarget. На Android 0.62 / 0.76 / 0.90 / 1.0, MSAA 0, бюджет Ultra ограничен High. Запрос restart в graphics.cfg снимается до камеры и пробного применения. Приоритет имеет восстановление Low, 1.0, без теней, MSAA и glow, визуально день B до явного выбора качества. Время Journey не меняется. Профиль Windows сохраняет 0.65 / 0.8 / 1 / 1 и 0 / 0 / 2 / 4.
+- VDAtmosphere.setup вызывается до включения в дерево. VDQuality.apply с пустым Viewport управляет тенями при создании сцены. Один источник обслуживает остров, C02 и ночной переход. Меняется энергия, включая ноль. VLWeather передаёт облачность и туман. Прогрев использует изолированный SubViewport и ту же защиту. Упрощённый режим читает VDStyle без второго контроллера.
+- На исходных координатах и чанках Game Core работают материалы земли и воды, зональные модели деревьев и валунов, круговой вырез кроны по глубине камеры. Сохранены пакетная трава VL, интерьеры C02, скелеты C03, игровая раскладка пяти ячеек, собственные жесты и окна. Из UI Claude используются тема прокрутки, сердце, индикаторы и VDSlot с фактической прочностью. Редактор раскладки Preview и его восемь тестовых слотов не включены в меню игры.
+- В JSON диагностики current содержит фактическую цель, энергию, видимость, постэффекты и память. target_changes хранит до 16 последних операций, previous_targets и last_crash_session сохраняют предыдущий и прерванный сеансы. Время монотонное в мс. internal_px_est приблизителен. world_drawn отмечает сигнал движка, не завершение GPU. После 15 секунд игрового времени снимается пробный маркер, активный сеанс Android отслеживается до паузы или выхода. Прерванный сеанс сам по себе не доказывает сбой GPU.
+
+
 Ветка `codex/rpg-foundation-0.5.0`. Исходная игра d9f113cbcaee67b40ce6c89d826d42b4f82a2adb.
 [Проект TASK-013](https://github.com/LepusInanis/lepus-abyss/blob/59e9bb59d1abe7ae5dd16a991a9306c0eaa62229/docs/ARCHITECTURE.md).
 [Интерфейсы Preview](https://github.com/LepusInanis/lepus-abyss/blob/bcf6e16e35a53ad67717ec0e464e5d6edd2d4fb6/modules/visual_direction/docs/INTEGRATION_010.md).

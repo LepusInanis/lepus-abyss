@@ -36,7 +36,9 @@ func run() -> void:
 		for style in 2:
 			s.style_mode = style
 			s.lighting()
-			assert(s.sky.adjustment_enabled==bool(style))
+			var palette := VDStyle.look_light(&"B",float(style),smoothstep(0.20,0.31,absf(g.clock-0.5)))
+			assert(s.sky.background_color.is_equal_approx(VDStyle.lc(palette.bg)))
+			assert(not s.sky.adjustment_enabled)
 			s.budget_lights()
 			var snapshot := app.guard.snapshot(app.settings,"test",s)
 			assert(snapshot.active_lights<=snapshot.light_budget and snapshot.style==["B","C"][style])

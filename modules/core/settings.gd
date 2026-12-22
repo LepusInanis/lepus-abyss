@@ -13,6 +13,22 @@ var contrast := false
 var detailed := true
 var weather := 0
 var quality: int = 1
+var restart_quality := -1
+var safe_target := false
+
+func choose_quality(mobile: bool = OS.has_feature("android")) -> void:
+	if not mobile:
+		quality = (quality+1)%LEVELS.size()
+		safe_target = false
+		return
+	restart_quality = ((quality if restart_quality<0 else restart_quality)+1)%LEVELS.size()
+	if restart_quality==quality and not safe_target:
+		restart_quality = -1
+
+func quality_label() -> String:
+	if restart_quality>=0:
+		return LEVELS[restart_quality]+" · после перезапуска"
+	return LEVELS[quality]
 var cap: int = 30
 
 func read(path: String = PATH) -> void:
@@ -36,6 +52,9 @@ func read(path: String = PATH) -> void:
 		detailed = library if library is bool else true
 		var sky: Variant = file.get_value("video", "weather", 0)
 		weather = clampi(sky,0,4) if sky is int else 0
+		var request: Variant = file.get_value("video","restart",-1)
+		restart_quality = request if request is int and request>=0 and request<4 else -1
+		safe_target = file.get_value("video","safe",false)==true
 		var preset: Variant = file.get_value("video", "level", 1)
 		var fps: Variant = file.get_value("video", "fps", 30)
 		quality = clampi(preset, 0, LEVELS.size() - 1) if preset is int else 1
@@ -45,17 +64,14 @@ func budget(mobile: bool=OS.has_feature("android")) -> int:
 	# Avoid the unverified Ultra lighting and particle budget on Android.
 	return mini(quality,2) if mobile else quality
 
-func apply(view: Viewport) -> void:
+func apply(view: Viewport, trace: Callable=Callable(), mobile: bool=OS.has_feature("android")) -> void:
 	AudioServer.set_bus_mute(0,volume==0)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.01,volume/4.0)))
 	Engine.max_fps = cap
-	if OS.has_feature("android"):
-		view.scaling_3d_scale = [0.62,0.76,0.90,1.0][quality]
-		view.msaa_3d = Viewport.MSAA_DISABLED
-		return
-	view.scaling_3d_scale = [0.65, 0.8, 1.0, 1.0][quality]
-	view.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED,
-		Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	var scale: float = [0.62,0.76,0.90,1.0][quality] if mobile else [0.65,0.8,1.0,1.0][quality]
+	var samples: int = 0 if mobile or safe_target else [0,0,2,4][quality]
+	# The camera and its environment may not exist yet. Assume a post pass.
+	VDRenderTarget.apply(view,1.0 if safe_target else scale,samples,true,VDRenderTarget.guarded(mobile),trace)
 
 func write(path: String = PATH) -> Error:
 	var file := ConfigFile.new()
@@ -71,4 +87,9 @@ func write(path: String = PATH) -> Error:
 	file.set_value("video","weather",weather)
 	file.set_value("video", "level", quality)
 	file.set_value("video", "fps", cap)
-	return file.save(path)
+	file.set_value("video","safe",safe_target)
+	file.set_value("video","restart",restart_quality)
+	var error := file.save(path+".tmp")
+	if error!=OK:
+		return error
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(path+".tmp"),ProjectSettings.globalize_path(path))

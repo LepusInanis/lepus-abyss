@@ -68,10 +68,10 @@ func run() -> void:
 		for part: MeshInstance3D in view.models[key].find_children("*","MeshInstance3D",true,false):
 			for index in part.mesh.get_surface_count():
 				var variant := part.get_active_material(index)
-				if variant is ShaderMaterial and variant.shader.code.contains("visibility_cut"):
+				if variant is ShaderMaterial and variant.shader.code.contains("vd_cut(") and variant.get_shader_parameter("vd_hole").z>0:
 					surface = true
 					check(variant!=part.mesh.surface_get_material(index),"provider material isolated")
-		check(surface,"foreground tree uses pixel coverage")
+		check(surface,"foreground tree uses ART-011 depth cutaway")
 		game.position = obj.at + Vector2.ONE
 		view.update_view(0,false)
 		check(view.models[key].scale.is_equal_approx(initial),"restore full scale")
