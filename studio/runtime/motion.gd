@@ -1,6 +1,7 @@
 extends RefCounted
 ## Additive pose work in local bone coordinates. Keep the authored IK arcs and
 ## source clock for contact, gravity and recovery. Never rewrite a shared clip.
+const Arm := preload("res://studio/runtime/arm_motion.gd")
 const HIT := ["mine","chop","build","dig","hoe","thrust_spear","stab","slash_1h",
 	"chop_1h","smash_2h","swing_2h","punch_1","punch_2"]
 # The leading hand of a long tool is on the left. A deep torso turn can
@@ -17,10 +18,12 @@ static func install(model: Node3D, profile: Dictionary) -> void:
 	p.add_animation_library(&"",library)
 	var sk := model.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
 	for side in ["_l","_r"]:
+		profile[side] = Arm.profile(sk,side)
 		for bone in ["lower_leg","foot"]:
 			profile[bone+side] = sk.get_bone_rest(sk.find_bone(bone+side)).origin
 	p.set_meta("figure",profile)
 	p.set_meta("adapted",{})
+	p.set_meta("originals",{})
 
 # Local rotations preserve bone lengths, both grip sockets and gameplay timing.
 # Lift the right elbow through the downswing. For a shaft, turn the forearm
@@ -40,12 +43,30 @@ static func _clearance(q: Quaternion, joint: StringName, shaft: bool, hammer: bo
 		_:
 			return q.slerp(Quaternion.IDENTITY,.30*drive)
 
-static func adapt(p: AnimationPlayer, clip: String) -> void:
-	if not p.has_meta("figure") or p.get_meta("adapted").has(clip):
-		return
+static func activate(p: AnimationPlayer, clip: String) -> String:
+	if not p.has_meta("figure") or "__" in clip:
+		return clip
+	var profile: Dictionary = p.get_meta("figure")
+	var mode := "open"
+	if clip in ["walk","run","stance_1h"]:
+		mode = profile.get("grip","shaft")
+		if mode not in ["left","right"]:
+			mode = "right" if clip=="stance_1h" else "shaft"
+	elif clip in ["stance_2h","stance_spear"]:
+		mode = "shaft"
+	var key := clip+"__"+mode if mode in ["left","right"] else clip
+	if not p.get_meta("adapted").has(key):
+		adapt(p,clip,key,mode)
+	return key
+
+static func adapt(p: AnimationPlayer, clip: String, key: String, mode: String) -> void:
 	var profile: Dictionary = p.get_meta("figure")
 	var lib := p.get_animation_library(&"")
-	var source := p.get_animation(clip)
+	# Always start each gait variant from the original imported skeleton.
+	var originals: Dictionary = p.get_meta("originals")
+	var source: Animation = originals.get(clip,p.get_animation(clip))
+	if clip in ["walk","run","stance_1h"]:
+		originals[clip] = source
 	var anim := source.duplicate() as Animation
 	var pace := clip.begins_with("run") or clip.begins_with("walk")
 	var run := clip.begins_with("run")
@@ -60,8 +81,7 @@ static func adapt(p: AnimationPlayer, clip: String) -> void:
 		var lift := clip in ["smash_2h","swing_2h"] and name==&"upper_arm_l"
 		var adjust := lift or shoulder or (shaft and name==&"lower_arm_r") or (single and name==&"hand_r")
 		var wave := clip=="wave" and name in [&"upper_arm_r",&"lower_arm_r",&"hand_r"]
-		var free := clip in ["idle","walk_free","run_free"] and name in [&"hand_l",&"hand_r",&"upper_arm_l",&"upper_arm_r",&"lower_arm_l",&"lower_arm_r"]
-		if not free and not adjust and not wave and name not in [&"spine",&"chest",&"head"]:
+		if not adjust and not wave and name not in [&"spine",&"chest",&"head"]:
 			continue
 		for j in range(anim.track_get_key_count(i)-1,-1,-1):
 			anim.track_remove_key(i,j)
@@ -74,19 +94,7 @@ static func adapt(p: AnimationPlayer, clip: String) -> void:
 			var pulse := sin(PI*t)**2
 			var breath := sin(TAU*t)
 			var offset := Vector3.ZERO
-			if free:
-				# Let the elbow lead, with a small trailing wrist rotation.
-				# Never layer this onto the constrained two-handed arcs.
-				var side := -1.0 if name.ends_with("_r") else 1.0
-				var pendulum := side*sin(TAU*t-.32)
-				var effort := 1.0 if run else (.41 if pace else .13)
-				if name.begins_with("upper"):
-					offset = Vector3(.11*effort*pendulum,.04*side,.032*side)
-				elif name.begins_with("lower"):
-					offset = Vector3(-.10-.31*effort+.08*pendulum*effort,.03*side,0)
-				else:
-					offset = Vector3(.12*effort*sin(TAU*t-.88)*side,.06*side,-.03*side)
-			elif adjust:
+			if adjust:
 				q = _clearance(q,name,shaft,clip=="smash_2h",t)
 			elif stance:
 				offset = Vector3(-.019+.017*breath,.034*sin(TAU*t-.52),.027 if profile.female else -.014)
@@ -145,9 +153,11 @@ static func adapt(p: AnimationPlayer, clip: String) -> void:
 				offset *= .42
 			anim.rotation_track_insert_key(i,at,(q*Quaternion.from_euler(offset*proportion)).normalized())
 	retarget_legs(anim,source,profile,pace,run,clip)
-	lib.remove_animation(clip)
-	lib.add_animation(clip,anim)
-	p.get_meta("adapted")[clip] = true
+	Arm.retarget(clip,anim,profile,mode)
+	if key==clip:
+		lib.remove_animation(clip)
+	lib.add_animation(key,anim)
+	p.get_meta("adapted")[key] = true
 
 const GAITS := ["walk","walk_free","run","run_free"]
 

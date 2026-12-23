@@ -120,7 +120,7 @@ func hand(w: Vector3, h: Vector3, axis: Vector3, side: float, closed: bool) -> v
 		if closed:
 			digit(start,reach,r,(f*.69+inward*.72).normalized(),(inward*.69-f*.72).normalized(),1.81+.13*k,side*(k-1.5)*.012)
 		else:
-			digit(start,reach,r,f,inward,.71+.175*k,side*(k-1.5)*.066)
+			digit(start,reach,r,f,inward,.92+.195*k,side*(k-1.5)*.066)
 		if detail<=1 and race!="human":
 			var top := w.lerp(knuckle,.79)+size*(radial*offset-inward*.017)
 			if race=="draconid":

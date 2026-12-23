@@ -20,11 +20,15 @@ static func bind_skin(arrays: Array, skin: Skin, sk: Skeleton3D) -> void:
 		var b := wrist-elbow
 		var normal := (a.normalized()+b.normalized()).normalized()
 		for i in vertices.size():
-			if roundi(zones[i].x*16)!=11 or roundi(zones[i].y*16)!=1:
+			if roundi(zones[i].x*16)!=11:
 				continue
 			var at := i*stride
 			if joints[at]!=upper and joints[at]!=lower and joints[at+1]!=upper:
 				continue
+			# The two contrasting trim bands originally had rigid weighting.
+			# Keep them just outside the cloth through the same deformation.
+			if roundi(zones[i].y*16)!=1:
+				vertices[i] += (vertices[i]-shoulder).slide(a.normalized())*.040
 			var delta := vertices[i]-elbow
 			var forearm := smoothstep(-.26,.26,delta.dot(normal)/b.length())
 			var torso := .56*(1.0-smoothstep(-.10,.37,(vertices[i]-shoulder).dot(a)/a.length_squared()))
@@ -36,5 +40,6 @@ static func bind_skin(arrays: Array, skin: Skin, sk: Skeleton3D) -> void:
 			weights[at] = (1.0-torso)*(1.0-forearm)
 			weights[at+1] = (1.0-torso)*forearm
 			weights[at+2] = torso
+	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_BONES] = joints
 	arrays[Mesh.ARRAY_WEIGHTS] = weights

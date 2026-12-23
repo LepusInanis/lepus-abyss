@@ -40,10 +40,11 @@ static func skeleton(model: Node3D) -> Skeleton3D:
 static func play(model: Node3D,clip: String,phase:=0.0,blend:=0.0) -> bool:
 	var player:=model.find_child("AnimationPlayer",true,false) as AnimationPlayer
 	if not player or not player.has_animation(clip) or not is_finite(phase):return false
-	Motion.adapt(player,clip)
+	var title := clip.get_slice("__",0)
+	clip = Motion.activate(player,clip)
 	var anim:=player.get_animation(clip)
-	if clip in LOOP or clip.begins_with("stance_"):anim.loop_mode=Animation.LOOP_LINEAR
-	if blend<=0 or not player.is_playing():
+	if title in LOOP or title.begins_with("stance_"):anim.loop_mode=Animation.LOOP_LINEAR
+	if blend<=0:
 		player.stop()
 		skeleton(model).reset_bone_poses()
 	player.play(clip,blend)
@@ -61,6 +62,7 @@ static func pose_hands(model: Node3D, active: String, clip: String) -> void:
 	elif clip.begins_with("punch") or clip.begins_with("block"):
 		key = "punch"
 	var node := model.find_child("Hands",true,false) as MeshInstance3D
+	node.get_meta("profile").grip = key
 	if node.get_meta("state","")==key:
 		return
 	var cache: Dictionary = node.get_meta("shapes",{})
