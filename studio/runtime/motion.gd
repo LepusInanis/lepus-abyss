@@ -15,6 +15,10 @@ static func install(model: Node3D, profile: Dictionary) -> void:
 	var library := p.get_animation_library(&"").duplicate() as AnimationLibrary
 	p.remove_animation_library(&"")
 	p.add_animation_library(&"",library)
+	var sk := model.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+	for side in ["_l","_r"]:
+		for bone in ["lower_leg","foot"]:
+			profile[bone+side] = sk.get_bone_rest(sk.find_bone(bone+side)).origin
 	p.set_meta("figure",profile)
 	p.set_meta("adapted",{})
 
@@ -56,7 +60,8 @@ static func adapt(p: AnimationPlayer, clip: String) -> void:
 		var lift := clip in ["smash_2h","swing_2h"] and name==&"upper_arm_l"
 		var adjust := lift or shoulder or (shaft and name==&"lower_arm_r") or (single and name==&"hand_r")
 		var wave := clip=="wave" and name in [&"upper_arm_r",&"lower_arm_r",&"hand_r"]
-		if not adjust and not wave and name not in [&"spine",&"chest",&"head"]:
+		var free := clip in ["idle","walk_free","run_free"] and name in [&"hand_l",&"hand_r",&"upper_arm_l",&"upper_arm_r",&"lower_arm_l",&"lower_arm_r"]
+		if not free and not adjust and not wave and name not in [&"spine",&"chest",&"head"]:
 			continue
 		for j in range(anim.track_get_key_count(i)-1,-1,-1):
 			anim.track_remove_key(i,j)
@@ -69,7 +74,19 @@ static func adapt(p: AnimationPlayer, clip: String) -> void:
 			var pulse := sin(PI*t)**2
 			var breath := sin(TAU*t)
 			var offset := Vector3.ZERO
-			if adjust:
+			if free:
+				# Let the elbow lead, with a small trailing wrist rotation.
+				# Never layer this onto the constrained two-handed arcs.
+				var side := -1.0 if name.ends_with("_r") else 1.0
+				var pendulum := side*sin(TAU*t-.32)
+				var effort := 1.0 if run else (.41 if pace else .13)
+				if name.begins_with("upper"):
+					offset = Vector3(.11*effort*pendulum,.04*side,.032*side)
+				elif name.begins_with("lower"):
+					offset = Vector3(-.10-.31*effort+.08*pendulum*effort,.03*side,0)
+				else:
+					offset = Vector3(.12*effort*sin(TAU*t-.88)*side,.06*side,-.03*side)
+			elif adjust:
 				q = _clearance(q,name,shaft,clip=="smash_2h",t)
 			elif stance:
 				offset = Vector3(-.019+.017*breath,.034*sin(TAU*t-.52),.027 if profile.female else -.014)
@@ -127,6 +144,113 @@ static func adapt(p: AnimationPlayer, clip: String) -> void:
 			elif name==&"chest":
 				offset *= .42
 			anim.rotation_track_insert_key(i,at,(q*Quaternion.from_euler(offset*proportion)).normalized())
+	retarget_legs(anim,source,profile,pace,run)
 	lib.remove_animation(clip)
 	lib.add_animation(clip,anim)
 	p.get_meta("adapted")[clip] = true
+
+const GAITS := ["walk","walk_free","run","run_free"]
+
+# Actual length per complete stride, in unscaled model units. The controller
+# uses the same distance to time the clip against horizontal displacement.
+static func stride(profile: Dictionary, run: bool) -> float:
+	return -(profile.lower_leg_l.y+profile.foot_l.y)*(2.62 if run else 1.58)
+
+# Ankle offset, advance and toe pitch. The support foot travels backwards
+# at constant speed. The other rolls off the toe then swings through.
+static func step_arc(phase: float, length: float, run: bool) -> Vector3:
+	var contact := .345 if run else .515
+	var t := fposmod(phase+contact*.5,1.0)
+	var z := (.5*contact-t)*length
+	if t<=contact:
+		return Vector3(0,0,z)
+	var u := (t-contact)/(1.0-contact)
+	z += length*u*u*(3.0-2.0*u)
+	var rise := pow(sin(PI*u),1.55)
+	var pitch := rise*sin(TAU*u)*(.88 if run else .36)
+	var y := rise*length*(.126 if run else .068)*(1.41-.88*u)
+	return Vector3(pitch,y,z)
+
+static func solve_stride(a: Vector3,b: Vector3,target: Vector3,bob: float) -> Array:
+	var down := -a.y-b.y+bob-target.y
+	var d2 := down*down+target.z*target.z
+	var flex := acos(clampf((d2-a.length_squared()-b.length_squared())/(2*a.length()*b.length()),-.99,.9999))
+	var upper := atan2(target.z,down)+atan2(b.length()*sin(flex),a.length()+b.length()*cos(flex))
+	var thigh := atan2(a.z,-a.y)-upper
+	var shin := atan2(b.z,-b.y)-upper+flex-thigh
+	return [Quaternion(Vector3.RIGHT,thigh),Quaternion(Vector3.RIGHT,shin),Quaternion(Vector3.RIGHT,target.x-thigh-shin)]
+
+# Some imported IK arcs use a backwards pole. Reflect the knee about the
+# hip-ankle axis in the hip's frame. Preserve foot position & orientation,
+# pelvis motion, segment lengths and lateral displacement.
+static func pole(a: Vector3,b: Vector3,q: Array) -> Array:
+	var knee: Vector3 = q[0]*a
+	var lower: Quaternion = q[0]*q[1]
+	var ankle := knee+lower*b
+	var normal := Vector3.BACK.slide(ankle.normalized()).normalized()
+	var projection := knee.dot(normal)
+	if projection>=0:
+		return q
+	var forward := knee-2.0*normal*projection
+	var thigh: Quaternion = Quaternion(knee.normalized(),forward.normalized())*q[0]
+	var shin := Quaternion((ankle-knee).normalized(),(ankle-forward).normalized())*lower
+	return [thigh,thigh.inverse()*shin,shin.inverse()*lower*q[2]]
+
+# Bake once, on demand, on a private clip. No IK update loop in the world.
+static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,pace: bool,run: bool) -> void:
+	var tracks := {}
+	for i in anim.get_track_count():
+		var name := anim.track_get_path(i).get_subname(0)
+		if name=="root" and anim.track_get_type(i)==Animation.TYPE_POSITION_3D:
+			tracks.root = i
+		elif name in ["upper_leg_l","lower_leg_l","foot_l","upper_leg_r","lower_leg_r","foot_r"]:
+			tracks[name] = i
+	if tracks.size()!=7:
+		return
+	var bent := pace
+	if not pace:
+		for bone in ["lower_leg_l","lower_leg_r"]:
+			for k in anim.track_get_key_count(tracks[bone]):
+				var q: Quaternion = anim.track_get_key_value(tracks[bone],k)
+				if q.x<-.065:
+					bent = true
+					break
+	if not bent:
+		return
+	for key in tracks:
+		if key=="root" and not pace:
+			continue
+		var i: int = tracks[key]
+		for j in range(anim.track_get_key_count(i)-1,-1,-1):
+			anim.track_remove_key(i,j)
+	var length := stride(profile,run)
+	var samples := 40 if pace else 32
+	for k in samples+1:
+		var phase := float(k)/samples
+		var at := anim.length*phase
+		var offsets := []
+		var bob := 0.0
+		if pace:
+			var a: Vector3 = profile.lower_leg_l
+			var b: Vector3 = profile.foot_l
+			offsets = [step_arc(phase,length,run),step_arc(phase+.5,length,run)]
+			var reach := a.length()+b.length()-.003
+			bob = (.086 if run else .042)*(a.y+b.y)
+			bob += (.025 if run else .024)*cos(TAU*2.0*phase)
+			for foot: Vector3 in offsets:
+				bob = minf(bob,sqrt(maxf(0.0,reach*reach-foot.z*foot.z))+a.y+b.y+foot.y)
+			anim.position_track_insert_key(tracks.root,at,Vector3(0,bob-.001,0))
+		for index in 2:
+			var side := "_l" if index==0 else "_r"
+			var a: Vector3 = profile["lower_leg"+side]
+			var b: Vector3 = profile["foot"+side]
+			var ids := [tracks["upper_leg"+side],tracks["lower_leg"+side],tracks["foot"+side]]
+			var q := []
+			if pace:
+				q = solve_stride(a,b,offsets[index],bob)
+			else:
+				for i: int in ids:
+					q.append(source.rotation_track_interpolate(i,at))
+				q = pole(a,b,q)
+			for j in 3:
+				anim.rotation_track_insert_key(ids[j],at,q[j].normalized())

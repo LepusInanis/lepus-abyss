@@ -139,8 +139,10 @@ func move(pos: Vector3, direction: Vector2, delta: float, moving: bool) -> void:
 	var speed := 0.0
 	if moving and delta > 0 and last.is_finite():
 		speed = Vector2(pos.x-last.x,pos.z-last.z).length()/delta
-		if remaining > 0 and not keep_moving:
-			stop()
+		if remaining > 0 and not keep_moving and not fishing:
+			# Leave committed tool contacts intact until the downswing.
+			if not rig or rig.clip not in Rig.Studio.Motion.HIT or rig.player.current_animation_position>=rig.player.current_animation_length*.54:
+				stop()
 	last = pos
 	var first_move := not last_direction
 	root.position = pos
@@ -150,8 +152,10 @@ func move(pos: Vector3, direction: Vector2, delta: float, moving: bool) -> void:
 		root.rotation.y = angle if first_move or delta<=0 else rotate_toward(root.rotation.y,angle,delta*12.0)
 		last_direction = true
 		if rig:
-			var normal := (2.12 if gait=="run" else .92)*rig.model.scale.y
-			stride_rate = clampf(speed/normal,.68,1.65) if moving and speed>0.1 else 1.0
+			stride_rate = 1.0
+			if moving and speed>0.01:
+				var travel := Rig.Studio.Motion.stride(rig.player.get_meta("figure"),gait=="run")*rig.model.scale.y
+				stride_rate = clampf(speed*rig.player.get_animation(gait).length/travel,.25,3.4)
 			return
 		if not moving and is_instance_valid(attachment):
 			armed("stance_"+str(POSE.get(held_weapon,"1h")))

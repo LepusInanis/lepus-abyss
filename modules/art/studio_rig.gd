@@ -52,6 +52,9 @@ func build(parent: Node3D, level: int, active: String, motion: String, phase: fl
 	parent.add_child(model)
 	player = model.find_child("AnimationPlayer",true,false)
 	player.speed_scale = speed
+	# An off-tree seek does not update the skin on the first displayed frame.
+	if model.is_inside_tree():
+		player.advance(0.0)
 	mount = model.find_child("Mount_"+active,true,false)
 	item = active
 	clip = player.current_animation
@@ -116,13 +119,17 @@ func select(active: String, motion: String, duration: float=0, restart: bool=fal
 		mount = model.find_child("Mount_"+active,true,false)
 		item = active
 		revision += 1
+	var phase := 0.0
+	var gait_change := not restart and clip in Studio.Motion.GAITS and next in Studio.Motion.GAITS
+	if gait_change and player.is_playing():
+		phase = player.current_animation_position/player.current_animation_length
 	Studio.pose_hands(model,active,next)
 	clip = next
 	player.speed_scale = player.get_animation(clip).length/duration if duration>0 else 1.0
 	# Blend in real time. Work and attacks must complete their wind-up
 	# before the first contact event, even with a high skill multiplier.
 	var fade := minf(.12,duration*.21) if duration>0 else .14
-	return Studio.play(model,clip,0,fade)
+	return Studio.play(model,clip,phase,.09 if gait_change else fade)
 
 static func pixels(viewport: Viewport, size: float, shape: Dictionary) -> float:
 	var px := viewport.get_visible_rect().size.y*viewport.get_final_transform().get_scale().y
