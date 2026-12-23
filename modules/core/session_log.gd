@@ -93,16 +93,68 @@ func action(screen: String, command: String) -> void:
 	last_action_ms = now
 	event("input",{"screen":screen,"action":op})
 
+var last_field := {}
+var prompt_key := ""
+var last_serial := -1
+var last_lod := ""
+
+func reset_field() -> void:
+	last_field = {}
+	last_serial = -1
+	prompt_key = ""
+
+func interaction(op: String, id: String) -> void:
+	if enabled:
+		last_field.interaction = [op,id]
+		event("interact",{"op":op,"id":id})
+
+func destroyed(id: String, kind: String, game: RefCounted) -> void:
+	if enabled:
+		last_field.removed = [id,kind]
+		field(game,last_field.get("probe",0))
+		event("destroyed",last_field)
+
+func field(game: RefCounted, probe: int) -> void:
+	if not enabled:
+		return
+	last_field.probe = probe
+	var loot: RefCounted = game.encounter.loot
+	if loot.serial==last_serial:
+		return
+	var start := maxi(last_serial+1 if last_serial>=0 else loot.serial,loot.serial-7)
+	last_serial = loot.serial
+	for serial in range(start,last_serial+1):
+		var id := str(serial)
+		if id in loot.sources:
+			var src: Dictionary = loot.sources[id]
+			last_field.drop = {"id":id,"kind":src.kind,"items":src.items.duplicate()}
+			last_field.distance_m = game.position.distance_to(src.at)
+			event("source",last_field)
+
+func prompt(key: String, probe: int, game: RefCounted) -> void:
+	if not enabled or prompt_key==key:
+		return
+	var changed := key.begins_with("loot/") or prompt_key.begins_with("loot/")
+	prompt_key = key
+	if changed:
+		last_field.label = key if key.begins_with("loot/") and probe!=1 else ""
+		var loot: RefCounted = game.encounter.loot
+		var id: String = loot.nearest(game.position,INF)
+		last_field.distance_m = game.position.distance_to(loot.sources[id].at) if id else -1.0
+		event("loot_prompt",last_field)
+
 func resource(kind: String, operation: String) -> void:
 	if not enabled:
 		return
 	var now := Time.get_ticks_msec()
+	if kind in ["fauna","lod"]:
+		last_lod = operation
 	recent_loads.append([now,kind,operation])
 	if recent_loads.size()>10:
 		recent_loads.pop_front()
 	if kind=="terrain" and operation=="load":
 		chunk_count+=1
-	if now>=next_stream or kind in ["music","hero"]:
+	if now>=next_stream or kind in ["music","hero","loot","deposit"]:
 		next_stream=now+1200
 		event("stream",{"kind":kind,"op":operation,"chunks_loaded":chunk_count})
 
@@ -188,6 +240,14 @@ func tick(app: Node) -> void:
 	row.frame = Engine.get_frames_drawn()
 	if app.game:
 		var g: RefCounted = app.game
+		var loot: RefCounted = g.encounter.loot
+		var nearby: String = loot.nearest(g.position,INF)
+		last_field.distance_m = g.position.distance_to(loot.sources[nearby].at) if nearby else -1.0
+		row.field = last_field
+		row.loot_models = scene.bundles.size()
+		row.sources = loot.sources.size()
+		row.canopies = scene.masked.size()
+		row.lod_op = last_lod
 		row.hour = int(g.clock*24)
 		row.population = g.ecology.animals.size()
 		row.wildlife_lod = scene.wildlife.levels.size()

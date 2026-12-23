@@ -31,6 +31,7 @@ func run() -> void:
 	check(app.turn == 1 and app.free_mode and app.scene.ghost != null, "rotate free preview")
 	app.cursor = Vector2(-1.3, 0.35)
 	app.command("confirm")
+	app._physics_process(.42)
 	check(app.screen == "place" and app.game.site.parts.size() == 1, "place via controls")
 	app.command("cancel")
 	app.refresh_hud()

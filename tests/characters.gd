@@ -46,6 +46,7 @@ func run() -> void:
 	game.workshop.tools.axe = {"grade":2,"left":1}
 	game.equip("axe")
 	app.command("collect")
+	app._physics_process(.42)
 	check(actor.action==&"chop" and actor.tool==&"axe" and actor.tool_tier==2,"axe on last swing")
 	scene.traveler.tick(3,false)
 	check(actor.tool==&"" and actor.action==&"","clear expired tool")
@@ -66,6 +67,7 @@ func run() -> void:
 		if not app.ui.primary.disabled:
 			break
 	app.command("confirm")
+	app._physics_process(.42)
 	app.command("cancel")
 	check(actor.tool==&"hammer","build")
 	game.position = Vector2(3,-4)

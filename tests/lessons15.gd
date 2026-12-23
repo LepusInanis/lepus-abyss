@@ -109,6 +109,7 @@ func run() -> void:
 	app.command("rotate")
 	app.cursor = Vector2(0,-1)
 	app.command("confirm")
+	app._physics_process(.42)
 	check_step("another")
 	app.command("cancel")
 	done("building")

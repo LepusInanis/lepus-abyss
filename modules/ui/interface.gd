@@ -409,9 +409,11 @@ func options(settings: Settings, note: String="") -> void:
 	for i in labels.size():
 		var op: String = ["quality","fps","models","weather","volume","stick","contrast","licenses"][i]
 		var b := button(panel,labels[i],op,Rect2(26+400*(i%2),86+76*(i/2),384,64))
-		b.disabled = op=="weather" and not settings.detailed
+		b.disabled = (op=="weather" and not settings.detailed) or (op=="models" and settings.safe_target)
 	button(panel,"Диагностика","diagnose",Rect2(26,395,183,61)).add_theme_font_size_override("font_size",17)
-	button(panel,"Стиль · "+["B","C","C ночью"][settings.style_mode],"style_mode",Rect2(218,395,192,61)).add_theme_font_size_override("font_size",17)
+	var style_button := button(panel,"Стиль · "+["B","C","C ночью"][0 if settings.safe_target else settings.style_mode],"style_mode",Rect2(218,395,192,61))
+	style_button.disabled = settings.safe_target
+	style_button.add_theme_font_size_override("font_size",17)
 	button(panel,"Применить","back",Rect2(426,395,384,61),true)
 	button(panel,"HUD · "+["90%","100%","112%"][settings.hud_size],"hud_size",Rect2(26,466,154,56))
 	button(panel,"Стик "+("справа" if settings.lefty else "слева"),"layout",Rect2(188,466,203,56))
@@ -419,9 +421,10 @@ func options(settings: Settings, note: String="") -> void:
 	button(panel,"Сдвинуть HUD","arrange",Rect2(400,466,188,56)).disabled = not in_world
 	var notice := text(panel,"",Rect2(26,526,784,52),17,GOLD)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notice.text = note if note else ("Для применения качества закройте игру и запустите снова." if settings.restart_quality>=0 else
-		"Ultra на Android ограничен. При сбое следующий запуск вернёт Low." if settings.quality==3 else "После смены графики игра проверит стабильность запуска.")
+	notice.text = note if note else settings.graphics_note()
 
+var isolation := 0
+const PROBES := ["Обычная","Без надписей","Без моделей","Без эффектов и звука"]
 func diagnostic_menu(pending: int, failed: bool) -> void:
 	var card := dialog("Диагностика",512)
 	var note := "Незавершённых сеансов · %d"%pending
@@ -433,7 +436,7 @@ func diagnostic_menu(pending: int, failed: bool) -> void:
 	if android:
 		button(card,"Журнал + причины Android","log/android",Rect2(30,222,402,62),true)
 	button(card,"Только журнал" if android else "Сохранить журнал","log/export",Rect2(30,298 if android else 222,402,62),not android)
-	text(card,"Для пробы без аудио выставьте общую громкость 0%.",Rect2(8,362,448,57),15,GOLD)
+	button(card,"Проба добычи · "+PROBES[isolation],"log/isolate",Rect2(30,366,402,53))
 	button(card,"Назад","back",Rect2(30,426,402,60))
 
 func mixer(settings: Settings, notice: String="") -> void:
@@ -719,7 +722,7 @@ func resolve_actions(game: Journey) -> void:
 	source_id = spec.id
 	focus_key = spec.key
 	target_at = spec.at
-	paint_prompt(nearby,spec.key,spec.title)
+	paint_prompt(nearby,"" if isolation==1 and spec.kind=="loot" else spec.key,spec.title)
 	hint.hide()
 	seeds.hide()
 	progress.hide()
@@ -729,7 +732,7 @@ func resolve_actions(game: Journey) -> void:
 	paint_prompt(use,use_action.key,use_action.title)
 
 func paint_prompt(b: Button, key: String, title: String) -> void:
-	if b.get_meta("target","")==key and b.text==title:
+	if b.has_meta("target") and b.get_meta("target")==key and (not key or b.text==title):
 		return
 	b.set_meta("target",key)
 	if b.has_meta("fade"):
@@ -813,15 +816,24 @@ func harvest(g: Journey) -> Dictionary:
 	return {"key":id,"title":title,"at":pos+Vector3.UP*(1.8 if size_id else 0.55)}
 
 func anchor_prompt(b: Button, camera: Camera3D, at: Vector3, avoid: Rect2=Rect2()) -> void:
-	if not b.visible or b.disabled:
+	if b.disabled:
+		return
+	if not at.is_finite() or not camera.is_inside_tree() or camera.is_position_behind(at):
+		b.hide()
 		return
 	var pixel := camera.unproject_position(at)-frame.global_position
+	if not pixel.is_finite():
+		b.hide()
+		return
+	if not b.get_meta("target",""):
+		return
+	b.show()
 	var location := pixel-Vector2(b.size.x/2,b.size.y)
 	var limit := frame.size-b.size-Vector2(6,96)
 	location = location.clamp(Vector2(6,84),limit)
 	if avoid.has_area() and avoid.grow(6).intersects(Rect2(location,b.size)):
 		location.y = avoid.end.y+8 if avoid.position.y<146 else avoid.position.y-b.size.y-8
-	b.position = location
+	b.position = location.clamp(Vector2(6,84),limit.max(Vector2(6,84)))
 
 func project_actions(camera: Camera3D) -> void:
 	anchor_prompt(nearby,camera,target_at)

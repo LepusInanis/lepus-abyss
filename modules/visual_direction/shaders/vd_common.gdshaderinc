@@ -18,6 +18,7 @@ vec3 vd_grade(vec3 c, float saturation, vec3 tint) {
 // Field trees only. Fade towards a soft upright silhouette in metres.
 // A shadow-only twin retains the original opaque wind shader.
 float field_transmission(vec4 hero, vec2 screen, vec2 pixels, float depth) {
+	if (hero.z <= 0.00001 || pixels.y <= 0.0) return 1.0;
 	vec2 m = (screen - hero.xy) * vec2(pixels.x / pixels.y, 1.0) / hero.z;
 	m.y -= clamp(m.y, -0.62, 0.43);
 	float side = length(m * vec2(1.0, 0.87));

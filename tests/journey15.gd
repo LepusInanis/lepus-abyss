@@ -76,6 +76,7 @@ func harvest(target: String, item: String, lesson: bool) -> void:
 		if g.recovery>0:
 			app._physics_process(g.recovery+0.02)
 		tap(app.ui.use)
+		app._physics_process(.42)
 		assert(g.hit)
 	assert(target in g.removed and g.inventory.get(item,0)==previous)
 	if lesson:
@@ -147,6 +148,7 @@ func intro() -> void:
 	app.command("preview")
 	app.cursor = Vector2(0,2)
 	app.command("confirm")
+	app._physics_process(.42)
 	step("switch")
 	app.command("choose")
 	app.command("pick/fire")
@@ -154,6 +156,7 @@ func intro() -> void:
 	step("placed_fire")
 	app.cursor = Vector2(-1,0)
 	app.command("confirm")
+	app._physics_process(.42)
 	step("fuel")
 	app.command("cancel")
 	tap(app.ui.nearby)
@@ -312,6 +315,7 @@ func homestead()->void:
 		app.cursor=pair[1]
 		var count:=g.site.parts.size()
 		app.command("confirm")
+		app._physics_process(.42)
 		assert(g.site.parts.size()>count,pair[0]+" "+app.ui.details.text)
 		app.command("cancel")
 	completed("roof")

@@ -67,6 +67,7 @@ func run() -> void:
 		for i in 4:
 			g.advance_time(1,false)
 			app.command("collect")
+			app._physics_process(.42)
 		go("take_wood" if key=="axe" else "take_stone")
 		app.command("nearby")
 		assert(app.screen=="loot")
@@ -85,6 +86,7 @@ func run() -> void:
 	app.command("preview")
 	app.cursor = Vector2(0,2)
 	app.command("confirm")
+	app._physics_process(.42)
 	go("switch")
 	app.command("choose")
 	app.command("pick/fire")
@@ -92,6 +94,7 @@ func run() -> void:
 	go("placed_fire")
 	app.cursor = Vector2(-1,0)
 	app.command("confirm")
+	app._physics_process(.42)
 	go("fuel")
 	app.command("cancel")
 	app.command("nearby")

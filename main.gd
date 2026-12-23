@@ -45,6 +45,9 @@ var screen := "home"
 var previous_screen := ""
 var toast_time := 0.0
 var auto_time := 0.0
+var pending_strike := {}
+const SWING := 0.82
+const HAMMER := 0.74
 var refresh_time := 0.0
 
 func _ready() -> void:
@@ -60,9 +63,7 @@ func _ready() -> void:
 	if guard.tracking:
 		guard.foreground(true,settings)
 	if guard.tracking and not guard.pending and not guard.validated(settings) and not guard.begin(settings):
-		settings.quality = 0
-		settings.safe_target = true
-		settings.detailed = false
+		settings.protect("storage")
 	apply_settings()
 	controls.setup()
 	add_child(sound)
@@ -71,7 +72,7 @@ func _ready() -> void:
 	add_child(layer)
 	layer.add_child(ui)
 	ui.command.connect(command)
-	show_home("После сбоя включён Low" if guard.recovered else ("Журнал · Настройки → Диагностика" if history.archived else ""))
+	show_home(settings.safe_label() if settings.safe_target else ("Журнал · Настройки → Диагностика" if history.archived else ""))
 
 func apply_settings() -> void:
 	if not scene or guard.frames==0:
@@ -81,6 +82,8 @@ func apply_settings() -> void:
 	controls.radius = [84.0,67.0,49.0][settings.sensitivity]
 
 func show_world(state: Journey) -> void:
+	pending_strike.clear()
+	history.reset_field()
 	history.event("prepare_world",{"menu":game==null,"quality":settings.quality,"detailed":settings.detailed})
 	if scene:
 		remove_child(scene)
@@ -91,6 +94,7 @@ func show_world(state: Journey) -> void:
 			scene.queue_free()
 	scene = Expedition.new()
 	scene.log_event = history.resource
+	scene.isolation = ui.isolation
 	scene.kit = kit
 	scene.style_mode = settings.style_mode
 	scene.safe_day = settings.safe_target
@@ -101,7 +105,7 @@ func show_world(state: Journey) -> void:
 	else:
 		scene.provider = CLProvider.new()
 	add_child(scene)
-	scene.setup(state, settings.budget())
+	scene.setup(state,settings.budget(),settings.quality)
 	if guard.tracking and scene.climate:
 		scene.preheat(guard.trace)
 	history.event("world_ready",{"chunks":scene.chunks.size(),"models":scene.models.size()})
@@ -176,7 +180,9 @@ func observe_wildlife() -> void:
 				game.discover(kind,"seen",at)
 
 func refresh_hud() -> void:
+	history.field(game,ui.isolation)
 	ui.refresh(game)
+	history.prompt(ui.focus_key,ui.isolation,game)
 	ui.project_actions(scene.camera)
 	ui.refresh_guide(game)
 	mark_destination()
@@ -190,6 +196,7 @@ func toast(note: String) -> void:
 	toast_time = 2.4
 
 func pause_game(note: String = "") -> void:
+	cancel_strike()
 	scene.preview("", Vector2.ZERO, 0, false)
 	controls.reset()
 	screen = "pause"
@@ -198,6 +205,7 @@ func pause_game(note: String = "") -> void:
 	Engine.max_fps = 20
 
 func death() -> void:
+	cancel_strike()
 	controls.reset()
 	game.encounter.cancel()
 	scene.traveler.stop()
@@ -209,6 +217,7 @@ func death() -> void:
 	ui.death_screen(note)
 
 func back() -> void:
+	cancel_strike()
 	if screen=="death":
 		return
 	if selecting_file:
@@ -310,7 +319,7 @@ func back() -> void:
 					settings.read()
 					ui.options(settings,"Не удалось записать защиту. Настройки не применены.")
 					return
-				if OS.has_feature("android"):
+				if OS.has_feature("android") and scene:
 					screen = "applying"
 					ui.dialog("Применяем графику",105)
 					scene.queue_free()
@@ -400,11 +409,23 @@ func permitted(action: String) -> bool:
 	return false
 
 func command(action: String) -> void:
+	if pending_strike:
+		if action in ["collect","confirm"]:
+			return
+		cancel_strike()
 	if selecting_file or screen=="applying":
 		return
 	history.action(screen,action)
 	if screen=="diagnostics":
-		if action in ["log/export","log/android"]:
+		if action=="log/isolate":
+			ui.isolation = (ui.isolation+1)%ui.PROBES.size()
+			history.event("isolation",{"mode":ui.isolation})
+			if scene:
+				scene.isolation = ui.isolation
+				scene.loot_count = -1
+				scene.sync_loot()
+			ui.diagnostic_menu(history.archived.size(),history.io_failed)
+		elif action in ["log/export","log/android"]:
 			export_diagnostics(action=="log/android")
 		elif action=="back":
 			back()
@@ -563,6 +584,9 @@ func advance_work(id: String) -> void:
 func open_loot(id: String) -> void:
 	if not id or (id not in game.encounter.loot.sources and not id.begins_with("chest/")):
 		return
+	if not id.begins_with("chest/") and (game.visit or game.drop_near()!=id):
+		return
+	history.interaction("open",id)
 	controls.reset()
 	ui.loot_id = id
 	ui.selected = ""
@@ -579,6 +603,7 @@ func open_loot(id: String) -> void:
 
 func loot_action(op: String, key: String) -> void:
 	var id := ui.loot_id
+	history.interaction(op,id)
 	var note := ""
 	var source := game.stock(id)
 	if not id.begins_with("chest/") and id not in game.encounter.loot.sources:
@@ -610,7 +635,8 @@ func loot_action(op: String, key: String) -> void:
 			var before := game.inventory.duplicate()
 			note = game.pickup(id,"" if key=="all" else ui.selected,0 if key=="all" else (ui.quantity if key=="part" else 1))
 			if before!=game.inventory:
-				sound.cue("pickup")
+				if ui.isolation!=3:
+					sound.cue("pickup")
 				if obj.get("kind","")=="ground":
 					learn("take_drop")
 				if obj.get("kind","")=="corpse" and obj.get("cut",false):
@@ -1034,7 +1060,10 @@ func execute(action: String) -> void:
 			screen = action
 			ui.licenses()
 		"style_mode","hud_size","layout","quality", "fps", "models", "weather", "stick", "contrast":
-			if action in ["models","weather"] or (action=="quality" and not OS.has_feature("android")):
+			if settings.safe_target and action in ["models","weather","style_mode"]:
+				ui.options(settings)
+				return
+			if action in ["models","weather"] or (action=="quality" and not Settings.mobile_target()):
 				graphics_dirty = true
 			if action=="style_mode":
 				settings.style_mode = (settings.style_mode+1)%3
@@ -1060,7 +1089,10 @@ func execute(action: String) -> void:
 				apply_settings()
 			Engine.max_fps = 20
 			if not graphics_dirty and settings.write() != OK:
-				push_warning("Unable to persist video options")
+				settings.read()
+				apply_settings()
+				ui.options(settings,"Не удалось сохранить настройки. Проверьте свободное место.")
+				return
 			ui.options(settings)
 		"pack":
 			if screen in ["pack","cargo"]:
@@ -1572,7 +1604,41 @@ func use_active() -> void:
 	else:
 		fight("strike")
 
-func interact(action: String) -> void:
+# Never keep a reference to a streamed mesh in a timer or callback. Recheck
+# the action at impact. Until then a save contains only the pre-strike state.
+func cancel_strike() -> void:
+	if pending_strike:
+		pending_strike.clear()
+		if scene:
+			scene.traveler.stop()
+
+func advance_strike(delta: float) -> bool:
+	var job := pending_strike
+	if job.screen!=screen or job.hand!=game.hand or game.position!=job.origin:
+		cancel_strike()
+		return false
+	job.left -= delta
+	if job.left>0.00001:
+		return false
+	if screen=="play":
+		if game.nearest()!=job.target or game.vitals.health<=0:
+			cancel_strike()
+			return false
+		pending_strike = {}
+		interact("collect",true)
+	else:
+		if build_kind!=job.target or turn!=job.turn or game.site.snap(build_kind,cursor,turn,free_mode)!=job.point:
+			cancel_strike()
+			return false
+		pending_strike = {}
+		placement("confirm",true)
+	ui.coach(game,screen)
+	prompt()
+	return true
+
+func interact(action: String, contact: bool=false) -> void:
+	if pending_strike:
+		return
 	if action == "collect":
 		var wood: int = game.inventory.wood
 		var stone: int = game.inventory.stone
@@ -1582,6 +1648,23 @@ func interact(action: String) -> void:
 		var tree: bool = target != "" and game.island.objects[target].kind == "tree"
 		var grade := game.workshop.grade("axe" if tree else "pick")
 		var aim: Vector2 = game.island.objects[target].at - game.position if target else Vector2.ZERO
+		if target and not small and not contact:
+			game.hit = false
+			if game.recovery>0:
+				return
+			var problem := game.needs_tool("axe" if tree else "pick")
+			if not game.regions.allowed("gather",game.island.objects[target].at):
+				problem = "В охраняемой зоне добыча запрещена"
+			if problem or game.visit:
+				game.reason = problem
+				toast(problem)
+				return
+			pending_strike = {"screen":screen,"origin":game.position,"target":target,"hand":game.hand,"left":SWING*0.5}
+			var mark := scene.contact_point(target,tree,aim)
+			scene.traveler.act(&"chop" if tree else &"mine",maxi(0,grade),aim,SWING,mark)
+			return
+		if contact:
+			history.interaction("contact",target)
 		var id := game.gather()
 		if not game.hit:
 			if game.reason:
@@ -1589,11 +1672,14 @@ func interact(action: String) -> void:
 			elif not target:
 				toast("Подойдите к веткам, дереву или камню")
 			return
-		var clip := &"interact" if small or grade<0 else (&"chop" if tree else &"mine")
-		scene.traveler.act(clip,maxi(0,grade),aim)
 		if small:
-			sound.cue("pickup")
+			scene.traveler.act(&"interact",maxi(0,grade),aim)
+			if ui.isolation!=3:
+				sound.cue("pickup")
 		else:
+			game.recovery = maxf(0,game.recovery-SWING*0.5)
+			if id:
+				history.destroyed(id,"tree" if tree else "rock",game)
 			scene.strike_resource(target,tree,aim,id!="")
 		if id.is_empty():
 			refresh_hud()
@@ -1601,7 +1687,8 @@ func interact(action: String) -> void:
 				toast(game.warning)
 			return
 		learn(("pickup" if tree else "gravel") if small else ("chop" if tree else "mine"))
-		scene.remove_model(id)
+		if small:
+			scene.remove_model(id)
 		var note := "Дерево   +%d" % (game.inventory.wood - wood) if game.inventory.wood > wood else "Камень   +%d" % (game.inventory.stone - stone)
 		toast(game.warning if game.warning else (note if small else "Добыча на земле · Подобрать"))
 	scene.update_view(0, false)
@@ -1612,6 +1699,8 @@ func interact(action: String) -> void:
 func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
+	if what==NOTIFICATION_APPLICATION_PAUSED:
+		cancel_strike()
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_RESUMED,
 			NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_OS_MEMORY_WARNING]:
 		history.event("lifecycle",{"notification":what,"screen":screen})
@@ -1842,6 +1931,8 @@ func _physics_process(delta: float) -> void:
 		guard.tick(delta,settings,scene)
 		visit_step(delta)
 		return
+	if pending_strike and advance_strike(delta):
+		return
 	if game and screen=="play" and game.vitals.health<=0 and not game.guide.protected_intro():
 		death()
 		return
@@ -1899,6 +1990,8 @@ func _physics_process(delta: float) -> void:
 			toast(persist("Силы восстановлены"))
 		return
 	if screen == "place":
+		if pending_strike:
+			return
 		var axis := Input.get_vector("west","east","north","south")
 		if not axis.is_zero_approx():
 			cursor = game.position + (cursor - game.position + axis.rotated(-PI/4-scene.yaw) * delta * 4).limit_length(game.build_range())
@@ -1934,7 +2027,7 @@ func _physics_process(delta: float) -> void:
 	if combat.evade>0:
 		for i in 2:
 			game.walk(combat.dash,delta)
-	elif combat.target<0:
+	elif combat.target<0 and not pending_strike:
 		game.walk(axis.rotated(-scene.yaw),delta)
 	if game.guide.active and game.guide.step=="move":
 		game.guide.distance = minf(1,game.guide.distance+game.position.distance_to(previous))
@@ -2161,7 +2254,7 @@ func refresh_ghost() -> void:
 	ui.primary.disabled = reason != ""
 	ui.mode.text = "Свободно" if free_mode else "Сетка"
 
-func placement(action: String) -> void:
+func placement(action: String, contact: bool=false) -> void:
 	match action:
 		"rotate":
 			turn = (turn + 1) % 4
@@ -2181,9 +2274,25 @@ func placement(action: String) -> void:
 			var point := game.site.snap(build_kind, cursor, turn, free_mode)
 			if game.garden.conflict(build_kind,point,turn):
 				return
+			if not contact:
+				if pending_strike:
+					return
+				refresh_ghost()
+				if ui.primary.disabled:
+					return
+				pending_strike = {"screen":screen,"origin":game.position,"target":build_kind,"turn":turn,
+					"point":point,"hand":game.hand,"left":HAMMER*0.5}
+				var aim := point-game.position
+				var elevation := game.island.deck(point)-game.island.deck(game.position)
+				scene.traveler.act(&"build",0,aim,HAMMER,Vector2(maxf(.05,aim.length()-.6),elevation+.54))
+				return
 			var reason := game.construct(build_kind, point, turn)
 			if reason == "":
-				scene.traveler.act(&"build",0,point-game.position)
+				var wood := build_kind not in ["fire","base","forge","furnace"]
+				var dir := game.position.direction_to(point)
+				var spot := point-dir*minf(.6,game.position.distance_to(point))
+				scene.impacts.burst(scene,Vector3(spot.x,game.island.deck(point)+.54,spot.y),Vector3(dir.x,0,dir.y),wood,4)
+				sound.cue("wood" if wood else "stone",.76,1.13)
 				learn("placed_"+build_kind)
 				if build_kind in ["post","wall","window","door"]:learn("bearing")
 				learn("built")

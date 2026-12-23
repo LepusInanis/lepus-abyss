@@ -93,6 +93,7 @@ func run() -> void:
 	app.command("preview")
 	app.cursor = Vector2(0,2)
 	app.command("confirm")
+	app._physics_process(.42)
 	app.command("cancel")
 	check(app.game.site.parts.size() == 1 and app.scene.structures.get_child_count()==1, "camp appears")
 	var pad := InputEventJoypadButton.new()

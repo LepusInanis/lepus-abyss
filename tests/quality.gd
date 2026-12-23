@@ -145,6 +145,7 @@ func run() -> void:
 				break
 	check(tree!="","tree available")
 	app.command("collect")
+	app._physics_process(.42)
 	check(g.work.get(tree)==3 and g.skills.xp.logging==0,"partial work")
 	app.command("collect")
 	check(g.work[tree]==3 and g.workshop.tools.axe.left==39,"cooldown")
@@ -153,6 +154,7 @@ func run() -> void:
 	for i in 3:
 		g.advance_time(1,false)
 		app.command("collect")
+		app._physics_process(.42)
 	app.scene.traveler.tick(5,false)
 	app._physics_process(2.5)
 	app.command("lesson/go")

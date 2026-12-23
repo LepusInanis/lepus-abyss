@@ -55,6 +55,7 @@ func run() -> void:
 	app.cursor = Vector2(-1,1)
 	app.refresh_ghost()
 	tap("confirm")
+	app._physics_process(.42)
 	assert(g.station_ready("forge"))
 	tap("cancel")
 	app.refresh_hud()

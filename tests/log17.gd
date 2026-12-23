@@ -107,6 +107,13 @@ func run() -> void:
 	assert(old.records.any(func(e: Dictionary) -> bool:return e.event=="test_interrupt"))
 	if "resume" in mode:
 		assert(old.records.any(func(e: Dictionary) -> bool:return e.event=="sample" and e.data.auto_count==1))
+	if "contact" in mode:
+		assert(old.records.any(func(e: Dictionary) -> bool:return e.event=="loot_prompt" and e.data.label=="loot/1"))
+		assert(old.records.any(func(e: Dictionary) -> bool:return e.event=="destroyed" and e.data.removed[0]=="oak"))
+		var last: Dictionary = old.records.filter(func(e: Dictionary) -> bool:return e.event=="sample")[-1].data
+		assert(last.field.drop.items.wood==4 and last.field.distance_m<1.4 and last.loot_models==1)
+		assert(last.save.state=="ok" and last.sources==1)
+		print("Interrupted before pickup · wood=4 distance=",last.field.distance_m," last save=",last.save.state)
 	var current: Array=report.sessions.active.records
 	assert(current.any(func(e: Dictionary) -> bool:return e.event=="sample" and e.data.audio.players==10 and e.data.chunks>0))
 	var keys := [old.id]

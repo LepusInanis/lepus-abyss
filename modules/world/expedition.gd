@@ -11,7 +11,10 @@ const Journey := preload("res://modules/game/journey.gd")
 const Landscape := preload("res://modules/world/landscape.gd")
 const Island := Journey.Island
 const CAMERA := Vector3(12, 14, 12)
+# G01.2 lighting and particle budget stays at High on mobile. Geometry,
+# ground detail and decorative plants can use Ultra independently.
 var preset := 1
+var detail_tier := 1
 var terrain: Landscape
 var chunks: Dictionary[Vector2i, Node3D] = {}
 var moving_anchor := Vector2.INF
@@ -109,8 +112,11 @@ func visual(kind: String, style: float) -> Node3D:
 
 var backdrop := MeshInstance3D.new()
 
-func setup(state: Journey, quality: int) -> void:
+func setup(state: Journey, quality: int, detail: int = -1) -> void:
 	game = state
+	detail_tier = detail if detail>=0 else quality
+	if VDQuality.is_mobile():
+		quality = mini(quality,VDQuality.HIGH)
 	add_child(crops)
 	add_child(structures)
 	preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -120,6 +126,7 @@ func setup(state: Journey, quality: int) -> void:
 			VLQuality.set_level(quality as VLQuality.Level)
 		VisualLibrary.lod_camera_offset = CAMERA.length()
 	terrain = Landscape.new(game.island, kit)
+	terrain.detail_tier = detail_tier
 	terrain.detailed = provider is VLFieldProvider
 	var ocean := PlaneMesh.new()
 	ocean.size = Vector2(150, 150)
@@ -157,7 +164,7 @@ func setup(state: Journey, quality: int) -> void:
 		climate = Climate.new()
 		climate.choice = weather_mode
 		add_child(climate)
-		climate.setup(hero,quality)
+		climate.setup(hero,quality,detail_tier)
 		sky = climate.atmosphere.env
 		sun = climate.atmosphere.sun
 	else:
@@ -172,7 +179,7 @@ func setup(state: Journey, quality: int) -> void:
 		add_child(sun)
 	set_quality(quality)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.far = 80
+	camera.far = [58.0,68.0,80.0,94.0][detail_tier]
 	add_child(camera)
 	camera.current = true
 	camera.position = game.island.point(game.position) + CAMERA
@@ -214,6 +221,7 @@ func replace_hero(look: Array) -> void:
 
 func _process(delta: float) -> void:
 	if game:
+		impacts.advance(delta)
 		traveler.tick(delta,game.line.held)
 
 func set_quality(level: int) -> void:
@@ -244,6 +252,8 @@ func field_resource(obj: Dictionary) -> Node3D:
 	var kind := VDZone.pick_tree(zone,obj.style) if tree else &"boulder"
 	var mesh := MeshInstance3D.new()
 	var lod: int = climate.atmosphere.preset.lod
+	if log_event.is_valid():
+		log_event.call("lod",("tree/" if tree else "stone/")+str(lod))
 	mesh.mesh = VDZone.mesh(zone,kind,int(obj.style*4)%4,lod) if tree else terrain.strata.boulder(zone,int(obj.style*12)%12,lod)
 	# Every tree uses the shared opaque material until it crosses the
 	# camera-to-player corridor. Only nearby occluders enter the alpha pass.
@@ -282,7 +292,8 @@ func clear_fade(id: String) -> void:
 	if not is_instance_valid(shade):
 		return
 	var mesh := shade.get_parent() as MeshInstance3D
-	shade.free()
+	shade.hide()
+	shade.queue_free()
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if not climate:
 		mesh.material_override = kit.matte
@@ -294,10 +305,13 @@ var previous_axis := Vector3.ZERO
 var previous_mask := Vector4.ZERO
 
 func cutaway(pos: Vector3) -> void:
-	if not camera.is_inside_tree():
+	if not camera.is_inside_tree() or camera.size<=0.0:
+		return
+	var size := get_viewport().get_visible_rect().size
+	if size.x<=0 or size.y<=0:
 		return
 	var center := pos+Vector3.UP*0.88
-	var at := camera.unproject_position(center)/get_viewport().get_visible_rect().size
+	var at := camera.unproject_position(center)/size
 	var capsule := Vector4(at.x,at.y,1.0/camera.size,-camera.to_local(center).z)
 	var axis := camera.basis.z
 	# Avoid a broad-phase allocation every frame while the camera rests.
@@ -386,27 +400,36 @@ func spawn(id: String) -> void:
 
 var impacts := preload("res://modules/art/strike.gd").new()
 
+var isolation := 0
+
+func contact_point(id: String, tree: bool, aim: Vector2) -> Vector2:
+	if not models.has(id):
+		return Vector2.INF
+	var model := models[id]
+	return Vector2(maxf(.05,aim.length()-(.21 if tree else .51)*model.scale.x),
+		model.position.y+(.91 if tree else .47)*model.scale.x-game.island.deck(game.position))
+
 func strike_resource(id: String, tree: bool, aim: Vector2, finished: bool) -> void:
 	if not models.has(id):
 		return
 	var model := models[id]
 	var dir := Vector3(aim.x,0,aim.y).normalized() if not aim.is_zero_approx() else Vector3.FORWARD
 	var spot := model.position + (Vector3.UP*(0.91 if tree else 0.47)-dir*(0.21 if tree else 0.51))*model.scale.x
-	# Gather has already committed. Keep only a visual until contact and
-	# retire it with its own chunk if the hero leaves the area.
+	if isolation!=3:
+		impacts.contact(self,model,spot,dir,tree,preset,finished)
 	if finished:
-		models.erase(id)
-		masked.erase(id)
-	var action := model.create_tween()
-	action.tween_interval(maxf(0.01,traveler.remaining*0.5))
-	action.tween_callback(impacts.contact.bind(model,spot,dir,tree,preset,finished))
+		remove_model(id)
 
 func remove_model(id: String) -> void:
-	if id in masked:
-		clear_fade(id)
+	# A shadow proxy is a child of the canopy. Retire both in one render
+	# boundary without material swaps, direct free or delayed callbacks.
+	masked.erase(id)
 	if models.has(id):
+		models[id].hide()
 		models[id].queue_free()
-	models.erase(id)
+		models.erase(id)
+		if log_event.is_valid():
+			log_event.call("deposit","retire")
 
 func register_lights(model: Node3D) -> void:
 	for lamp: OmniLight3D in model.find_children("*","OmniLight3D",true,false):
@@ -466,7 +489,21 @@ func lighting() -> void:
 	sky.ambient_light_energy = light.ambient_energy
 	sky.background_color = VDStyle.lc(light.bg)
 
+var drop_meshes := {}
 var bundles := {}
+func bundle_mesh(key: String) -> BoxMesh:
+	if not drop_meshes.has(key):
+		var mesh := BoxMesh.new()
+		if key=="strap":
+			mesh.size = Vector3(.08,.32,.42)
+		else:
+			mesh.size = Vector3(.6,.3,.4)
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(key)
+			mesh.material = mat
+		drop_meshes[key] = mesh
+	return drop_meshes[key]
+
 var loot_anchor := Vector2.INF
 var loot_count := -1
 var loot_serial := -1
@@ -479,27 +516,27 @@ func sync_loot() -> void:
 	loot_serial = loot.serial
 	loot_anchor = game.position
 	for id: String in bundles.keys():
-		if not id in loot.sources or loot_anchor.distance_to(loot.sources[id].at)>18:
+		if isolation==2 or not id in loot.sources or loot_anchor.distance_to(loot.sources[id].at)>18:
+			if log_event.is_valid():
+				log_event.call("loot","release/"+id)
+			bundles[id].hide()
 			bundles[id].queue_free()
 			bundles.erase(id)
+	if isolation==2:
+		return
 	for id: String in loot.sources:
 		var drop: Dictionary = loot.sources[id]
 		if id in bundles or loot_anchor.distance_to(drop.at)>18:
 			continue
+		if log_event.is_valid():
+			log_event.call("loot","create/"+id)
 		var node := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("c65a44") if "meat" in drop.items else (Color("ce9652") if "wood" in drop.items else Color("afbbc9"))
-		box.size = Vector3(0.6,0.3,0.4)
-		box.material = mat
-		node.mesh = box
-		node.position = game.island.point(drop.at)+Vector3.UP*0.2
+		node.mesh = bundle_mesh("c65a44" if "meat" in drop.items else ("ce9652" if "wood" in drop.items else "afbbc9"))
+		node.position = Vector3(drop.at.x,game.island.deck(drop.at)+.2,drop.at.y)
 		add_child(node)
 		bundles[id] = node
 		var tie := MeshInstance3D.new()
-		var strap := BoxMesh.new()
-		strap.size = Vector3(0.08,0.32,0.42)
-		tie.mesh = strap
+		tie.mesh = bundle_mesh("strap")
 		node.add_child(tie)
 
 func update_view(delta: float, moving: bool) -> void:
@@ -529,13 +566,16 @@ func update_view(delta: float, moving: bool) -> void:
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	follow(pos,delta)
 	cutaway(pos)
+	var old_lod: int = traveler.rig.lod if traveler.rig else -1
 	traveler.detail(camera,preset)
+	if traveler.rig and old_lod!=traveler.rig.lod and log_event.is_valid():
+		log_event.call("lod","hero/"+str(traveler.rig.lod))
 	if delta > 0 and last_cell.distance_squared_to(game.position) < 0.003:
 		return
 	last_cell = game.position
 	if climate:
 		VLMaterials.set_grass_interactor(pos,0.65)
-		var limit := float(VLQuality.get_setting("grass_distance"))
+		var limit := terrain.grass_distance()
 		VLMaterials.set_grass_fade(pos,limit * 0.8,limit)
 	var id := game.nearest()
 	target.visible = not ghost and models.has(id) and game.hand in ["axe","pick","fists"] and (not game.guide.protected_intro() or game.guide.step in ["pickup","gravel","chop","mine"])
@@ -577,6 +617,8 @@ func stream() -> void:
 					# The shadow proxy belongs to the departing tree. A new
 					# instance of the same resource must not reuse that proxy.
 					masked.erase(id)
+				if log_event.is_valid():
+					log_event.call("terrain","unload")
 				remove_child(old)
 				old.queue_free()
 				chunks.erase(cell)

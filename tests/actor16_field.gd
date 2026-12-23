@@ -89,7 +89,7 @@ func solo() -> void:
 		if i==42:
 			assert(g.nearest()=="oak",g.nearest())
 			app.command("collect")
-			assert(g.hit and t.rig.clip=="chop")
+			assert(app.pending_strike and not g.hit and t.rig.clip=="chop")
 		if i>=74 and i<85:
 			axis = Vector2.RIGHT*.85
 		if i==82:
