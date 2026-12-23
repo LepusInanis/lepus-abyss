@@ -1,6 +1,6 @@
 extends SceneTree
 ## Capture Main, including contact callbacks and the persistent work counter.
-## --fixed-fps 24 --resolution 960x540 -s tests/work18_film.gd -- OUTPUT [start] [count] [field]
+## --fixed-fps 24 --resolution 960x540 -s tests/work18_film.gd -- OUTPUT [start] [count] [field|pick]
 ## Use an isolated test profile. Headless mode replays without writing images.
 const Main := preload("res://main.gd")
 const PEOPLE := [[&"lepus","m"],[&"human","f"],[&"draconid","m"],
@@ -75,7 +75,8 @@ func take(index: int) -> void:
 					assert(game.island.objects[destination].resource=="ore")
 			app.command("confirm" if build else "collect")
 			assert(app.pending_strike and scene.traveler.rig.clip==clip)
-			print("stroke ",index," ",who," ",task," ",game.position," → ",target," tool ",scene.traveler.rig.item)
+			print("stroke ",index," ",who," ",task," ",game.position," → ",target," tool ",scene.traveler.rig.item,
+				" impact ",app.pending_strike.get("mark","bench"))
 		var before := game.position
 		app._physics_process(DT)
 		moving = moving or before!=game.position
@@ -123,6 +124,8 @@ func run() -> void:
 	var start := int(args[1]) if args.size()>1 else 0
 	var count := int(args[2]) if args.size()>2 else TASKS.size()-start
 	for i in range(start,start+count):
+		if "pick" in args and TASKS[i] not in ["boulder","ore"]:
+			continue
 		await take(i)
 	app.free()
 	print("WORK18_FILM ",frame," frames")
