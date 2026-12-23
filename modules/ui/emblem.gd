@@ -42,6 +42,35 @@ func _draw() -> void:
 				line(p+Vector2(0,-3),p+Vector2(18,-12),SAND,2)
 				disk(p,4.5,SAND)
 				disk(p,2,OAK)
+		"handle","ash":
+			line(Vector2(-9,13),Vector2(9,-13),Color("562f22"),13 if key=="ash" else 8)
+			line(Vector2(-9,12),Vector2(8,-14),Color("dbad6c"),10 if key=="ash" else 6)
+			line(Vector2(-6,6),Vector2(7,-14),WHITE,1.5)
+			if key=="handle":
+				for i in 3:
+					line(Vector2(-14+i*2,8-i*3),Vector2(-6+i*2,14-i*3),OAK,2)
+			else:
+				disk(Vector2(-9,12),5,SAND)
+				line(Vector2(2,-4),Vector2(14,-5),MINT,4)
+		"copper_ring":
+			draw_arc(o,12,0,TAU,28,OAK.darkened(0.28),8,true)
+			draw_arc(o-Vector2.DOWN*2,12,0,TAU,28,Color("eb935f"),5,true)
+			draw_arc(o-Vector2.DOWN*2,12,3,4.7,12,WHITE,2,true)
+		"copper":
+			poly([Vector2(-17,1),Vector2(7,-10),Vector2(14,-7),Vector2(17,3),Vector2(-7,14),Vector2(-17,10)],Color("a85333"))
+			poly([Vector2(-17,1),Vector2(7,-10),Vector2(14,-7),Vector2(-8,4)],Color("ed995d"))
+			line(Vector2(-13,0),Vector2(6,-9),WHITE,2)
+		"copper_ore":
+			poly([Vector2(-16,8),Vector2(-10,-9),Vector2(4,-15),Vector2(14,-4),Vector2(12,12),Vector2(-8,14)],Color("327369"))
+			poly([Vector2(-16,8),Vector2(-10,-9),Vector2(4,-15),Vector2(1,2)],MINT)
+			for p: Vector2 in [Vector2(7,6),Vector2(-4,2),Vector2(2,-6)]:
+				disk(p,4,Color("db7740"))
+				disk(p-Vector2.DOWN*2,2,SAND)
+		"moonstone":
+			poly([Vector2(0,-18),Vector2(13,-2),Vector2(4,15),Vector2(-9,8),Vector2(-13,-4)],Color("655fc2"))
+			poly([Vector2(0,-18),Vector2(13,-2),Vector2(1,2),Vector2(-13,-4)],Color("ccb8f7"))
+			poly([Vector2(0,-18),Vector2(1,2),Vector2(-13,-4)],Color("a2f7fa"))
+			line(Vector2(1,1),Vector2(4,14),WHITE,2)
 		"ingot":
 			poly([Vector2(-17,1),Vector2(7,-10),Vector2(14,-7),Vector2(17,3),Vector2(-7,14),Vector2(-17,10)],STEEL.darkened(0.4))
 			poly([Vector2(-17,1),Vector2(7,-10),Vector2(14,-7),Vector2(-8,4)],STEEL)

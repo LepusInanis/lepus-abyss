@@ -139,9 +139,11 @@ func run() -> void:
 	for item: String in ["bag.pouch","armor.hood","bag.creel"]:
 		g.inventory[item] = 1
 		assert(g.cargo.dress(item,g.inventory,{})=="")
+	g.position=g.island.Land.GATE
 	app.start(g)
-	app.command("break/open")
 	app.command("city")
+	assert(app.screen=="play")
+	app.command("nearby")
 	assert(app.screen=="visit" and g.visit.city)
 	assert(not g.gather() and g.cast(false) and g.visit.rules.allowed("trade",Vector2.ZERO))
 	assert(not g.visit.rules.allowed("gather",Vector2(29,28)) and g.regions.allowed("gather",Vector2.ZERO))
@@ -218,12 +220,16 @@ func run() -> void:
 	raw.version = 7
 	var old := app.slot.decode_text(JSON.stringify(raw))
 	assert(old and not old.visit and old.cargo.worn==g.cargo.worn)
+	app.back()
+	assert(app.screen=="visit") # No fast travel from an upper floor.
+	g.visit.walk.position=Vector3(0,0,3.73)
+	g.visit.walk.locate()
 	app.slot.unsupported = true
 	app.back()
 	assert(app.screen=="visit" and app.visit_error and g.visit==app.inn.state)
 	app.slot.unsupported = false
 	app.back()
-	assert(app.screen=="play" and not g.visit and not app.slot.read_game().visit and g.position==Vector2.ZERO)
+	assert(app.screen=="play" and not g.visit and not app.slot.read_game().visit and g.position==g.island.Land.GATE)
 	for ext in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+ext)
 	app.queue_free()

@@ -12,7 +12,8 @@ const ARMOR := {
 	"armor.cuirass_leather":["chest",1800],"armor.bracers":["arms",400],
 	"armor.greaves_iron":["legs",2100],"armor.cloak":["cloak",700],"boots":["feet",550]
 }
-const MASS := {"ore":740,"ingot":600,"wood":350,"stone":550,"board":250,"fiber":40,"quartz":160,"resin":70,
+const MASS := {"white_hide":650,"heart_shard":130,"copper_ore":680,"copper":510,"moonstone":180,"ash":385,"handle":155,"copper_ring":185,
+	"ore":740,"ingot":600,"wood":350,"stone":550,"board":250,"fiber":40,"quartz":160,"resin":70,
 	"shell":65,"bait":10,"meat":450,"hide":650,"bone":220,"fat":120,"horn":380,
 	"fang":50,"sinew":30,"feather":5,"scale":8,"perch":350,"mullet":520,"trout":630,
 	"moonfish":740,"radish":80,"wheat":65,"berry":20,"stew":250,"supper":280}
@@ -38,7 +39,7 @@ static func label(id: String) -> String:
 	return Data.TOOLS.get(id,Data.ITEMS.get(id,id))
 
 static func properties(id: String, count: int) -> String:
-	var rare := id=="moonfish"
+	var rare := id in ["moonfish","moonstone"]
 	return "%s ×%d  ·  %.2f кг\n%s  ·  %s  ·  Цена неизвестна"%[label(id),count,grams(id)*count/1000.0,"Отборное" if rare else "Обычное качество","Редкое" if rare else "Обычное"]
 
 func slots() -> Array[String]:
@@ -53,18 +54,33 @@ func accepts(address: String, id: String) -> bool:
 	var allowed: Array = BAGS[address.get_slice(":",0)][3]
 	return not allowed or id in allowed
 
+static func copies(tool: Variant) -> int:
+	return 1+tool.get("spares",[]).size() if tool is Dictionary else 1
+
+# Stable instance serials travel with their cells. Legacy singleton rows retain
+# their two fields. A projected capacity check may pass true instead of a tool.
+static func available_ids(tools: Dictionary) -> Dictionary:
+	var ids := {}
+	for key: String in tools:
+		var t: Variant = tools[key]
+		if copies(t)>1:
+			ids[key] = [int(t.serial)]
+			for extra: Dictionary in t.spares:
+				ids[key].append(int(extra.serial))
+	return ids
+
 func mass(items: Dictionary, tools: Dictionary) -> int:
 	var total := 0
 	for id: String in items:
 		total += grams(id)*int(items[id])
 	for id: String in tools:
-		total += grams(id)
+		total += grams(id)*copies(tools[id])
 	return total
 
 func free_items(items: Dictionary, tools: Dictionary) -> Dictionary:
 	var counts := items.duplicate()
 	for id: String in tools:
-		counts[id] = 1
+		counts[id] = copies(tools[id])
 	for id: String in worn.values():
 		counts[id] = counts.get(id,0)-1
 	return counts
@@ -73,11 +89,18 @@ func pack(items: Dictionary, tools: Dictionary, base: Dictionary) -> Dictionary:
 	var counts := free_items(items,tools)
 	var plan := {}
 	var free := slots()
+	var ids := available_ids(tools)
 	for address: String in base:
 		var id: String = base[address][0]
 		var n := mini(counts.get(id,0),base[address][1])
 		if n>0 and address in free and accepts(address,id):
 			plan[address] = [id,n]
+			if id in ids:
+				var uid := int(base[address][2]) if base[address].size()==3 else int(ids[id][-1])
+				if uid not in ids[id]:
+					uid = ids[id][0]
+				ids[id].erase(uid)
+				plan[address].append(uid)
 			counts[id] -= n
 			free.erase(address)
 	for id: String in counts.keys():
@@ -93,6 +116,8 @@ func pack(items: Dictionary, tools: Dictionary, base: Dictionary) -> Dictionary:
 				if accepts(address,id):
 					var n := mini(stack(id),counts[id])
 					plan[address] = [id,n]
+					if id in ids:
+						plan[address].append(ids[id].pop_front())
 					counts[id] -= n
 					free.erase(address)
 		if counts[id]==0:
@@ -120,7 +145,7 @@ func move(src: String, dest: String, amount: int=0) -> String:
 		return "Недостаточно предметов"
 	if cells.has(dest):
 		var other: Array = cells[dest]
-		if other[0]!=row[0]:
+		if other[0]!=row[0] or row.size()==3:
 			if n!=row[1] or not accepts(src,other[0]):
 				return "Невозможен обмен"
 			cells[src] = other
@@ -131,7 +156,10 @@ func move(src: String, dest: String, amount: int=0) -> String:
 			return "Стопка заполнена"
 		other[1] += n
 	else:
-		cells[dest] = [row[0],n]
+		cells[dest] = row if row.size()==3 else [row[0],n]
+	if row.size()==3:
+		cells.erase(src)
+		return ""
 	row[1] -= n
 	if not row[1]:
 		cells.erase(src)
@@ -174,14 +202,22 @@ func restore(value: Variant, items: Dictionary, tools: Dictionary) -> bool:
 			return false
 	var counts := free_items(items,tools)
 	var addresses := slots()
+	var ids := available_ids(tools)
 	for address: String in value.cells:
 		var row: Variant = value.cells[address]
-		if address not in addresses or not row is Array or row.size()!=2 or not row[0] is String or not row[0] in counts:
+		if address not in addresses or not row is Array or row.size() not in [2,3] or not row[0] is String or not row[0] in counts:
 			return false
 		if not row[1] is float or row[1]!=floorf(row[1]) or row[1]<1 or row[1]>stack(row[0]) or not accepts(address,row[0]):
 			return false
 		counts[row[0]] -= int(row[1])
 		cells[address] = [row[0],int(row[1])]
+		if row[0] in ids:
+			if row.size()!=3 or not row[2] is float or not is_finite(row[2]) or floorf(row[2])!=row[2] or int(row[2]) not in ids[row[0]]:
+				return false
+			ids[row[0]].erase(int(row[2]))
+			cells[address].append(int(row[2]))
+		elif row.size()!=2:
+			return false
 	for id: String in counts.keys():
 		if counts[id]<0:
 			return false

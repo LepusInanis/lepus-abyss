@@ -17,7 +17,7 @@ var panel: Panel
 var details: Label
 var primary: Button
 var mode: Button
-const HERO := {"stats":"Обзор","attributes":"Статы","equipment":"Вещи","skills":"Навыки","tracks":"Пути","talents":"Таланты","effects":"Эффекты","standing":"Связи","statistics":"Итоги"}
+const HERO := {"stats":"Обзор","tracks":"Развитие","talents":"Таланты","effects":"Эффекты","standing":"Связи","statistics":"Итоги"}
 var station := "hand"
 var gear_group := "tools"
 var inset := 0
@@ -47,7 +47,7 @@ func book_shell() -> void:
 	if page=="gear":
 		menu = HERO
 		hero = true
-	var stride := 93 if hero else 204
+	var stride := 139 if hero else 204
 	var x := 22
 	for key: String in menu:
 		var action := ("hero/" if hero else "tab/")+key
@@ -236,6 +236,9 @@ func inventory_page(game: Journey) -> void:
 	if selected in Journey.Cargo.BAGS or selected in Journey.Cargo.ARMOR:
 		var worn := selected in game.cargo.worn.values()
 		var info := Journey.Cargo.properties(selected,1)
+		var progress := game.skills.rpg
+		if selected in progress.GEAR:
+			info += "\n%s +1"%progress.STATS[progress.GEAR[selected]][0]
 		if selected in Journey.Cargo.BAGS:
 			info += "\nЯчеек · %d"%Journey.Cargo.BAGS[selected][1]
 			if selected=="bag.creel":
@@ -371,7 +374,7 @@ func craft_page(game: Journey) -> void:
 		if r[1]!=station:
 			continue
 		icons[key] = r[2]
-		names[key] = shop.label(key)
+		names[key] = ("▶ " if key in game.jobs else "")+shop.label(key)
 		if r.size()!=5 and r[2] not in Journey.Data.Arsenal.LIFE:
 			names[key] += " · "+str(Journey.ITEMS[r[0].keys()[0]])
 	if names.is_empty():
@@ -381,7 +384,7 @@ func craft_page(game: Journey) -> void:
 	choices(names)
 	var recipe: Array = shop.recipes[selected]
 	var result: String = recipe[2]
-	var info: String = job.at+"  ·  "+game.work_label(selected)+"\n"+costs(game.inventory,recipe[0])
+	var info: String = job.at+"  ·  "+game.work_label(selected)+"\n"+("Материалы в заготовке №%d"%game.jobs[selected].serial if selected in game.jobs else costs(game.inventory,recipe[0]))
 	var offset := 0
 	for ingredient: String in recipe[0]:
 		place(panel,Emblem.new(ingredient),Vector2.ZERO,Rect2(945-offset,179,37,37))
@@ -390,13 +393,14 @@ func craft_page(game: Journey) -> void:
 		var grade: Dictionary = Journey.Data.GRADES[recipe[4]]
 		info += "\n%s  ·  Прочность %d" % [grade.name,grade.uses]
 		if shop.tools.has(result) and shop.tools[result].grade<recipe[4]:
-			info += "  ·  заменит прежний"
+			info += "  ·  прежний в запас"
 	elif result in Journey.Data.Arsenal.LIFE:
 		var weapon: Dictionary = Journey.Data.Arsenal.WEAPONS[result]
 		info += "\nУрон %d  ·  %.2f м  ·  Прочность %d"%[weapon.damage,weapon.reach,Journey.Data.Arsenal.LIFE[result]]
 	describe(shop.label(selected),info)
 	var reason := game.craft_problem(selected)
-	act(job.verb if reason=="" else reason,"craft",0,-1,reason=="")
+	var verb := "К заготовке" if selected in game.jobs else str(job.verb)
+	act(verb if reason=="" else reason,"craft",0,-1,reason=="")
 	if not game.station_ready(station):
 		if station=="fire" and game.site.closest(game.position,["fire"])>=0:
 			act("К костру","hearth",1)
@@ -446,33 +450,58 @@ func fish_page(game: Journey) -> void:
 	choices(names)
 	if selected != "cast":
 		var fish: Array = line.SPECIES[selected]
-		describe(fish[0], "%s  ·  %s\nУдочка, наживка по желанию\nДля ухи подойдите к костру." % [fish[1],line.HABITATS[selected]])
+		var best := "Рекорд · %d см"%line.record[selected] if selected in line.record else "Сведений об улове нет"
+		describe(fish[0], "%s  ·  %s\n%s. %s\nДля ухи подойдите к костру." % [fish[1],line.HABITATS[selected],line.HABITS[selected].capitalize(),best])
 		act("Кулинария · уха", "recipe/soup_"+selected)
 		return
 	var water := "Подойдите к воде"
 	if line.near_water(game.island, game.position):
-		water = "Залив" if line.gulf else "Открытый берег"
-	describe(water, "Зажимайте и отпускайте кнопку, чтобы удерживать метку в зелёной зоне. Красная зона опасна. Ночью встречается лунник. Наживка повышает шанс.")
+		water = line.place_name()
+	describe(water, "Коснитесь воды, забросьте и подсеките при всплеске. Держите подмотку в мятном секторе, отпускайте при рывках. Наживка помогает редким уловам. Ночью клюёт лунник.")
 	act("Без наживки", "cast/plain", 0, 0)
 	act("С наживкой   ×%d" % game.inventory.get("bait",0), "cast/bait", 0, 1, game.inventory.get("bait",0)>0)
 	act("Сделать удочку или наживку", "tab/craft", 1)
 
-func fishing(line: Journey.Angling) -> void:
+var rod_meter: Reel.Meter
+var cast_button: Button
+var cast_bait := false
+
+func fishing(line: Journey.Angling, aiming: bool=false) -> void:
 	clear()
 	reeling = false
-	button(frame,"?","help",Rect2(-96,22,64,64),false,Vector2.RIGHT)
-	var bar := Panel.new()
-	bar.add_theme_stylebox_override("panel", style(GLASS,24))
-	place(frame,bar,Vector2(0.5,1),Rect2(-302,-250,604,226))
-	details = text(bar, "Держите метку в зелёной зоне",Rect2(0,8,604,52),21)
 	gauge = Reel.new()
 	gauge.line = line
-	place(bar,gauge,Vector2.ZERO,Rect2(32,66,540,60))
-	var hold := button(bar,"Тянуть   ·   Пробел","",Rect2(210,140,362,64),true)
-	hold.focus_mode = FOCUS_NONE
-	hold.button_down.connect(func() -> void: reeling = true)
-	hold.button_up.connect(func() -> void: reeling = false)
-	button(bar,"Завершить","stop_fishing",Rect2(32,140,164,64))
+	gauge.aim = aiming
+	gauge.mouse_filter = MOUSE_FILTER_IGNORE
+	place(frame,gauge,Vector2.ZERO,Rect2(Vector2.ZERO,frame.size))
+	var bar := Panel.new()
+	bar.add_theme_stylebox_override("panel",style(GLASS,22))
+	place(frame,bar,Vector2(0.5,1),Rect2(-345,-147 if aiming else -203,690,134 if aiming else 190))
+	details = text(bar,"",Rect2(10,4,670,51),19)
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if aiming:
+		button(bar,"Назад","back",Rect2(17,58,205,62))
+		cast_button = button(bar,"Забросить","send_line",Rect2(238,58,434,62),true)
+		return
+	rod_meter = Reel.Meter.new()
+	rod_meter.line = line
+	place(bar,rod_meter,Vector2.ZERO,Rect2(38,55,614,50))
+	var end := line.phase=="landed"
+	button(bar,"Отпустить" if end else "Смотать","release_fish" if end else "stop_fishing",Rect2(18,114,158,64))
+	gauge.pull = button(bar,"Взять улов","keep_fish",Rect2(190,114,482,64),true)
+	gauge.hook = button(bar,"Подсечь","set_hook",Rect2(190,114,482,64),true)
+	gauge.left = button(bar,"◀","",Rect2(190,114,97,64))
+	gauge.right = button(bar,"▶","",Rect2(575,114,97,64))
+	gauge.reel_button = button(bar,"Подмотка · Пробел","",Rect2(300,114,262,64),true)
+	for b in [gauge.left,gauge.right,gauge.reel_button]:
+		b.focus_mode = FOCUS_NONE
+	gauge.reel_button.button_down.connect(func() -> void: reeling = true)
+	gauge.reel_button.button_up.connect(func() -> void: reeling = false)
+	gauge.left.button_down.connect(func() -> void: gauge.press_left = true)
+	gauge.left.button_up.connect(func() -> void: gauge.press_left = false)
+	gauge.right.button_down.connect(func() -> void: gauge.press_right = true)
+	gauge.right.button_up.connect(func() -> void: gauge.press_right = false)
+	details.text = gauge.update_state()
 
 func skill_page(game: Journey) -> void:
 	var skills := game.skills

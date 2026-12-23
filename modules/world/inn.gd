@@ -79,7 +79,7 @@ func hint() -> String:
 	if not walk.room:
 		if active:
 			return NAMES[active]+" · вход через дверь"
-		return "Площадь Прилива · подойдите к двери здания" if state.city else "Войдите в трактир через центральную дверь"
+		return "Площадь Прилива · лавка на западе · выход у фонтана" if state.city else "Войдите в трактир через центральную дверь"
 	if walk.climbing:
 		return "Идите вдоль лестницы до площадки"
 	if walk.level==1:

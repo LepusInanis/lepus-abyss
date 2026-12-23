@@ -2,6 +2,9 @@ extends RefCounted
 
 const Arsenal := preload("res://modules/game/arsenal.gd")
 const ITEMS := {
+	"white_hide":"Белая шкура","heart_shard":"Осколок сердца",
+	"copper_ore":"Медная руда","copper":"Слиток меди","moonstone":"Лунный камень",
+	"ash":"Ясень","handle":"Рукоять","copper_ring":"Медная втулка",
 	"bag.field":"Полевой рюкзак","bag.frame":"Рамный рюкзак","bag.pouch":"Поясная сумка",
 	"bag.satchel":"Наплечная сумка","bag.creel":"Рыбацкая корзина",
 	"armor.hood":"Капюшон","armor.pauldrons_leather":"Наплечники","armor.cuirass_leather":"Нагрудник",
@@ -42,7 +45,7 @@ const STATIONS := {
 	"fire":{"title":"Кулинария","at":"У горящего костра","verb":"Приготовить","missing":"Нужен горящий костёр рядом","purpose":"Обогрев и готовка. Добавьте дрова и разожгите."},
 	"forge":{"title":"Кузнечное дело","at":"У кузницы","verb":"Изготовить","missing":"Подойдите к кузнице","purpose":"Ковка оружия, поножей и усиленных инструментов III. Молот у наковальни. Топор тратит 1 ед. прочности на подгонку."},
 	"bench":{"title":"Верстак","at":"У верстака","verb":"Изготовить","missing":"Подойдите к верстаку","purpose":"Брус, детали и инструменты II с каменной насадкой."},
-	"furnace":{"title":"Переплавка","at":"У печи","verb":"Переплавить","missing":"Подойдите к печи","purpose":"Руду из камня плавят в слитки, кварц в стеклянные приманки. На каждую плавку нужно полено."}
+	"furnace":{"title":"Переплавка","at":"У печи","verb":"Переплавить","missing":"Подойдите к печи","purpose":"Железо и медь выплавляют из добытой руды. Втулки отливают из меди. На каждую плавку нужно полено."}
 }
 const TOOL_STATIONS := ["hand","bench","forge"]
 # Inputs, production station, output stack, quantity.

@@ -232,3 +232,11 @@ func _notification(what: int) -> void:
 			if child is AudioStreamPlayer:
 				child.stream_paused = snooze
 		output_check = 0
+
+func _exit_tree()->void:
+	for voice in get_children():
+		if voice is AudioStreamPlayer:
+			voice.stream_paused=false
+			voice.stop()
+			voice.stream=null
+	game=null

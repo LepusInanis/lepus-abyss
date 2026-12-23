@@ -31,4 +31,6 @@ func run()->void:
 		await RenderingServer.frame_post_draw
 	print("32 frames ms ",Time.get_ticks_msec()-start, " memory ",OS.get_static_memory_usage()," calls ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)," chunks ",app.scene.chunks.size())
 	app.free()
+	# Allow the audio thread to retire stopped playback objects.
+	await create_timer(.22).timeout
 	quit()

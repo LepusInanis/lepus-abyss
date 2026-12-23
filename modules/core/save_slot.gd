@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 9
+const VERSION := 10
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -17,6 +17,9 @@ static func serialize(game: Journey) -> String:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
+		"market":game.market.encode(),
+		"areas":game.island.discoveries.keys(),
+		"benchwork":game.encode_jobs(),"angling":game.line.encode(),
 		"visit": game.visit.encode() if game.visit else null,
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
 		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "lessons":game.guide.journal(), "look": game.look, "wildlife": game.ecology.encode(),
@@ -32,7 +35,7 @@ func write(game: Journey) -> Error:
 	if unsupported:
 		return ERR_UNAVAILABLE
 	var data := serialize(game)
-	if data.to_utf8_buffer().size() > 1048576:
+	if data.to_utf8_buffer().size() > 4194304:
 		return ERR_OUT_OF_MEMORY
 	if not recovered and FileAccess.file_exists(path + ".bak") and read_text(path) == data:
 		return OK
@@ -46,6 +49,14 @@ func write(game: Journey) -> Error:
 	file.close()
 	if error != OK or FileAccess.get_file_as_string(tmp) != data:
 		return ERR_FILE_CANT_WRITE
+	var source:=path+".bak" if recovered else path
+	var backup:=path+".pre10"
+	if FileAccess.file_exists(source) and not FileAccess.file_exists(backup):
+		var previous:=read_text(source)
+		var prev:Variant=JSON.parse_string(previous)
+		if prev is Dictionary and number(prev.get("version")) and prev.version<VERSION:
+			if DirAccess.copy_absolute(source,backup+".tmp")!=OK or read_text(backup+".tmp")!=previous:return ERR_FILE_CANT_WRITE
+			if DirAccess.rename_absolute(backup+".tmp",backup)!=OK:return ERR_FILE_CANT_WRITE
 	if FileAccess.file_exists(path) and not recovered:
 		error = DirAccess.rename_absolute(path, path + ".bak")
 		if error != OK:
@@ -69,9 +80,9 @@ func number(v: Variant) -> bool:
 
 func coords(v: Variant) -> bool:
 	return v is Array and v.size() == 2 and number(v[0]) and number(v[1]) \
-		and absf(v[0]) <= 48 and absf(v[1]) <= 48
+		and v[0]>= -1068 and v[0]<=48 and absf(v[1])<=504
 
-static func read_text(source: String, limit: int = 1048576) -> String:
+static func read_text(source: String, limit: int = 4194304) -> String:
 	var file := FileAccess.open(source, FileAccess.READ)
 	if not file or file.get_length() <= 0 or file.get_length() > limit:
 		return ""
@@ -85,7 +96,7 @@ func decode(source: String) -> Journey:
 	return decode_text(read_text(source))
 
 func decode_text(data: String) -> Journey:
-	if data.is_empty() or data.to_utf8_buffer().size() > 1048576:
+	if data.is_empty() or data.to_utf8_buffer().size() > 4194304:
 		return null
 	var json := JSON.new()
 	if json.parse(data) != OK or not json.data is Dictionary:
@@ -95,7 +106,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != 7 and d.version != 8 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != 7 and d.version != 8 and d.version != 9 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -106,7 +117,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not d.removed is Array or not d.camps is Array or d.camps.size() > 576:
 		return null
-	if d.removed.size() > 4096 or d.seed.contains("\n") or d.seed.contains("\r"):
+	if d.removed.size() > 65536 or d.seed.contains("\n") or d.seed.contains("\r"):
 		return null
 	if d.version >= 2 and not d.has_all(["parts","tools","garden","casts","meals","skills","uses"]):
 		return null
@@ -206,16 +217,18 @@ func decode_text(data: String) -> Journey:
 		if not id is String or not game.island.erase(id):
 			return null
 		game.removed.append(id)
+		if game.island.distant.size()>64:game.island.prune(Vector2i.ZERO)
 	if d.version>=4:
 		if not d.get("work") is Dictionary or d.work.size()>4096:
 			return null
 		for id: String in d.work:
 			var value: Variant = d.work[id]
-			if not game.island.objects.has(id) or not number(value) or value!=floorf(value):
+			if not game.island.resolve_resource(id) or not number(value) or value!=floorf(value):
 				return null
 			if value<1 or value>=Journey.Balance.WORK[game.size_of(id)]:
 				return null
 			game.work[id] = int(value)
+			if game.island.distant.size()>64:game.island.prune(Vector2i.ZERO)
 	for p: Variant in d.camps:
 		if not coords(p) or game.add_camp(Vector2(p[0], p[1])).is_empty():
 			return null
@@ -224,6 +237,8 @@ func decode_text(data: String) -> Journey:
 	if d.has("garden") and not game.garden.restore(d.garden, game.island, game.site):
 		return null
 	if d.has("skills") and not game.skills.restore(d.skills):
+		return null
+	if d.version>=10 and not game.restore_jobs(d.get("benchwork")):
 		return null
 	game.apply_stats()
 	game.skills.record = maxi(game.skills.record, game.camps.size() + game.site.parts.size())
@@ -236,8 +251,26 @@ func decode_text(data: String) -> Journey:
 			return null
 		if d.visit!=null:
 			game.visit = Journey.District.restore(d.visit)
-			if not game.visit or game.guide.protected_intro() or game.vitals.health<=0 or not game.sheltered():
+			if not game.visit or game.guide.protected_intro() or game.vitals.health<=0:
 				return null
+			if d.version<10:
+				# Preserve the district, stairs and exact floor. Relocate only the old camp exit.
+				game.position=Journey.Island.Land.GATE+Vector2(0,0.7)
+			elif game.position.distance_to(Journey.Island.Land.GATE)>2.6:
+				return null
+	if d.version>=10:
+		if not game.market.restore(d.get("market")):return null
+		if not d.get("areas") is Array or d.areas.size()>Journey.Island.Land.NAMES.size():return null
+		for key:Variant in d.areas:
+			if not key is String or str(key.to_int())!=key or key.to_int()<0 or key.to_int()>=Journey.Island.Land.NAMES.size():return null
+			game.island.discoveries[key]=true
+	if d.version>=10 and d.has("angling"):
+		if not game.line.restore(d.angling,game.island,game.position):
+			return null
+		if game.line.fish and (game.hand!="rod" or game.visit or game.line.casts<1 or game.vitals.health<=0):
+			return null
+	game.island.focus=Vector2i.MAX
+	game.island.stream_around(game.position)
 	if not game.island.clear_at(game.position, Journey.RADIUS):
 		return null
 	return game

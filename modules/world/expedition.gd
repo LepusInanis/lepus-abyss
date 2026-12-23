@@ -547,13 +547,14 @@ func stream() -> void:
 		var origin := game.island.chunk_at(anchor - Vector2.ONE * radius)
 		var end := game.island.chunk_at(anchor + Vector2.ONE * radius)
 		var bound := game.island.extent
-		backdrop.position.x = 0 if anchor.x> -44 else roundf(anchor.x/12)*12
-		backdrop.position.z = 0 if anchor.x> -44 else roundf(anchor.y/12)*12
+		if not terrain.detailed:
+			backdrop.position.x = roundf(anchor.x/12)*12
+			backdrop.position.z = roundf(anchor.y/12)*12
 		for x in range(origin.x,end.x+1):
 			for z in range(origin.y,end.y+1):
 				var cell := Vector2i(x,z)
 				if x< -bound or x>=bound or z< -bound or z>=bound:
-					if not Island.Land.valid_cell(cell) and not (x>= -5 and x<0 and z in [-1,0]):continue
+					if x>= -4 and not (x<0 and z in [-1,0]):continue
 				if not chunks.has(cell):
 					pending.append(cell)
 		for cell: Vector2i in chunks.keys():
@@ -603,7 +604,8 @@ func clear_plants() -> void:
 	for plot in game.garden.plots:
 		footprints.append(Rect2(plot.at - Vector2.ONE * 0.65,Vector2.ONE * 1.3))
 	for chunk in chunks.values():
-		var batch := chunk.get_child(1) as VLScatter
+		var batch := chunk.get_meta("plants",null) as VLScatter
+		if not batch:continue
 		var region := Rect2(Vector2(batch.position.x,batch.position.z),batch.size)
 		var nearby: Array[Rect2] = []
 		for rect in footprints:

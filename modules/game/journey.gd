@@ -2,6 +2,7 @@ extends RefCounted
 
 const Mastery := preload("res://modules/game/mastery.gd")
 var guide := preload("res://modules/game/guide.gd").new()
+var market:=preload("res://modules/game/market.gd").new()
 var regions := preload("res://modules/game/regions.gd").new()
 var observed: Array[String] = []
 
@@ -17,7 +18,8 @@ var skills := Mastery.new()
 
 func apply_stats() -> void:
 	var r := skills.rpg
-	cargo.limit = Cargo.BASE_LIMIT + roundi(12000*r.stat("strength")) + 2000*r.rank("pack")
+	r.sync(cargo.worn,meals)
+	cargo.limit = r.capacity(Cargo.BASE_LIMIT)
 
 func second_wind() -> bool:
 	var r := skills.rpg
@@ -74,6 +76,8 @@ func _init(world_key: String, version: int = Island.VERSION, clearing: bool=fals
 	island.populate()
 	position = island.start_point
 	ecology = Ecology.new(island)
+	regions.zones.append({"bounds":Island.Land.GUARD,"denied":["gather","attack","build"]})
+	island.stream_around(position)
 
 func respawn() -> bool:
 	if vitals.health>0:
@@ -116,10 +120,14 @@ func walk(axis: Vector2, delta: float) -> void:
 	for offset: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
 		if island.clear_at(position + offset, RADIUS) and not site.blocked(position + offset, RADIUS):
 			position += offset
+	island.stream_around(position)
 	skills.explore(position)
 
+func at_gate() -> bool:
+	return not visit and not guide.protected_intro() and position.distance_to(Island.Land.GATE)<=2.25 and absf(position.y)<1.15
+
 func nearest() -> String:
-	var distance := REACH + skills.effect("explore") * 0.7 + skills.rpg.stat("sense")*0.5
+	var distance := REACH + skills.effect("explore") * 0.7 + skills.rpg.bonus("sense")
 	var radius := distance
 	var result := ""
 	var preferred := false
@@ -246,6 +254,13 @@ func cut(id: String) -> String:
 	source.cut = true
 	for key: String in loot.CUTS[source.species]:
 		source.items[key] = source.items.get(key,0)+loot.CUTS[source.species][key]
+	# Skilled cuts keep tendon and fat intact. Exactly one award per carcass.
+	if skills.level("skinning")>=3 and source.species in ["wolf","deer","boar"]:
+		source.items.sinew = source.items.get("sinew",0)+1
+	if skills.level("skinning")>=6 and source.species in ["rabbit","fox","deer"]:
+		source.items.fat = source.items.get("fat",0)+1
+	if source.items.has("hide") and skills.rpg.rank("carve"):
+		source.items.hide += 1
 	encounter.wear(inventory)
 	if not inventory.dagger:
 		hand = "fists"
@@ -267,7 +282,7 @@ func gather() -> String:
 		reason = "В охраняемой зоне добыча запрещена"
 		return ""
 	var tree: bool = island.objects[id].kind=="tree"
-	var item := "wood" if tree else "stone"
+	var item:String=island.objects[id].get("resource","wood" if tree else "stone")
 	var skill := "logging" if tree else "mining"
 	var tool := "axe" if tree else "pick"
 	var size := size_of(id)
@@ -295,6 +310,7 @@ func gather() -> String:
 			amount += 1
 		if meals>0:
 			meals -= 1
+			apply_stats()
 			amount += 1
 		var loot := island.find_at(island.objects[id].at)
 		var items := {item:amount}
@@ -302,12 +318,13 @@ func gather() -> String:
 			items[loot] = 1
 		encounter.loot.drop(island.objects[id].at,items)
 	else:
-		inventory[item] += amount
+		inventory[item] = inventory.get(item,0)+amount
 	removed.append(id)
 	island.erase(id)
 	return id
 
 func add_camp(p: Vector2) -> String:
+	if not regions.allowed("build",p):return ""
 	for plot in garden.plots:
 		if p.distance_to(plot.at) < 1.65:
 			return ""
@@ -423,29 +440,79 @@ func station_ready(id: String) -> bool:
 		return by_fire()
 	return id in Data.STATIONS and (site.closest(position,[id])>=0 or regions.at_station(id,position))
 
-# Workpieces live only while the interactive work surface is open.
+# Only the open camera is transient. A paid jig can resume at any equivalent
+# station. Live inventory, quantities and tool wear are committed exactly once.
 const Production := preload("res://modules/game/production.gd")
 var order := ""
 var workpiece: Production
+var jobs := {}
+var job_serial := 0
 var finish_label := ""
+
+func encode_jobs() -> Dictionary:
+	var rows := {}
+	for key: String in jobs:
+		rows[key] = jobs[key].encode()
+	return {"serial":job_serial,"rows":rows}
+
+func restore_jobs(data: Variant) -> bool:
+	if not data is Dictionary:
+		return false
+	if data.is_empty():
+		return true
+	if not data.get("serial") is float or not is_finite(data.serial) or data.serial<0 or data.serial>1e12 or floorf(data.serial)!=data.serial:
+		return false
+	if not data.get("rows") is Dictionary or data.rows.size()>workshop.recipes.size():
+		return false
+	job_serial = int(data.serial)
+	var used := []
+	for key: String in data.rows:
+		if key not in workshop.recipes:
+			return false
+		var row: Variant = data.rows[key]
+		if not row is Dictionary or not row.get("joinery") is bool or not row.get("amount") is float:
+			return false
+		var plan := make_order(key,row.joinery,row.amount>workshop.recipes[key][3])
+		if not plan.restore(row) or plan.serial>job_serial or plan.serial in used:
+			return false
+		used.append(plan.serial)
+		jobs[key] = plan
+	return true
+
+func make_order(key: String, joinery: bool, simmer: bool) -> Production:
+	var r: Array = workshop.recipes[key]
+	return Production.new(key,r,skills.effect("craft"),skills.rpg.stat("mind"),
+		workshop.grade("axe") if r[1]=="forge" else -1,
+		skills.rpg.rank("temper") if r[1] in ["forge","furnace"] else 0,joinery,simmer)
 
 func work_label(key: String) -> String:
 	var r: Array = workshop.recipes[key]
-	var name := Production.category(key,r)
+	if key in jobs:
+		var p: Production = jobs[key]
+		return "Забрать изделие" if not p.current() else "Продолжить · шаг %d/%d"%[p.index+1,p.steps.size()]
 	var extra := " · топор и 6 опыта" if r[1]=="forge" else ""
-	return "%s · %d действ.%s"%[name,Production.plan(key,r).size(),extra]
+	return "%s · %d действ.%s"%[Production.category(key,r),Production.plan(key,r,skills.rpg.rank("joinery")>0).size(),extra]
 
 func begin_order(key: String) -> bool:
 	if order or craft_problem(key):
 		return false
 	order = key
 	finish_label = ""
-	var r: Array = workshop.recipes[key]
-	workpiece = Production.new(key,r,skills.effect("craft"),skills.rpg.stat("mind"),
-		workshop.grade("axe") if r[1]=="forge" else -1,skills.rpg.rank("temper"))
+	if key in jobs:
+		workpiece = jobs[key]
+		# Keep completed marks and locked costs. Re-evaluate the current tools
+		# and practice on resuming, the same as after a full restart.
+		var refreshed := make_order(key,workpiece.skilled,workpiece.bonus>0)
+		workpiece.boost = refreshed.boost
+		workpiece.precision = refreshed.precision
+		workpiece.skill = refreshed.skill
+	else:
+		workpiece = make_order(key,skills.rpg.rank("joinery")>0,skills.rpg.rank("simmer")>0)
 	return true
 
 func cancel_order() -> void:
+	if workpiece:
+		workpiece.heating = false
 	order = ""
 	workpiece = null
 
@@ -457,14 +524,39 @@ func step_order(seconds: float, action: String="") -> String:
 		cancel_order()
 		return issue
 	workpiece.tick(seconds)
-	if action:
+	if not action:
+		return "В работе"
+	if workpiece.current():
 		if not workpiece.act(action):
 			return "Нужен нагрев" if not workpiece.ready() else "Проверьте действие"
-		if not workpiece.current():
-			var result := craft(order)
-			cancel_order()
-			return result
-	return "В работе"
+		if not workpiece.serial:
+			job_serial += 1
+			workpiece.serial = job_serial
+			for item: String in workpiece.paid:
+				inventory[item] -= workpiece.paid[item]
+			jobs[order] = workpiece
+		if workpiece.current():
+			return "В работе"
+	elif action!="claim":
+		return "Изделие уже подготовлено"
+	var result := craft(order)
+	cancel_order()
+	return result
+
+func output_problem(key: String, pending: bool) -> String:
+	var recipe: Array = workshop.recipes[key]
+	var result: String = recipe[2]
+	var plan := inventory.duplicate()
+	var tools := workshop.tools.duplicate()
+	if not pending:
+		for item: String in recipe[0]:
+			plan[item] -= recipe[0][item]
+	if recipe.size()==5:
+		Crafting.make_tool(tools,recipe)
+	else:
+		var n: int = jobs[key].amount if pending else recipe[3]+int(recipe[1]=="fire" and skills.rpg.rank("simmer")>0)
+		plan[result] = plan.get(result,0)+n
+	return cargo.problem(plan,tools)
 
 func craft_problem(key: String) -> String:
 	if key not in workshop.recipes:
@@ -472,7 +564,8 @@ func craft_problem(key: String) -> String:
 	var recipe: Array = workshop.recipes[key]
 	if recipe[2] in Data.Arsenal.LIFE and not encounter.mode:
 		return "В этом мире охота отключена"
-	var problem := workshop.problem(key,inventory,recipe[1] if station_ready(recipe[1]) else "")
+	var pending := key in jobs
+	var problem := workshop.problem(key,inventory,recipe[1] if station_ready(recipe[1]) else "",pending)
 	if problem:
 		return problem
 	if recipe[1]=="forge":
@@ -483,46 +576,41 @@ func craft_problem(key: String) -> String:
 	var result: String = recipe[2]
 	if (result in Cargo.BAGS or result in Cargo.ARMOR) and inventory.get(result,0)>0:
 		return "Уже есть"
-	var plan := inventory.duplicate()
-	var tools := workshop.tools.duplicate()
-	for item: String in recipe[0]:
-		plan[item] -= recipe[0][item]
-	if recipe.size()==5:
-		tools[result] = true
-	else:
-		plan[result] = plan.get(result,0)+recipe[3]
-	return cargo.problem(plan,tools)
+	return "" if pending and jobs[key].current() else output_problem(key,pending)
 
 func craft(key: String) -> String:
 	var reason := craft_problem(key)
 	if reason:
 		return reason
-	if order!=key or not workpiece or workpiece.current():
+	if order!=key or not workpiece or workpiece.current() or not key in jobs:
 		return "Завершите все операции"
 	var r: Array = workshop.recipes[key]
-	# Wear the old tool before replacing it, including an upgrade of the axe.
 	if r[1]=="forge":
 		workshop.wear("axe")
 		if hand=="axe" and workshop.grade("axe")<0 and r[2]!="axe":
 			hand = "fists"
-	workshop.apply_recipe(key,inventory)
-	if workpiece.marks:
-		var quality := workpiece.finish()
-		finish_label = " · обработка %d%%"%roundi(quality*100)
-		# Finish changes starting condition, never max durability. Existing
-		# partly-used stacks cannot be refreshed by crafting a second copy.
-		if r.size()==5:
-			var tool: Dictionary = workshop.tools[r[2]]
-			tool.left = roundi(tool.left*(0.85+quality*0.15))
-		elif key in Data.Arsenal.LIFE and inventory[key]==1:
-			var cap: int = Data.Arsenal.LIFE[key]
-			var left := roundi(cap*(0.85+quality*0.15))
-			if left<cap:
-				encounter.durability[key] = left
-		if r[1]=="furnace" and quality>=0.9:
-			skills.award("craft",1,"smith")
-	offer_slot(workshop.recipes[key][2])
-	skills.award("craft", 3,{"forge":"smith","fire":"cook","furnace":"smith"}.get(workshop.recipes[key][1],"engineer"))
+	workshop.apply_recipe(key,inventory,workpiece.bonus)
+	var quality := workpiece.finish()
+	finish_label = " · %d%%"%roundi(quality*100)
+	if r.size()==5:
+		var tool: Dictionary = workshop.tools[r[2]]
+		var extra := 3 if workpiece.skilled and ("handle" in r[0] or "ash" in r[0]) else 0
+		tool.left = mini(tool.left,roundi(tool.left*(0.8+quality*0.2))+extra)
+		finish_label += " · прочность %d"%tool.left
+	elif r[2] in Data.Arsenal.LIFE and inventory[r[2]]==1:
+		var cap: int = Data.Arsenal.LIFE[r[2]]
+		var left := roundi(cap*(0.8+quality*0.2))
+		if left<cap:
+			encounter.durability[r[2]] = left
+		finish_label += " · прочность %d"%left
+	elif r[1]=="furnace" and quality>=0.9:
+		skills.award("craft",1,"smith")
+		finish_label += " · +1 опыт"
+	elif r[1]=="fire":
+		finish_label += " · порций %d"%workpiece.amount
+	jobs.erase(key)
+	offer_slot(r[2])
+	skills.award("craft",3,{"forge":"smith","fire":"cook","furnace":"smith"}.get(r[1],"engineer"))
 	return ""
 
 func plot_action() -> String:
@@ -550,6 +638,9 @@ func farm(action: String, crop: String) -> String:
 		"water":
 			if not garden.water(i):
 				return "Почва уже влажная"
+			if skills.rpg.rank("irrigate"):
+				for axis: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+					garden.water(garden.index(p+axis))
 		"harvest":
 			if i>=0 and garden.plots[i].growth>=1:
 				var plot := garden.plots[i]
@@ -570,40 +661,78 @@ func farm(action: String, crop: String) -> String:
 		_: return "Нет действия"
 	return ""
 
-func cast(bait: bool) -> String:
+func cast_error(bait: bool, point: Vector2=Vector2.INF) -> String:
 	if visit:
 		return "Здесь рыбалка запрещена" if not visit.rules.allowed("fish",visit.point()) else "Нет водоёма"
+	if line.fish:
+		return "Сначала завершите предыдущий заброс"
 	if bait and inventory.get("bait",0) <= 0:
 		return "Создайте наживку"
 	if needs_tool("rod"):
 		return needs_tool("rod")
 	if not regions.allowed("fish",position):
 		return "В городе ловите рыбу с разрешённого причала"
-	if not line.near_water(island,position) or not site.reachable(position,line.spot):
-		return "Найдите открытый берег"
-	if not line.cast(island,position,clock,workshop.grade("rod"),bait):
+	line.skill = skills.effect("fish")
+	if point==Vector2.INF:
+		if not line.near_water(island,position):
+			return "Найдите открытый берег"
+		point = line.spot
+	if not point.is_finite() or position.distance_to(point)>line.reach(workshop.grade("rod")):
+		return "Слишком далеко от удочки"
+	if position.distance_to(point)<0.8 or island.ground(point)>=-0.08:
+		return "Направьте снасть в воду"
+	if not site.reachable(position,point) or not regions.allowed("fish",point):
+		return "Выберите открытый участок воды"
+	for i in range(1,9):
+		var p := position.lerp(point,i/9.0)
+		if island.ground(p)>island.ground(position)+0.6:
+			return "Берег преграждает путь"
+	line.set_spot(island,point)
+	return ""
+
+func cast(bait: bool, point: Vector2=Vector2.INF, weather: int=0) -> String:
+	var why := cast_error(bait,point)
+	if why:
+		return why
+	var climate := island.forecast(line.spot,clock,weather)
+	if not line.cast(island,position,clock,workshop.grade("rod"),bait,climate):
 		return "Подойдите к воде"
-	tool_use("rod")
-	line.margin += skills.effect("fish") * 0.08 + skills.rpg.stat("aim")*0.06 + skills.rpg.rank("line")*0.02
+	line.margin += skills.effect("fish")*0.08+skills.rpg.bonus("aim")/100.0+skills.rpg.rank("line")*0.02
 	if bait:
 		inventory.bait -= 1
 	return ""
 
-func reel(delta: float, active: bool) -> int:
-	if line.fish == "":
-		return 0
-	var result := line.step(delta,active)
-	if result == 1:
-		discover(line.fish,"study",line.spot)
-		skills.award("fish", 5 + Angling.SPECIES[line.fish][2])
-		if room(line.fish,1):
-			encounter.loot.drop(position,{line.fish:1})
-			warning = "Нет места · улов на берегу"
-		else:
-			inventory[line.fish] = inventory.get(line.fish,0) + 1
-	if result != 0:
-		line.fish = ""
+func reel(delta: float, active: bool, angle: float=0) -> int:
+	var result := line.step(delta,active,angle)
+	if result<0:
+		cancel_fishing()
 	return result
+
+func cancel_fishing() -> void:
+	if line.phase=="fight":
+		tool_use("rod")
+	if line.phase!="landed":
+		line.close()
+
+func decide_catch(keep: bool) -> String:
+	if line.phase!="landed":
+		return ""
+	var kind := line.fish
+	var text := "Улов" if keep else "Отпущена рыба"
+	if keep:
+		if room(kind,1):
+			encounter.loot.drop(position,{kind:1})
+			text = "Нет места · улов на берегу"
+		else:
+			inventory[kind] = inventory.get(kind,0)+1
+	if keep or not skills.rpg.rank("release"):
+		tool_use("rod")
+	discover(kind,"study",line.spot)
+	if line.result(keep):
+		skills.award("fish",5+Angling.SPECIES[kind][2])
+	else:
+		text += " · повторная поимка, без опыта"
+	return "%s · %s, %d см"%[text,ITEMS[kind],line.length_cm]
 
 var uses := 0
 
@@ -646,8 +775,9 @@ func eat(item: String) -> bool:
 	inventory[item] -= 1
 	if cooked:
 		meals += 3
+		apply_stats()
 	vitals.eat(cooked)
-	vitals.health = minf(100,vitals.health+8*skills.rpg.stat("vitality"))
+	vitals.health = minf(100,vitals.health+skills.rpg.bonus("vitality"))
 	return true
 
 func drink() -> bool:
@@ -661,7 +791,8 @@ func drink() -> bool:
 func advance_time(delta: float, moving: bool) -> void:
 	skills.rpg.cooldown = maxf(0,skills.rpg.cooldown-delta)
 	if not moving and vitals.health>0:
-		vitals.stamina = minf(100,vitals.stamina+delta*skills.rpg.stat("endurance")*3)
+		vitals.stamina = minf(100,vitals.stamina+delta*skills.rpg.bonus("endurance"))
+	market.advance(delta)
 	encounter.loot.advance(delta)
 	for part in site.parts:
 		if part.lit:

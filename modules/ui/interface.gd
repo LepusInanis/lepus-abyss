@@ -366,7 +366,8 @@ func death_screen(note: String) -> void:
 
 func paused(note: String = "") -> void:
 	var panel := dialog("Пауза", 586)
-	button(panel, "Вернуться", "resume", Rect2(32, 86, 400, 60), true)
+	button(panel, "Вернуться", "resume", Rect2(32, 86, 232, 60), true)
+	button(panel,"Карта","chart",Rect2(276,86,156,60))
 	button(panel, "Сохранить", "save", Rect2(32, 160, 400, 60))
 	button(panel, "Настройки", "settings", Rect2(32, 234, 400, 60))
 	button(panel, "Сохранить и выйти в меню", "leave", Rect2(32, 308, 400, 60))
@@ -398,7 +399,7 @@ func options(settings: Settings, note: String="") -> void:
 		"Кадры/с   ·   "+str(settings.cap),
 		"Модели   ·   "+("Детальные" if settings.detailed else "Простые"),
 		"Погода   ·   "+(weather[settings.weather] if settings.detailed else "выкл"),
-		"Громкость   ·   %d%%"%(settings.volume*25),
+		"Звук и музыка   ·   %d%%"%(settings.volume*25),
 		"Джойстик   ·   "+["плавный","обычный","чуткий"][settings.sensitivity],
 		"Контраст   ·   "+("выше" if settings.contrast else "обычный"),
 		"Лицензии Godot"]
@@ -417,6 +418,24 @@ func options(settings: Settings, note: String="") -> void:
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice.text = note if note else ("Для применения качества закройте игру и запустите снова." if settings.restart_quality>=0 else
 		"Ultra на Android ограничен. При сбое следующий запуск вернёт Low." if settings.quality==3 else "После смены графики игра проверит стабильность запуска.")
+
+func mixer(settings: Settings, notice: String="") -> void:
+	var card := dialog("Звук и музыка",548)
+	var names := ["Общая","Музыка","Окружение","Действия","Интерфейс"]
+	var keys := ["volume","music","world","fx","ui"]
+	for i in keys.size():
+		var key: String = keys[i]
+		var level: int = settings.volume if i==0 else settings.mix[key]
+		var y := 85+66*i
+		text(card,names[i],Rect2(8,y,153,58),17)
+		button(card,"−","mix/"+key+"/down",Rect2(164,y,61,58)).disabled = not level
+		var slider := VDBar.new(Color("c0a9ef"),122,10)
+		place(card,slider,Vector2.ZERO,Rect2(244,y+13,122,10))
+		slider.set_value(level*25)
+		text(card,str(level*25)+"%",Rect2(231,y+24,146,30),17)
+		button(card,"+","mix/"+key+"/up",Rect2(381,y,61,58)).disabled = level==4
+	text(card,notice,Rect2(14,418,434,38),16,GOLD)
+	button(card,"К настройкам","back",Rect2(30,460,402,62),true)
 
 func wear_bar(cell: Button, tool: Dictionary, box: Rect2) -> void:
 	var bar := ProgressBar.new()
@@ -663,9 +682,9 @@ func refresh(game: Journey) -> void:
 			selected_id = fight.warning
 		if selected_id>=0:
 			var animal := game.ecology.animals[selected_id]
-			enemy.text = "%s · Ур. %d · ♥ %d/3"%[preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health]
+			enemy.text = "%s%s · Ур. %d · ♥ %d/%d"%[animal.qualifier(),preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health,animal.max_health()]
 			enemy.visible = not danger.visible
-			danger.text = enemy.text+" · Блок!"
+			danger.text = "Блок или отойти · %.1f м · %.1f с"%[animal.reach()+.2,fight.countdown]
 	condition.text = "ОЗ %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
@@ -712,6 +731,8 @@ func paint_prompt(b: Button, key: String, title: String) -> void:
 		fade.tween_callback(b.hide)
 
 func context(g: Journey) -> Dictionary:
+	if g.at_gate():
+		return {"id":"","kind":"gate","key":"gate","title":"Пройти ворота","at":g.island.point(g.island.Land.GATE)+Vector3.UP*2.6}
 	var i := g.site.closest(g.position,["door","chest","bench","fire","forge","furnace"])
 	var id := g.drop_near()
 	var loot := g.encounter.loot
@@ -767,6 +788,10 @@ func harvest(g: Journey) -> Dictionary:
 			progress.max_value = Journey.Balance.WORK[size_id]
 			progress.value = g.work[id]
 			progress.show()
+	if g.island.objects[id].has("resource"):
+		var material:String=g.island.objects[id].resource
+		if material not in ["stone","wood"]:
+			title=Journey.ITEMS[material]
 	var pos: Vector3 = g.island.point(g.island.objects[id].at)
 	return {"key":id,"title":title,"at":pos+Vector3.UP*(1.8 if size_id else 0.55)}
 

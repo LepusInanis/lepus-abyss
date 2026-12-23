@@ -71,7 +71,7 @@ func restore(data: Variant) -> bool:
 		if not row is Array or row.size() not in [3,7] or not row[2] is Dictionary:
 			return false
 		for i in 2:
-			if not row[i] is float or not is_finite(row[i]) or absf(row[i])>48:
+			if not row[i] is float or not is_finite(row[i]) or absf(row[i])>1068:
 				return false
 		var items := {}
 		for key: String in row[2]:

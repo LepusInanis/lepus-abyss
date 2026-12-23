@@ -30,9 +30,12 @@ func run() -> void:
 			g.site.add("camp",spot,0)
 			break
 	assert(g.sheltered())
+	g.visit=g.District.new(false)
+	var legacy:Dictionary=JSON.parse_string(app.slot.serialize(g))
+	legacy.version=9
+	g=app.slot.decode_text(JSON.stringify(legacy))
+	assert(g and g.position.distance_to(g.island.Land.GATE)<1)
 	app.start(g)
-	app.command("break/open")
-	app.command("visit")
 	assert(app.screen=="visit" and app.inn.api.protected_at(app.inn.walk.position))
 	assert(not g.gather() and not g.station_ready("fire"))
 	go(0,2.5)
@@ -59,7 +62,7 @@ func run() -> void:
 	go(0,4.69)
 	assert(app.inn.loaded==-1 and not app.scene.indoor)
 	app.back()
-	assert(app.screen=="play" and not g.station_ready("fire") and not app.inn and g.position==Vector2.ZERO)
+	assert(app.screen=="play" and not g.station_ready("fire") and not app.inn and g.position.distance_to(g.island.Land.GATE)<1)
 	for ext in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+ext)
 	app.queue_free()

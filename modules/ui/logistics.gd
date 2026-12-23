@@ -75,7 +75,10 @@ func cargo_view(g: Journey, note: String="") -> void:
 				var count := text(b,str(row[1]),Rect2(24,23,31,26),15,Color.WHITE)
 				count.add_theme_constant_override("outline_size",4)
 				count.mouse_filter = MOUSE_FILTER_IGNORE
-				show_wear(g,b,row[0],Rect2(4,48,48,4))
+				if row.size()==3:
+					wear_bar(b,g.workshop.instance(row),Rect2(4,48,48,4))
+				else:
+					show_wear(g,b,row[0],Rect2(4,48,48,4))
 			else:
 				b.add_theme_stylebox_override("normal",VDUI.box(Color("302b3ba0"),10))
 		if secondary:
@@ -85,7 +88,9 @@ func cargo_view(g: Journey, note: String="") -> void:
 		var row: Array = c.cells[from_slot]
 		info = Cargo.properties(row[0],row[1])
 		if row[0] in g.workshop.tools:
-			var tool: Dictionary = g.workshop.tools[row[0]]
+			var tool := g.workshop.instance(row)
+			if row.size()==3:
+				info += " · №%d"%row[2]
 			info += "\nУровень %d · прочность %d/%d"%[tool.grade+1,tool.left,Journey.Data.GRADES[tool.grade].uses]
 		if row[0] in Journey.Data.Arsenal.LIFE:
 			info += "\nПрочность %d/%d"%[g.encounter.remaining(row[0]),Journey.Data.Arsenal.LIFE[row[0]]]
@@ -95,7 +100,8 @@ func cargo_view(g: Journey, note: String="") -> void:
 		button(panel,"+","split/up",Rect2(width+262,258,56,55))
 		button(panel,"Карточка предмета","inspect",Rect2(width+8,326,310,54),true)
 		if row[0] in g.equipment():
-			button(panel,"Взять в руки" if g.hand!=row[0] else "Убрать","quick_equip",Rect2(width+8,392,149,56)).add_theme_font_size_override("font_size",16)
+			var spare : bool = row.size()==3 and row[2]!=g.workshop.tools[row[0]].serial
+			button(panel,"Взять в руки" if spare or g.hand!=row[0] else "Убрать","quick_equip",Rect2(width+8,392,149,56)).add_theme_font_size_override("font_size",16)
 			button(panel,"На панель","quick_pin",Rect2(width+165,392,153,56)).add_theme_font_size_override("font_size",16)
 	elif c.excess:
 		info = "Излишки сохранены. Освободите место.\n"
@@ -133,7 +139,7 @@ func coach(game: Journey, screen: String, completed: String="") -> void:
 		"loot":
 			key = "skin" if step=="cut" else "take/part" if step=="take_drop" else "take/all"
 		"break":
-			key = {"city":"city","drink":"break/water","rest":"break/rest","skills":"hero/skills","attributes":"hero/attributes","tracks":"hero/tracks","talents":"hero/talents"}.get(step,"resume")
+			key = {"drink":"break/water","rest":"break/rest","skills":"hero/tracks","attributes":"stat/strength","tracks":"hero/tracks","talents":"hero/talents"}.get(step,"resume")
 			if step=="node" and page=="talents":
 				key = ""
 		"journal":
@@ -142,16 +148,16 @@ func coach(game: Journey, screen: String, completed: String="") -> void:
 		"arrange": key = "hud/save"
 		"view": key = "turn_right" if step=="camera" else "resume"
 		"visit":
-			key = "oven" if step.begins_with("at_") else "back" if step=="home" else ""
+			key = "oven" if step=="stall" or step.begins_with("at_") else "back" if step=="home" else ""
 		"pause":
-			key = {"save":"save","preferences":"settings"}.get(step,"resume")
+			key = {"atlas":"chart","save":"save","preferences":"settings"}.get(step,"resume")
 		"cargo":
 			key = cargo_tip(game,step)
 		"slots":
 			key = "assign/"+str(maxi(game.hotbar.find(""),0))
 		"kitchen":
-			if step in ["ingot","board"]:
-				key = "cook/"+step
+			if step in ["loaded","stock","ingot","board"]:
+				key = "cook/"+("ingot" if step in ["ingot","loaded"] else "board")
 	if key and not completed:
 		highlight_action(key)
 	var strip := frame.get_node_or_null("GuideTip") as Label
@@ -296,11 +302,13 @@ func project_marker(tag: Label, camera: Camera3D, target: Vector3) -> void:
 	tag.position = (p-tag.size/2).clamp(Vector2(4,98),frame.size-tag.size-Vector2(4,4))
 
 
+var gate_exit:Button
+
 func visit_hud(settings: Settings) -> void:
 	clear()
 	stick = Glyph.new("stick")
 	place(frame,stick,Vector2.ONE if settings.lefty else Vector2.DOWN,Rect2(-222 if settings.lefty else 36,-222,186,186))
-	button(frame,"К лагерю","back",Rect2(24,22,173,64))
+	gate_exit=button(frame,"За ворота","back",Rect2(24,22,173,64))
 	button(frame,"?","help",Rect2(210,22,66,64))
 	button(frame,"Уроки","lesson/start",Rect2(24,96,132,54)).add_theme_font_size_override("font_size",17)
 	inn_hint = text(frame,"",Rect2(-296,26,592,56),17,CREAM,Vector2(0.5,0))
@@ -324,7 +332,7 @@ func kitchen(game: Journey, note: String) -> void:
 		var r: Array = game.workshop.recipes[key]
 		if r[1] not in workplaces:
 			continue
-		var dish := button(stack,game.workshop.label(key)+"  ·  "+costs(game.inventory,r[0]),"cook/"+key,Rect2())
+		var dish := button(stack,game.workshop.label(key)+"  ·  "+("Уже вложено" if key in game.jobs else costs(game.inventory,r[0])),"cook/"+key,Rect2())
 		var problem := game.craft_problem(key)
 		dish.disabled = not problem.is_empty()
 		dish.text += "\n"+(problem if problem else game.work_label(key))
@@ -333,3 +341,43 @@ func kitchen(game: Journey, note: String) -> void:
 		dish.add_theme_font_size_override("font_size",16)
 	text(card,note if note else "Выберите доступный рецепт",Rect2(14,401,436,58),17,GOLD)
 	button(card,"К залу","back",Rect2(30,472,404,62))
+
+var trade_amount:=1
+var trade_scroll:=0
+
+func bazaar(g:Journey, note:String="")->void:
+	var m:=g.market
+	var card:=dialog("Лавка Прилива",632)
+	text(card,"Монеты %d   ·   касса %d   ·   поставка %d с"%[m.purse,m.budget,ceili(m.until)],Rect2(8,72,448,36),18,GOLD)
+	text(card,capacity(g),Rect2(8,106,448,30),16,CREAM)
+	button(card,"−","batch/minus",Rect2(24,142,68,56))
+	text(card,"Партия  × %d"%trade_amount,Rect2(98,144,268,48),20)
+	button(card,"+","batch/plus",Rect2(372,142,68,56))
+	var area:=ScrollContainer.new()
+	place(card,area,Vector2.ZERO,Rect2(14,210,438,276))
+	area.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	var stack:=VBoxContainer.new()
+	area.add_child(stack)
+	area.add_child(Swipe.new())
+	for key:String in m.GOODS:
+		var row:=Control.new()
+		row.custom_minimum_size=Vector2(414,84)
+		stack.add_child(row)
+		text(row,Journey.ITEMS[key]+"\nлавка %d · у вас %d"%[m.stock[key],g.inventory.get(key,0)],Rect2(0,0,185,80),16)
+		for buy in [true,false]:
+			var label:=("Купить" if buy else "Продать")+"\n%d мон."%(trade_amount*m.price(g,key,buy))
+			var b:=button(row,label,("trade/buy/" if buy else "trade/sell/")+key,Rect2(188 if buy else 302,4,109,72))
+			b.add_theme_font_size_override("font_size",16)
+	area.set_deferred("scroll_vertical",trade_scroll)
+	area.get_v_scroll_bar().value_changed.connect(func(v:float)->void:trade_scroll=int(v))
+	text(card,note if note else "Продайте улов или материалы, чтобы купить металл",Rect2(14,488,436,60),16,GOLD)
+	button(card,"На площадь","back",Rect2(22,554,420,60))
+
+func chart(g:Journey)->void:
+	var card:=dialog("Путевой журнал",610)
+	var map:=preload("res://modules/ui/chart.gd").new()
+	map.game=g
+	place(card,map,Vector2.ZERO,Rect2(24,90,416,320))
+	text(card,"Север ↑   ·   "+Journey.Island.Land.NAMES[Journey.Island.Land.region(g.position)],Rect2(8,416,448,40),18,GOLD)
+	text(card,"Лиловая линия — ваши следы. От острова идите на запад через мост, затем по дороге к воротам.",Rect2(20,453,424,72),17)
+	button(card,"Назад","back",Rect2(24,534,416,56))

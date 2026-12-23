@@ -95,7 +95,11 @@ func field_mesh(land: Facets) -> ArrayMesh:
 func sea_mesh(plane: PlaneMesh) -> ArrayMesh:
 	var arrays := plane.get_mesh_arrays()
 	var uv := PackedVector2Array()
-	for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	for i in vertices.size():
+		vertices[i].x=maxf(vertices[i].x,-48)
+	arrays[Mesh.ARRAY_VERTEX]=vertices
+	for v: Vector3 in vertices:
 		var p := Vector2(v.x,v.z)
 		# Approximate shore distance using the generator's 0.32 bank slope.
 		var depth := maxf(0,-island.ground(p)) if p.length()<47 else 4.0
@@ -126,6 +130,7 @@ func chunk(at: Vector2i) -> Node3D:
 	node.add_child(ground)
 	if detailed:
 		ground.material_override = VDMaterials.get_set(&"B").terrain
+		if at.x< -4:western_water(node,land)
 		vegetation(node,at,Vector2(start))
 		if island.version>=2:
 			var shelves := Strata.escarpment(island,start,VDQuality.get_preset(VLQuality.level).lod)
@@ -141,6 +146,33 @@ func chunk(at: Vector2i) -> Node3D:
 		node.add_child(surface)
 	if at.x<0:landmarks(node,at)
 	return node
+
+# Same shader and shore depth convention as the island. Use absolute XZ and
+# the terrain's own triangles, so foam cannot move with the player.
+func western_water(node:Node3D, ground:Facets)->void:
+	var sea_points:=PackedVector3Array()
+	var normals:=PackedVector3Array()
+	var coords:=PackedVector2Array()
+	for i in range(0,ground.vertices.size(),3):
+		if minf(ground.vertices[i].y,minf(ground.vertices[i+1].y,ground.vertices[i+2].y))>0.05:continue
+		for k in range(i,i+3):
+			var p:=ground.vertices[k]
+			sea_points.append(Vector3(p.x,0,p.z))
+			normals.append(Vector3.UP)
+			var depth:=maxf(0,-p.y)
+			coords.append(Vector2(minf(depth/2.4,1),depth/0.32))
+	if sea_points.is_empty():return
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=sea_points
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_TEX_UV]=coords
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var surface:=kit.instance(mesh)
+	surface.material_override=VDMaterials.get_set(&"B").water
+	surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(surface)
 
 func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
 	var batch := VLScatter.new()
@@ -171,6 +203,7 @@ func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
 	batch.add_rule(&"bush_round",4,{"max_variants":1,"scale_max":0.8,"scale_min":0.55})
 	if VLQuality.level > VLQuality.Level.LOW:
 		batch.add_rule(&"flower_daisy",9,{"max_variants":1})
+	node.set_meta("plants",batch)
 	node.add_child(batch)
 	batch.build()
 
@@ -209,11 +242,43 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 		var foot:=island.point(Land.GATE)
 		for k in [-1,1]:
 			var base:=foot+Vector3(0,0,2*k)
-			for i in 8:m.box(base+Vector3.UP*(i*0.46+0.21),Vector3(1.52,0.46,1.63)*(1.08 if i%3==0 else 1.0),stone.lightened(i*0.024))
+			for i in 8:
+				var course:=base+Vector3.UP*(i*0.46+0.21)
+				var shade:=stone.lerp(Color("ceb198"),0.12+i*0.022)
+				var half:=0.35 if i%2 else 0.56
+				for side:int in [-1,1]:
+					var width:=1.61*(half if side<0 else 1-half)
+					m.box(course+Vector3(0,0,side*(1.63-width)*0.5),Vector3(1.55,0.448,width),shade.darkened(0.03 if side<0 else 0.0))
+			for h:float in [0.16,1.12,3.6]:
+				m.box(base+Vector3.UP*h,Vector3(1.74,0.16,1.82),stone.darkened(0.2))
+			for sign_z in [-1,1]:
+				m.box(base+Vector3(0.81,2.04,0.64*sign_z),Vector3(0.13,2.94,0.155),wood)
+			for h:float in [3.72,3.92,4.12]:
+				m.taper(base+Vector3.UP*h,base+Vector3.UP*(h+0.25),Vector2.ONE*(1.84-(h-3.72)),Vector2.ONE*(1.51-(h-3.72)),Color("333954"),4)
+			m.taper(base+Vector3.UP*5.22,base+Vector3.UP*5.72,Vector2.ONE*0.14,Vector2.ZERO,Color("d4a450"))
 			m.taper(base+Vector3.UP*3.76,base+Vector3.UP*5.3,Vector2.ONE*1.73,Vector2.ONE*0.04,Color("44456a"),4)
 			m.box(base+Vector3(0.86,2.3,0),Vector3(0.06,2,0.75),Color("76468d"))
 			m.lump(base+Vector3(0.92,2.56,0),Vector3(0.08,0.34,0.24),Color("f3bf60"),4)
 		m.box(foot+Vector3.UP*3.12,Vector3(1.05,0.63,3.26),wood)
+		m.box(foot+Vector3.UP*3.41,Vector3(1.37,0.14,3.3),Color("dbac60"))
+		for i in 5:
+			m.box(foot+Vector3(0.535,3.08,(i-2)*0.49),Vector3(0.06,0.16,0.17),Color("d5bc86"))
+	if island.chunk_at(Land.RUIN)==cell:
+		var center:=island.point(Land.RUIN)
+		for i in 32:
+			var dir:=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/32.0)
+			var hue:=Color("6d6c83").lerp(Color("c3b4b2"),island.sample(i,3,733))
+			if i%5:m.lump(center+dir*3.7,Vector3(0.56,0.11,0.56),hue,6)
+			if i%4==0:
+				m.taper(center+dir*4.5,center+dir*4.5+Vector3.UP*0.28,Vector2.ONE*0.19,Vector2.ONE*0.08,Color("93cace"))
+		for i in 5:
+			m.lump(center+Vector3(0,0,4.6+i*0.77),Vector3(1.03,0.078,0.43),stone.lightened(0.13*i),7)
+		for side in [-1,1]:
+			var arch:=center+Vector3(2.09*side,-0.05,7.5)
+			m.box(arch+Vector3.UP*0.76,Vector3(1.26,1.52,1.04),stone)
+			m.box(arch+Vector3.UP*1.56,Vector3(1.38,0.19,1.16),stone.darkened(0.18))
+			m.taper(arch+Vector3.UP*1.63,arch+Vector3.UP*2.37,Vector2.ONE*0.55,Vector2.ONE*0.26,stone,5)
+			m.lump(arch+Vector3.UP*2.66,Vector3(0.18,0.52,0.21),Color("a498e7"),5)
 	for wall:Rect2 in Land.WALLS:
 		if island.chunk_at(wall.get_center())!=cell:continue
 		var long_x:=wall.size.x>wall.size.y
@@ -226,5 +291,5 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 			for i in level:
 				var size:=Vector3(span/count-0.023,0.45,0.81)
 				m.box(base+Vector3.UP*(0.46*i+0.19),size if long_x else Vector3(size.z,size.y,size.x),stone.lerp(Color("507957") if i==level-1 else Color("b6ada6"),0.32))
-			if j==0:m.taper(base,base+Vector3.UP*3.9,Vector2.ONE*0.71,Vector2.ONE*0.43,stone,8)
+			if j==0 and wall.position.y< -20:m.taper(base,base+Vector3.UP*3.9,Vector2.ONE*0.71,Vector2.ONE*0.43,stone,8)
 	if not m.vertices.is_empty():node.add_child(kit.instance(m.mesh()))

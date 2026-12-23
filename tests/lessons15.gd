@@ -156,10 +156,18 @@ func run() -> void:
 	app.command("hand/rod")
 	app.command("collect")
 	app.command("cast/plain")
-	check_step("catch")
+	assert(app.screen=="aiming")
+	app.command("send_line")
+	check_step("hooked")
 	var fish := g.line.fish
 	for i in 900:
 		if app.screen!="fish":
+			break
+		if g.line.phase=="bite":
+			app.command("set_hook")
+			check_step("catch")
+		if g.line.phase=="landed":
+			app.command("keep_fish")
 			break
 		app.ui.reeling = g.line.tension<g.line.target
 		app._physics_process(1.0/60)
@@ -198,6 +206,8 @@ func run() -> void:
 	print("Journal, saves, HUD, equipment, building, fishing, agriculture and field notes OK")
 	app.queue_free()
 	await process_frame
+	# Allow the audio thread to retire stopped playback objects.
+	await create_timer(.22).timeout
 	quit()
 
 func swipe_list(list_name: String) -> void:

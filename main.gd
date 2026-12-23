@@ -32,6 +32,7 @@ var journal_grade := 0
 var guide_dirty := false
 var selecting_file := false
 var controls := Controls.new()
+var sound := preload("res://modules/audio/soundscape.gd").new()
 var ui := Interface.new()
 var kit := Expedition.Landscape.Kit.new()
 var scene: Expedition
@@ -58,6 +59,7 @@ func _ready() -> void:
 		settings.detailed = false
 	apply_settings()
 	controls.setup()
+	add_child(sound)
 	get_tree().auto_accept_quit = false
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -117,6 +119,11 @@ func start(state: Journey) -> void:
 		enter_visit()
 	else:
 		resume()
+		if game.line.phase=="landed":
+			screen = "fish"
+			ui.fishing(game.line)
+			scene.show_line(game.workshop.grade("rod"))
+			ui.gauge.show_tip(scene.track_float())
 
 func resume() -> void:
 	if screen == "pack" and journal_clip != &"":
@@ -140,7 +147,7 @@ func observable(id: int) -> bool:
 		return false
 	var actor := scene.wildlife.actors[id]
 	var a := game.ecology.animals[id]
-	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>4:
+	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>4+game.skills.rpg.range_bonus():
 		return false
 	return scene.camera.is_position_in_frustum(actor.global_position+Vector3.UP*0.3) and game.encounter.clear_path(game.ecology,game.site,game.position,a.pos)
 
@@ -192,6 +199,9 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
+		"mixer":
+			screen = "settings"
+			ui.options(settings)
 		"arrange":
 			settings.layout = ui.layout_copy
 			screen = "settings"
@@ -202,11 +212,17 @@ func back() -> void:
 			creator.queue_free()
 			screen = "settings" if game else "new"
 			ui.frame.show()
-		"kitchen":
+		"chart":
+			pause_game()
+		"shop","kitchen":
 			screen = "visit"
 			ui.visit_hud(settings)
 			visit_step(0)
 		"visit":
+			if not game.visit.outside_gate():
+				ui.inn_hint.text="Покиньте здание и вернитесь к воротам на площади"
+				visit_notice=3
+				return
 			game.visit = null
 			if not commit_step("home"):
 				game.visit = inn.state
@@ -231,11 +247,14 @@ func back() -> void:
 			resume()
 		"working":
 			scene.traveler.stop()
+			var deferred := work_recipe in game.jobs
 			work_recipe = ""
 			game.cancel_order()
+			if deferred and slot.write(game)!=OK:
+				toast("Не удалось записать заготовку")
 			if game.visit:
 				screen = "kitchen"
-				ui.kitchen(game,"Работа отменена")
+				ui.kitchen(game,"Заготовка отложена" if deferred else "Работа отменена")
 			else:
 				resume()
 		"view":
@@ -261,7 +280,10 @@ func back() -> void:
 			else:
 				screen = "home"
 				ui.home(slot.exists())
-		"fish": finish_fishing("Леска смотана")
+		"aiming": book("fish","cast")
+		"fish":
+			if game.line.phase!="landed":
+				finish_fishing("Леска смотана")
 		"place": placement("cancel")
 		"play": pause_game()
 		"pause", "pack": resume()
@@ -363,11 +385,49 @@ func permitted(action: String) -> bool:
 	return false
 
 func command(action: String) -> void:
+	if screen=="aiming":
+		if action=="send_line" and ui.gauge.valid:
+			send_line()
+		elif action=="back":
+			back()
+		return
+	if screen=="fish":
+		if action=="set_hook" and game.line.hook():
+			learn("hooked")
+			ui.details.text = ui.gauge.update_state()
+		elif game.line.phase=="landed":
+			if action in ["keep_fish","release_fish"]:
+				var outcome := game.decide_catch(action=="keep_fish")
+				learn("catch")
+				sound.cue("pickup")
+				finish_fishing(outcome)
+		elif action in ["back","stop_fishing"]:
+			finish_fishing("Леска смотана")
+		return
+	if action=="volume" and screen=="settings":
+		screen = "mixer"
+		ui.mixer(settings)
+		return
+	if screen=="mixer":
+		if action=="back":
+			back()
+		elif action.begins_with("mix/"):
+			var channel := action.get_slice("/",1)
+			var change := 1 if action.ends_with("/up") else -1
+			if channel=="volume":
+				settings.volume = clampi(settings.volume+change,0,4)
+				settings.apply_audio()
+			elif channel in settings.mix:
+				settings.mix[channel] = clampi(settings.mix[channel]+change,0,4)
+			sound.cue("ok",.7,1,"ui")
+			ui.mixer(settings,"" if settings.write()==OK else "Ошибка записи")
+		return
 	if screen=="working" and work_recipe:
 		match action:
 			"back": back()
 			"work/help": production.explain()
-			"work/act": advance_work(game.workpiece.current())
+			"work/act": advance_work(game.workpiece.current() if game.workpiece.current() else "claim")
+			"work/correct": advance_work("correct")
 			"work/warm":
 				if game.workpiece.heating:
 					game.workpiece.heating = false
@@ -380,7 +440,7 @@ func command(action: String) -> void:
 		if is_instance_valid(b) and b.has_meta("held"):
 			var was: String = b.get_meta("held")
 			b.remove_meta("held")
-			var now: String = game.visit.selected_workplace() if screen=="visit" else (ui.context(game).key if action=="nearby" else ui.harvest(game).key)
+			var now: String = ("trade" if game.visit.at_stall() else game.visit.selected_workplace()) if screen=="visit" else (ui.context(game).key if action=="nearby" else ui.harvest(game).key)
 			if not was or was!=now:
 				return
 	if screen=="death":
@@ -394,11 +454,17 @@ func command(action: String) -> void:
 	if screen=="view" and action=="resume":
 		settings.write()
 	if not permitted(action):
+		sound.cue("error",.56,1,"ui")
 		if screen=="play" and not game.guide.explaining:
 			toast("Следуйте подсказке или коснитесь её для паузы")
 		return
+	var equipped := game.hand if game else ""
 	var chapter := game.guide.section() if game and game.guide.active else ""
 	execute(action)
+	if game and equipped and game.hand!=equipped:
+		sound.cue("cloth")
+	elif action in ["apply_stats","back","settings","cargo","journal","break/open","resume","save"]:
+		sound.cue("ok",.48,1,"ui")
 	if game:
 		ui.coach(game,screen,chapter if not game.guide.active else "")
 	prompt()
@@ -425,8 +491,23 @@ func start_work(key: String) -> void:
 
 func advance_work(id: String) -> void:
 	var key := work_recipe
+	var previous:=game.workpiece.index
 	var note := game.step_order(0,id)
+	if game.order and previous!=game.workpiece.index and slot.write(game)!=OK:
+		push_warning("Не удалось сохранить этап работы")
+
+	if note and note!="В работе":
+		sound.cue("error",.6,1,"ui")
+	else:
+		sound.craft(id)
+	if not game.order and slot.write(game)!=OK:
+		note = "Не удалось записать мир"
 	if game.order:
+		if game.workpiece.index==1 and note=="В работе":
+			if game.workpiece.station=="bench":
+				learn("stock")
+			if game.workpiece.station=="furnace":
+				learn("loaded")
 		production.refresh()
 		return
 	work_recipe = ""
@@ -437,6 +518,8 @@ func advance_work(id: String) -> void:
 		match recipe[1]:
 			"hand": learn("recipe")
 			"forge": learn("forged")
+			"bench": learn("joinery")
+			"furnace": learn("smelted")
 			"fire": learn("cooked")
 		if intro_tool:
 			resume()
@@ -486,7 +569,7 @@ func loot_action(op: String, key: String) -> void:
 		"skin":
 			if not game.cut_problem(id):
 				work_recipe = ""
-				work_duration = 3.0*(1.0-0.5*game.skills.effect("skinning")-0.2*game.skills.rpg.stat("agility"))
+				work_duration = 3.0*(1.0-0.5*game.skills.effect("skinning")+game.skills.rpg.bonus("agility")/100.0)
 				work_left = work_duration
 				screen = "working"
 				ui.working("Разделка")
@@ -503,10 +586,12 @@ func loot_action(op: String, key: String) -> void:
 			var before := game.inventory.duplicate()
 			note = game.pickup(id,"" if key=="all" else ui.selected,0 if key=="all" else (ui.quantity if key=="part" else 1))
 			if before!=game.inventory:
+				sound.cue("pickup")
 				if obj.get("kind","")=="ground":
 					learn("take_drop")
 				if obj.get("kind","")=="corpse" and obj.get("cut",false):
 					learn("claim")
+				if game.inventory.get("ore",0)>before.get("ore",0):learn("ore")
 				for item in ["wood","stone"]:
 					if before[item]<game.inventory[item]:
 						learn("take_"+item)
@@ -534,6 +619,10 @@ func cargo_action(action: String) -> void:
 		"inspect":
 			if ui.from_slot in c.cells:
 				var item: String = c.cells[ui.from_slot][0]
+				if game.workshop.choose(c.cells[ui.from_slot]):
+					if game.hand==item:
+						game.equip("fists")
+					persist("")
 				ui.category = 0
 				book("pack",item)
 				return
@@ -574,6 +663,35 @@ func execute(action: String) -> void:
 	if action.begins_with("lesson/") and screen in ["home","play","lesson","pause","visit"]:
 		teach(action.get_slice("/",1),action.get_slice("/",2))
 		return
+	if screen=="break" and ui.page=="stats":
+		if action=="reset_stats" or action.get_slice("/",0) in ["stat","add","sub"]:
+			if action!="reset_stats":
+				learn("attributes")
+			ui.draft_stat(game,action)
+			return
+		if action=="apply_stats":
+			var stats := game.skills.rpg
+			var before := stats.spent.duplicate()
+			if stats.assign(ui.proposed):
+				game.apply_stats()
+				if slot.write(game)!=OK:
+					stats.spent = before
+					game.apply_stats()
+					ui.stat_note.text = "Не удалось сохранить. Повторите или отмените."
+					return
+				ui.proposed.clear()
+				ui.show_stats(game)
+				ui.stat_note.text = "Очки распределены и сохранены"
+			return
+	if screen=="break" and ui.page=="tracks":
+		if action.begins_with("track/"):
+			ui.show_path(game,action.get_slice("/",1))
+			learn("skills")
+			return
+		if action.begins_with("tree_for/"):
+			ui.focus_path(game,action.get_slice("/",1))
+			learn("talents")
+			return
 	if screen=="break" and action=="talent_selected" and ui.page=="talents":
 		learn("node")
 		return
@@ -594,7 +712,7 @@ func execute(action: String) -> void:
 				r.ranks.clear()
 				game.apply_stats()
 				note = persist("Очки талантов возвращены")
-		elif r.invest(key):
+		elif key in r.TREE and (game.encounter.mode or r.TREE[key].track not in ["hunt","process"]) and r.invest(key):
 			game.apply_stats()
 			note = persist("Выбор сохранён")
 		ui.progression(game,tab,note)
@@ -646,6 +764,10 @@ func execute(action: String) -> void:
 	if screen=="cargo" and action in ["quick_equip","quick_pin"] and ui.from_slot in game.cargo.cells:
 		var item: String = game.cargo.cells[ui.from_slot][0]
 		if item in game.equipment():
+			if game.workshop.choose(game.cargo.cells[ui.from_slot]):
+				if game.hand==item:
+					game.equip("fists")
+				persist("")
 			book("pack",item)
 			if action=="quick_pin":
 				learn("pin_item")
@@ -676,15 +798,15 @@ func execute(action: String) -> void:
 		var section := action.get_slice("/",1)
 		if section in ["attributes","tracks","talents"]:
 			learn(section)
-		if section=="skills":
-			book("skills")
-		elif section=="equipment":
+		if section in ["gear","equipment"]:
 			book("gear")
-		elif section in ["attributes","tracks","standing"]:
-			screen = "break"
-			ui.progression(game,"stats" if section=="attributes" else section)
+			return
+		screen = "break"
+		if section in ["skills","tracks","standing","attributes"]:
+			ui.progression(game,{"skills":"tracks","attributes":"stats"}.get(section,section))
+		elif section=="talents":
+			ui.focus_path(game,"")
 		elif section in ui.HERO:
-			screen = "break"
 			ui.break_menu(game,"",section)
 		return
 	if selecting_file or screen=="applying":
@@ -704,16 +826,43 @@ func execute(action: String) -> void:
 		screen = "help"
 		ui.show_help(game,previous_screen,build_kind)
 		return
-	if action in ["visit","city"] and screen=="break" and game.sheltered() and not game.guide.protected_intro():
-		if action=="city":
-			learn("city")
-		game.visit = Journey.District.new(action=="city")
+	if action=="chart" and screen=="pause":
+		screen="chart"
+		ui.chart(game)
+		learn("atlas")
+		return
+	if screen=="shop":
+		if action=="back":back()
+		elif action.begins_with("trade/"):
+			var key:=action.get_slice("/",2)
+			var note:=game.market.trade(game,key,action.get_slice("/",1)=="buy",ui.trade_amount)
+			if not note:
+				sound.cue("pickup")
+				learn("deal")
+				if key=="ore" and action.begins_with("trade/buy"):learn("ore")
+				save_visit()
+				note="Ошибка записи" if visit_error else "Сделка · "+Journey.ITEMS[key]+" × "+str(ui.trade_amount)
+			ui.bazaar(game,note)
+		elif action in ["batch/minus","batch/plus"]:
+			ui.trade_amount=clampi(ui.trade_amount+(1 if action=="batch/plus" else -1),1,20)
+			ui.bazaar(game)
+		return
+	if action=="nearby" and screen=="play" and game.at_gate():
+		learn("city")
+		game.visit = Journey.District.new(true)
 		enter_visit()
 		save_visit()
 		return
 	if screen in ["visit","kitchen"]:
 		if action=="back":
 			back()
+		elif action=="oven" and screen=="visit" and game.visit.at_stall():
+			screen="shop"
+			controls.reset()
+			ui.trade_amount=1
+			ui.trade_scroll=0
+			learn("stall")
+			ui.bazaar(game)
 		elif action=="oven" and game.visit.can_work() and game.visit.selected_workplace()==ui.oven.get_meta("target",""):
 			screen = "kitchen"
 			controls.reset()
@@ -868,7 +1017,7 @@ func execute(action: String) -> void:
 		"licenses":
 			screen = action
 			ui.licenses()
-		"style_mode","hud_size","layout","quality", "fps", "models", "weather", "stick", "volume", "contrast":
+		"style_mode","hud_size","layout","quality", "fps", "models", "weather", "stick", "contrast":
 			if action in ["models","weather"] or (action=="quality" and not OS.has_feature("android")):
 				graphics_dirty = true
 			if action=="style_mode":
@@ -883,8 +1032,6 @@ func execute(action: String) -> void:
 				settings.sensitivity = (settings.sensitivity+1)%3
 			elif action=="contrast":
 				settings.contrast = not settings.contrast
-			elif action=="volume":
-				settings.volume = (settings.volume+1)%5
 			elif action == "models":
 				settings.detailed = not settings.detailed
 			elif action == "weather":
@@ -913,6 +1060,7 @@ func execute(action: String) -> void:
 				"door":
 					var door := game.site.closest(game.position,["door"])
 					if door>=0 and game.site.toggle(door,game.position):
+						sound.cue("door")
 						scene.update_view(0,false)
 						refresh_hud()
 						toast(persist("Дверь открыта" if game.site.parts[door].open else "Дверь закрыта"))
@@ -983,12 +1131,16 @@ func fight(action: String) -> void:
 		return
 	if action=="block":
 		if combat.block(game.vitals):
+			sound.cue("cloth",.8,.82)
+			combat.guard += 0.25*game.skills.rpg.rank("parry")
 			learn("guard")
 			scene.traveler.defend(combat.weapon,combat.guard)
 		else:
 			toast("Для блока нужны силы и передышка")
 	elif action=="evade":
 		if combat.dodge(Input.get_vector("west","east","north","south").rotated(-scene.yaw),game.direction,game.vitals):
+			sound.cue("cast",.74,.77)
+			combat.cooldown -= game.skills.rpg.dodge_discount()
 			learn("dodge")
 			scene.traveler.evade(game.hand,combat.evade)
 		else:
@@ -1000,6 +1152,8 @@ func fight(action: String) -> void:
 			return
 		var aim := game.ecology.animals[combat.target].pos-game.position
 		game.direction = aim.normalized() if aim else game.direction
+		sound.danger()
+		sound.cue("blade" if combat.weapon!="fists" else "cloth")
 		scene.traveler.attack(combat.weapon,aim,combat.delay)
 	refresh_hud()
 
@@ -1204,6 +1358,9 @@ func mark_destination() -> void:
 	if not game.guide.active:
 		return
 	var step := game.guide.step
+	if step=="cross" and game.position.x<= -62:
+		learn("cross")
+		return
 	var point := Vector2.INF
 	var best := INF
 	if step in ["take_wood","take_stone"]:
@@ -1232,7 +1389,12 @@ func mark_destination() -> void:
 			if d<best:
 				best = d
 				point = obj.at
-	elif step in ["fuel","light","at_fire","at_bench","at_furnace","at_forge","board","ingot","forged","cooked","city"]:
+	elif step in ["cross","city","ore"]:
+		if game.position.x> -59:
+			point=Vector2(-maxf(39,5-game.position.x),0)
+		else:
+			point=Vector2(-65,-3) if step=="ore" else Journey.Island.Land.GATE
+	elif step in ["fuel","light","at_fire","at_bench","at_furnace","at_forge","board","ingot","forged","cooked"]:
 		var kind: String = {"board":"bench","ingot":"furnace","forged":"forge","cooked":"fire"}.get(step,step.trim_prefix("at_") if step.begins_with("at_") else "fire")
 		var index := game.site.closest(game.position,[kind],100)
 		if index>=0:
@@ -1383,7 +1545,9 @@ func interact(action: String) -> void:
 			return
 		var clip := &"interact" if small or grade<0 else (&"chop" if tree else &"mine")
 		scene.traveler.act(clip,maxi(0,grade),aim)
-		if not small:
+		if small:
+			sound.cue("pickup")
+		else:
 			scene.strike_resource(target,tree,aim,id!="")
 		if id.is_empty():
 			refresh_hud()
@@ -1424,7 +1588,11 @@ func _notification(what: int) -> void:
 			if screen == "rest":
 				scene.traveler.stop()
 				pause_game()
-			if screen == "fish":
+			if screen=="working" and work_recipe:
+				back()
+			if screen=="aiming":
+				resume()
+			if screen=="fish" and game.line.phase!="landed":
 				finish_fishing("Леска смотана")
 			if game.visit:
 				controls.reset()
@@ -1482,7 +1650,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			command("oven")
 		elif event.is_action_pressed("approach") and controls.finger<0:
 			controls.pointer = true
-	elif screen == "fish":
+	elif screen=="aiming":
+		if (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed) or event is InputEventScreenDrag or (event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_LEFT):
+			var start := scene.camera.project_ray_origin(event.position)
+			var ray := scene.camera.project_ray_normal(event.position)
+			var p := start+ray*((0.075-start.y)/ray.y)
+			aim_cast(Vector2(p.x,p.z))
+		elif event.is_action_pressed("reel"):
+			command("send_line")
+	elif screen=="fish":
+		if event.is_action_pressed("reel"):
+			command("set_hook")
 		return
 	elif screen == "place":
 		if (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
@@ -1562,7 +1740,9 @@ func visit_step(delta: float) -> void:
 	scene.traveler.detail(scene.camera,scene.preset)
 	var w := inn.walk
 	var station := game.visit.nearest_station()
-	ui.paint_prompt(ui.oven,station.get("kind",""),ui.ACTIONS.get(station.get("kind",""),""))
+	ui.gate_exit.visible=game.visit.outside_gate()
+	if game.visit.at_stall():station={"kind":"trade","at":game.visit.stall()}
+	ui.paint_prompt(ui.oven,station.get("kind",""),"Торговать" if game.visit.at_stall() else ui.ACTIONS.get(station.get("kind",""),""))
 	if station:
 		ui.anchor_prompt(ui.oven,scene.camera,Inn.ORIGIN+Vector3(station.at.x,inn.spot.y+1.5,station.at.y))
 	ui.door_marker.visible = not w.room.is_empty() and w.level==0
@@ -1592,6 +1772,10 @@ func _exit_tree() -> void:
 	guard.foreground(false,settings)
 
 func _process(_dt: float) -> void:
+	# Only the world camera. Hero and creator keep independent 3D viewports.
+	if scene and is_instance_valid(scene):
+		var hidden:=screen=="creator" or (screen=="working" and not work_recipe.is_empty())
+		scene.camera.cull_mask=0 if hidden else 1048575
 	if screen=="play" and scene and is_instance_valid(ui.use):
 		ui.project_actions(scene.camera)
 	if scene and guard.frames<120:
@@ -1620,6 +1804,18 @@ func _physics_process(delta: float) -> void:
 			sample_in = 4
 	if screen=="working":
 		if work_recipe:
+			var elapsed := minf(delta,0.15)
+			var foe := game.encounter
+			# Commit no attack while the work surface obscures the field.
+			var outdoors := not game.visit and not game.guide.protected_intro()
+			var health := game.vitals.health
+			game.advance_time(elapsed,false)
+			if outdoors and foe.warning<0 and foe.target<0:
+				foe.advance(elapsed,game.ecology,game.site,game.position,game.vitals,game.inventory)
+			if (outdoors and (foe.warning>=0 or foe.target>=0)) or game.vitals.health<health:
+				back()
+				toast("Опасность! Работа прервана. Выберите тот же рецепт, чтобы продолжить.")
+				return
 			if game.workpiece.hot_step():
 				game.workpiece.tick(delta)
 				production.refresh()
@@ -1645,6 +1841,7 @@ func _physics_process(delta: float) -> void:
 		if rest_left <= 0:
 			learn("rest")
 			game.vitals.recover(sleeping)
+			game.vitals.health = minf(100,game.vitals.health+game.skills.rpg.bonus("vitality"))
 			scene.traveler.stop()
 			resume()
 			toast(persist("Силы восстановлены"))
@@ -1655,15 +1852,26 @@ func _physics_process(delta: float) -> void:
 			cursor = game.position + (cursor - game.position + axis.rotated(-PI/4-scene.yaw) * delta * 4).limit_length(game.build_range())
 			refresh_ghost()
 		return
-	if screen == "fish":
-		var caught := game.line.fish
-		var result := game.reel(delta,ui.reeling or Input.is_action_pressed("reel"))
-		ui.gauge.queue_redraw()
-		ui.details.text = "Держите метку в зелёной зоне   ·   %d с" % ceili(14 - game.line.elapsed)
-		if result == 1:
-			learn("catch")
-		if result != 0:
-			finish_fishing("Улов   ·   " + str(Journey.ITEMS[caught]) if result == 1 else "Рыба сорвалась")
+	if screen=="fish":
+		if game.line.phase=="landed":
+			return
+		var phase := game.line.phase
+		var since := game.line.elapsed
+		var result := game.reel(delta,ui.reeling or Input.is_action_pressed("reel"),ui.gauge.steering())
+		if result<0:
+			finish_fishing(game.line.why)
+			return
+		if since<0.56 and game.line.elapsed>=0.56:
+			sound.cue("splash",.68)
+		if phase=="wait" and game.line.phase=="bite":
+			sound.cue("bite")
+		if result==1:
+			ui.fishing(game.line)
+			if slot.write(game)!=OK:
+				ui.details.text = "Ошибка сохранения · выберите действие"
+		ui.gauge.show_tip(scene.track_float())
+		ui.rod_meter.queue_redraw()
+		ui.details.text = ui.gauge.update_state()
 		return
 	if screen != "play":
 		return
@@ -1688,7 +1896,10 @@ func _physics_process(delta: float) -> void:
 	if game.guide.protected_intro():
 		combat.grace = 1
 		combat.warning = -1
+	var opening := combat.opening
 	var result := combat.advance(delta,game.ecology,game.site,game.position,game.vitals,game.inventory)
+	if combat.opening>opening and combat.evade<=0:
+		sound.cue("block")
 	if combat.broken:
 		if not game.inventory[combat.broken]:
 			game.hand = "fists"
@@ -1699,6 +1910,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if result:
 		if combat.landed:
+			sound.cue("hurt",.9,.77)
 			game.discover(combat.last_species,"combat",combat.last_spot)
 			if combat.killed:
 				game.skills.rpg.earn("hunt",6)
@@ -1840,17 +2052,12 @@ func book_action(action: String) -> void:
 				journal_grade = 0
 				note = persist("Бонус к добыче   × %d" % game.meals)
 		"cast":
-			grade = game.workshop.grade("rod")
-			note = game.cast(key == "bait")
-			if note == "":
-				learn("cast")
-				screen = "fish"
-				journal_clip = &""
-				Engine.max_fps = settings.cap
-				ui.fishing(game.line)
-				scene.show_line(grade)
-				if slot.write(game) != OK:
-					finish_fishing("Ошибка сохранения")
+			note = game.cast_error(key=="bait")
+			if not note:
+				screen = "aiming"
+				ui.cast_bait = key=="bait"
+				ui.fishing(game.line,true)
+				aim_cast(game.line.spot)
 				return
 		"farm":
 			clip = {"sow":&"plant","till":&"hoe","water":&"water","dig":&"dig"}.get(key,&"interact")
@@ -1873,6 +2080,7 @@ func book_action(action: String) -> void:
 		"dress":
 			note = game.cargo.dress(key,game.inventory,game.workshop.tools)
 			if not note:
+				game.apply_stats()
 				scene.replace_hero(game.look)
 		_: return
 	if note == "":
@@ -1925,6 +2133,7 @@ func placement(action: String) -> void:
 			if reason == "":
 				scene.traveler.act(&"build",0,point-game.position)
 				learn("placed_"+build_kind)
+				if build_kind in ["post","wall","window","door"]:learn("bearing")
 				learn("built")
 				cursor = point+Vector2.RIGHT.rotated(PI*turn/2)*2.0
 				var result := persist("Построено")
@@ -1933,8 +2142,32 @@ func placement(action: String) -> void:
 				return
 	refresh_ghost()
 
+func aim_cast(at: Vector2) -> void:
+	var reason := game.cast_error(ui.cast_bait,at)
+	ui.gauge.valid = reason==""
+	ui.gauge.chosen = at
+	ui.cast_button.disabled = reason!=""
+	ui.gauge.show_tip(scene.camera.unproject_position(Vector3(at.x,0.075,at.y)))
+	var depth := "глубина" if game.line.deep else "мелководье"
+	ui.details.text = reason if reason else "%s, %s · %.1f м   /   Коснитесь воды, чтобы сменить цель"%[game.line.place_name(),depth,game.position.distance_to(at)]
+
+func send_line() -> void:
+	var note := game.cast(ui.cast_bait,ui.gauge.chosen,settings.weather)
+	if note:
+		ui.details.text = note
+		return
+	learn("cast")
+	screen = "fish"
+	journal_clip = &""
+	Engine.max_fps = settings.cap
+	ui.fishing(game.line)
+	scene.show_line(game.workshop.grade("rod"))
+	ui.gauge.show_tip(scene.track_float())
+	if slot.write(game)!=OK:
+		finish_fishing("Ошибка сохранения")
+
 func finish_fishing(note: String) -> void:
-	game.line.fish = ""
+	game.cancel_fishing()
 	scene.hide_line()
 	resume()
 	toast(persist(note))
