@@ -52,41 +52,116 @@ func break_menu(game: Journey, note: String, section: String="stats") -> void:
 			text(card,"Действующие эффекты",Rect2(20,110,816,72),26,GOLD)
 			text(card,"\n\n".join(effects) if effects else "Сейчас эффектов нет",Rect2(20,182,816,308),21)
 			return
+	overview(game,note)
+
+const HeroModel := preload("res://modules/ui/hero_model.gd")
+const JADE := Color("a2e8d2")
+var proposed := {}
+var focused_stat := "strength"
+var stat_rows := {}
+var stat_note: Label
+var stat_points: Label
+var commit_stats: Button
+var reset_stats: Button
+var path_id := "gather"
+
+func small_button(host: Control, caption: String, action: String, box: Rect2, strong: bool=false) -> Button:
+	var b := button(host,caption,action,box,strong)
+	b.add_theme_font_size_override("font_size",17)
+	return b
+
+func tile(parent: Control, bounds: Rect2) -> Panel:
+	var sheet := Panel.new()
+	sheet.add_theme_stylebox_override("panel",style(Color("252230"),15))
+	place(parent,sheet,Vector2.ZERO,bounds)
+	return sheet
+
+func overview(game: Journey, note: String) -> void:
 	var r := game.skills.rpg
-	var who := text(card,"%s   ·   %s   ·   Ур. %d   ·   %d / %d опыта"%[game.identity.hero_name,VDRaces.get_def(StringName(game.identity.race)).name,r.level(),r.experience,20*r.level()*r.level()],Rect2(4,70,850,42),19,GOLD)
-	who.clip_text = true
-	var metrics := PackedStringArray()
-	for id in ["strength","agility","endurance","vitality"]:
-		metrics.append(r.STATS[id][0]+" +"+str(r.spent.get(id,0)))
-	text(card,"    ".join(metrics),Rect2(2,112,850,33),16)
-	var labels := ["Здоровье","Выносливость","Сытость","Запас воды","Бодрость"]
+	var v := game.vitals
+	proposed.clear()
+	stat_rows.clear()
+	var who := "%s   ·   %s"%[game.identity.hero_name,VDRaces.get_def(StringName(game.identity.race)).name]
+	text(panel,who,Rect2(22,82,427,42),20,GOLD)
+	text(panel,"Ур. %d   ·   %d / %d опыта"%[r.level(),r.experience,20*r.level()*r.level()],Rect2(453,82,277,42),17)
+	stat_points = text(panel,"",Rect2(729,82,284,42),17,JADE)
+	var sheet := tile(panel,Rect2(22,128,428,254))
+	var actor := HeroModel.new()
+	place(sheet,actor,Vector2.ZERO,Rect2(0,0,428,254))
+	actor.dress(game)
+	var equip := small_button(sheet,"Надето","hero/gear",Rect2(10,9,103,50))
+	equip.tooltip_text = "Снаряжение и сумки"
+	text(sheet,"%d °C"%roundi(v.temperature),Rect2(335,9,83,45),18,JADE)
+	var mode: String = "Укрытие" if game.sheltered() else v.MODES[v.mode]
+	text(sheet,mode,Rect2(282,209,142,37),15,Color("c7bccf"))
+	text(sheet,"↔ Поворот",Rect2(7,209,112,37),15,Color("c7bccf"))
+	var labels := ["Здоровье","Силы","Сытость","Вода","Бодрость"]
 	var values := [v.health,v.stamina,v.food,v.water,100-v.fatigue]
 	for i in 5:
-		var y := 150+i*43
+		var x := 22+86*i
 		var value: float = values[i]
-		text(card,labels[i],Rect2(22,y,200,42),19)
-		var bar := ProgressBar.new()
-		bar.value = value
-		bar.show_percentage = false
-		bar.add_theme_stylebox_override("background",style(Color("302940"),9))
-		bar.add_theme_stylebox_override("fill",style(Color("69d8b1") if value>25 else GOLD,9))
-		place(card,bar,Vector2.ZERO,Rect2(222,y+12,132,18))
-		text(card,str(roundi(value)),Rect2(355,y,62,42),18)
-	text(card,"Температура   %d °C" % roundi(v.temperature),Rect2(20,365,386,42),20,GOLD)
-	text(card,v.MODES[v.mode]+" · "+game.encounter.MODES[game.encounter.mode],Rect2(432,149,396,42),17,GOLD)
-	button(card,"Выпить воды у берега","break/water",Rect2(432,196,396,51))
-	button(card,"Перекусить","break/eat",Rect2(432,254,396,51))
-	button(card,"Отдохнуть","break/rest",Rect2(432,312,396,51))
-	button(card,"Поспать" if game.sheltered() else "Сон · лагерь или огонь","break/sleep",Rect2(432,370,396,51))
-	var visit := button(card,"В трактир","visit",Rect2(16,480,194,56))
-	var city := button(card,"В город","city",Rect2(219,480,194,56))
-	visit.disabled = not game.sheltered() or game.guide.protected_intro()
-	city.disabled = visit.disabled
-	var hint := "Потребности отключены" if v.mode==0 else "Холод усиливает голод. Костёр и крыша согревают."
-	if visit.disabled:
-		hint = "Для поездки подойдите к лагерю или огню после обучения"
-	text(card,note if note else hint,Rect2(16,440,824,40),18,GOLD)
-	button(card,"Уровень %d  ·  Очки %d  →"%[game.skills.rpg.level(),game.skills.rpg.available()],"rpg/stats",Rect2(432,480,396,56),true)
+		text(panel,labels[i],Rect2(x,387,82,27),15)
+		var bar := VDBar.new(Color("e3797f") if i==0 or value<20 else JADE,74,7)
+		place(panel,bar,Vector2.ZERO,Rect2(x+4,418,74,7))
+		bar.set_value(value)
+		text(panel,str(roundi(value)),Rect2(x,426,82,27),16)
+	text(panel,note if note else ("Потребности отключены" if not v.mode else "Пейте у берега. Спите в укрытии."),Rect2(19,456,434,43),16,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for i in 4:
+		small_button(panel,["Пить","Поесть","Отдых","Сон"][i],"break/"+["water","eat","rest","sleep"][i],Rect2(22+i*109,506,102,50))
+	var y := 127
+	for id: String in r.STATS:
+		var entry := {}
+		entry.name = small_button(panel,r.STATS[id][0],"stat/"+id,Rect2(464,y,166,44))
+		entry.value = text(panel,"",Rect2(630,y,277,44),16)
+		entry.minus = small_button(panel,"−","sub/"+id,Rect2(907,y,49,44))
+		entry.plus = small_button(panel,"+","add/"+id,Rect2(962,y,51,44))
+		stat_rows[id] = entry
+		y += 47
+	stat_note = text(panel,"",Rect2(457,457,565,44),15,GOLD)
+	reset_stats = small_button(panel,"Отменить","reset_stats",Rect2(464,506,221,50))
+	commit_stats = small_button(panel,"Применить","apply_stats",Rect2(692,506,321,50),true)
+	show_stats(game)
+
+func draft_cost() -> int:
+	var n := 0
+	for value: int in proposed.values():
+		n += value
+	return n
+
+func draft_stat(game: Journey, action: String) -> void:
+	var key := action.get_slice("/",1)
+	if action=="reset_stats":
+		proposed.clear()
+	elif key in game.skills.rpg.STATS:
+		focused_stat = key
+		if action.begins_with("add/") and draft_cost()<game.skills.rpg.available():
+			proposed[key] = proposed.get(key,0)+1
+		if action.begins_with("sub/") and proposed.get(key,0)>0:
+			proposed[key] -= 1
+	show_stats(game)
+
+func show_stats(game: Journey) -> void:
+	var r := game.skills.rpg
+	var n := draft_cost()
+	stat_points.text = "Свободно очков   %d"%[r.available()-n]
+	for key: String in stat_rows:
+		var entry: Dictionary = stat_rows[key]
+		var add: int = proposed.get(key,0)
+		entry.name.modulate = JADE if key==focused_stat else CREAM
+		entry.minus.disabled = add==0
+		entry.plus.disabled = n>=r.available()
+		var total := str(r.total(key))
+		if add:
+			total += " → %d"%r.total(key,add)
+		entry.value.text = "%s   ·   %s"%[total,r.STATS[key][1]]
+		entry.value.modulate = JADE if add else CREAM
+	var id := focused_stat
+	var delta := maxi(1,proposed.get(id,0))
+	var breakdown := "База %d   +   очки %d   +   вещи %d   +   эффекты %d"%[r.BASE,r.spent.get(id,0),r.gear.get(id,0),r.temporary.get(id,0)]
+	stat_note.text = "%s\n%s (%+d)   %s  →  %s"%[breakdown,r.STATS[id][1],delta,r.preview(id,0),r.preview(id,delta)]
+	commit_stats.disabled = not n
+	reset_stats.disabled = not n
+	commit_stats.text = "Применить   ·   %d"%n if n else "Применить"
 
 func resting(sleeping: bool) -> void:
 	clear()
@@ -97,58 +172,113 @@ func resting(sleeping: bool) -> void:
 	button(frame,"Встать","back",Rect2(-124,-100,248,68),true,Vector2(0.5,1))
 
 func progression(game: Journey, section: String, note: String="") -> void:
-	page = {"stats":"attributes","tree":"talents"}.get(section,section)
+	if section=="stats":
+		break_menu(game,note)
+		return
+	page = "talents" if section=="tree" else section
 	book_shell()
-	if section=="tree":
+	if page=="talents":
 		talent_page(game,note)
 		return
 	var r := game.skills.rpg
-	text(panel,"%s   ·   Ур. %d   ·   Опыт %d / %d   ·   Очки характеристик %d"%[game.identity.hero_name,r.level(),r.experience,20*r.level()*r.level(),r.available()],Rect2(25,88,985,46),19,GOLD)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	place(panel,scroll,Vector2.ZERO,Rect2(22,142,994,355))
-	var content := Control.new()
-	content.mouse_filter = Control.MOUSE_FILTER_PASS
+	place(panel,scroll,Vector2.ZERO,Rect2(22,92,476,460) if page=="tracks" else Rect2(22,92,992,460))
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation",7)
 	scroll.add_child(content)
 	scroll.add_child(Swipe.new())
-	var y := 0
-	var hint := "Получайте опыт за новые открытия, работу и охоту."
-	match section:
-		"stats":
-			hint = "Выберите +, чтобы навсегда вложить свободное очко."
-			for key: String in r.STATS:
-				var n: int = r.spent.get(key,0)
-				text(content,"%s   %d     ·     %s"%[r.STATS[key][0],n,r.STATS[key][1]],Rect2(12,y,756,64),20)
-				button(content,"+","invest/"+key,Rect2(790,y,156,57)).disabled = r.available()<1
-				y += 68
-		"tracks":
-			var i := 0
-			for key: String in r.TRACKS:
-				var x := (i%2)*482
-				var dy := (i/2)*96
-				var level: int = r.level(key)
-				var xp: int = r.tracks[key]
-				var bg := Panel.new()
-				bg.add_theme_stylebox_override("panel",style(VDUI.PANEL_2,14))
-				place(content,bg,Vector2.ZERO,Rect2(x,dy,469,88))
-				place(bg,Emblem.new(TRACK_ICONS[key]),Vector2.ZERO,Rect2(13,13,60,60))
-				text(bg,r.TRACKS[key],Rect2(76,5,275,31),18)
-				text(bg,"Ур. %d"%level,Rect2(354,5,95,31),18,GOLD)
-				var bar := VDBar.new(VDUI.ACCENT,368,8)
-				place(bg,bar,Vector2.ZERO,Rect2(82,40,368,8))
-				var start := 10*(level-1)*(level-1)
-				bar.set_value(100.0*(xp-start)/(10*level*level-start))
-				text(bg,"%d / %d опыта    ·    Очков %d"%[xp,10*level*level,r.available(key)],Rect2(73,51,384,30),16,VDUI.TEXT_DIM)
-				i += 1
-				y = dy+95
-		"standing":
-			if not r.standing:
-				text(content,"Пока нет знакомств с фракциями.",Rect2(10,64,940,78),22)
-			for key: String in r.standing:
-				text(content,key+"   ·   "+str(r.standing[key]),Rect2(5,y,932,54),19)
-				y += 58
-	content.custom_minimum_size = Vector2(960,maxi(y,210))
-	text(panel,note if note else hint,Rect2(24,502,985,57),18,GOLD)
+	if page=="standing":
+		if not r.standing:
+			text(panel,"Пока нет знакомств с фракциями.",Rect2(90,146,860,78),22)
+		for key: String in r.standing:
+			var label := Label.new()
+			label.text = key+"   ·   "+str(r.standing[key])
+			label.custom_minimum_size = Vector2(944,52)
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			content.add_child(label)
+		return
+	if not game.encounter.mode and path_id in ["hunt","process"]:
+		path_id = "gather"
+	for key: String in r.SOURCES:
+		if not game.encounter.mode and key in ["hunt","process"]:
+			continue
+		var level := r.level(key)
+		var xp: int = r.tracks[key]
+		var row := button(content,"","track/"+key,Rect2())
+		row.custom_minimum_size = Vector2(451,84)
+		place(row,Emblem.new(TRACK_ICONS[key]),Vector2.ZERO,Rect2(12,13,57,57))
+		var title := text(row,r.TRACKS[key],Rect2(84,4,266,30),18)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		text(row,"Ур. %d"%level,Rect2(344,4,94,30),18,GOLD)
+		var bar := VDBar.new(VDUI.ACCENT,346,8)
+		place(row,bar,Vector2.ZERO,Rect2(84,39,346,8))
+		var start := 10*(level-1)*(level-1)
+		bar.set_value(100.0*(xp-start)/(10*level*level-start))
+		text(row,"%d / %d опыта    ·    Очков %d"%[xp,10*level*level,r.available(key)],Rect2(80,48,359,32),16,JADE)
+		if key==path_id:
+			scroll.call_deferred("ensure_control_visible",row)
+	show_path(game,path_id)
+
+var path_panel: Panel
+
+func show_path(game: Journey, id: String) -> void:
+	var r := game.skills.rpg
+	if id not in r.SOURCES or (not game.encounter.mode and id in ["hunt","process"]):
+		return
+	path_id = id
+	if is_instance_valid(path_panel):
+		path_panel.hide()
+		path_panel.queue_free()
+	path_panel = tile(panel,Rect2(508,92,506,460))
+	for b: Button in panel.find_children("*","Button",true,false):
+		var action: String = b.get_meta("action","")
+		if action.begins_with("track/"):
+			b.modulate = Color("c2fce9") if action=="track/"+id else Color("cebdd2")
+	text(path_panel,"%s   ·   Ур. %d"%[r.TRACKS[id],r.level(id)],Rect2(10,9,486,40),23,GOLD)
+	text(path_panel,r.SOURCES[id],Rect2(16,49,474,47),17).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text(path_panel,"ПРАКТИКА",Rect2(10,99,486,29),14,JADE)
+	var y := 130
+	var practice: Array = r.PRACTICES.get(id,[])
+	if practice:
+		for key: String in practice:
+			var mastery := game.skills
+			var line := "%s  ·  ур. %d  ·  %d / %d опыта"%[mastery.SKILLS[key][0],mastery.level(key),mastery.xp[key],mastery.next(key)]
+			text(path_panel,line,Rect2(12,y,482,30),17)
+			text(path_panel,mastery.benefit(key),Rect2(12,y+29,482,30),16,VDUI.TEXT_DIM)
+			y += 64
+	else:
+		text(path_panel,"%d / %d опыта направления"%[r.tracks[id],10*r.level(id)*r.level(id)],Rect2(10,135,486,42),19)
+		var source := {"nature":"Изучено видов · %d"%game.observed.size(),"hunt":"Опыт за победу, не за каждый удар.","merchant":"Для роста нужны завершённые сделки."}
+		text(path_panel,source.get(id,""),Rect2(10,179,486,52),17,VDUI.TEXT_DIM)
+	text(path_panel,"ПРИЁМЫ    ·    ОЧКОВ %d"%r.available(id),Rect2(14,262,478,32),15,JADE)
+	y = 297
+	for key: String in r.TREE:
+		if r.TREE[key].track==id:
+			text(path_panel,"%s    %d / %d"%[r.TREE[key].name,r.rank(key),r.TREE[key].cap],Rect2(10,y,486,40),18)
+			y += 43
+	small_button(path_panel,"К улучшениям  →","tree_for/"+id,Rect2(20,388,466,55),true)
+
+func focus_path(game: Journey, key: String) -> void:
+	var r := game.skills.rpg
+	talent_query = ""
+	filter_state = -1
+	filter_type = ""
+	filter_track = -1
+	talent_id = ""
+	if key:
+		var topics := []
+		for id: String in r.TREE:
+			var track: String = r.TREE[id].track
+			if not game.encounter.mode and track in ["hunt","process"]:
+				continue
+			if track not in topics:
+				topics.append(track)
+			if key==track:
+				talent_id = id
+				filter_track = topics.find(track)
+				break
+	progression(game,"tree")
 
 const TRACK_ICONS := {"gather":"pick","smith":"forge","nature":"berry","logistics":"bag.field","engineer":"bench",
 	"adventure":"sword","process":"hide","hunt":"bow","builder":"camp","farmer":"radish","angler":"rod",
@@ -167,12 +297,17 @@ func talent_page(g: Journey, note: String) -> void:
 	var rows := []
 	var positions := {}
 	var topics := []
-	var layout := {"pack":[-215,-100],"soil":[-215,0],"line":[-215,100],
-		"survey":[0,0],"wind":[210,-68],"temper":[210,64]}
+	var layout := {"pack":[-205,-80],"soil":[-205,30],"line":[-205,140],
+		"survey":[0,30],"wind":[190,-80],"temper":[190,30],
+		"irrigate":[-385,30],"release":[-385,140],"joinery":[190,140],
+		"simmer":[0,-80],"bargain":[0,140],"watch":[-385,-80],
+		"parry":[380,-80],"carve":[380,30]}
 	var icons_by_id := {"pack":"bag.field","soil":"radish","line":"bag.creel","survey":"board","wind":"potion_heal","temper":"ingot_iron"}
 	var themes := []
 	for id: String in r.TREE:
 		var t: Dictionary = r.TREE[id]
+		if not g.encounter.mode and t.track in ["hunt","process"]:
+			continue
 		if t.track not in themes:
 			themes.append(t.track)
 			topics.append({"id":t.track,"color":"bda5ff","title":r.TRACKS[t.track]})
@@ -197,6 +332,7 @@ func talent_page(g: Journey, note: String) -> void:
 	jobs.add_item("Все направления")
 	for track in themes:
 		jobs.add_item(r.TRACKS[track])
+	filter_track = clampi(filter_track,-1,themes.size()-1)
 	jobs.selected = filter_track+1
 	place(panel,jobs,Vector2.ZERO,Rect2(234,93,232,49))
 	var filters := MenuButton.new()
@@ -241,6 +377,8 @@ func talent_page(g: Journey, note: String) -> void:
 	graph.node_selected.connect(func(i: int) -> void: talent_detail(g,i,""))
 	var selected_i := maxi(0,graph.ids.find(talent_id))
 	graph.select(selected_i)
+	if filter_track>=0:
+		graph.center_selected()
 	# Programmatic preselection must not complete the discovery lesson.
 	graph.node_selected.connect(func(_i: int) -> void: command.emit("talent_selected"))
 	if note:

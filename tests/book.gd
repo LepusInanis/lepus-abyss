@@ -96,8 +96,9 @@ func run() -> void:
 	app.back()
 	check(app.screen == "play" and g.line.fish == "", "stop fishing")
 	app.command("break/open")
-	app.command("hero/skills")
-	check(app.ui.selected == "logging", "skills tab")
+	app.command("hero/tracks")
+	app.command("track/gather")
+	check(app.ui.page=="tracks" and app.ui.path_id=="gather","development tab")
 	app.command("resume")
 	await process_frame
 	for suffix: String in ["", ".bak"]:

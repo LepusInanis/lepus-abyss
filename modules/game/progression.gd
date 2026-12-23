@@ -8,18 +8,54 @@ const TRACKS := {
 }
 const PRACTICE := {"logging":"gather","mining":"gather","building":"builder","craft":"engineer",
 	"farm":"farmer","fish":"angler","explore":"adventure","skinning":"process"}
-const STATS := {"strength":["Сила","Вес груза"],"agility":["Ловкость","Скорость разделки"],
-	"endurance":["Выносливость","Восстановление сил"],"vitality":["Живучесть","Лечение едой"],
-	"mind":["Интеллект","Скорость производства"],"sense":["Восприятие","Радиус поиска"],
-	"aim":["Точность","Подсечка"]}
+# A base of 10 means the ordinary physical ability. Only the surplus adds
+# a diminishing bonus. Old allocations keep their exact n/(n+6) curve.
+const BASE := 10
+const SOFTEN := 6.0
+const GEAR := {"armor.hood":"sense","armor.bracers":"aim","boots":"agility","armor.cuirass_leather":"vitality"}
+const STATS := {
+	"strength":["Сила","Груз","кг",12.0],
+	"agility":["Ловкость","Разделка","% времени",-20.0],
+	"endurance":["Выносливость","Силы в покое","/с",3.0],
+	"vitality":["Живучесть","Еда и отдых","ОЗ",8.0],
+	"mind":["Интеллект","Нагрев","%",50.0],
+	"sense":["Восприятие","Радиус сбора","м",0.5],
+	"aim":["Точность","Натяжение","п. п.",6.0]
+}
+# Show only paths with a source of XP and at least one playable technique.
+const SOURCES := {
+	"gather":"Рубите деревья или разбивайте валуны.",
+	"builder":"Стройте новые части поселения.",
+	"engineer":"Обрабатывайте дерево и собирайте вещи.",
+	"smith":"Плавьте руду и куйте предметы.",
+	"cook":"Готовьте блюда на горящем костре.",
+	"farmer":"Выращивайте и собирайте урожай.",
+	"angler":"Вытаскивайте рыбу на берег.",
+	"merchant":"Торгуйте с городским купцом.",
+	"adventure":"Исследуйте новые земли.",
+	"nature":"Открывайте ранее неизвестные виды.",
+	"hunt":"Побеждайте противников.",
+	"process":"Разделывайте туши кинжалом."
+}
+const PRACTICES := {"gather":["logging","mining"],"builder":["building"],"farmer":["farm"],
+	"angler":["fish"],"engineer":["craft"],"smith":["craft"],"cook":["craft"],
+	"adventure":["explore"],"process":["skinning"]}
 # Each inner array is a conjunction. Any completed route unlocks the node.
 const TREE := {
 	"temper":{"track":"smith","name":"Чутьё горна","type":"passive","cap":2,"routes":[],"effect":"Нагрев быстрее на 8% базовой скорости, +8 п. п. к оценке и медленнее остывание за ранг"},
 	"pack":{"track":"gather","name":"Укладка","type":"passive","cap":3,"routes":[],"effect":"+2 кг за ранг"},
 	"wind":{"track":"adventure","name":"Второе дыхание","type":"active","cap":1,"routes":[],"effect":"+30 сил раз в 90 с"},
 	"soil":{"track":"farmer","name":"Живая почва","type":"passive","cap":2,"routes":[],"effect":"+10% роста за ранг"},
-	"line":{"track":"angler","name":"Чуткая леска","type":"passive","cap":2,"routes":[],"effect":"+2% подсечки за ранг"},
-	"survey":{"track":"builder","name":"Землемер","type":"key","cap":1,"routes":[["pack"],["soil","line"]],"effect":"Строительство на 1 м дальше"}
+	"line":{"track":"angler","name":"Чуткая леска","type":"passive","cap":2,"routes":[],"effect":"+2 п. п. допуска натяжения за ранг"},
+	"survey":{"track":"builder","name":"Землемер","type":"key","cap":1,"routes":[["pack"],["soil","line"]],"effect":"Строительство на 1 м дальше"},
+	"joinery":{"track":"engineer","name":"Шаблон плотника","type":"passive","cap":1,"routes":[],"effect":"Пропускает разметку при распиле. Готовая рукоять или ясень дают +3 прочности при сборке, до предела."},
+	"simmer":{"track":"cook","name":"Томление","type":"passive","cap":1,"routes":[],"effect":"Горячее блюдо даёт ещё одну порцию."},
+	"bargain":{"track":"merchant","name":"Договор поставки","type":"passive","cap":1,"routes":[],"effect":"Снижает закупочную цену у городского купца на 20% с округлением в монетах."},
+	"watch":{"track":"nature","name":"Полевой бинокль","type":"passive","cap":1,"routes":[],"effect":"Замечайте зверей на 3 м дальше. По-прежнему требуется прямая видимость."},
+	"parry":{"track":"hunt","name":"Встречный шаг","type":"passive","cap":1,"routes":[],"effect":"Окно ручного блока на 0,25 с длиннее для любого оружия."},
+	"carve":{"track":"process","name":"Цельная шкура","type":"passive","cap":1,"routes":[],"effect":"Сохраняет ещё одну пригодную часть шкуры при разделке пушного зверя."},
+	"release":{"track":"angler","name":"Бережный отпуск","type":"passive","cap":1,"routes":[["line"]],"effect":"Отпущенный улов не расходует прочность снасти."},
+	"irrigate":{"track":"farmer","name":"Борозды","type":"passive","cap":1,"routes":[["soil"]],"effect":"Поливайте одновременно грядку и четыре соседние по сторонам света."}
 }
 var experience := 0
 var tracks := {}
@@ -53,9 +89,58 @@ func available(track: String="") -> int:
 			points -= ranks[key]
 	return points
 
-func stat(key: String) -> float:
-	var n := float(spent.get(key,0))
-	return n/(n+6)
+# These two dictionaries are derived from the worn slots and meal counter.
+# Never serialize them, otherwise loading would double-apply the same item.
+var gear := {}
+var temporary := {}
+
+func sync(worn: Dictionary, meals: int) -> void:
+	gear.clear()
+	for item: String in worn.values():
+		if GEAR.has(item):
+			gear[GEAR[item]] = 1
+	temporary = {"endurance":1} if meals>0 else {}
+
+func total(key: String, extra: int=0) -> int:
+	return BASE+int(spent.get(key,0))+int(gear.get(key,0))+int(temporary.get(key,0))+extra
+
+func stat(key: String, extra: int=0) -> float:
+	var n := float(total(key,extra)-BASE)
+	return n/(n+SOFTEN)
+
+func bonus(key: String, extra: int=0) -> float:
+	return stat(key,extra)*float(STATS[key][3])
+
+func capacity(base_grams: int, extra: int=0) -> int:
+	return base_grams+roundi(1000.0*bonus("strength",extra))+2000*rank("pack")
+
+func range_bonus(extra: int=0) -> float:
+	return 3.0*rank("watch")+2.0*bonus("sense",extra)
+
+func dodge_discount(extra: int=0) -> float:
+	return stat("agility",extra)*0.35
+
+func preview(key: String, extra: int) -> String:
+	var amount := bonus(key,extra)
+	match key:
+		"agility": return "−%.2f%% · уклон −%.2f с"%[-amount,dodge_discount(extra)]
+		"strength": return "%.2f кг"%(capacity(preload("res://modules/game/cargo.gd").BASE_LIMIT,extra)*0.001)
+		"mind": return "+%.1f%% · +%.1f пкс"%[amount,stat(key,extra)*12]
+		"sense": return "+%.2f м · обзор +%.2f м"%[amount,range_bonus(extra)]
+	return "+%.2f %s"%[amount,STATS[key][2]]
+
+func assign(plan: Dictionary) -> bool:
+	var left := available()
+	for key: String in plan:
+		if key not in STATS or not plan[key] is int or plan[key]<0 or plan[key]>left:
+			return false
+		left -= plan[key]
+	if left==available():
+		return false
+	for key: String in plan:
+		if plan[key]>0:
+			spent[key] = spent.get(key,0)+plan[key]
+	return true
 
 func rank(key: String) -> int:
 	return ranks.get(key,0)

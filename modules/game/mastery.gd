@@ -6,8 +6,8 @@ const SKILLS := {
 	"building":["Строительство", "Расширяйте поселение. Новый рекорд числа модулей увеличивает опыт. Растёт радиус стройки."],
 	"craft":["Ремесло", "Создавайте предметы. Снижается износ инструментов."],
 	"farm":["Земледелие", "Собирайте созревший урожай. Посадки растут быстрее."],
-	"fish":["Рыбалка", "Вытаскивайте рыбу. Зона удачной подсечки расширяется."],
-	"skinning":["Разделка","Снимайте шкуры кинжалом. Опыт сокращает время разделки."],
+	"fish":["Рыбалка", "Вытаскивайте рыбу. Расширяется диапазон натяжения лески."],
+	"skinning":["Разделка","Снимайте шкуры кинжалом. Опыт сокращает время. С уровня 3 берегите сухожилия крупной дичи, с 6 извлекайте больше жира."],
 	"explore":["Исследование", "Посещайте новые участки по 6 метров. Растёт радиус сбора."]
 }
 var rpg := preload("res://modules/game/progression.gd").new()
@@ -52,7 +52,7 @@ func encode() -> Dictionary:
 func restore(data: Variant) -> bool:
 	if not data is Dictionary or not data.has_all(["xp","record","visited"]):
 		return false
-	if not data.visited is Array or data.visited.size() > 4096 or not data.xp is Dictionary:
+	if not data.visited is Array or data.visited.size() > 65536 or not data.xp is Dictionary:
 		return false
 	if not data.record is float or data.record != floorf(data.record) or data.record < 0 or data.record > 1024:
 		return false
