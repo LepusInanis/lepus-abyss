@@ -38,6 +38,12 @@ func sample() -> void:
 				var line := fd.get_line()
 				if line.begins_with("VmRSS:"):
 					row.rss_kib = line.to_int()
+				elif line.begins_with("RssAnon:"):
+					row.anon_kib = line.to_int()
+				elif line.begins_with("RssFile:"):
+					row.file_kib = line.to_int()
+				elif line.begins_with("RssShmem:"):
+					row.shared_kib = line.to_int()
 					break
 	print("SAMPLE ",JSON.stringify(row))
 

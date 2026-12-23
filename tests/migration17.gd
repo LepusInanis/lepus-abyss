@@ -1,5 +1,5 @@
 extends SceneTree
-## Run as an external script with the dev.6 APK resource pack, then with dev.7.
+## Run as an external script with a dev.6/7 APK resource pack, then with the candidate.
 ## -- generate <empty-directory> / -- read <same-directory>. Never edit a source slot.
 const Save := preload("res://modules/core/save_slot.gd")
 const RACES := [&"lepus",&"human",&"draconid"]
@@ -15,7 +15,7 @@ func run() -> void:
 		return
 	var version: String = ProjectSettings.get_setting("application/config/version")
 	var generate := args[0]=="generate"
-	if generate and (version!="0.5.0-dev.6" or DirAccess.make_dir_recursive_absolute(args[1])!=OK):
+	if generate and (version not in ["0.5.0-dev.6","0.5.0-dev.7"] or DirAccess.make_dir_recursive_absolute(args[1])!=OK):
 		quit(2)
 		return
 	for needs in 3:
