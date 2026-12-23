@@ -55,6 +55,19 @@ func _initialize()->void:
 	g.cargo.limit=1
 	assert(m.trade(g,"ingot",true,1).contains("Перегруз") and m.purse==27)
 	g.apply_stats()
+	# Twenty light stacks occupy every field slot without reaching the weight limit.
+	var original := g.inventory.duplicate()
+	for item: String in ["ash","copper","ore","wood","stone","board","handle","resin","wheat","radish",
+			"berry","perch","mullet","hide","quartz","shell","feather","fang","bone","copper_ring"]:
+		g.inventory[item] = 1
+	g.cargo.sync(g.inventory,g.workshop.tools)
+	assert(g.cargo.cells.size() == 20 and g.cargo.excess.is_empty())
+	var ledger := m.encode().duplicate(true)
+	var full := g.inventory.duplicate()
+	assert(m.trade(g,"ingot",true,1).contains("ячеек"))
+	assert(m.encode() == ledger and g.inventory == full)
+	g.inventory = original
+	g.cargo.sync(g.inventory,g.workshop.tools)
 	assert(not m.trade(g,"ingot",true,1))
 	assert(not m.trade(g,"ingot",false,1) and m.purse<27)
 	g.inventory.wood=6
