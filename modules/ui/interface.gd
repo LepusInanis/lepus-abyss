@@ -419,6 +419,20 @@ func options(settings: Settings, note: String="") -> void:
 	notice.text = note if note else ("Для применения качества закройте игру и запустите снова." if settings.restart_quality>=0 else
 		"Ultra на Android ограничен. При сбое следующий запуск вернёт Low." if settings.quality==3 else "После смены графики игра проверит стабильность запуска.")
 
+func diagnostic_menu(pending: int, failed: bool) -> void:
+	var card := dialog("Диагностика",512)
+	var note := "Незавершённых сеансов · %d"%pending
+	if failed:
+		note = "Ошибка записи журнала"
+	text(card,note,Rect2(12,80,440,46),20,GOLD)
+	text(card,"Сохраните JSON и приложите к отзыву.\nБез имени героя и ключа мира.",Rect2(8,130,448,78),18)
+	var android := OS.has_feature("android")
+	if android:
+		button(card,"Журнал + причины Android","log/android",Rect2(30,222,402,62),true)
+	button(card,"Только журнал" if android else "Сохранить журнал","log/export",Rect2(30,298 if android else 222,402,62),not android)
+	text(card,"Для пробы без аудио выставьте общую громкость 0%.",Rect2(8,362,448,57),15,GOLD)
+	button(card,"Назад","back",Rect2(30,426,402,60))
+
 func mixer(settings: Settings, notice: String="") -> void:
 	var card := dialog("Звук и музыка",548)
 	var names := ["Общая","Музыка","Окружение","Действия","Интерфейс"]

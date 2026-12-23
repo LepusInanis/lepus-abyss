@@ -1,6 +1,7 @@
 extends Node3D
 
 var created_frame := Engine.get_frames_drawn()
+var log_event := Callable()
 
 const Climate := preload("res://modules/art/climate.gd")
 var climate: Climate
@@ -137,6 +138,7 @@ func setup(state: Journey, quality: int) -> void:
 	WLWeapon.lod_camera_offset = CAMERA.length()
 	preset = quality
 	wildlife.level = quality
+	wildlife.log_event = log_event
 	wildlife.surface = quality==0 or not terrain.detailed
 	add_child(wildlife)
 	replace_hero(game.look)
@@ -178,6 +180,8 @@ func setup(state: Journey, quality: int) -> void:
 	update_view(0.0, false)
 
 func replace_hero(look: Array) -> void:
+	if log_event.is_valid():
+		log_event.call("hero","build")
 	if hero:
 		remove_child(hero)
 		hero.queue_free()
@@ -581,6 +585,8 @@ func stream() -> void:
 	while not pending.is_empty():
 		var cell: Vector2i = pending.pop_front()
 		game.island.ensure_region(cell)
+		if log_event.is_valid():
+			log_event.call("terrain","load")
 		var chunk := terrain.chunk(cell)
 		chunk.set_meta("deposits",game.island.regions.get(cell,{}).keys())
 		terrain_shadows(chunk)

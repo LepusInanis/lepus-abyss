@@ -84,6 +84,21 @@ func run() -> void:
 	for i in 80:
 		s._process(.16)
 	assert(s.theme=="town" and s.get_child_count()==s.VOICES+3)
+	s.cfg.mix.music=0
+	s._process(.1)
+	assert(not s.score.playing and not s.score.stream and s.metrics().music=="")
+	s.cfg.mix.world=0
+	s._process(.1)
+	assert(not s.beds[0].playing and not s.beds[1].playing)
+	s.cfg.volume=0
+	s._process(.1)
+	assert(not s.game and not s.cue("step") and not s.metrics().playing_fx and not s.metrics().beds_playing)
+	s.cfg.volume=4
+	s.cfg.mix.music=4
+	s.cfg.mix.world=4
+	s._process(.1)
+	s._process(.1)
+	assert(s.score.playing and s.theme=="town" and s.metrics().players==10)
 	app.screen = "settings"
 	app.command("volume")
 	assert(app.screen=="mixer")

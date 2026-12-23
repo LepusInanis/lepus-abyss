@@ -74,6 +74,7 @@ func snapshot(settings: Settings, phase: String, world: Node=null) -> Dictionary
 	var info := {"phase":phase,"version":ProjectSettings.get_setting("application/config/version"),
 		"os":OS.get_name(),"renderer":RenderingServer.get_current_rendering_method(),
 		"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),
+		"gpu_vendor":RenderingServer.get_video_adapter_vendor(),"api":RenderingServer.get_video_adapter_api_version(),
 		"preset":settings.LEVELS[settings.quality],"budget":settings.LEVELS[settings.budget()],
 		"models":settings.detailed,"weather":settings.weather,"fps":Engine.get_frames_per_second(),
 		"godot_bytes":OS.get_static_memory_usage(),"peak_bytes":OS.get_static_memory_peak_usage(),

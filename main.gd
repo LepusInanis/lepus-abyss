@@ -14,6 +14,8 @@ var cursor := Vector2.ZERO
 var graphics_dirty := false
 var settings := Settings.new()
 var guard := preload("res://modules/core/render_guard.gd").new()
+const AndroidExit := preload("res://modules/core/android_exit.gd")
+var history := preload("res://modules/core/session_log.gd").new()
 var measured := {}
 var sample_in := 1.0
 const Worlds := preload("res://modules/core/worlds.gd")
@@ -46,10 +48,14 @@ var auto_time := 0.0
 var refresh_time := 0.0
 
 func _ready() -> void:
+	history.start()
+	sound.log_event = history.resource
 	worlds = Worlds.new(slot)
 	slot = worlds.current()
 	settings.read()
 	guard.boot(settings)
+	if guard.recovered:
+		history.event("graphics_recovery",{"previous":guard.previous,"targets":guard.last_crash})
 	guard.tracking = OS.has_feature("android")
 	if guard.tracking:
 		guard.foreground(true,settings)
@@ -65,7 +71,7 @@ func _ready() -> void:
 	add_child(layer)
 	layer.add_child(ui)
 	ui.command.connect(command)
-	show_home("После сбоя включён Low" if guard.recovered else "")
+	show_home("После сбоя включён Low" if guard.recovered else ("Журнал · Настройки → Диагностика" if history.archived else ""))
 
 func apply_settings() -> void:
 	if not scene or guard.frames==0:
@@ -75,6 +81,7 @@ func apply_settings() -> void:
 	controls.radius = [84.0,67.0,49.0][settings.sensitivity]
 
 func show_world(state: Journey) -> void:
+	history.event("prepare_world",{"menu":game==null,"quality":settings.quality,"detailed":settings.detailed})
 	if scene:
 		remove_child(scene)
 		# GLES needs one render flush if the menu is replaced before its first draw.
@@ -83,6 +90,7 @@ func show_world(state: Journey) -> void:
 		else:
 			scene.queue_free()
 	scene = Expedition.new()
+	scene.log_event = history.resource
 	scene.kit = kit
 	scene.style_mode = settings.style_mode
 	scene.safe_day = settings.safe_target
@@ -96,6 +104,7 @@ func show_world(state: Journey) -> void:
 	scene.setup(state, settings.budget())
 	if guard.tracking and scene.climate:
 		scene.preheat(guard.trace)
+	history.event("world_ready",{"chunks":scene.chunks.size(),"models":scene.models.size()})
 
 func show_home(note: String = "") -> void:
 	screen = "home"
@@ -107,6 +116,12 @@ func show_home(note: String = "") -> void:
 	scene.camera.size = 9.0
 	ui.home(slot.exists(), note)
 	Engine.max_fps = 24
+
+func write_game(reason: String="action") -> Error:
+	var since := history.saving(reason)
+	var error := slot.write(game)
+	history.saved(error,since)
+	return error
 
 func start(state: Journey) -> void:
 	game = state
@@ -190,7 +205,7 @@ func death() -> void:
 		scene.traveler.pose(game.hand,"death",1.3)
 	screen = "death"
 	Engine.max_fps = 20
-	var note := "Снаряжение и вещи сохранены" if slot.write(game)==OK else "Ошибка записи мира"
+	var note := "Снаряжение и вещи сохранены" if write_game()==OK else "Ошибка записи мира"
 	ui.death_screen(note)
 
 func back() -> void:
@@ -199,7 +214,7 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
-		"mixer":
+		"mixer","diagnostics":
 			screen = "settings"
 			ui.options(settings)
 		"arrange":
@@ -250,7 +265,7 @@ func back() -> void:
 			var deferred := work_recipe in game.jobs
 			work_recipe = ""
 			game.cancel_order()
-			if deferred and slot.write(game)!=OK:
+			if deferred and write_game()!=OK:
 				toast("Не удалось записать заготовку")
 			if game.visit:
 				screen = "kitchen"
@@ -385,6 +400,15 @@ func permitted(action: String) -> bool:
 	return false
 
 func command(action: String) -> void:
+	if selecting_file or screen=="applying":
+		return
+	history.action(screen,action)
+	if screen=="diagnostics":
+		if action in ["log/export","log/android"]:
+			export_diagnostics(action=="log/android")
+		elif action=="back":
+			back()
+		return
 	if screen=="aiming":
 		if action=="send_line" and ui.gauge.valid:
 			send_line()
@@ -493,14 +517,14 @@ func advance_work(id: String) -> void:
 	var key := work_recipe
 	var previous:=game.workpiece.index
 	var note := game.step_order(0,id)
-	if game.order and previous!=game.workpiece.index and slot.write(game)!=OK:
+	if game.order and previous!=game.workpiece.index and write_game()!=OK:
 		push_warning("Не удалось сохранить этап работы")
 
 	if note and note!="В работе":
 		sound.cue("error",.6,1,"ui")
 	else:
 		sound.craft(id)
-	if not game.order and slot.write(game)!=OK:
+	if not game.order and write_game()!=OK:
 		note = "Не удалось записать мир"
 	if game.order:
 		if game.workpiece.index==1 and note=="В работе":
@@ -674,7 +698,7 @@ func execute(action: String) -> void:
 			var before := stats.spent.duplicate()
 			if stats.assign(ui.proposed):
 				game.apply_stats()
-				if slot.write(game)!=OK:
+				if write_game()!=OK:
 					stats.spent = before
 					game.apply_stats()
 					ui.stat_note.text = "Не удалось сохранить. Повторите или отмените."
@@ -809,8 +833,6 @@ func execute(action: String) -> void:
 		elif section in ui.HERO:
 			ui.break_menu(game,"",section)
 		return
-	if selecting_file or screen=="applying":
-		return
 	if screen=="help":
 		if action=="back":
 			back()
@@ -915,7 +937,7 @@ func execute(action: String) -> void:
 				learn("hand_"+id)
 				if id in Journey.Data.Arsenal.WEAPONS and id!="fists":
 					learn("equip")
-				if slot.write(game)!=OK:
+				if write_game()!=OK:
 					toast("Ошибка сохранения")
 			else:
 				toast("Почините инструмент" if id in Journey.Data.TOOLS and game.workshop.grade(id)<0 else "Завершите действие")
@@ -1001,14 +1023,8 @@ func execute(action: String) -> void:
 			else:
 				pause_game("Мир сохранён")
 		"diagnose":
-			var report := guard.report(settings,scene)
-			report.last_frame = measured
-			report.note = "Zero memory counters can mean unavailable."
-			var doc := JSON.stringify(report,"  ")
-			selecting_file = true
-			if ui.choose_file(true,report_chosen.bind(doc),true)!=OK:
-				selecting_file = false
-				ui.options(settings,"Диалог сохранения недоступен")
+			screen="diagnostics"
+			ui.diagnostic_menu(history.archived.size(),history.io_failed)
 		"settings":
 			if game:
 				learn("preferences")
@@ -1116,10 +1132,37 @@ func hearth(key: String) -> void:
 			note = persist("")
 	ui.hearth(game,game.site.parts[index],note)
 
-func report_chosen(ok: bool, paths: PackedStringArray, _filter: int, data: String) -> void:
+func diagnostic_report(include_android: bool) -> Dictionary:
+	var report := guard.report(settings,scene)
+	report.last_frame = measured
+	report.note = "Zero counters can be unavailable. Interrupted sessions may include OS shutdowns."
+	report.sessions = history.report()
+	if include_android:
+		report.android_exits = AndroidExit.collect()
+	return report
+
+func export_diagnostics(include_android: bool) -> void:
+	var report := diagnostic_report(include_android)
+	var keys: Array = []
+	for previous: Dictionary in report.sessions.interrupted:
+		keys.append(previous.id)
+	var doc := JSON.stringify(report)
+	selecting_file = true
+	if ui.choose_file(true,report_chosen.bind(doc,keys),true)!=OK:
+		selecting_file = false
+		screen="settings"
+		ui.options(settings,"Диалог сохранения недоступен")
+
+func report_chosen(ok: bool, paths: PackedStringArray, _filter: int, data: String, keys: Array=[]) -> void:
 	selecting_file = false
 	var saved := ok and paths.size()==1 and Worlds.export_file(paths[0],data)
-	ui.options(settings,"Диагностика сохранена" if saved else "Файл не записан")
+	if saved:
+		history.exported(keys)
+	screen="settings"
+	var message := "Диагностика сохранена" if saved else "Файл не записан. Журнал сохранён в игре."
+	if saved and history.archived:
+		message+=" · Осталось сеансов для экспорта %d"%history.archived.size()
+	ui.options(settings,message)
 
 func fight(action: String) -> void:
 	var combat := game.encounter
@@ -1195,6 +1238,7 @@ func break_action(key: String) -> void:
 		ui.highlight_action("break/"+("water" if game.guide.step=="drink" else "rest"))
 
 func open_creator(state: Journey) -> void:
+	history.event("creator")
 	screen = "creator"
 	pending_world = state
 	controls.reset()
@@ -1327,7 +1371,7 @@ func teach(action: String, chapter: String="") -> void:
 		save_visit()
 		return
 	resume()
-	if slot.write(game)!=OK:
+	if write_game()!=OK:
 		toast("Ошибка сохранения")
 
 # A manual save / return from C02 must include its own lesson checkpoint.
@@ -1335,10 +1379,10 @@ func teach(action: String, chapter: String="") -> void:
 func commit_step(key: String) -> bool:
 	var guide := game.guide
 	if not guide.active or guide.step!=key:
-		return slot.write(game)==OK
+		return write_game()==OK
 	var before := guide.journal().duplicate(true)
 	guide.event(key)
-	if slot.write(game)==OK:
+	if write_game()==OK:
 		return true
 	guide.read_journal(before)
 	return false
@@ -1433,7 +1477,9 @@ func mark_destination() -> void:
 		ui.marker.visible = not ui.task.visible or not ui.task.get_rect().intersects(ui.marker.get_rect())
 
 func open_slot(entry: SaveSlot) -> void:
+	history.event("read_slot")
 	var state := entry.read_game()
+	history.event("slot_read",{"ok":state!=null,"backup":entry.recovered})
 	if not state:
 		var note := "Нужна новая версия" if entry.unsupported else "Сохранение повреждено"
 		if screen == "worlds":
@@ -1560,12 +1606,15 @@ func interact(action: String) -> void:
 		toast(game.warning if game.warning else (note if small else "Добыча на земле · Подобрать"))
 	scene.update_view(0, false)
 	refresh_hud()
-	if slot.write(game) != OK:
+	if write_game() != OK:
 		toast("Не удалось сохранить мир")
 
 func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
+	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_RESUMED,
+			NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_OS_MEMORY_WARNING]:
+		history.event("lifecycle",{"notification":what,"screen":screen})
 	if guard.tracking and what==NOTIFICATION_APPLICATION_PAUSED:
 		guard.foreground(false,settings)
 	elif guard.tracking and what==NOTIFICATION_APPLICATION_RESUMED:
@@ -1574,7 +1623,7 @@ func _notification(what: int) -> void:
 		if screen!="applying":
 			back()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if game and slot.write(game) != OK:
+		if game and write_game() != OK:
 			if game.visit:
 				visit_error = true
 			else:
@@ -1599,7 +1648,7 @@ func _notification(what: int) -> void:
 				settings.write()
 				save_visit()
 				return
-			var error := slot.write(game)
+			var error := write_game("pause")
 			if screen not in ["applying","death"] and (screen == "play" or error != OK):
 				pause_game("" if error == OK else "Ошибка сохранения")
 
@@ -1701,6 +1750,7 @@ var visit_error := false
 var visit_idle := -1.0
 
 func enter_visit() -> void:
+	history.event("load_district")
 	inn = Inn.new()
 	scene.add_child(inn)
 	inn.setup(settings.budget(),scene.active_style()=="C",0.5 if scene.safe_day else game.clock,game.visit)
@@ -1718,7 +1768,7 @@ func enter_visit() -> void:
 	ui.coach(game,screen)
 
 func save_visit() -> void:
-	visit_error = slot.write(game)!=OK
+	visit_error = write_game("visit")!=OK
 	visit_idle = -1
 	auto_time = 0
 
@@ -1770,8 +1820,10 @@ func visit_step(delta: float) -> void:
 
 func _exit_tree() -> void:
 	guard.foreground(false,settings)
+	history.close()
 
 func _process(_dt: float) -> void:
+	history.tick(self)
 	# Only the world camera. Hero and creator keep independent 3D viewports.
 	if scene and is_instance_valid(scene):
 		var hidden:=screen=="creator" or (screen=="working" and not work_recipe.is_empty())
@@ -1784,7 +1836,7 @@ func _process(_dt: float) -> void:
 func _physics_process(delta: float) -> void:
 	if game and guide_dirty:
 		guide_dirty = false
-		if slot.write(game)!=OK:
+		if write_game()!=OK:
 			push_warning("Could not persist tutorial step")
 	if screen=="visit":
 		guard.tick(delta,settings,scene)
@@ -1867,7 +1919,7 @@ func _physics_process(delta: float) -> void:
 			sound.cue("bite")
 		if result==1:
 			ui.fishing(game.line)
-			if slot.write(game)!=OK:
+			if write_game()!=OK:
 				ui.details.text = "Ошибка сохранения · выберите действие"
 		ui.gauge.show_tip(scene.track_float())
 		ui.rod_meter.queue_redraw()
@@ -1916,7 +1968,7 @@ func _physics_process(delta: float) -> void:
 				game.skills.rpg.earn("hunt",6)
 			learn("strike")
 		toast(result)
-		if slot.write(game)!=OK:
+		if write_game()!=OK:
 			toast("Ошибка сохранения")
 	scene.update_view(delta, previous != game.position)
 	refresh_time -= delta
@@ -1931,7 +1983,7 @@ func _physics_process(delta: float) -> void:
 	auto_time += delta
 	if auto_time >= 30:
 		auto_time = 0
-		if slot.write(game) != OK:
+		if write_game("auto") != OK:
 			toast("Ошибка автосохранения")
 
 func book(tab: String, pick: String = "", note: String = "") -> void:
@@ -2093,7 +2145,7 @@ func book_action(action: String) -> void:
 
 func persist(success: String) -> String:
 	scene.update_view(0, false)
-	return success if slot.write(game) == OK else "Ошибка сохранения"
+	return success if write_game() == OK else "Ошибка сохранения"
 
 func refresh_ghost() -> void:
 	var point := game.site.snap(build_kind, cursor, turn, free_mode)
@@ -2163,7 +2215,7 @@ func send_line() -> void:
 	ui.fishing(game.line)
 	scene.show_line(game.workshop.grade("rod"))
 	ui.gauge.show_tip(scene.track_float())
-	if slot.write(game)!=OK:
+	if write_game()!=OK:
 		finish_fishing("Ошибка сохранения")
 
 func finish_fishing(note: String) -> void:

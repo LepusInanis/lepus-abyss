@@ -34,7 +34,11 @@ var old_health := 0.0
 var held := false
 var noise := RandomNumberGenerator.new()
 var snooze := false
-var output_check := 1.0
+var last_clip := ""
+var played := 0
+var restarts := 0
+var previous_mix := -1
+var log_event := Callable()
 
 func _ready() -> void:
 	name = "Soundscape"
@@ -78,6 +82,8 @@ func cue(id: String, gain: float=1.0, speed: float=1.0, channel: String="fx") ->
 		voice.pitch_scale = speed*noise.randf_range(.944,1.057)
 		voice.volume_linear = clampf(gain,0,1)*.104*cfg.mix[channel]/4.0
 		voice.play()
+		last_clip = id
+		played += 1
 		timers[id] = .14 if channel=="ui" else .075
 		return true
 	return false
@@ -186,11 +192,14 @@ func play_theme(delta: float, wanted: String) -> void:
 			score.stop()
 			theme = wanted
 			phrase_pause = 0.0
+			if log_event.is_valid():
+				log_event.call("music",theme)
 			score.stream = THEMES[theme]
 	else:
 		phrase_pause -= delta
 		if not score.playing and phrase_pause<=0.0 and cfg.mix.music>0:
 			score.play()
+			restarts += 1
 		score_gain = move_toward(score_gain,.29 if score.playing else 0.0,delta*.16)
 	score.volume_linear = score_gain*cfg.mix.music/4.0
 
@@ -208,22 +217,54 @@ func ambience(i: int, key: String, delta: float) -> void:
 			player.play()
 		player.volume_linear = move_toward(player.volume_linear,goal,delta*.053)
 
+func metrics() -> Dictionary:
+	var count := 0
+	for voice in voices:
+		count += int(voice.playing)
+	return {"players":get_child_count(),"playing_fx":count,"cues":played,"last_cue":last_clip,
+		"music":theme,"score_playing":score.playing,"starts":restarts,"paused":snooze,
+		"ambient":[ground,weather],"beds_playing":int(beds[0].playing)+int(beds[1].playing),
+		"master":cfg.volume,"channels":cfg.mix,"mix_rate":AudioServer.get_mix_rate(),
+		"cooldowns":timers.size()}
+
 func _process(delta: float) -> void:
 	if snooze:
+		return
+	# Zero volume must isolate actual playback, not only mute the output bus.
+	# The Android system routes the default device. Do not enumerate or reset
+	# native drivers during gameplay, especially on focus/headset changes.
+	var mix := (int(cfg.mix.music>0) | int(cfg.mix.world>0)<<1 | int(cfg.mix.fx>0)<<2 | int(cfg.mix.ui>0)<<3) if cfg.volume else 0
+	if mix!=previous_mix:
+		if not (mix & 1):
+			score.stop()
+			score.stream=null
+			theme=""
+			score_gain=0.0
+		if not (mix & 2):
+			for bed in beds:
+				bed.stop()
+				bed.stream=null
+				bed.volume_linear=0
+		if not mix:
+			for voice in voices:
+				voice.stop()
+				voice.stream=null
+			game=null
+			previous=Vector2.INF
+			timers.clear()
+		previous_mix=mix
+	if not mix:
 		return
 	var dt := minf(.18,delta)
 	threat = maxf(0,threat-dt)
 	for key: String in timers:
 		timers[key] = maxf(0,timers[key]-dt)
 	monitor(dt,get_parent().game,get_parent().screen)
-	play_theme(dt,"menu" if not game else ("danger" if threat>0 else ("town" if ground=="town" else "meadow")))
-	ambience(0,ground,dt)
-	ambience(1,weather,dt)
-	output_check -= delta
-	if output_check<=0:
-		output_check = 3
-		if AudioServer.output_device!="Default" and AudioServer.output_device not in AudioServer.get_output_device_list():
-			AudioServer.output_device = "Default"
+	if mix & 1:
+		play_theme(dt,"menu" if not game else ("danger" if threat>0 else ("town" if ground=="town" else "meadow")))
+	if mix & 2:
+		ambience(0,ground,dt)
+		ambience(1,weather,dt)
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_RESUMED:
@@ -231,7 +272,6 @@ func _notification(what: int) -> void:
 		for child: Node in get_children():
 			if child is AudioStreamPlayer:
 				child.stream_paused = snooze
-		output_check = 0
 
 func _exit_tree()->void:
 	for voice in get_children():

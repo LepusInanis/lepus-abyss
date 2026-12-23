@@ -5,6 +5,7 @@ const PERIOD := [0.0,0.05,0.125]
 const CAPS := [9,14,20,26]
 const Fauna := preload("res://modules/art/studio_fauna.gd")
 var fauna := Fauna.new()
+var log_event := Callable()
 var actors: Dictionary[int,Node3D] = {}
 var players: Dictionary[int,AnimationPlayer] = {}
 var intervals := {}
@@ -104,6 +105,8 @@ func motion(a: Ecology.Creature) -> String:
 	return "idle"
 
 func install(e: Ecology, a: Ecology.Creature, lod: int) -> bool:
+	if log_event.is_valid():
+		log_event.call("fauna",a.kind+"/"+str(lod))
 	var id := a.id
 	var clip := motion(a)
 	var phase := 0.0
