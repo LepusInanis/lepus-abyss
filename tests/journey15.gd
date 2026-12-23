@@ -434,8 +434,7 @@ func run() -> void:
 	app.set_physics_process(false)
 	app.command("new")
 	app.ui.field.text = "Посвящение"
-	app.command("rule/hunt")
-	app.command("rule/aggression")
+	assert(app.ui.needs==1 and app.ui.hunting==2)
 	app.command("start")
 	await process_frame
 	app.creator.nickname.text = "Лира"
@@ -443,7 +442,7 @@ func run() -> void:
 	await process_frame
 	app.creator.apply()
 	var g := app.game
-	assert(g.identity.race=="draconid" and g.identity.hero_name=="Лира" and g.encounter.mode==2)
+	assert(g.identity.race=="draconid" and g.identity.hero_name=="Лира" and g.encounter.mode==2 and g.vitals.mode==1)
 	intro()
 	supplies()
 	smith()

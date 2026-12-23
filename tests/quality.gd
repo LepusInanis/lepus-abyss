@@ -44,11 +44,23 @@ func run() -> void:
 	root.add_child(app)
 	app.set_physics_process(false)
 	app.command("new")
-	app.command("rule/normal")
+	check(app.ui.needs==1 and app.ui.hunting==2 and app.ui.rule_buttons.normal.text.begins_with("✓"),"default normal territorial")
 	app.command("rule/aggression")
-	check(app.ui.needs==1 and app.ui.hunting==2,"custom normal")
+	check(app.ui.hunting==1 and not app.ui.rule_buttons.normal.text.begins_with("✓"),"defensive override")
+	app.command("rule/normal")
+	check(app.ui.needs==1 and app.ui.hunting==2,"restore normal territorial")
 	app.command("rule/calm")
 	check(app.ui.needs==0 and app.ui.hunting==0,"calm preset")
+	app.back()
+	app.command("new")
+	check(app.ui.needs==1 and app.ui.hunting==2,"fresh form resets only new-world defaults")
+	for mode in 3:
+		for aggro in 3:
+			var existing := Journey.new("Old rules",3,true)
+			existing.vitals.mode = mode
+			existing.encounter.mode = aggro
+			var decoded := save.decode_text(Save.serialize(existing))
+			check(decoded and decoded.vitals.mode==mode and decoded.encounter.mode==aggro,"preserve saved rules")
 	g.guide.configure(true)
 	app.start(g)
 	app.command("rule/calm")

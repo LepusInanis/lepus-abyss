@@ -173,8 +173,11 @@ var stock: Button
 var progress: ProgressBar
 var hint: Label
 var message: Label
-var needs := 0
-var hunting := 0
+# Presets live only on the creation form. Readers of legacy slots keep their own defaults.
+const NORMAL_NEEDS := 1
+const TERRITORIAL := 2
+var needs := NORMAL_NEEDS
+var hunting := TERRITORIAL
 var lessons := true
 var rule_buttons: Dictionary = {}
 var first: Button
@@ -318,8 +321,8 @@ func new_world(_has_save: bool) -> void:
 	card.position.x -= 162
 	card.size.x = 788
 	card.get_child(0).position.x += 162
-	needs = 0
-	hunting = 0
+	needs = NORMAL_NEEDS
+	hunting = TERRITORIAL
 	lessons = true
 	field = LineEdit.new()
 	field.max_length = 48
@@ -343,7 +346,7 @@ func change_rule(key: String) -> void:
 	match key:
 		"calm","normal":
 			needs = int(key=="normal")
-			hunting = needs
+			hunting = TERRITORIAL if key=="normal" else 0
 		"needs": needs = (needs+1)%3
 		"lesson": lessons = not lessons
 		"hunt": hunting = 1 if not hunting else 0
@@ -351,7 +354,7 @@ func change_rule(key: String) -> void:
 			if hunting:
 				hunting = 3-hunting
 	rule_buttons.calm.text = ("✓   " if not needs and not hunting else "")+"Спокойный"
-	rule_buttons.normal.text = ("✓   " if needs==1 and hunting==1 else "")+"Обычный"
+	rule_buttons.normal.text = ("✓   " if needs==NORMAL_NEEDS and hunting==TERRITORIAL else "")+"Обычный"
 	rule_buttons.needs.text = "Потребности   ·   "+["нет","обычные","усиленные"][needs]
 	rule_buttons.lesson.text = "Обучение   ·   "+("да" if lessons else "нет")
 	rule_buttons.hunt.text = "Охота   ·   "+("да" if hunting else "нет")
