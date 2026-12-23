@@ -144,7 +144,7 @@ static func adapt(p: AnimationPlayer, clip: String) -> void:
 			elif name==&"chest":
 				offset *= .42
 			anim.rotation_track_insert_key(i,at,(q*Quaternion.from_euler(offset*proportion)).normalized())
-	retarget_legs(anim,source,profile,pace,run)
+	retarget_legs(anim,source,profile,pace,run,clip)
 	lib.remove_animation(clip)
 	lib.add_animation(clip,anim)
 	p.get_meta("adapted")[clip] = true
@@ -197,7 +197,7 @@ static func pole(a: Vector3,b: Vector3,q: Array) -> Array:
 	return [thigh,thigh.inverse()*shin,shin.inverse()*lower*q[2]]
 
 # Bake once, on demand, on a private clip. No IK update loop in the world.
-static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,pace: bool,run: bool) -> void:
+static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,pace: bool,run: bool,clip: String) -> void:
 	var tracks := {}
 	for i in anim.get_track_count():
 		var name := anim.track_get_path(i).get_subname(0)
@@ -207,8 +207,9 @@ static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,
 			tracks[name] = i
 	if tracks.size()!=7:
 		return
-	var bent := pace
-	if not pace:
+	var plant := clip in ["chop","mine","slash_1h","chop_1h","stab"]
+	var bent := pace or plant
+	if not bent:
 		for bone in ["lower_leg_l","lower_leg_r"]:
 			for k in anim.track_get_key_count(tracks[bone]):
 				var q: Quaternion = anim.track_get_key_value(tracks[bone],k)
@@ -218,7 +219,7 @@ static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,
 	if not bent:
 		return
 	for key in tracks:
-		if key=="root" and not pace:
+		if key=="root" and not pace and not plant:
 			continue
 		var i: int = tracks[key]
 		for j in range(anim.track_get_key_count(i)-1,-1,-1):
@@ -230,23 +231,32 @@ static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,
 		var at := anim.length*phase
 		var offsets := []
 		var bob := 0.0
-		if pace:
+		if pace or plant:
 			var a: Vector3 = profile.lower_leg_l
 			var b: Vector3 = profile.foot_l
 			offsets = [step_arc(phase,length,run),step_arc(phase+.5,length,run)]
 			var reach := a.length()+b.length()-.003
 			bob = (.086 if run else .042)*(a.y+b.y)
 			bob += (.025 if run else .024)*cos(TAU*2.0*phase)
+			var forward := 0.0
+			if plant:
+				# Load the front foot before the downswing and recover it only
+				# after the weight has shifted back. Rear foot stays planted.
+				var reach_step := -(.245 if clip in ["chop","mine"] else .30)*(a.y+b.y)
+				var lead := smoothstep(.08,.37,phase)-smoothstep(.72,.98,phase)
+				forward = reach_step*(smoothstep(.18,.46,phase)-smoothstep(.56,.85,phase))
+				bob = -.032*forward/reach_step
+				offsets = [Vector3(0,.19*lead*(1.0-lead),reach_step*lead-forward),Vector3(0,0,-forward)]
 			for foot: Vector3 in offsets:
 				bob = minf(bob,sqrt(maxf(0.0,reach*reach-foot.z*foot.z))+a.y+b.y+foot.y)
-			anim.position_track_insert_key(tracks.root,at,Vector3(0,bob-.001,0))
+			anim.position_track_insert_key(tracks.root,at,Vector3(0,bob-.001,forward))
 		for index in 2:
 			var side := "_l" if index==0 else "_r"
 			var a: Vector3 = profile["lower_leg"+side]
 			var b: Vector3 = profile["foot"+side]
 			var ids := [tracks["upper_leg"+side],tracks["lower_leg"+side],tracks["foot"+side]]
 			var q := []
-			if pace:
+			if pace or plant:
 				q = solve_stride(a,b,offsets[index],bob)
 			else:
 				for i: int in ids:
