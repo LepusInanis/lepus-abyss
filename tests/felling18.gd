@@ -3,6 +3,14 @@ extends SceneTree
 const Main := preload("res://main.gd")
 var app := Main.new()
 var approaches := 0
+var output := ""
+var number := 0
+
+func capture() -> void:
+	await RenderingServer.frame_post_draw
+	var err := root.get_texture().get_image().save_jpg(output.path_join("%04d.jpg"%number),.95)
+	assert(err==OK)
+	number+=1
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -10,6 +18,10 @@ func _initialize() -> void:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var mode := args[0].to_int() if args and args[0].is_valid_int() else 0
+	for arg in args:
+		if arg.begins_with("film="):
+			output = arg.trim_prefix("film=")
+			assert(output.is_absolute_path() and DirAccess.dir_exists_absolute(output))
 	var version: String = ProjectSettings.get_setting("application/config/version")
 	VDQuality.simulate_mobile = true
 	root.add_child(app)
@@ -52,6 +64,8 @@ func run() -> void:
 		app.controls.drive(axis.rotated(PI/4+app.scene.yaw))
 		app._physics_process(.05)
 		await process_frame
+		if output:
+			await capture()
 		if app.scene.bundles and tree.get_ref():
 			overlap+=1
 		peak=maxi(peak,app.scene.find_children("*","CPUParticles3D",true,false).size())
@@ -85,11 +99,18 @@ func run() -> void:
 	app.controls.reset()
 	app.command("nearby")
 	assert(app.screen=="loot" and app.ui.loot_id=="1")
+	if output:
+		for i in 22:
+			await capture()
 	app.command("take/all")
 	await process_frame
 	await process_frame
 	assert(g.inventory.wood==4 and g.encounter.loot.sources.is_empty() and (not bundle or not bundle.get_ref()))
 	assert(app.slot.read_game().inventory.wood==4)
+	if output:
+		for i in 15:
+			await capture()
+		assert(number==180)
 	print("FELLING18_OK ",version," probe=",mode)
 	app.free()
 	var until:=Time.get_ticks_msec()+450

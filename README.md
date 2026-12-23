@@ -10,6 +10,8 @@
 
 [Скачать ZIP для Android · versionCode 16](https://github.com/LepusInanis/lepus-abyss/actions/runs/51236539382/artifacts/17622326556) · [Проверка сборки](https://github.com/LepusInanis/lepus-abyss/actions/runs/51236539382) · [Порядок приёмки и результаты](docs/TESTING.md). Войдите в GitHub. Срок хранения до 6 января 2027 г., 03:20 UTC.
 
+Игровые видео · [Рубка и подход к добыче в dev.7 и dev.8](docs/screenshots/felling18.mp4) · [Работа с HUD](docs/screenshots/work18-field.mp4) · [Хват крупно](docs/screenshots/work18-close.mp4) · [Посадка одежды на стенде](docs/screenshots/forms18.mp4)
+
 **Проверка dev.8** · [Подход к древесине и журнал](docs/STABILITY18.md) · [Экипировка и ползунки](docs/FORMS18.md) · [Работа инструментом](docs/WORK18.md)
 
 [Сравнение Low → Ultra в стиле B](docs/screenshots/graphics18-B.jpg) · [Стиль C](docs/screenshots/graphics18-C.jpg) · [Крона](docs/screenshots/graphics18-oak.jpg) · [Защита после сбоя](docs/screenshots/graphics18-safe.jpg)
