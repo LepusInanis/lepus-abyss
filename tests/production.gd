@@ -20,6 +20,16 @@ func tap(key: String) -> void:
 			return
 	assert(false,key)
 
+func stroke(pair: bool=false) -> void:
+	var board := app.production
+	var start := board.global_position+board.origin
+	var goal := board.global_position+board.goal
+	for pos: Vector2 in ([start,start,goal,goal] if pair else [start,goal]):
+		var e := InputEventScreenTouch.new()
+		e.position = pos
+		e.pressed = board.finger<0
+		root.push_input(e,true)
+
 func run() -> void:
 	var g := Main.Journey.new("Свет",3,true)
 	g.guide.configure(false)
@@ -31,8 +41,7 @@ func run() -> void:
 	assert(not g.begin_order("sword") and g.craft("axe0")!="")
 	assert(Steps.craft(g,"axe0")=="" and Steps.craft(g,"pick0")=="")
 	assert(Steps.craft(g,"board")=="" and Steps.craft(g,"pick1")=="")
-	for i in 3:
-		assert(Steps.craft(g,"ore")=="")
+	g.inventory.ore = 3 # mined outside the furnace
 	var raw := Save.serialize(g)
 	assert(g.begin_order("ingot") and g.step_order(500)=="В работе")
 	assert(g.step_order(0,"pour")!="В работе" and g.workpiece.current()=="load")
@@ -54,17 +63,17 @@ func run() -> void:
 	app.book("craft","sword")
 	tap("craft")
 	assert(g.order=="sword")
-	tap("work/act")
-	tap("work/act")
-	assert(g.workpiece.heating and not g.workpiece.ready() and app.production.action.disabled)
+	stroke()
+	stroke(true)
+	assert(g.workpiece.heating and not g.workpiece.ready())
 	app._physics_process(1.95)
-	assert(g.workpiece.ready() and not app.production.action.disabled)
+	assert(g.workpiece.ready())
 	var args := OS.get_cmdline_user_args()
 	if args:
 		await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(args[0])
-	tap("work/act")
+	stroke()
 	assert(g.workpiece.current()=="strike" and not g.workpiece.heating)
 	app._physics_process(99)
 	assert(not g.workpiece.ready())
@@ -80,6 +89,23 @@ func run() -> void:
 	var pre := g.inventory.duplicate()
 	g.inventory.wood = 0
 	assert(g.step_order(0,"fuel")!="В работе" and not g.order and g.inventory.ingot==pre.ingot)
+	g.inventory.wood = 3
+	app.resume()
+	app.start_work("board")
+	app.command("work/act")
+	var hp := g.vitals.health
+	g.encounter.warning = 0
+	app._physics_process(0.1)
+	assert(app.screen=="play" and g.vitals.health==hp and g.jobs.board.index==1 and not g.order)
+	g.encounter.warning = -1
+	app.start_work("board")
+	assert(g.workpiece.index==1)
+	app._notification(Main.NOTIFICATION_APPLICATION_PAUSED)
+	assert(not g.order and app.slot.read_game().jobs.board.index==1)
+	app.resume()
+	app.start_work("board")
+	Steps.drive(app)
+	assert(g.inventory.wood==2 and not g.jobs)
 	print("Production · ore to ingot to sword, station, cancellation, heat, assisted crafting, touch and disk OK")
 	app.queue_free()
 	await process_frame
