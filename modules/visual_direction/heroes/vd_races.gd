@@ -37,7 +37,7 @@ const RACES := {
 		"spine": [0.11, 0.18, 0.21, 0.1], "hip_w": 0.11, "legs": [0.055, 0.44, 0.42, 0.11],
 		"arms": [0.215, 0.175, 0.31, 0.27, 0.2], "skull": Vector3(0.086, 0.098, 0.108), "skull_up": 0.095,
 		"muzzle": 0.1, "ears": 0.0, "tail": 4, "tail_len": 1.05, "digitigrade": true,
-		"height": [0.94, 1.1], "build": [0.2, 1.0],
+		"height": [0.94, 1.1], "build": [0.0, 1.0],
 		"covering": "scales",
 	},
 }
@@ -98,7 +98,7 @@ static func get_def(id: StringName) -> Dictionary:
 
 ## Default appearance (TASK-013 appearance draft keys). All indices are option indices.
 static func default_appearance(id: StringName) -> Dictionary:
-	return {"race": id, "height": 1.0, "build": 0.5, "face": 0, "eyes": 0, "covering": 1 if id != &"human" else 1,
+	return {"race": id, "height": 1.0, "build": 0.0, "face": 0, "eyes": 0, "covering": 1 if id != &"human" else 1,
 		"hair": 0, "hair_color": 1, "ears": 0, "horns": 0, "crest": 0, "markings": 0, "outfit": 0, "seed": 7}
 
 

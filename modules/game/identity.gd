@@ -2,6 +2,7 @@ extends RefCounted
 var hero_name := "Путник"
 var race := "lepus"
 var appearance := {}
+const DEFAULT_BUST := 0.5
 const DEFAULT_STYLE := {"sex":"m","mood":"serious","tail":1.0}
 const MOODS := ["cute","neutral","serious","grim","intimidating"]
 var style := DEFAULT_STYLE.duplicate()
@@ -23,6 +24,10 @@ func restore(data: Variant) -> bool:
 		return false
 	var width: Variant = details.get("tail")
 	if not (width is float or width is int) or not is_finite(width) or width<0.75 or width>1.26:
+		return false
+	# Keep older style dictionaries unchanged until this parameter is edited.
+	var bust: Variant = details.get("bust",DEFAULT_BUST)
+	if not (bust is float or bust is int) or not is_finite(bust) or bust<0 or bust>1:
 		return false
 	var next := {}
 	if data.look:
@@ -48,6 +53,8 @@ func restore(data: Variant) -> bool:
 					return false
 				next[k] = int(n)
 	style = {"sex":details.sex,"mood":details.mood,"tail":float(width)}
+	if details.has("bust"):
+		style.bust = float(bust)
 	race = data.race
 	hero_name = nickname
 	appearance = next

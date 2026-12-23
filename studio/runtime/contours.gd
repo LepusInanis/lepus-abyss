@@ -1,7 +1,7 @@
 extends RefCounted
 ## Studio submeshes share an atlas. Refine only curved portrait patches on
 ## the close LOD, after hair removal and before fitting. Preserve split UVs.
-static func refine(a: Array, portrait: bool) -> void:
+static func refine(a: Array, portrait: bool, tunic_only: bool=false) -> void:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
@@ -18,7 +18,7 @@ static func refine(a: Array, portrait: bool) -> void:
 		var j := ids[k+1]
 		var l := ids[k+2]
 		var tag := roundi(z[i].x*16)
-		var garment := tag==8 and roundi(z[i].y*16) in [1,2]
+		var garment := tag==8 and (roundi(z[i].y*16)==1 or (not tunic_only and roundi(z[i].y*16)==2))
 		if not garment and (not portrait or tag not in [1,2,13,14] or maxf(v[i].distance_squared_to(v[j]),maxf(v[j].distance_squared_to(v[l]),v[l].distance_squared_to(v[i])))<.000035):
 			output.append(i)
 			output.append(j)
@@ -56,26 +56,68 @@ static func refine(a: Array, portrait: bool) -> void:
 		a[Mesh.ARRAY_TANGENT] = tangents
 	a[Mesh.ARRAY_INDEX] = output
 
-# One smooth profile for the belt, tunic, fitted armour and bags. Fullness
-# changes the waist most, tapering across the ribs, seat and upper thigh.
-static func silhouette(p: Vector3, waist: float, fullness: float, female: bool) -> Vector3:
+# Build zero is the narrow dev.6 reference, with a gentler mass gain towards
+# the wide end. The same profile is applied to clothing and strapped items.
+static func silhouette(p: Vector3, waist: float, build: float, female: bool, bust: float, sternum: float, under_plate: bool=false, shell: bool=false) -> Vector3:
+	var fullness := build*(.82-.1*build)-.5
 	var y := p.y/waist
 	var mid := 1.0-smoothstep(.02,.32,absf(y-.96))
 	var hips := 1.0-smoothstep(.04,.21,absf(y-.80))
 	var shoulders := 1.0-smoothstep(.01,.15,absf(y-1.28))
-	var shape := (.046 if female else -.02)*(hips-mid)
-	# Smooth contour under the tunic, straps and breastplate. The same
-	# deformation field is applied to each layer in character space.
+	var shape := (.078 if female else -.02)*(hips-mid)
+	var breadth := (.028 if not female else -.035)*shoulders
 	if p.z>0.0:
-		var ribs := 1.0-smoothstep(.014,.15,absf(y-1.193))
-		var profile := 1.0-smoothstep(.025,.13,absf(absf(p.x/waist)-.077))
-		p.z += waist*(.049 if female else .014)*ribs*profile*smoothstep(.035,.095,p.z/waist)
-	var breadth := (.028 if not female else -.019)*shoulders
+		var x := absf(p.x/waist)
+		var front := smoothstep(.02,.086,p.z/waist)
+		if female:
+			# The fitted cloth follows the rib cage. Layered armour has a
+			# continuous convex front and a straight lower lip. Move its
+			# horizontal lames together so the coarse shell stays behind them.
+			var dy := y-sternum
+			if shell:
+				var dome := smoothstep(-.115,.015,dy)*(1.0-smoothstep(.052,.165,dy))
+				var mass := smoothstep(.93,1.055,y)*(1.0-smoothstep(.052,.165,dy))
+				p.z += waist*front*lerpf(.023,.071,bust)*(.5*dome+.5*mass)
+			else:
+				var ribs := 1.0-smoothstep(.012,.134 if dy<0 else .163,absf(dy))
+				var lateral := 1.0-smoothstep(.006,.119,absf(x-.072))
+				var volume := lerpf(.028,.086,bust)
+				p.z += waist*volume*ribs*lateral*front*(.40 if under_plate else 1.0)
+				shape += (.052+.057*bust)*ribs*front
+		else:
+			var ribs := 1.0-smoothstep(.014,.15,absf(y-1.193))
+			var profile := 1.0-smoothstep(.025,.13,absf(x-.077))
+			p.z += waist*.014*ribs*profile*smoothstep(.035,.095,p.z/waist)
+	if under_plate and y>1.0 and y<1.33:
+		var covered := smoothstep(1.0,1.09,y)*(1.0-smoothstep(1.25,1.33,y))
+		p.x *= 1-.08*covered
+		p.z *= 1-.11*covered
 	p.x *= 1+shape+breadth+fullness*(.34*mid+.12*hips+.11*shoulders)
 	p.z *= 1+fullness*(.22*mid+.16*hips+.12*shoulders)
 	if p.z<0:
-		p.z -= (.019 if female else .013)*hips*smoothstep(.015,.11,-p.z)
+		p.z -= (.023 if female else .013)*hips*smoothstep(.015,.11,-p.z)
 	return p
+
+# The fitted tunic uses side panels instead of a rigid V harness. Hide
+# all buried belts under armour. The studs are separate unweighted islands
+# that would otherwise float away from the leather during a spine bend.
+static func tuck_straps(a: Array, hide_harness: bool) -> void:
+	var tags: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for i in range(0,indices.size(),3):
+		var k := indices[i]
+		if roundi(tags[k].x*16)==10:
+			var cell := Vector2i((uv[k]*8).floor())
+			var tile := cell.x+8*(7-cell.y)
+			if (tile==9 and hide_harness) or (tile==6 and absf(pos[k].x)>.055):
+				continue
+		keep.append(indices[i])
+		keep.append(indices[i+1])
+		keep.append(indices[i+2])
+	a[Mesh.ARRAY_INDEX] = keep
 
 # Rebind the continuous trouser fork instead of pulling a pair of separate
 # sleeves into the pelvis. Weld by position only for averaging. Atlas seams

@@ -20,6 +20,18 @@ func run() -> void:
 			g.identity.style = {"sex":sex,"mood":"grim","tail":1.26}
 			var saved := Main.SaveSlot.new().decode_text(Main.SaveSlot.serialize(g))
 			assert(saved and saved.identity.encode()==g.identity.encode())
+		g.identity.style = {"sex":"f","mood":"neutral","tail":1.0}
+		g.identity.appearance.build = 0.5
+		var legacy := Main.SaveSlot.new().decode_text(Main.SaveSlot.serialize(g))
+		assert(legacy and legacy.identity.encode()==g.identity.encode() and not legacy.identity.style.has("bust"))
+		for value: float in [0.,0.25,0.5,0.8,1.]:
+			g.identity.style.bust = value
+			var current := Main.SaveSlot.new().decode_text(Main.SaveSlot.serialize(g))
+			assert(current and current.identity.encode()==g.identity.encode())
+		for value: Variant in [null,"0",{},true,-.025,1.01,NAN,INF]:
+			var entry := g.identity.encode().duplicate(true)
+			entry.style.bust = value
+			assert(not g.identity.restore(entry) and g.identity.style.bust==1.)
 		for invalid: Variant in [null,{},{"sex":"n","mood":"cute","tail":1.0},{"sex":"f","mood":"grim","tail":2.0}]:
 			var entry := g.identity.encode()
 			entry.style = invalid

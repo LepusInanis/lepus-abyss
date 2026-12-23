@@ -45,7 +45,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var race: String=look.race
 	var bounds: Array=HEIGHT[race]
 	actor.scale=Vector3.ONE*clampf(float(look.get("height",1)),bounds[0],bounds[1])
-	var fullness:=clampf(float(look.get("build",0.5)),0.2 if race=="draconid" else 0.0,1.0)-0.5
+	var fullness:=clampf(float(look.get("build",0.0)),0.0,1.0)
 	var face:=clampi(int(look.get("face",0)),0,2)
 	var brow: float=MOODS.get(visual.get("mood","serious"),0.0)
 	var body:=actor.find_child("Body",true,false) as MeshInstance3D
@@ -54,7 +54,14 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var tail_ids := PackedInt32Array()
 	var arrays:=original.surface_get_arrays(0)
 	preload("res://studio/runtime/hands.gd").remove_mittens(arrays,body.skin)
-	Contours.refine(arrays,actor.scene_file_path.ends_with("_0.glb"))
+	var portrait := actor.scene_file_path.ends_with("_0.glb")
+	var female: bool = visual.get("sex","m")=="f"
+	var worn: Array = actor.get_meta("worn_meshes",[])
+	var under_plate := "Plate" in worn or "Cuirass" in worn
+	Contours.refine(arrays,portrait)
+	# A second pass on the tunic alone rounds the profile at portrait distance.
+	if female and portrait and not under_plate:
+		Contours.refine(arrays,false,true)
 	var pos: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 	var tags: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV2]
@@ -66,7 +73,6 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var sk:=actor.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
 	var base:=sk.get_bone_global_rest(sk.find_bone("head")).origin.y
 	var waist:=lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,.4)
-	var female: bool = visual.get("sex","m")=="f"
 	var cloth := Contours.tailor(arrays,body.skin,sk)
 	preload("res://studio/runtime/armature.gd").bind_skin(arrays,body.skin,sk)
 	pos = arrays[Mesh.ARRAY_VERTEX]
@@ -74,7 +80,8 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var hair:=clampi(int(look.get("hair",0)),0,3)
 	var marking:=clampi(int(look.get("markings",0)),0,3)
 	if race=="lepus" and hair==0:omit(arrays,tags,9)
-	var worn: Array = actor.get_meta("worn_meshes",[])
+	Contours.tuck_straps(arrays,under_plate or female)
+	var sternum := sk.get_bone_global_rest(sk.find_bone("chest")).origin.y/waist-.012
 	if race=="human":
 		# Tuck braids under a hood without changing the saved haircut.
 		if hair==3 or "Hood" in worn:
@@ -97,6 +104,16 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		var y:=p.y-base
 		if tag in [8,10]:
 			torso_ids.append(i)
+		if female and tag==8 and dye==1:
+			# Tailored side panels and a narrow embroidered seam follow
+			# the garment's topology rather than a separate floating prop.
+			var h := p.y/waist
+			var along := absf(p.x)/maxf(.01,Vector2(p.x,p.z).length())
+			var edge := .64+.16*smoothstep(1.08,1.29,h)
+			var seam := 1.0-smoothstep(.012,.075,absf(along-edge))
+			var shade := smoothstep(edge-.08,edge+.05,along)*.25
+			shade += (1.0-smoothstep(.0,.082,absf(h-sternum+.071)))*.16
+			colors[i] = dyes[1].darkened(shade).lerp(dyes[4],seam*.79)
 		if tag==11:
 			var span := smoothstep(.16,.31,absf(p.x)/waist)
 			p.x *= 1+span*(-.028 if female else .025)
@@ -175,18 +192,19 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		surface.vertex_color_is_srgb=true
 	var anchor := sk.get_bone_global_rest(sk.find_bone("tail")).origin if race=="lepus" else Vector3.ZERO
 	var morph := {"cloth":cloth,"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
-		"anchor":anchor,"lepus":race=="lepus","material":surface}
+		"anchor":anchor,"lepus":race=="lepus","material":surface,"under_plate":under_plate,
+		"sternum":sternum}
 	if visual.get("editing",false):
 		body.set_meta("morph",morph)
-	reshape(body,morph,fullness,visual.get("tail",1.0))
+	reshape(body,morph,fullness,visual.get("tail",1.0),visual.get("bust",.5))
 
 # A drag only changes a few hundred vertices. Keep editor and field on the
 # same path without another skeleton, material or full recolour per frame.
-static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, width: float) -> void:
+static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, width: float, bust: float) -> void:
 	var arrays: Array = base.arrays.duplicate()
 	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 	for i: int in base.torso:
-		pos[i] = Contours.silhouette(pos[i],base.waist,fullness,base.female)
+		pos[i] = Contours.silhouette(pos[i],base.waist,fullness,base.female,bust,base.sternum,base.under_plate)
 	var size := clampf(width,0.75,1.26)
 	var anchor: Vector3 = base.anchor
 	for i: int in base.tail:

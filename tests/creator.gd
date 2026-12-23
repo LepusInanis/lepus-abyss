@@ -99,8 +99,9 @@ func sliders(c: Creator) -> void:
 	var area: ScrollContainer = c._opts.get_parent().get_parent()
 	area.scroll_vertical = 0
 	await process_frame
-	var sliders := c._opts.find_children("*","HSlider",true,false)
-	check(sliders.size()==(2 if c._race()==&"human" else 3),"racial sliders")
+	var sliders := c._opts.find_children("*","HSlider",true,false).filter(func(s: Node) -> bool: return s.is_visible_in_tree())
+	check(c._bust_row.visible==(c.details.sex=="f"),"bust slider availability")
+	check(sliders.size()==(2 if c._race()==&"human" else 3)+int(c.details.sex=="f"),"racial sliders")
 	var rig := c.portrait
 	var initial := rig.model
 	for i in sliders.size():
@@ -187,6 +188,8 @@ func applied() -> void:
 	bars[0].value = 1.08
 	bars[1].value = 0.85
 	bars[2].value = 1.17
+	bars[3].value = 0.85
+	check(is_equal_approx(c.details.bust,0.85),"bust input")
 	var chosen := c.look.duplicate()
 	var details := c.details.duplicate()
 	var worn := game.cargo.worn.duplicate()
@@ -216,6 +219,7 @@ func run() -> void:
 			click(c._race_cards[race])
 		await process_frame
 		check(c._race()==race,"race "+str(race))
+		check(c.look.build==0.0,"lean reference on race change")
 		var moods := {}
 		for b: Button in c._opts.find_children("*","Button",true,false):
 			if b.get_parent().get_meta("detail","")!="mood":

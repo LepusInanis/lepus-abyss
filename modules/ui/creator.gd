@@ -48,6 +48,7 @@ func _on_view_input(e: InputEvent) -> void:
 var _color_labels := {}
 var _outfit_label: Label
 var _hair_row: Control
+var _bust_row: Control
 # The C03 asset supplies profile variations of one haircut, not interchangeable
 # braids, ponytails or tattoo sets. Keep the saved indices and name the real effect.
 const HAIR := {
@@ -159,7 +160,7 @@ func _sync_portrait() -> void:
 	if _dirty>=0:
 		_rebuild_hero()
 	elif _reshape and not hero.visible:
-		portrait.reshape(look.build,details.tail)
+		portrait.reshape(look.build,details.tail,details.get("bust",Identity.DEFAULT_BUST))
 		_reshape = false
 
 func _process(delta: float) -> void:
@@ -221,7 +222,7 @@ func _slider(text: String, value: float, lo: float, hi: float, on_change: Callab
 	var slider := row.get_child(1) as HSlider
 	slider.custom_minimum_size.y = VDUI.TOUCH
 	slider.scrollable = false
-	if text=="Телосложение":
+	if text in ["Телосложение","Объём груди"]:
 		slider.step = 0.05
 	var readout := VDUI.label("%.2f"%value,14,VDUI.TEXT)
 	readout.custom_minimum_size.x = 38
@@ -230,6 +231,7 @@ func _slider(text: String, value: float, lo: float, hi: float, on_change: Callab
 	return row
 
 func _refresh_options() -> void:
+	_bust_row.visible = details.sex=="f"
 	for key in _color_labels:
 		var caption: String = {"covering":"Окрас","eyes":"Глаза","hair_color":"Волосы и борода" if details.sex=="m" else "Волосы"}[key]
 		if key=="hair_color":
@@ -274,6 +276,14 @@ func _fill_options() -> void:
 			if cos(deg_to_rad(_yaw_target))>0:
 				_yaw_target += 180
 			_reshape = true))
+	_bust_row = _slider("Объём груди",details.get("bust",Identity.DEFAULT_BUST),0,1,func(v: float) -> void:
+		details.bust = snappedf(v,0.05)
+		close_up = false
+		_face_button.button_pressed = false
+		if cos(deg_to_rad(_yaw_target))<0:
+			_yaw_target += 180
+		_reshape = true)
+	_opts.add_child(_bust_row)
 	_opts.add_child(VDUI.label("Выражение лица",13,VDUI.TEXT_DIM))
 	_opts.add_child(detail_buttons("mood",Identity.MOODS,["Мягкое","Спокойное","Серьёзное","Хмурое","Грозное"]))
 	var options: Dictionary = VDRaces.OPTIONS[race].duplicate()
