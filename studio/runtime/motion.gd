@@ -2,6 +2,7 @@ extends RefCounted
 ## Additive pose work in local bone coordinates. Keep the authored IK arcs and
 ## source clock for contact, gravity and recovery. Never rewrite a shared clip.
 const Arm := preload("res://studio/runtime/arm_motion.gd")
+const Work := preload("res://studio/runtime/work_motion.gd")
 const HIT := ["mine","chop","build","dig","hoe","thrust_spear","stab","slash_1h",
 	"chop_1h","smash_2h","swing_2h","punch_1","punch_2"]
 # The leading hand of a long tool is on the left. A deep torso turn can
@@ -21,6 +22,7 @@ static func install(model: Node3D, profile: Dictionary) -> void:
 		profile[side] = Arm.profile(sk,side)
 		for bone in ["lower_leg","foot"]:
 			profile[bone+side] = sk.get_bone_rest(sk.find_bone(bone+side)).origin
+	Work.install(sk,profile)
 	p.set_meta("figure",profile)
 	p.set_meta("adapted",{})
 	p.set_meta("originals",{})
@@ -76,6 +78,8 @@ static func adapt(p: AnimationPlayer, clip: String, key: String, mode: String) -
 	var single := clip in STRIKE
 	var proportion := 1.12 if profile.race=="lepus" else (.88 if profile.race=="draconid" else 1.0)
 	for i in anim.get_track_count():
+		if clip in Work.CLIPS:
+			break
 		var name := anim.track_get_path(i).get_subname(0)
 		var shoulder := (shaft or single) and name==&"upper_arm_r"
 		var lift := clip in ["smash_2h","swing_2h"] and name==&"upper_arm_l"
@@ -153,7 +157,11 @@ static func adapt(p: AnimationPlayer, clip: String, key: String, mode: String) -
 				offset *= .42
 			anim.rotation_track_insert_key(i,at,(q*Quaternion.from_euler(offset*proportion)).normalized())
 	retarget_legs(anim,source,profile,pace,run,clip)
-	Arm.retarget(clip,anim,profile,mode)
+	if clip in Work.CLIPS:
+		Work.bake(anim,profile,clip)
+		profile.impacts[clip].step = .0
+	else:
+		Arm.retarget(clip,anim,profile,mode)
 	if key==clip:
 		lib.remove_animation(clip)
 	lib.add_animation(key,anim)
@@ -207,7 +215,7 @@ static func pole(a: Vector3,b: Vector3,q: Array) -> Array:
 	return [thigh,thigh.inverse()*shin,shin.inverse()*lower*q[2]]
 
 # Bake once, on demand, on a private clip. No IK update loop in the world.
-static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,pace: bool,run: bool,clip: String) -> void:
+static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,pace: bool,run: bool,clip: String,extra := 0.0) -> void:
 	var tracks := {}
 	for i in anim.get_track_count():
 		var name := anim.track_get_path(i).get_subname(0)
@@ -217,7 +225,7 @@ static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,
 			tracks[name] = i
 	if tracks.size()!=7:
 		return
-	var plant := clip in ["chop","mine","slash_1h","chop_1h","stab"]
+	var plant := clip in ["chop","mine","build","slash_1h","chop_1h","stab"]
 	var bent := pace or plant
 	if not bent:
 		for bone in ["lower_leg_l","lower_leg_r"]:
@@ -252,11 +260,11 @@ static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,
 			if plant:
 				# Load the front foot before the downswing and recover it only
 				# after the weight has shifted back. Rear foot stays planted.
-				var reach_step := -(.245 if clip in ["chop","mine"] else .30)*(a.y+b.y)
-				var lead := smoothstep(.08,.37,phase)-smoothstep(.72,.98,phase)
-				forward = reach_step*(smoothstep(.18,.46,phase)-smoothstep(.56,.85,phase))
-				bob = -.032*forward/reach_step
-				offsets = [Vector3(0,.19*lead*(1.0-lead),reach_step*lead-forward),Vector3(0,0,-forward)]
+				var reach_step := -(.14 if clip=="build" else .245 if clip in ["chop","mine"] else .30)*(a.y+b.y)
+				var work := Work.feet(phase,reach_step,extra)
+				forward = work[0]
+				bob = work[1]
+				offsets = work[2]
 			for foot: Vector3 in offsets:
 				bob = minf(bob,sqrt(maxf(0.0,reach*reach-foot.z*foot.z))+a.y+b.y+foot.y)
 			anim.position_track_insert_key(tracks.root,at,Vector3(0,bob-.001,forward))
@@ -274,3 +282,27 @@ static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,
 				q = pole(a,b,q)
 			for j in 3:
 				anim.rotation_track_insert_key(ids[j],at,q[j].normalized())
+
+# The blade's working edge determines the approach. Bake again only when
+# the next target changes. No frame callback, no unbounded clip variants.
+static func aim(player: AnimationPlayer, clip: String, contact: Vector2) -> void:
+	if clip not in Work.CLIPS or not player.has_meta("figure"):
+		return
+	var profile: Dictionary = player.get_meta("figure")
+	if not profile.impacts.has(clip):
+		return
+	var anim := player.get_animation(clip)
+	var info: Dictionary = profile.impacts[clip]
+	var previous: float = info.step
+	var height := contact.y if contact.is_finite() else (.91 if clip=="chop" else .50)
+	if absf(info.height-height)>.025:
+		Work.bake(anim,profile,clip,height)
+		info = profile.impacts[clip]
+	var step: float = -(.14 if clip=="build" else .245)*(profile.lower_leg_l.y+profile.foot_l.y)
+	var extra := .0
+	if contact.is_finite():
+		extra = clampf(contact.x-info.point.z-step,-.82,.82)
+	if absf(previous-extra)>.005:
+		retarget_legs(anim,anim,profile,false,false,clip,extra)
+		previous = extra
+	info.step = previous

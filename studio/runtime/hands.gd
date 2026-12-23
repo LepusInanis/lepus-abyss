@@ -1,6 +1,6 @@
 extends RefCounted
 ## A single skinned surface for both hands. Geometry changes only when the
-## type of grip changes. Fingers and nail beds share the wrist transform.
+## type of grip changes. Fingertips follow the real handle, cuffs follow wrists.
 var points := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
@@ -86,25 +86,67 @@ func digit(p: Vector3, length: float, radius: float, f: Vector3, curl: Vector3, 
 		var pad: Vector3 = joints[2].lerp(at,.52)+nail*radius*.65*size
 		sweep([pad-tip*.01*size,pad,pad+tip*.009*size],[.004,.009,.004],side,Color("bb766a"),.47)
 
-func hand(w: Vector3, h: Vector3, axis: Vector3, side: float, closed: bool) -> void:
+# Arc around the physical shaft (23.6 mm). The loop includes the nail,
+# knuckles and pads. Vary the terminal angle instead of scaling the hole.
+func wrap_handle(h: Vector3, back: Vector3, forward: Vector3, axis: Vector3,
+		offset: float, r: float, index: int) -> void:
+	var path := []
+	var widths := []
+	var end: float = [2.86,3.01,2.9,2.52][index]
+	for i in 8:
+		var p := i/7.0
+		var a := lerpf(.32,end,p)
+		var out := back*cos(a)+forward*sin(a)
+		var width := r*lerpf(1.06,.71,p)
+		path.append(h+axis*offset*size+out*(.0255+size*width))
+		widths.append(width)
+	var normal := back*cos(end)+forward*sin(end)
+	var tangent := forward*cos(end)-back*sin(end)
+	var tip: Vector3 = path.back()
+	path.append(tip+tangent*.005*size)
+	widths.append(.36*r)
+	sweep(path,widths,axis,coat)
+	if detail>1:
+		return
+	var p := tip+normal*r*.69*size
+	if race=="draconid":
+		sweep([tip,p+tangent*.009*size,p+(tangent*.019-normal*.005)*size],
+			[.007,.005,.0006],axis,Color("f8d9a1"))
+	elif race=="human":
+		sweep([p-tangent*.008*size,p,p+tangent*.004*size],[.003,.006,.004],axis,coat.lerp(Color("ffdbcc"),.44),.26)
+	else:
+		sweep([p-tangent*.009*size,p,p+tangent*.005*size],[.004,.008,.004],axis,Color("bb766a"),.46)
+
+func hand(w: Vector3, h: Vector3, axis: Vector3, side: float, closed: bool, socket: int) -> void:
 	# Radial edge (thumb) at positive width, little finger at negative.
 	var f := (h-w).normalized()
 	var radial := Vector3.UP.slide(f).normalized()
 	var inward := f.cross(radial)*side
 	var center := w+f*.084*size
 	var root := center
+	var wrist := joint
 	if closed:
 		radial = axis
 		var back := (w-h).slide(axis).normalized()
 		f = back.cross(radial)*side
 		inward = -back
-		center = h+back*.039*size
-		root = center+f*.022*size-back*.005*size
+		center = h+back*(.0255+.028*size)
+		root = center+f*.018*size-back*.008*size
+		joint = socket
 	var width := .047 if race=="lepus" else (.046 if race=="draconid" else .041)
 	var base := w+(w-h).normalized()*.014*size
 	var knuckle := root if closed else center+f*.009*size
+	var first := points.size()
 	sweep([base,w,w.lerp(center,.55),center,knuckle,knuckle+f*.009*size],
-		[.029,.032,width*.92,width,width*.96,width*.76],radial,coat,.56 if race=="human" else .66)
+		[.029,.032,width*.92,width,width*.96,width*.76],radial,coat,.54 if closed else (.56 if race=="human" else .66))
+	if closed:
+		# Bridge the moving grip to the two rigid wrist rings.
+		var count := (points.size()-first)/6
+		for i in count*3:
+			var j := (first+i)*4
+			bones[j+1] = wrist
+			weights[j+1] = 1.0 if i<count*2 else .48
+			weights[j] = 1.0-weights[j+1]
 	for k in 4:
 		var offset := (1.5-k)*width*.52
 		var reach: float = [.075,.083,.078,.062][k]
@@ -118,7 +160,7 @@ func hand(w: Vector3, h: Vector3, axis: Vector3, side: float, closed: bool) -> v
 		elif race=="draconid":
 			r *= 1.12
 		if closed:
-			digit(start,reach,r,(f*.69+inward*.72).normalized(),(inward*.69-f*.72).normalized(),1.81+.13*k,side*(k-1.5)*.012)
+			wrap_handle(h,-inward,f,axis,offset,r,k)
 		else:
 			digit(start,reach,r,f,inward,.92+.195*k,side*(k-1.5)*.066)
 		if detail<=1 and race!="human":
@@ -132,9 +174,13 @@ func hand(w: Vector3, h: Vector3, axis: Vector3, side: float, closed: bool) -> v
 	# Opposed thumb. Keep the pad on the opposite flank of the shaft.
 	var thumb := w.lerp(center,.54)+radial*.025*size
 	if closed:
-		sweep([thumb,h+(.039*radial-.028*f-.018*inward)*size,h+(.041*radial-.028*f+.021*inward)*size,
-			h+(.023*radial-.012*f+.035*inward)*size,h+(.011*radial+.037*inward)*size],
-			[.021,.016,.014,.012,.006],radial,coat)
+		var path := []
+		for i in 7:
+			var a := lerpf(.1,2.70,i/6.0)
+			var radius := .025+.021*size
+			var offset := (.026+.012*sin(a)+.005*a)*size
+			path.append(h+radial*offset-(inward*cos(a)+f*sin(a))*radius)
+		sweep(path,[.021,.019,.017,.016,.014,.012,.006],radial,coat)
 	else:
 		digit(thumb,.074,.016,(f*.71+radial*.70).normalized(),inward,1.24,0)
 
@@ -145,6 +191,9 @@ func build(sk: Skeleton3D, skin: Skin, params: Dictionary, grip: String) -> Arra
 	light = params.light
 	size = (1.13 if race=="draconid" else (.93 if race=="lepus" else 1.0))*(.94 if params.female else 1.0)
 	var line := (sk.get_bone_global_rest(sk.find_bone("grip_l")).origin-sk.get_bone_global_rest(sk.find_bone("grip_r")).origin).normalized()
+	var sockets := {}
+	for i in skin.get_bind_count():
+		sockets[skin.get_bind_name(i)] = i
 	for i in skin.get_bind_count():
 		var id := skin.get_bind_name(i)
 		if id not in [&"hand_l",&"hand_r"]:
@@ -154,7 +203,8 @@ func build(sk: Skeleton3D, skin: Skin, params: Dictionary, grip: String) -> Arra
 		var h := sk.get_bone_global_rest(sk.find_bone("grip_l" if left else "grip_r")).origin
 		var w := sk.get_bone_global_rest(sk.find_bone(id)).origin
 		var axis := line if grip=="shaft" else (Vector3.UP if left else Vector3(.13,.87,.48).normalized())
-		hand(w,h,axis,1.0 if left else -1.0,grip in ["shaft","punch"] or grip==("left" if left else "right"))
+		var closed := grip in ["shaft","punch"] or grip==("left" if left else "right")
+		hand(w,h,axis,1.0 if left else -1.0,closed,sockets.get("grip_l" if left else "grip_r",i))
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = points

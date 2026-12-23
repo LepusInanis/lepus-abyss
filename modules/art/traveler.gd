@@ -163,12 +163,14 @@ func move(pos: Vector3, direction: Vector2, delta: float, moving: bool) -> void:
 		else:
 			actor.set_locomotion(speed)
 
-func act(clip: StringName, grade: int = 0, direction: Vector2 = Vector2.ZERO, duration: float = 0) -> void:
+func act(clip: StringName, grade: int = 0, direction: Vector2 = Vector2.ZERO, duration: float = 0, contact: Vector2 = Vector2.INF) -> void:
 	if rig:
 		if not direction.is_zero_approx():
 			root.rotation.y = atan2(direction.x,direction.y)
 		keep_moving = false
 		pose(Rig.TASK_ITEMS.get(String(clip),"fists"),clip,duration)
+		if rig.clip == clip:
+			Rig.Studio.Motion.aim(rig.player,clip,contact/rig.model.scale.y)
 		return
 	if not actor:
 		return
