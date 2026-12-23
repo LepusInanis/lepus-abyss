@@ -74,7 +74,9 @@ func crafting() -> void:
 	check(Steps.craft(g,"board") != "" and g.inventory.wood == 25, "bench required")
 	g.site.add("bench", Vector2(-1,1), 0)
 	check(Steps.craft(g,"board") == "" and g.inventory.board == 2, "saw boards")
-	check(Steps.craft(g,"axe0") == "" and Steps.craft(g,"axe0") != "", "prevent waste")
+	check(Steps.craft(g,"axe0")=="", "first axe")
+	g.workshop.wear("axe")
+	check(Steps.craft(g,"axe0")=="" and g.workshop.tools.axe.spares[0].left==39, "spare retains its distinct condition")
 	check(Steps.craft(g,"axe2") != "" and g.inventory.board==2,"forge required even beside bench")
 	g.inventory.ingot = 2
 	g.site.add("forge", Vector2(1,1), 0)
@@ -164,6 +166,7 @@ func skills() -> void:
 	g.skills.explore(Vector2.ONE)
 	check(g.skills.xp.explore == 4, "one sector once")
 	Steps.craft(g,"hoe0")
+	g.inventory.wood = 0
 	Steps.craft(g,"hoe0")
 	check(g.skills.xp.craft == 3, "failed recipe no XP")
 	g.skills.award("mining",10000000)

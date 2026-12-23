@@ -20,7 +20,7 @@ static func craft(g: RefCounted, key: String) -> String:
 		var w: RefCounted = g.workpiece
 		if w.heating:
 			g.step_order((w.ideal-w.heat)/(w.ideal*0.46*(1+w.boost)))
-		note = g.step_order(0,w.current())
+		note = g.step_order(0,w.current() if w.current() else "claim")
 		if not g.order:
 			return note
 	return "Незаконченная работа"

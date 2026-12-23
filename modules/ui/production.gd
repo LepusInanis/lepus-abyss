@@ -1,142 +1,199 @@
 extends Control
-## A transient work surface shared by field and C02 workshops. Pointer events
-## are ordinary UI actions, so controller focus and keyboard activation work too.
+## Two equivalent gestures: bring the highlighted part to its socket, or touch
+## the two in order. Outside moves never commit a batch. All hit areas live in
+## this one local coordinate space, independently of stretch or display cutouts.
 const Journey := preload("res://modules/game/journey.gd")
+const Surface := preload("res://modules/ui/work_surface.gd")
 const Emblem := preload("res://modules/ui/emblem.gd")
-var recipe: String
+const PAIRS := {
+	"load":[91,262,230,252],"wash":[230,252,350,236],"batch":[350,236,130,116],
+	"fuel":[74,304,136,181],"heat":[321,77,136,160],"pour":[130,116,480,214],
+	"cool":[573,79,478,214],"mold":[487,208,366,286],
+	"move":[130,116,410,180],"strike":[545,98,367,180],"flip":[375,178,528,205],
+	"quench":[410,181,578,290],"grind":[375,178,550,73],
+	"clamp":[106,254,320,173],"mark":[147,72,406,172],
+	"saw":[545,81,426,167],"split":[308,66,313,180],"fit":[523,92,402,183],
+	"staff":[145,65,408,183],"haft":[124,74,380,180],"carve":[509,90,414,177],
+	"knap":[482,70,425,188],"bind":[323,284,410,180],"wind":[342,284,440,175],
+	"seat":[202,278,388,180],"join":[343,299,397,179],
+	"strip":[149,168,385,173],"twist":[398,174,244,268],
+	"cut":[173,69,333,188],"stitch":[230,163,383,178],
+	"slice":[99,79,226,221],"mix":[222,220,463,189],"pot":[222,223,461,122],
+	"simmer":[466,126,462,228],"serve":[460,216,240,272],
+	"claim":[304,171,525,260]
+}
 var plan: Journey.Production
-var action: Button
+var recipe := ""
 var warm: Button
+var correct: Button
 var hint: Label
-var readout: Label
+var metric: Label
 var step: Label
-var question: Label
+var quality: Label
+var advice: Label
+var tip: Label
+var fixes: Label
 var stamp := ""
 var beat := 0.0
 var flash := 0.0
-var fuel := false
-var anvil := false
 var current := ""
+var origin: Vector2
+var goal: Vector2
+var finger := -9
+var held := false
+var from_tool := false
+var cursor := Vector2.ZERO
+var chosen := false
+var ui: Control
+var surface := Surface.new()
+var help := false
+var success_at: Vector2
 
-func open(ui: Control, game: Journey) -> void:
+func open(menu: Control, game: Journey) -> void:
+	ui = menu
 	plan = game.workpiece
 	recipe = game.order
 	var r: Array = game.workshop.recipes[recipe]
-	anvil = r[1]=="forge"
-	fuel = anvil or r[1]=="furnace"
-	var card: Panel = ui.dialog(plan.craft_type,486)
-	card.position.x -= 119
-	card.size.x = 702
-	card.get_child(0).position.x += 119
-	ui.place(card,self,Vector2.ZERO,Rect2(20,72,662,198))
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	step = ui.text(card,"",Rect2(24,22,116,44),20)
-	ui.button(card,"?","work/help",Rect2(605,14,72,54))
-	var recipe_text := game.workshop.label(recipe)
-	var result: Label = ui.text(card,recipe_text,Rect2(280,89,394,40),22)
-	result.clip_text = true
-	var items := PackedStringArray()
+	var card: Panel = ui.dialog("",574)
+	card.position.x -= 284
+	card.size.x = 1032
+	ui.place(card,self,Vector2.ZERO,Rect2(20,87,660,348))
+	mouse_filter = MOUSE_FILTER_STOP
+	clip_contents = true
+	focus_mode = FOCUS_ALL
+	ui.text(card,plan.craft_type,Rect2(22,12,316,60),26,Color("d1b1ff")).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	step = ui.text(card,"",Rect2(311,10,366,60),20)
+	ui.button(card,"?","work/help",Rect2(698,13,64,58))
+	ui.button(card,"Отложить","back",Rect2(773,13,239,58))
+	var sheet := Panel.new()
+	sheet.add_theme_stylebox_override("panel",ui.style(Color("24212d")))
+	ui.place(card,sheet,Vector2.ZERO,Rect2(696,87,316,348))
+	ui.place(sheet,Emblem.new(r[2]),Vector2.ZERO,Rect2(17,13,61,61))
+	var name_tag: Label = ui.text(sheet,game.workshop.label(recipe),Rect2(80,10,227,72),19)
+	name_tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var n := 0
 	for key: String in r[0]:
-		items.append("%s ×%d"%[Journey.ITEMS[key],r[0][key]])
-	var material: Label = ui.text(card," · ".join(items),Rect2(290,130,378,68),17)
-	material.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	readout = ui.text(card,"",Rect2(280,203,394,45),18,Color("dacaf8"))
-	ui.place(card,Emblem.new(r[2]),Vector2.ZERO,Rect2(57,112,96,96))
-	hint = ui.text(card,"",Rect2(24,276,654,60),19)
+		ui.place(sheet,Emblem.new(key),Vector2.ZERO,Rect2(21,82+39*n,35,35))
+		var row: Label = ui.text(sheet,"%s ×%d"%[Journey.ITEMS[key],r[0][key]],Rect2(64,82+39*n,242,35),17)
+		row.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		n += 1
+	quality = ui.text(sheet,"",Rect2(10,197,296,43),19,Color("acf2d6"))
+	fixes = ui.text(sheet,"",Rect2(10,232,296,36),16,Color("d9ccf4"))
+	correct = ui.button(sheet,"Убрать дефект","work/correct",Rect2(14,272,288,58))
+	metric = ui.text(sheet,"",Rect2(8,271,300,63),17)
+	metric.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint = ui.text(card,"",Rect2(20,439,660,63),19)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	question = ui.text(card,"",Rect2(16,428,670,43),16,Color("d4cae5"))
-	question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	action = ui.button(card,"","work/act",Rect2(329,348,347,69),true)
-	warm = ui.button(card,"В горн","work/warm",Rect2(165,348,150,69))
-	ui.button(card,"Отмена","back",Rect2(24,348,128,69))
+	tip = ui.text(card,"",Rect2(20,505,660,53),17,Color("bcaadd"))
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warm = ui.button(card,"","work/warm",Rect2(696,465,316,76),true)
+	advice = ui.text(card,"",Rect2(696,445,316,110),17,Color("dbd2ea"))
+	advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	surface.board = self
 	refresh()
 
 func explain() -> void:
-	if question.text.begins_with("Отмена"):
-		question.text = "Лиловая отметка повышает качество. Выше — остановите нагрев и дайте остыть. Ниже — подогрейте." if fuel else "Сверху указан текущий шаг. Подготовьте материалы по порядку. Последнее действие выдаст результат."
-	else:
-		question.text = "Отмена возвращает все материалы."
+	help = not help
+	stamp = ""
+	refresh()
 
 func refresh() -> void:
-	var id := plan.current()
-	if not id:
-		return
+	var id := plan.current() if plan.current() else "claim"
 	if current!=id:
 		current = id
-		step.text = "%d / %d"%[plan.index+1,plan.steps.size()]
+		step.text = "%d / %d    ·    %s"%[mini(plan.index+1,plan.steps.size()),plan.steps.size(),plan.STEPS[id][0]]
 		flash = 1
-		question.text = "Отмена возвращает все материалы."
 		stamp = ""
-	var state := str([current,plan.heating,plan.ready()])
+		held = false
+		chosen = false
+		finger = -9
+		var pair: Array = PAIRS[id]
+		origin = Vector2(pair[0],pair[1])
+		goal = Vector2(pair[2],pair[3])
+		if id=="strike" and plan.steps.slice(0,plan.index).has("flip"):
+			goal.x = 449
+		if plan.station=="forge":
+			if id in ["haft","staff","seat"]:
+				origin = Vector2(258,278)
+				goal = Vector2(373,182)
+			if id=="join":
+				origin = Vector2(318,275)
+				goal = Vector2(388,181)
+		if id=="load" and "ore" not in plan.paid and "copper_ore" not in plan.paid:
+			goal = Vector2(130,116)
+	var state := str([id,plan.heating,plan.ready(),plan.corrected,help,chosen])
 	if state!=stamp:
 		stamp = state
-		action.text = plan.STEPS[id][0]
-		action.disabled = not plan.ready()
-		hint.text = plan.STEPS[id][1]
+		var result := roundi(plan.finish()*100)
+		quality.text = "Качество · %d%%"%result if plan.index else "Материалы в сумке"
+		fixes.text = ("След правки" if plan.corrected else "Косой срез или перегрев") if result<92 else ("Заготовка №%d"%plan.serial if plan.serial else "Списание при первом действии")
 		warm.visible = plan.hot_step()
+		advice.visible = not warm.visible
+		correct.visible = plan.can_correct()
+		metric.visible = not correct.visible
 		warm.text = "Убрать огонь" if plan.heating else "Подогреть"
-		warm.add_theme_font_size_override("font_size",17)
+		advice.text = "Точное действие бережёт кромку. Чем ближе к центру, тем лучше." if plan.station!="fire" else "Котелок готовит на углях. Подготовьте продукты перед нагревом."
+		hint.text = plan.STEPS[id][1]
+		tip.text = "Коснитесь центра мишени" if chosen else "Перетащите предмет от лилового кольца к мятному или коснитесь обоих по очереди."
 		if not plan.ready():
-			hint.text = "Дождитесь рабочей температуры. Цель — %d °C."%int(plan.ideal) if plan.heating else "Заготовка остыла. Подогрейте её в горне."
-		if plan.hot_step() and plan.heating and plan.ready():
-			hint.text = "Действуйте, пока метка в лиловой зоне. Перегрели? Уберите огонь."
-	if plan.hot_step():
-		readout.text = "%d °C   ·   цель %d °C   %s"%[int(plan.heat),int(plan.ideal),"↑" if plan.heating else "↓"]
-	elif plan.marks:
-		readout.text = "Обработка %d%%"%roundi(plan.finish()*100)
+			hint.text = "Дождитесь нагрева и действуйте в светлой зоне." if plan.heating else "Слишком холодно. Подогрейте заготовку."
+		if help:
+			hint.text = "Первый перенос вкладывает сырьё. Выберите этот же рецепт, чтобы продолжить в другой мастерской. Вне окна нагрев остановлен."
+			tip.text = "При угрозе работа прервётся. Время мира идёт. Кнопка «?» вернёт подсказку."
+	metric.text = "%d °C    /    цель %d °C"%[int(plan.heat),int(plan.ideal)] if plan.hot_step() else ("Практика и инструмент  +%d%%"%roundi(plan.skill*100) if plan.station=="forge" else "Прогресс сохранится при выходе")
+	queue_redraw()
+
+func _gui_input(event: InputEvent) -> void:
+	var idx := -2
+	var at := Vector2.ZERO
+	var down := false
+	var move := false
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		idx = event.index
+		at = event.position
+		move = event is InputEventScreenDrag
+		down = not move and event.pressed
+	elif event is InputEventMouseButton or event is InputEventMouseMotion:
+		if event is InputEventMouseButton and event.button_index!=MOUSE_BUTTON_LEFT:
+			return
+		at = event.position
+		move = event is InputEventMouseMotion
+		down = not move and event.pressed
 	else:
-		readout.text = "Впереди · "+str(plan.STEPS[plan.steps[plan.index+1]][0]).to_lower() if plan.index+1<plan.steps.size() else "Последний шаг"
+		return
+	accept_event()
+	if move:
+		if finger==idx:
+			cursor = at
+			held = true
+			queue_redraw()
+		return
+	if down:
+		if finger!=-9:
+			return
+		from_tool = at.distance_to(origin)<=56
+		if from_tool or (chosen and at.distance_to(goal)<=56):
+			finger = idx
+			cursor = at
+		return
+	if finger!=idx:
+		return
+	finger = -9
+	held = false
+	if at.distance_to(goal)<=54 and plan.ready():
+		plan.cut_score = clampf(1-maxf(0,at.distance_to(goal)-plan.precision)/48.0,0.25,1.0)
+		success_at = goal
+		chosen = false
+		ui.command.emit("work/act")
+		return
+	chosen = from_tool and at.distance_to(origin)<=56
+	refresh()
 
 func _process(dt: float) -> void:
 	beat += dt
-	flash = maxf(0,flash-dt*3)
-	if flash or plan.hot_step() or flash==0 and beat<1:
+	flash = maxf(0,flash-dt*3.6)
+	if flash>0 or plan.hot_step() or held or plan.station in ["fire","forge","furnace"]:
 		queue_redraw()
 
 func _draw() -> void:
-	draw_rect(Rect2(0,0,662,198),Color("181621"))
-	for i in plan.steps.size():
-		var stride := 654.0/plan.steps.size()
-		draw_rect(Rect2(4+i*stride,0,stride-3,5),Color("ceadff") if i<=plan.index else Color("463b59"))
-	var metal := Color("83829a").lerp(Color("ff9947"),clampf(plan.heat/plan.ideal,0,1))
-	var p := Vector2(188,120)
-	draw_rect(Rect2(135,126,115,9),Color("504764"))
-	if fuel:
-		if anvil:
-			draw_colored_polygon(PackedVector2Array([Vector2(123,106),Vector2(246,106),Vector2(246,123),Vector2(204,124),Vector2(220,150),Vector2(154,150),Vector2(173,126)]),Color("545467"))
-			var tilt := 0.16 if "flip" in plan.steps and plan.index>plan.steps.find("flip") else -0.15
-			draw_set_transform(Vector2(182,98),tilt)
-			draw_rect(Rect2(-44,-6,88,11),metal)
-			draw_rect(Rect2(-44,-6,88,3),metal.lightened(0.28))
-			draw_set_transform(Vector2(185,48+34*flash),0.48-0.58*flash)
-			draw_rect(Rect2(-7,-4,80,9),Color("bd8356"))
-			draw_rect(Rect2(-15,-13,28,32),Color("bcb7cb"))
-			draw_set_transform(Vector2.ZERO)
-		else:
-			draw_rect(Rect2(158,118,76,18),Color("726673"))
-			var poured := current=="mold"
-			if poured:
-				draw_rect(Rect2(165,118,62,7),metal)
-				draw_line(Vector2(182,66),Vector2(193,118),metal,5)
-			draw_set_transform(Vector2(161,61),0.8 if poured else 0.0)
-			draw_colored_polygon(PackedVector2Array([Vector2(-24,-11),Vector2(26,-11),Vector2(16,20),Vector2(-16,20)]),Color("897475"))
-			draw_rect(Rect2(-24,-13,50,7),metal)
-			draw_set_transform(Vector2.ZERO)
-		if plan.hot_step():
-			var x := 20+clampf(plan.heat/plan.ideal,0,1.2)*198
-			draw_rect(Rect2(20,169,238,10),Color("494555"))
-			draw_rect(Rect2(174,169,84,10),Color("846443"))
-			draw_rect(Rect2(202,169,32,10),Color("bc9aff"))
-			draw_line(Vector2(x,163),Vector2(x,185),Color.WHITE,4)
-	else:
-		for i in 3:
-			draw_rect(Rect2(142+i*9,95+i*10,76-i*6,8),Color("bd865e").lightened(i*0.09))
-		var knife := current in ["slice","cut","haft","carve","staff","saw","split"]
-		draw_set_transform(p+Vector2(0,-66+24*flash),0.3)
-		if knife:
-			draw_colored_polygon(PackedVector2Array([Vector2(-49,-9),Vector2(12,-9),Vector2(12,8),Vector2(-32,8)]),Color("bdc9d1"))
-			draw_rect(Rect2(12,-6,35,10),Color("bb7748"))
-		else:
-			draw_circle(Vector2.ZERO,25,Color("ab94ce"),false,5)
-			draw_arc(Vector2.ZERO,12,0,TAU*0.85,18,Color("e0cfff"),6)
-		draw_set_transform(Vector2.ZERO)
+	surface.paint()

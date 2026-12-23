@@ -1,7 +1,15 @@
 extends RefCounted
-## A workpiece is only a plan. Even its fuel stays reserved in the bag until
-## Journey validates the final transfer. Closing a station discards this state.
+## Operations are data. Parts, marks and completed cuts belong to a particular
+## mobile jig. The clock only advances with the work surface in view.
 const STEPS := {
+	"clamp":["Закрепить","Положите бревно между упорами."],
+	"mark":["Разметить","Протяните чертилку вдоль линейки до засечки."],
+	"seat":["Вставить рукоять","Проденьте готовую рукоять в проушину."],
+	"fit":["Подогнать","Снимите стамеской стружку с шипа."],
+	"batch":["Подготовить шихту","Переложите промытую руду в тигель."],
+	"cool":["Остудить","Проведите клещами по ободу формы для охлаждения."],
+	"simmer":["Прогреть","Переставьте котелок на тлеющие угли."],
+	"claim":["Забрать","Освободите место в сумке, затем заберите изделие."],
 	"split":["Расколоть", "Разделите полено вдоль волокон."],
 	"saw":["Распилить", "Выровняйте торцы заготовки."],
 	"haft":["Выстругать рукоять", "Снимите кору и подгоните дерево к ладони."],
@@ -42,32 +50,49 @@ var boost := 0.0
 var marks: Array[float] = []
 var craft_type: String
 
-static func plan(key: String, r: Array) -> Array:
+var serial := 0
+var precision := 18.0
+var cut_score := 1.0
+var bonus := 0
+var skilled := false
+var corrected := false
+var station := ""
+var recipe := ""
+var paid := {}
+var amount := 1
+
+static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 	if r[1]=="furnace":
-		return ["load","fuel","heat","pour","mold"]
+		var flow := ["load","wash","batch"] if "ore" in r[0] or "copper_ore" in r[0] else ["load"]
+		return flow+["fuel","heat","pour","cool","mold"]
 	if r[1]=="fire":
-		return ["slice","pot","serve"]
+		return ["slice","pot","simmer","serve"]
 	var long_handle := key.begins_with("rod") or key=="spear"
 	var handle := "staff" if long_handle else "haft"
-	if key in METAL or (r.size()==5 and r[4]==2):
+	if r[1]=="forge":
 		var seq := ["fuel","heat","move","strike","flip","strike"]
 		if key not in ["maul","armor.greaves_iron"]:
 			seq.append("quench")
 			if not long_handle:
 				seq.append("grind")
 		if key!="armor.greaves_iron":
-			seq.append(handle)
+			seq.append("seat" if "handle" in r[0] else handle)
 		return seq+["join"]
+	if key=="moon_rod":
+		return ["staff","fit","wind","join"]
+	if key in ["haft_axe","bronze_pick"]:
+		return ["knap","seat","bind"]
 	if r.size()==5:
 		return [handle,"knap" if r[4]==1 else "carve","wind" if long_handle else "bind"]
+	var bench := ["clamp"] if joinery else ["clamp","mark"]
 	match key:
-		"board": return ["split","saw"]
-		"glue": return ["split","saw","join"]
+		"board": return bench+["split","saw"]
+		"handle","wood_handle": return bench+["haft","fit"]
+		"glue": return bench+["split","saw","join"]
 		"fiber": return ["strip","twist"]
-		"ore": return ["knap","wash"]
 		"club": return ["haft","carve"]
 		"bow": return ["staff","wind"]
-		"shield": return ["split","saw","join"]
+		"shield": return bench+["split","saw","join"]
 	if r[2]=="bait":
 		return ["slice","mix"]
 	if "board" in r[0] or "wood" in r[0]:
@@ -75,21 +100,62 @@ static func plan(key: String, r: Array) -> Array:
 	return ["cut","stitch"]
 
 static func category(key: String, r: Array) -> String:
-	if r[1]=="furnace": return "Литьё"
+	if r[1]=="furnace": return "Литьё" if key=="copper_ring" else "Плавка"
 	if r[1]=="forge": return "Ковка"
-	if key=="ore": return "Обработка камня"
-	if key in ["board","glue","club"]: return "Деревообработка"
+	if key in ["board","handle","wood_handle","glue","club"]: return "Деревообработка"
 	if key in ["fiber","bag.pouch","boots"] or key.begins_with("armor."): return "Шитьё"
 	if r[1]=="fire": return "Кулинария"
 	if r[2]=="bait": return "Наживка"
 	return "Сборка"
 
-func _init(key: String, r: Array, practice: float, mind: float, grade: int, talent: int) -> void:
-	steps = plan(key,r)
+func _init(key: String, r: Array, practice: float, mind: float, grade: int, talent: int, joinery: bool=false, cooking: bool=false) -> void:
+	recipe = key
+	station = r[1]
+	skilled = joinery
+	bonus = int(cooking and station=="fire")
+	amount = int(r[3])+bonus
+	paid = r[0].duplicate()
+	steps = plan(key,r,skilled)
 	craft_type = category(key,r)
-	if r[1]=="furnace": ideal = 1660 if key=="crystal_hook" else 1540
+	if station=="furnace":
+		ideal = {"copper":1120,"copper_ring":1120,"crystal_hook":1660}.get(key,1540)
 	skill = clampf(practice*0.42+maxi(0,grade)*0.05+talent*0.08,0,0.8)
 	boost = mind*0.5+skill
+	precision = 18+mind*12+skill*14
+
+func encode() -> Dictionary:
+	return {"id":serial,"materials":paid,"amount":amount,"station":station,"steps":steps.slice(0,index),"marks":marks,"heat":heat,"corrected":corrected,"joinery":skilled}
+
+func restore(d: Variant) -> bool:
+	if not d is Dictionary or not d.has_all(["id","materials","amount","station","steps","marks","heat","corrected","joinery"]):
+		return false
+	if not d.id is float or not is_finite(d.id) or d.id<1 or d.id>1e12 or d.id!=floorf(d.id):
+		return false
+	if not d.joinery is bool or not d.corrected is bool or d.station!=station or not d.materials is Dictionary or d.materials.size()!=paid.size():
+		return false
+	for item: String in paid:
+		if not d.materials.get(item) is float or d.materials[item]!=paid[item]:
+			return false
+	if not d.amount is float or d.amount!=amount or not d.steps is Array or not d.marks is Array:
+		return false
+	if not d.heat is float or not is_finite(d.heat) or d.heat<25 or d.heat>ideal*1.2+0.01:
+		return false
+	if d.steps.is_empty() or d.steps.size()>steps.size() or steps.slice(0,d.steps.size())!=d.steps:
+		return false
+	if d.marks.size()!=d.steps.size():
+		return false
+	for score: Variant in d.marks:
+		if not score is float or not is_finite(score) or score<0 or score>1:
+			return false
+		marks.append(score)
+	serial = int(d.id)
+	index = d.steps.size()
+	corrected = d.corrected
+	heat = d.heat
+	return true
+
+func can_correct() -> bool:
+	return not corrected and not marks.is_empty() and marks.min()<0.92 and current() in ["join","bind","mold","fit","grind"]
 
 func current() -> String:
 	return steps[index] if index<steps.size() else ""
@@ -109,16 +175,23 @@ func tick(seconds: float) -> void:
 		heat = maxf(25,heat-seconds*ideal*0.039*(1-skill))
 
 func act(id: String) -> bool:
+	if id=="correct" and can_correct():
+		marks[marks.find(marks.min())] = 1.0
+		corrected = true
+		return true
 	if id=="reheat" and hot_step() and not heating:
 		heating = true
 		return true
 	if not id or id!=current() or not ready():
 		return false
 	heating = id=="heat"
+	var score := cut_score
+	cut_score = 1
 	if id in ["strike","quench","pour"]:
-		marks.append(clampf(1.0-maxf(0.0,absf(heat/ideal-1.0)-0.08)*5.0+skill,0.0,1.0))
-	if id=="strike": heat -= 28.0
-	if id in ["quench","mold"]: heat = 25
+		score *= clampf(1.0-maxf(0.0,absf(heat/ideal-1.0)-0.08)*5.0+skill,0.0,1.0)
+	marks.append(score)
+	if id=="strike": heat = maxf(25,heat-28.0)
+	if id in ["quench","cool","mold"]: heat = 25
 	index += 1
 	return true
 
@@ -126,4 +199,4 @@ func finish() -> float:
 	var total := 0.0
 	for mark in marks:
 		total += mark
-	return total/marks.size() if marks else 1.0
+	return 0.55*total/marks.size()+0.45*float(marks.min()) if marks else 1.0
