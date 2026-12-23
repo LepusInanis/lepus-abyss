@@ -19,7 +19,9 @@ signal progress(done: int, total: int, label: String)
 
 const SIZE := 32
 
-static var _done := {}          ## "<combination>#<state>" already compiled in this process
+## Keyed by shader combination and state, storing only ObjectIDs. The menu,
+## world and character panels create temporary materials on each new visit.
+static var _done: Dictionary[String, PackedInt64Array] = {}
 
 var worst_ms := 0.0             ## slowest single warm-up frame of the last run
 var compiled := 0               ## combinations drawn by the last run
@@ -54,7 +56,7 @@ static func state_key(s: Dictionary) -> String:
 
 
 ## One entry per distinct (shader set, instancing, vertex format, layers) below `root`.
-static func collect(root: Node) -> Dictionary:
+static func collect(root: Node, dependencies: Dictionary = {}) -> Dictionary:
 	var out := {}
 	var stack: Array[Node] = [root]
 	while not stack.is_empty():
@@ -77,25 +79,40 @@ static func collect(root: Node) -> Dictionary:
 			mesh = (g as CPUParticles3D).mesh
 		if mesh == null:
 			continue
+		var ids := PackedInt64Array()
 		for i in mesh.get_surface_count():
 			var m: Material = g.material_override
 			if m == null and g is MeshInstance3D:
 				m = (g as MeshInstance3D).get_active_material(i)
 			if m == null:
 				m = mesh.surface_get_material(i)
-			key += "|" + _shader_id(m)
+			var id := _shader_id(m)
+			if id != 0:
+				ids.append(id)
+			key += "|" + str(id)
 			if mesh is ArrayMesh:
 				key += "f%x" % ((mesh as ArrayMesh).surface_get_format(i) & 0x1fff)
 		key += "|s%dl%d" % [int(g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), g.layers]
 		if not out.has(key):
 			out[key] = g
+			dependencies[key] = ids
 	return out
 
 
-static func _shader_id(m: Material) -> String:
+static func _shader_id(m: Material) -> int:
 	if m is ShaderMaterial and (m as ShaderMaterial).shader:
-		return str((m as ShaderMaterial).shader.get_instance_id())
-	return str(m.get_instance_id()) if m else "0"
+		return (m as ShaderMaterial).shader.get_instance_id()
+	return m.get_instance_id() if m else 0
+
+
+## Run at scene boundaries, never per frame. A shared live shader is still
+## warm even if the per-object ShaderMaterial that referenced it went away.
+static func prune() -> void:
+	for key: String in _done.keys():
+		for id: int in _done[key]:
+			if not is_instance_id_valid(id):
+				_done.erase(key)
+				break
 
 
 ## How many combinations a run would still have to compile (0 = this state is ready).
@@ -119,13 +136,15 @@ func run(root: Node, sun: DirectionalLight3D, env: Environment, states: Array) -
 	cancelled = false
 	if DisplayServer.get_name() == "headless" or root == null:
 		return
+	prune()
 	var todo := []
-	var reps := collect(root)
+	var dependencies := {}
+	var reps := collect(root, dependencies)
 	for s: Dictionary in states:
 		for k: String in reps:
 			var id := k + "#" + state_key(s)
 			if not _done.has(id):
-				todo.append([id, reps[k], s])
+				todo.append([id, reps[k], s, dependencies[k]])
 	if todo.is_empty():
 		return
 	_build(sun, env)
@@ -134,7 +153,7 @@ func run(root: Node, sun: DirectionalLight3D, env: Environment, states: Array) -
 		if cancelled or not is_inside_tree():
 			break
 		i += 1
-		if not is_instance_valid(t[1]):
+		if not is_instance_valid(t[1]) or not t[1].is_inside_tree() or t[1].is_queued_for_deletion():
 			continue
 		var rep := _representative(t[1])
 		if rep == null:
@@ -148,7 +167,7 @@ func run(root: Node, sun: DirectionalLight3D, env: Environment, states: Array) -
 		await RenderingServer.frame_post_draw
 		worst_ms = maxf(worst_ms, (Time.get_ticks_usec() - t0) / 1000.0)
 		rep.queue_free()
-		_done[t[0]] = true
+		_done[t[0]] = t[3]
 		compiled += 1
 	_view.queue_free()
 	_view = null
