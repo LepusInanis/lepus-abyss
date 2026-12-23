@@ -7,6 +7,7 @@ const EDGES := ["wall", "door", "window", "fence"]
 const LOOSE := ["camp", "bench", "fire", "chest", "forge", "furnace"]
 const INTERACTION_RANGE := 2.45
 const LIMIT := 256
+const SPAN := 3 # hops from the first supported roof. Two metres per bay.
 var parts: Array[Dictionary] = []
 var revision := 0
 
@@ -19,6 +20,8 @@ static func align(kind: String, p: Vector2, turn: int, free: bool) -> Vector2:
 	return (p - offset).snapped(Vector2(2, 2)) + offset
 
 static func half(kind: String, turn: int) -> Vector2:
+	if kind=="post":
+		return Vector2.ONE*0.14
 	var r := Vector2(0.96, 0.09) if kind in EDGES else Vector2(0.46, 0.34)
 	if kind == "camp":
 		r = Vector2.ONE*0.98
@@ -80,6 +83,47 @@ func snap(kind: String, p: Vector2, turn: int, free: bool) -> Vector2:
 					point = edge
 	return point
 
+# Recompute a multi-source wave for previews, demolition and deserialization.
+# No section can lend strength until it is connected to a grounded support.
+func supported(extra: Variant=null, exclude: int=-1) -> bool:
+	var roof := {}
+	var decks := {}
+	var roots := {}
+	for i in parts.size():
+		if i==exclude:
+			continue
+		var piece := parts[i]
+		var p: Vector2 = piece.at
+		match piece.kind:
+			"floor","base": decks[p] = true
+			"roof": roof[p] = true
+			"post": roots[p] = true
+			"wall","door","window":
+				var n := Vector2.DOWN if piece.turn%2==0 else Vector2.RIGHT
+				roots[p+n] = true
+				roots[p-n] = true
+	if extra!=null:
+		roof[extra] = true
+	var layer: Array[Vector2] = []
+	for p: Vector2 in roof:
+		if not decks.has(p):
+			return false
+		if roots.has(p):
+			layer.append(p)
+	for p in layer:
+		roof.erase(p)
+	for i in SPAN:
+		if roof.is_empty() or layer.is_empty():
+			break
+		var next: Array[Vector2] = []
+		for p in layer:
+			for dir: Vector2 in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+				var q := p+dir*2
+				if roof.erase(q):
+					next.append(q)
+		layer = next
+	return roof.is_empty()
+
 func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int, loading: bool = false, reach: float = 4.5) -> String:
 	if parts.size() >= LIMIT:
 		return "Достигнут предел построек"
@@ -90,8 +134,10 @@ func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int,
 		return "Отойдите от места строительства"
 	if not loading and kind in ["wall","door","window"] and closest(p,["base"],1.01)<0:
 		return "Поставьте у края фундамента"
-	if kind == "roof" and (closest(p, ["base", "floor"], 0.01) < 0 or closest(p, ["wall", "door", "window"], 1.01) < 0):
-		return "Нужны основание и стена рядом"
+	if not loading and kind in ["roof","post"] and closest(p,["base","floor"],0.01)<0:
+		return "Положите пол или фундамент"
+	if not loading and kind=="roof" and not supported(p):
+		return "Начните от стены или стойки · до %d секций по ребру"%SPAN
 	for axis: Vector2 in [Vector2.ONE, -Vector2.ONE, Vector2(1,-1), Vector2(-1,1), Vector2.ZERO]:
 		var h := island.ground(p + axis * r)
 		if h < 0.13 or absf(h - island.ground(p)) > 0.19:
@@ -134,14 +180,16 @@ func dismantle(index: int, bag: Dictionary, capacity: Callable=Callable()) -> St
 	if index < 0 or index >= parts.size():
 		return "Выберите постройку"
 	var part := parts[index]
+	if part.kind in ["base","floor"] and closest(part.at,["post"],0.01)>=0:
+		return "Сначала снимите стойку"
 	if part.kind=="base" and closest(part.at,["wall","door","window"],1.01)>=0:
 		return "Сначала снимите стены"
 	if part.lit:
 		return "Сначала потушите огонь"
 	if not part.stock.is_empty():
 		return "Сначала освободите сундук"
-	if part.kind != "roof" and closest(part.at, ["roof"], 1.01) >= 0 and not part.kind in LOOSE:
-		return "Сначала снимите крышу"
+	if part.kind in ["post","roof","wall","door","window","floor","base"] and not supported(null,index):
+		return "Крыша потеряет опору · добавьте стойку или снимите дальние секции"
 	var cost: Dictionary = PIECES[part.kind][1]
 	var left := maxi(1, int((cost.get("wood", 0) + cost.get("stone", 0)) / 2.0))
 	var returned := bag.duplicate()
@@ -221,4 +269,7 @@ func restore(data: Variant, island: Island, hero: Vector2) -> bool:
 			if row[0] != "chest" or not key in ["wood","stone"] or not count is float or count < 1 or count > 100000 or count != floorf(count):
 				return false
 			parts.back().stock[key] = int(count)
-	return not blocked(hero, 0.29)
+	for piece in parts:
+		if piece.kind=="post" and closest(piece.at,["floor","base"],0.01)<0:
+			return false
+	return supported() and not blocked(hero, 0.29)

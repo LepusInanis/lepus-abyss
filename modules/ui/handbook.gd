@@ -305,10 +305,10 @@ func costs(bag: Dictionary, cost: Dictionary) -> String:
 
 var GROUPS := {
 	"Все":Site.PIECES.keys(), "Лагерь":["camp","fire","chest"], "Основания":["base","floor"],
-	"Стены":["wall","fence"], "Двери и окна":["door","window"], "Крыши":["roof"],
+	"Стены":["wall","fence"], "Двери и окна":["door","window"], "Крыши":["roof","post"],
 	"Станции":["bench","forge","furnace","fire"], "Огород":["hoe"]
 }
-const PURPOSE := {"camp":"Место для сна. Костёр ставится отдельно.","base":"Основа для стен и крыши.","floor":"Настил для дома.","wall":"Закрывает проход.","door":"Открывайте у входа.","window":"Стена с проёмом.","fence":"Ограда участка.","roof":"Защита от непогоды.","chest":"Хранение дерева и камня."}
+const PURPOSE := {"post":"Поддерживает крышу в широком зале.","camp":"Место для сна. Костёр ставится отдельно.","base":"Основа для стен и крыши.","floor":"Настил для дома.","wall":"Закрывает проход.","door":"Открывайте у входа.","window":"Стена с проёмом.","fence":"Ограда участка.","roof":"Защита от непогоды.","chest":"Хранение дерева и камня."}
 var build_group := 0
 
 func construction_page(game: Journey) -> void:
@@ -329,7 +329,9 @@ func construction_page(game: Journey) -> void:
 	elif selected in ["wall","door","window"]:
 		extra = "Край фундамента. Поворот меняет сторону."
 	elif selected=="roof":
-		extra = "Нужны основание и стена."
+		extra = "Нужен пол. От стены или стойки до 3 секций по ребру."
+	elif selected=="post":
+		extra = "Поставьте на пол или фундамент."
 	var purpose: String = Journey.Data.STATIONS[selected].purpose if selected in Journey.Data.STATIONS else PURPOSE[selected]
 	describe(names[selected], costs(game.inventory, Site.PIECES[selected][1]) + "\n"+purpose+"\n"+extra+"\nРазбор вернёт половину вниз, сначала дерево.")
 	act("Выбрать место", "preview")

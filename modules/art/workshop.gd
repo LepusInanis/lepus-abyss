@@ -19,6 +19,13 @@ static func make(m: Facets, kind: String) -> void:
 		"floor":
 			for i in 8:
 				m.box(Vector3(i * 0.25 - 0.875,0.045,0), Vector3(0.24,0.065,1.98), PINE.darkened(0.06 * (i % 3)))
+		"post":
+			m.box(Vector3.UP*1.04,Vector3(0.23,2.17,0.23),EDGE)
+			m.box(Vector3.UP*1.96,Vector3(2.0,0.19,0.26),PINE)
+			for side: float in [-1.0,1.0]:
+				m.taper(Vector3.UP*1.36,Vector3(0.69*side,1.94,0),Vector2.ONE*0.095,Vector2.ONE*0.095,PINE,5)
+			for y: float in [0.11,1.4,1.8]:
+				m.box(Vector3.UP*y,Vector3(0.28,0.1,0.28),METAL)
 		"roof":
 			for i in 6:
 				var r := 1.12 - i * 0.16

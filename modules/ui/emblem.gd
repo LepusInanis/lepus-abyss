@@ -138,6 +138,9 @@ func _draw() -> void:
 			draw_rect(Rect2(-9,-3,18,14),SEA)
 			disk(Vector2(0,5),6,CORAL)
 			disk(Vector2(0,7),3,SAND)
+		"post":
+			line(Vector2(0,14),Vector2(0,-11),OAK,8)
+			line(Vector2(-15,-11),Vector2(15,-11),SAND,6)
 		"base","wall","floor","roof","door","window","fence","chest","bench","storage","gate","building":
 			for i in 3:
 				line(Vector2(-11,-7+8*i),Vector2(11,-7+8*i),STEEL if key=="base" else OAK,7)

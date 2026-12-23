@@ -96,7 +96,7 @@ func visual(kind: String, style: float) -> Node3D:
 		for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 			part.material_override = pigments
 		return model
-	if kind in ["camp","cold_fire","forge","furnace"]:
+	if kind in ["post","camp","cold_fire","forge","furnace"]:
 		return kit.create_visual(kind,style)
 	if provider and provider.has_method("create_visual"):
 		var result: Node3D = provider.call("create_visual", kind, style)
