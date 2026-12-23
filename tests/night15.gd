@@ -82,5 +82,6 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	VDQuality.simulate_mobile = false
 	app.free()
+	await create_timer(.22).timeout
 	print("Compatibility field B → C → zero direct light → C → B, 0.75x MSAA guard, diagnostic export OK")
 	quit()

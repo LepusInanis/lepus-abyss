@@ -54,7 +54,7 @@ func hand(item: String) -> void:
 
 func walk(to: Vector2) -> void:
 	var g := app.game
-	for i in 240:
+	for i in 620:
 		var at := g.visit.point() if g.visit else g.position
 		if at.distance_to(to)<0.11:
 			break
@@ -68,7 +68,7 @@ func walk(to: Vector2) -> void:
 
 func harvest(target: String, item: String, lesson: bool) -> void:
 	var g := app.game
-	var previous: int = g.inventory[item]
+	var previous: int = g.inventory.get(item,0)
 	assert(g.nearest()==target, "target "+target+" got "+g.nearest())
 	for i in 8:
 		if not target in g.island.objects:
@@ -77,7 +77,7 @@ func harvest(target: String, item: String, lesson: bool) -> void:
 			app._physics_process(g.recovery+0.02)
 		tap(app.ui.use)
 		assert(g.hit)
-	assert(target in g.removed and g.inventory[item]==previous)
+	assert(target in g.removed and g.inventory.get(item,0)==previous)
 	if lesson:
 		step("take_"+item)
 	app.refresh_hud()
@@ -207,15 +207,27 @@ func supplies() -> void:
 	app.back()
 	begin("smelt")
 	step("ore")
-	for i in 3:
-		make("ore")
-	app.back()
-	assert(g.inventory.ore==3 and g.skills.xp.craft>=6)
+	assert(g.skills.xp.craft>=6)
+	hike(Vector2(-38,0))
+	hike(Vector2(-65,-1.5))
+	hand("pick")
+	harvest(g.nearest(),"ore",false)
+	assert(g.inventory.ore>=4)
+	hike(Vector2(-68,-2.5))
+	harvest(g.nearest(),"ore",false)
+	assert(g.inventory.ore>=8)
 	step("at_furnace")
 
+func hike(to:Vector2)->void:
+	var route:=preload("res://tests/path16.gd").route(app.game,to)
+	assert(route.size()>0)
+	for p in route:walk(p)
+
 func enter_city() -> void:
-	app.command("break/open")
-	press("city")
+	if app.game.position.x> -40:hike(Vector2(-38,0))
+	hike(Vector2(-95,0))
+	assert(app.game.at_gate())
+	tap(app.ui.nearby)
 	var g := app.game
 	assert(app.screen=="visit" and g.visit.city)
 	var stock := g.inventory.duplicate()
@@ -227,6 +239,16 @@ func room(id: String, x: float, z: float) -> void:
 
 func smith() -> void:
 	enter_city()
+	walk(Vector2(-5,3.5))
+	assert(app.game.visit.at_stall())
+	tap(app.ui.oven)
+	assert(app.screen=="shop")
+	for i in 6:app.command("trade/sell/ore")
+	for i in 2:app.command("trade/sell/stone")
+	assert(app.game.market.purse==14)
+	app.command("trade/buy/ingot")
+	assert(app.game.market.purse==0 and app.game.inventory.ingot==1)
+	app.back()
 	walk(Vector2(3.5,2))
 	room("forge",0,4.4)
 	room("forge",0,2.0)
@@ -236,11 +258,12 @@ func smith() -> void:
 	room("forge",0.22,-1.02)
 	assert(app.game.visit.selected_workplace()=="furnace")
 	tap(app.ui.oven)
-	step("ingot")
-	for i in 3:
+	step("loaded")
+	var raw:int=app.game.inventory.ore
+	for i in 2:
 		make("ingot")
 	completed("smelt")
-	assert(app.game.inventory.ingot==3 and app.game.inventory.ore==0)
+	assert(app.game.inventory.ingot==3 and app.game.inventory.ore==raw-2)
 	app.back()
 	begin("forge")
 	step("at_forge")
@@ -255,16 +278,77 @@ func smith() -> void:
 	make("dagger")
 	assert(app.game.inventory.sword==1 and app.game.inventory.dagger==1 and app.game.inventory.ingot==0)
 	app.back()
+	room("forge",0,4.4)
+	walk(Vector2(3.5,2))
+	walk(Vector2(0,3.73))
 	app.back()
 	assert(app.screen=="play" and not app.game.visit)
+	hike(Vector2(-62,0))
+	hike(Vector2(-38,0))
+	hike(Vector2.ZERO)
+
+func homestead()->void:
+	var g:=app.game
+	app.command("hand/axe")
+	# Cut a real nearby tree, then close one bay on an edge bearing.
+	var at:=Vector2.ZERO
+	var target:=""
+	for id:String in g.island.nearby(Vector2.ZERO,15):
+		var obj:Dictionary=g.island.objects[id]
+		if obj.kind!="tree" or g.size_of(id)<1:continue
+		var p:Vector2=(obj.at-obj.at.normalized()*1.4).snapped(Vector2.ONE*0.5)
+		if g.island.clear_at(p,0.43) and (target=="" or p.length()<at.length()):
+			target=id
+			at=p
+	assert(target)
+	hike(at)
+	harvest(target,"wood",false)
+	hike(Vector2.ZERO)
+	begin("roof")
+	for pair in [["base",Vector2(2,-2)],["wall",Vector2(2,-3)],["roof",Vector2(2,-2)]]:
+		app.command("build")
+		app.command("pick/"+pair[0])
+		app.command("preview")
+		app.cursor=pair[1]
+		var count:=g.site.parts.size()
+		app.command("confirm")
+		assert(g.site.parts.size()>count,pair[0]+" "+app.ui.details.text)
+		app.command("cancel")
+	completed("roof")
+	make("rod0")
+	app.back()
+	begin("travel")
+	app.command("pause")
+	app.command("chart")
+	assert(app.screen=="chart")
+	app.back()
+	app.command("resume")
+	hike(Vector2(-38,0))
+	hike(Vector2(-63,0))
+	completed("travel")
+	begin("fish")
+	app.command("hand/rod")
+	app.command("collect")
+	app.command("cast/plain")
+	app.command("send_line")
+	assert(app.screen=="fish")
+	for i in 1400:
+		if g.line.phase=="bite":app.command("set_hook")
+		if g.line.phase=="landed":
+			app.command("keep_fish")
+			break
+		app.ui.reeling=g.line.tension<g.line.target
+		app._physics_process(1.0/60)
+	completed("fish")
+	assert(g.skills.xp.fish>0)
 
 func train() -> void:
 	var r := app.game.skills.rpg
 	begin("hero")
 	app.command("break/open")
 	step("attributes")
-	app.command("hero/attributes")
-	app.command("invest/strength")
+	app.command("add/strength")
+	app.command("apply_stats")
 	assert(r.stat("strength")>0)
 	step("tracks")
 	app.command("hero/tracks")
@@ -298,13 +382,17 @@ func hunt() -> void:
 		app._physics_process(0.05)
 	walk(Vector2(2,3))
 	walk(Vector2(1,15))
-	var a := g.ecology.animals[-1]
+	var a := g.ecology.animals[7]
 	assert(a.kind=="wolf")
-	for i in 200:
-		if a.pos.distance_to(g.position)<1.25:
-			break
-		app.controls.drive(g.position.direction_to(a.pos).rotated(PI/4+app.scene.yaw))
-		app._physics_process(0.05)
+	for attempt in 30:
+		if a.pos.distance_to(g.position)<1.22:break
+		var plan:=preload("res://tests/path16.gd").route(g,a.pos)
+		if plan.is_empty():break
+		var wp:=plan[0] if plan.size()>1 else a.pos
+		for tick in 15:
+			if a.pos.distance_to(g.position)<1.22 or g.position.distance_to(wp)<0.12:break
+			app.controls.drive(g.position.direction_to(wp).rotated(PI/4+app.scene.yaw))
+			app._physics_process(0.05)
 	app.controls.reset()
 	assert(a.pos.distance_to(g.position)<1.25,str(a.pos)+" "+str(g.position))
 	for i in 2:
@@ -338,9 +426,7 @@ func hunt() -> void:
 	assert(g.inventory.hide==1 and g.inventory.fang==2 and not g.drop_near())
 	if app.screen=="loot":
 		app.back()
-	walk(Vector2(1,15))
-	walk(Vector2(2,3))
-	walk(Vector2.ZERO)
+	hike(Vector2.ZERO)
 
 func run() -> void:
 	app.slot = Main.SaveSlot.new("user://journey15-%08x.json"%randi())
@@ -361,8 +447,10 @@ func run() -> void:
 	intro()
 	supplies()
 	smith()
+	print("Return supplies ",g.inventory)
 	await train()
 	hunt()
+	homestead()
 	app.command("pause")
 	press("save")
 	var slot := app.slot.read_game()
@@ -397,14 +485,31 @@ func run() -> void:
 	assert(saved.cargo.encode(saved.inventory,saved.workshop.tools)==g.cargo.encode(g.inventory,g.workshop.tools))
 	assert(saved.guide.journal()==g.guide.journal())
 	assert(saved.hand==g.hand and saved.hotbar==g.hotbar and saved.skills.encode()==g.skills.encode())
-	assert(saved.ecology.animals[-1].absent>0 and not saved.encounter.loot.sources)
+	assert(saved.ecology.animals[7].absent>0 and not saved.encounter.loot.sources)
+	room("tavern",2.99,2.5)
+	room("tavern",0,2.5)
+	room("tavern",0,4.89)
+	walk(Vector2(-3.5,2))
+	walk(Vector2(0,3.73))
 	app.back()
 	completed("city")
 	app._physics_process(0.05)
 	var returned := app.slot.read_game()
 	assert(returned and not returned.visit and "city" in returned.guide.seen and not app.slot.recovered)
-	assert(saved.by_fire() and saved.sheltered() and saved.removed==g.removed)
+	assert(saved.at_gate() and saved.removed==g.removed)
+	hike(Vector2(-127,-1))
+	hike(Vector2(-161,-16))
+	hike(Vector2(-161,-28.5))
+	app.command("hand/pick")
+	harvest(saved.nearest(),"moonstone",false)
+	assert(saved.inventory.moonstone>=4)
+	hike(Vector2(-161,-16))
+	assert(app.slot.write(saved)==OK)
+	var ruins:=app.slot.read_game()
+	assert(ruins and ruins.inventory.moonstone==saved.inventory.moonstone and not app.slot.recovered)
 	print("Journey15 · character, intro, gathering, bags, smelting, forging, talents, fight, skinning, city stairs and disk load OK")
 	app.queue_free()
 	await process_frame
+	# Allow the audio thread to retire stopped playback objects.
+	await create_timer(.22).timeout
 	quit()

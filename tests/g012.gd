@@ -79,6 +79,19 @@ func run() -> void:
 				assert(world.light_budget()<=VDLightBudget.cap_for(level,true))
 				assert(root.msaa_3d==0)
 				await process_frame
+				if not enabled and DisplayServer.get_name()!="headless":
+					await RenderingServer.frame_post_draw
+					var image:=root.get_texture().get_image()
+					image.resize(112,64)
+					var min_l:=1.0
+					var max_l:=0.0
+					for y in image.get_height():
+						for x in image.get_width():
+							var l:=image.get_pixel(x,y).get_luminance()
+							min_l=minf(min_l,l)
+							max_l=maxf(max_l,l)
+					assert(max_l-min_l>0.02)
+					print("Night · ",world.active_style()," · ",level," · no moon · ",min_l,"…",max_l)
 		assert(world.find_children("*","DirectionalLight3D",true,false).size()==1)
 		if level==3 and DisplayServer.get_name()!="headless":
 			await world.preheat(g.trace)
@@ -96,4 +109,5 @@ func run() -> void:
 		if FileAccess.file_exists(path+suffix):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
 	print("G01.2 restart, resume, late interruption, targets, night B/C x4, stable light RID and game state OK")
+	await create_timer(.22).timeout
 	quit()
