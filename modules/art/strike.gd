@@ -1,36 +1,7 @@
 extends RefCounted
-## Scene-local caches for short, original impact sounds and mesh chips.
+## Cached mesh chips and a contact cue shared with the scene audio mixer.
 ## No lights, no timers on the player, no interaction with the world clock.
-var sounds := {}
 var fragments := {}
-
-func sound(wood: bool) -> AudioStreamWAV:
-	if sounds.has(wood):
-		return sounds[wood]
-	var wave := AudioStreamWAV.new()
-	wave.mix_rate = 22050
-	wave.format = AudioStreamWAV.FORMAT_16_BITS
-	var bytes := PackedByteArray()
-	bytes.resize(2*int(wave.mix_rate*0.29))
-	var r := RandomNumberGenerator.new()
-	r.seed = 5231
-	var last := 0.0
-	for i in bytes.size()/2:
-		var t := float(i)/wave.mix_rate
-		var noise := r.randf_range(-1,1)
-		var noise_edge := (noise-last)*0.5
-		last = noise
-		var y := noise_edge*0.86*exp(-155*t)
-		if wood:
-			y += (sin(TAU*(150-255*t)*t)*0.65+sin(1820*t)*0.32)*exp(-30*t)
-			y += noise*0.35*exp(-66*t)
-		else:
-			y += (0.4*sin(6740*t)+0.2*sin(10117*t))*exp(-19*t)
-			y += (0.5*noise+0.5*sin(2410*t))*exp(-48*t)
-		bytes.encode_s16(i*2,roundi(clampf(y,-1,1)*20200))
-	wave.data = bytes
-	sounds[wood] = wave
-	return wave
 
 func chip(wood: bool) -> BoxMesh:
 	if not fragments.has(wood):
@@ -65,15 +36,10 @@ func contact(node: Node3D, at: Vector3, dir: Vector3, wood: bool, budget: int, f
 	effect.scale_amount_max = 1.1
 	effect.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	effect.finished.connect(effect.queue_free)
-	var hit := AudioStreamPlayer.new()
-	hit.stream = sound(wood)
-	hit.volume_db = -9.0
-	hit.pitch_scale = 0.87 if final else 1.0
-	effect.add_child(hit)
+	node.get_tree().call_group("local_soundscape","impact",wood,final)
 	effect.position = at
 	parent.add_child(effect)
 	effect.restart()
-	hit.play()
 	if final:
 		node.queue_free()
 	elif wood:

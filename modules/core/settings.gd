@@ -7,6 +7,7 @@ var style_mode := 0
 var views := [Vector3(0,39.5212,10.5),Vector3(0,39.5212,9)]
 var sensitivity := 1
 var volume := 4
+var mix := {"music":3,"world":3,"fx":4,"ui":3}
 var hud_size := 1
 var lefty := false
 var layout := VDHudLayout.defaults()
@@ -45,6 +46,10 @@ func read(path: String = PATH) -> void:
 		sensitivity = clampi(gain,0,2) if gain is int else 1
 		var audio: Variant = file.get_value("audio","volume",4)
 		volume = clampi(audio,0,4) if audio is int else 4
+		for channel: String in mix:
+			var amount: Variant = file.get_value("audio",channel,mix[channel])
+			if amount is int:
+				mix[channel] = clampi(amount,0,4)
 		var scale: Variant = file.get_value("ui","size",1)
 		hud_size = clampi(scale,0,2) if scale is int else 1
 		layout = VDHudLayout.normalize(file.get_value("ui","layout",{}))
@@ -66,9 +71,12 @@ func budget(mobile: bool=OS.has_feature("android")) -> int:
 	# Avoid the unverified Ultra lighting and particle budget on Android.
 	return mini(quality,2) if mobile else quality
 
-func apply(view: Viewport, trace: Callable=Callable(), mobile: bool=OS.has_feature("android")) -> void:
+func apply_audio() -> void:
 	AudioServer.set_bus_mute(0,volume==0)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.01,volume/4.0)))
+
+func apply(view: Viewport, trace: Callable=Callable(), mobile: bool=OS.has_feature("android")) -> void:
+	apply_audio()
 	Engine.max_fps = cap
 	var scale: float = [0.62,0.76,0.90,1.0][quality] if mobile else [0.65,0.8,1.0,1.0][quality]
 	var samples: int = 0 if mobile or safe_target else [0,0,2,4][quality]
@@ -82,6 +90,8 @@ func write(path: String = PATH) -> Error:
 		file.set_value("camera",str(index),views[index])
 	file.set_value("input","stick",sensitivity)
 	file.set_value("audio","volume",volume)
+	for channel: String in mix:
+		file.set_value("audio",channel,mix[channel])
 	file.set_value("ui","size",hud_size)
 	file.set_value("ui","left",lefty)
 	file.set_value("ui","layout",VDHudLayout.normalize(layout))

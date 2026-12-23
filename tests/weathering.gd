@@ -3,6 +3,11 @@ extends SceneTree
 const Expedition := preload("res://modules/world/expedition.gd")
 const Strata := Expedition.Landscape.Strata
 
+class ContactProbe extends Node:
+	var events := []
+	func impact(wood: bool, final: bool) -> void:
+		events.append([wood,final])
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -50,11 +55,13 @@ func run() -> void:
 	assert(not scene.masked.has("oak"))
 	assert(mesh.get_active_material(0)==mesh.mesh.surface_get_material(0))
 	assert(mesh.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	var probe := ContactProbe.new()
+	root.add_child(probe)
+	probe.add_to_group("local_soundscape")
 	var rot := tree.quaternion
 	scene.strike_resource("oak",true,Vector2.ONE,false)
 	await create_timer(0.15).timeout
-	assert(scene.impacts.sounds.has(true))
-	assert(scene.impacts.sound(true).data!=scene.impacts.sound(false).data)
+	assert(probe.events==[[true,false]])
 	assert(scene.impacts.chip(true)!=scene.impacts.chip(false))
 	await create_timer(0.7).timeout
 	assert(tree.quaternion.is_equal_approx(rot))
@@ -62,6 +69,8 @@ func run() -> void:
 	scene.strike_resource("boulder",false,Vector2.ONE,true)
 	assert(not scene.models.has("boulder"))
 	await create_timer(0.08).timeout
+	assert(probe.events==[[true,false],[false,true]])
+	probe.free()
 	scene.free()
 	await process_frame
 	print("Strata · 12 variations x 3 LOD, camera blend, shadow retention, depth fog, strikes and stable objects OK")

@@ -1,0 +1,234 @@
+extends Node
+## Music streams from compressed context cues. Seven transient voices share
+## immutable mono slices. Two ambience loops crossfade through zero on change.
+const Bank := preload("res://modules/audio/bank.gd")
+const Settings := preload("res://modules/core/settings.gd")
+const Journey := preload("res://modules/game/journey.gd")
+const Land := preload("res://modules/world/frontier.gd")
+const THEMES := {"menu":preload("res://modules/audio/menu.ogg"),
+	"meadow":preload("res://modules/audio/meadow.ogg"),
+	"town":preload("res://modules/audio/town.ogg"),
+	"danger":preload("res://modules/audio/danger.ogg")}
+const VOICES := 7
+var cfg: Settings
+var score := AudioStreamPlayer.new()
+var theme := ""
+var score_gain := 0.0
+var phrase_pause := 0.0
+var threat := 0.0
+var beds: Array[AudioStreamPlayer] = []
+var weather := ""
+var ground := ""
+var clips := {}
+var voices: Array[AudioStreamPlayer] = []
+var timers := {}
+var step_dist := 0.0
+var surface := ""
+var previous := Vector2.INF
+var room := ""
+var outdoors := true
+var animal_time := 2.5
+var sample_time := 0.0
+var game: Journey
+var old_health := 0.0
+var held := false
+var noise := RandomNumberGenerator.new()
+var snooze := false
+var output_check := 1.0
+
+func _ready() -> void:
+	name = "Soundscape"
+	add_to_group("local_soundscape")
+	cfg = get_parent().settings
+	var source := preload("res://modules/audio/bank.wav")
+	var bytes := source.data
+	for id: String in Bank.INDEX:
+		if source.format!=AudioStreamWAV.FORMAT_16_BITS:
+			push_error("Lepus audio bank requires PCM16. Reimport with compress/mode=0.")
+			break
+		var part: Array = Bank.INDEX[id]
+		var cue := AudioStreamWAV.new()
+		cue.format = AudioStreamWAV.FORMAT_16_BITS
+		cue.mix_rate = source.mix_rate
+		cue.data = bytes.slice(2*part[0],2*(part[0]+part[1]))
+		if part[1]>2*source.mix_rate:
+			cue.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			cue.loop_end = part[1]
+		clips[id] = cue
+	add_child(score)
+	score.finished.connect(func() -> void: phrase_pause = noise.randf_range(6,14))
+	for i in VOICES+2:
+		var player := AudioStreamPlayer.new()
+		player.volume_linear = 0.0
+		add_child(player)
+		if i<2:
+			beds.append(player)
+		else:
+			voices.append(player)
+
+func cue(id: String, gain: float=1.0, speed: float=1.0, channel: String="fx") -> bool:
+	if snooze or cfg.volume==0 or gain<=0 or timers.get(id,0)>0 or id not in clips or clips[id].loop_end>0:
+		return false
+	if not cfg.mix[channel]:
+		return false
+	for voice in voices:
+		if voice.playing:
+			continue
+		voice.stream = clips[id]
+		voice.pitch_scale = speed*noise.randf_range(.944,1.057)
+		voice.volume_linear = clampf(gain,0,1)*.104*cfg.mix[channel]/4.0
+		voice.play()
+		timers[id] = .14 if channel=="ui" else .075
+		return true
+	return false
+
+func danger() -> void:
+	threat = 9.0
+	phrase_pause = 0.0
+
+func impact(wood: bool, final: bool) -> void:
+	cue("wood" if wood else "stone",1,.87 if final else 1.0)
+	if final:
+		cue("crack")
+
+func craft(id: String) -> void:
+	match id:
+		"load","strike","mold","move","flip": cue("metal")
+		"cool","pour","quench","serve","wash","pot": cue("splash")
+		"heat","reheat","fuel","simmer": cue("cast",.9,.64)
+		"slice","saw","grind","carve","fit","haft","staff": cue("blade",.77,.76)
+		"knap": cue("stone")
+		"claim": cue("pickup")
+		"clamp","split","join","bind","seat": cue("wood")
+		_: cue("cloth",.8)
+
+func monitor(dt: float, state: Journey, screen: String) -> void:
+	if game!=state:
+		game = state
+		previous = Vector2.INF
+		old_health = game.vitals.health if game else 0.0
+		threat = 0
+		sample_time = 0.0
+		room = ""
+		outdoors = true
+	if not game:
+		ground = ""
+		weather = ""
+		return
+	if game.vitals.health<old_health-.1:
+		cue("hurt")
+	old_health = game.vitals.health
+	if game.encounter.warning>=0 or game.encounter.target>=0:
+		danger()
+	if screen=="fish":
+		if not held and game.line.phase=="wait":
+			cue("cast")
+		if game.line.phase=="fight" and (get_parent().ui.reeling or Input.is_action_pressed("reel")) and cue("reel",.6):
+			timers["reel"] = .30
+	held = screen=="fish"
+	var here := game.visit.point() if game.visit else game.position
+	var inside := game.visit.walk.room if game.visit else ""
+	if here.is_finite() and (screen=="play" or screen=="visit"):
+		if outdoors!=(game.visit==null) or room!=inside:
+			room = inside
+			outdoors = not game.visit
+			cue("door")
+			previous = Vector2.INF
+		if previous.is_finite() and here.distance_to(previous)<1.6:
+			step_dist += here.distance_to(previous)
+		if step_dist>=.94:
+			step_dist = 0.0
+			match surface:
+				"stone": cue("stone",.47,.62)
+				"planks": cue("wood",.58,.85)
+				"sand": cue("cloth",.54,.85)
+				_: cue("step",.62)
+			if game.cargo.worn.size()>1:
+				cue("cloth",.27)
+		previous = here
+	else:
+		previous = Vector2.INF
+	sample_time -= dt
+	animal_time -= dt
+	if sample_time>0:
+		return
+	sample_time = .42
+	if game.visit:
+		surface = "planks" if inside else "stone"
+		ground = "town"
+		weather = "fire" if game.visit.station("fire") else ""
+		return
+	var site := game.island.biome(here)
+	var ruin := Land.region(here)==7
+	var town := Land.GUARD.has_point(here)
+	surface = "stone" if site=="Горы" or ruin or town else ("sand" if site=="Побережье" else "grass")
+	ground = "town" if town else ("cave" if ruin else {"Лес":"forest","Побережье":"water"}.get(site,"wind"))
+	weather = "fire" if game.by_fire() else ("rain" if game.island.forecast(here,game.clock,cfg.weather)==2 else "")
+	if animal_time<=0:
+		animal_time = noise.randf_range(3.4,7.8)
+		var nearest := 17.0
+		var sound := ""
+		for a in game.ecology.animals:
+			if a.absent>0 or a.state=="sleep" or a.fish:
+				continue
+			var d := here.distance_to(a.pos)
+			if d>=nearest:
+				continue
+			sound = "bird" if a.bird else {"rabbit":"cloth","wolf":"howl","fox":"bark","deer":"bark"}.get(a.kind,"growl")
+			nearest = d
+		if sound:
+			cue(sound,.76*(1-nearest/17),1,"world")
+
+func play_theme(delta: float, wanted: String) -> void:
+	if theme!=wanted:
+		score_gain = move_toward(score_gain,0.0,delta*.24)
+		if score_gain==0:
+			score.stop()
+			theme = wanted
+			phrase_pause = 0.0
+			score.stream = THEMES[theme]
+	else:
+		phrase_pause -= delta
+		if not score.playing and phrase_pause<=0.0 and cfg.mix.music>0:
+			score.play()
+		score_gain = move_toward(score_gain,.29 if score.playing else 0.0,delta*.16)
+	score.volume_linear = score_gain*cfg.mix.music/4.0
+
+func ambience(i: int, key: String, delta: float) -> void:
+	var player := beds[i]
+	var asset: AudioStreamWAV = clips.get(key)
+	var goal: float = .060*cfg.mix.world/4.0
+	if asset!=player.stream:
+		player.volume_linear = move_toward(player.volume_linear,0.0,delta*.053)
+		if player.volume_linear<.0001:
+			player.stop()
+			player.stream = asset
+	elif asset:
+		if not player.playing:
+			player.play()
+		player.volume_linear = move_toward(player.volume_linear,goal,delta*.053)
+
+func _process(delta: float) -> void:
+	if snooze:
+		return
+	var dt := minf(.18,delta)
+	threat = maxf(0,threat-dt)
+	for key: String in timers:
+		timers[key] = maxf(0,timers[key]-dt)
+	monitor(dt,get_parent().game,get_parent().screen)
+	play_theme(dt,"menu" if not game else ("danger" if threat>0 else ("town" if ground=="town" else "meadow")))
+	ambience(0,ground,dt)
+	ambience(1,weather,dt)
+	output_check -= delta
+	if output_check<=0:
+		output_check = 3
+		if AudioServer.output_device!="Default" and AudioServer.output_device not in AudioServer.get_output_device_list():
+			AudioServer.output_device = "Default"
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_RESUMED:
+		snooze = what==NOTIFICATION_APPLICATION_PAUSED
+		for child: Node in get_children():
+			if child is AudioStreamPlayer:
+				child.stream_paused = snooze
+		output_check = 0
