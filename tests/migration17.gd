@@ -1,0 +1,94 @@
+extends SceneTree
+## Run as an external script with the dev.6 APK resource pack, then with dev.7.
+## -- generate <empty-directory> / -- read <same-directory>. Never edit a source slot.
+const Save := preload("res://modules/core/save_slot.gd")
+const RACES := [&"lepus",&"human",&"draconid"]
+var checked := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size()!=2 or not args[1].is_absolute_path() or args[0] not in ["generate","read"]:
+		quit(2)
+		return
+	var version: String = ProjectSettings.get_setting("application/config/version")
+	var generate := args[0]=="generate"
+	if generate and (version!="0.5.0-dev.6" or DirAccess.make_dir_recursive_absolute(args[1])!=OK):
+		quit(2)
+		return
+	for needs in 3:
+		for wildlife in 3:
+			var slot := Save.new(args[1].path_join("world-%d-%d.json"%[needs,wildlife]))
+			if generate:
+				create(slot,needs,wildlife)
+			else:
+				check(slot,needs,wildlife)
+	print("Migration17 · ",version," ",args[0]," ",checked,"/9")
+	quit(0 if checked==9 else 1)
+
+func create(slot: RefCounted, needs: int, wildlife: int) -> void:
+	assert(not slot.exists())
+	var game := Save.Journey.new("Посвящение",3,true)
+	game.guide.configure(false)
+	game.encounter.mode = wildlife
+	game.vitals.mode = needs
+	var id: StringName = RACES[(needs+wildlife)%3]
+	var look := VDRaces.default_appearance(id)
+	look.build = VDRaces.RACES[id].build[0 if needs==0 else 1]
+	var style := {"sex":"f" if wildlife!=1 else "m","mood":"serious","tail":1.26}
+	var valid := game.identity.restore({"name":"Мира","race":String(id),"look":look,"style":style})
+	assert(valid)
+	game.inventory.wood = 8
+	game.inventory.dagger = 1
+	game.encounter.durability.dagger = 29
+	var ready := game.equip("dagger")
+	assert(ready==(wildlife!=0))
+	game.offer_slot("dagger")
+	game.skills.award("logging",40)
+	game.skills.rpg.reputation("harbour",8)
+	game.market.purse = 81
+	game.market.stock.wood = 9
+	game.encounter.loot.drop(game.position,{"stone":4})
+	if needs==1:
+		game.position = Vector2(-95,0)
+		game.island.stream_around(game.position)
+	elif needs==2:
+		game.position = Save.Journey.Island.Land.GATE+Vector2(0,.7)
+		game.island.stream_around(game.position)
+		game.visit = Save.Journey.District.new(true)
+		var w := game.visit.walk
+		w.position = game.visit.transforms.tavern*Vector3(2.99,0,0)
+		w.locate()
+		assert(w.climbing)
+	var err: Error = slot.write(game)
+	assert(err==OK and slot.read_game() and not slot.recovered)
+	checked += 1
+
+func check(slot: RefCounted, needs: int, wildlife: int) -> void:
+	var source := FileAccess.get_file_as_string(slot.path)
+	var original: Dictionary = JSON.parse_string(source)
+	var game: Variant = slot.read_game()
+	assert(game and not slot.recovered and not slot.unsupported and original.version==10)
+	assert(game.vitals.mode==needs and game.encounter.mode==wildlife)
+	assert(game.market.purse==81 and game.market.stock.wood==9 and game.skills.rpg.standing.harbour==8)
+	assert(game.hand==("dagger" if wildlife else "fists") and game.encounter.remaining("dagger")==29)
+	assert(game.hotbar==original.hotbar)
+	assert(game.encounter.loot.sources["1"].items.stone==4)
+	assert(not game.identity.style.has("bust") and game.identity.appearance.build==original.identity.look.build)
+	if needs==1:
+		assert(game.position==Vector2(-95,0))
+	elif needs==2:
+		assert(game.visit.walk.climbing and game.visit.walk.room=="tavern")
+	var current: Dictionary = JSON.parse_string(Save.serialize(game))
+	for key: String in original:
+		assert(original[key]==current[key],"Changed "+key)
+	if game.identity.style.sex=="f":
+		game.identity.style.bust = float(needs)/2
+	var replica := Save.new("user://test17-%d-%d.json"%[needs,wildlife])
+	var err := replica.write(game)
+	var copy := replica.read_game()
+	assert(err==OK and copy and copy.identity.encode()==game.identity.encode() and not replica.recovered)
+	assert(FileAccess.get_file_as_string(slot.path)==source)
+	checked+=1
