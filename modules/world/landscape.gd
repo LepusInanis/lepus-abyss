@@ -242,6 +242,8 @@ func mark_material(node:Node3D, key:String) -> void:
 			m.taper(base,tip,Vector2.ONE*0.17,Vector2.ONE*0.09,c)
 			m.taper(tip,tip+Vector3.UP*0.15,Vector2.ONE*0.09,Vector2.ZERO,c.lightened(0.4))
 	kit.cache[cache_id] = m.mesh()
+	if key!="ash":
+		kit.cache[cache_id].set_meta("strike_faces",m.vertices)
 	node.add_child(kit.instance(kit.cache[cache_id]))
 
 func landmarks(node:Node3D, cell:Vector2i) -> void:

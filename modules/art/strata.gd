@@ -51,6 +51,9 @@ func boulder(zone: StringName, variant: int, lod: int) -> ArrayMesh:
 	_block(m,Vector3(-0.18,-0.2,0),radius,sides,beds,slope,base,shadow,bright,wet,lod)
 	_block(m,Vector3(0.43,-0.19,0.14),radius*Vector3(0.73,0.89,0.81),
 		6,mini(2,beds),slope+Vector2(0.13,-0.24),base.darkened(0.06),shadow,bright,wet,lod)
+	# _face emits one triangle per consecutive triple. Keep the primary
+	# surfaces on CPU once per cached variant, before adding loose scree.
+	var faces := m.pos
 	# Broken spurs at the foot cushion the join to sloped terrain.
 	for i in 5-lod:
 		var a := i*1.256+0.25
@@ -64,8 +67,24 @@ func boulder(zone: StringName, variant: int, lod: int) -> ArrayMesh:
 			var where := Vector3(cos(a),0,sin(a))*r.randf_range(0.72,1.03)
 			m.rock(where,Vector3(0.14,0.1,0.13)*r.randf_range(0.6,1.2),0,shadow,base)
 	var mesh := m.commit(null,VDMaterials.get_set(&"B").lit)
+	mesh.set_meta("strike_faces",faces)
 	cache[key] = mesh
 	return mesh
+
+# Approach from above and in front of the near lip. Return the first
+# intersection, not a buried point on the second block of a split rock.
+static func strike_face(mesh: Mesh, toward: Vector3) -> Vector3:
+	if not mesh or not mesh.has_meta("strike_faces"):
+		return Vector3.INF
+	var verts: PackedVector3Array = mesh.get_meta("strike_faces")
+	var start := toward*1.35+Vector3.UP*1.18
+	var end := Vector3.UP*.12
+	var closest := Vector3.INF
+	for i in range(0,verts.size(),3):
+		var point: Variant = Geometry3D.segment_intersects_triangle(start,end,verts[i],verts[i+1],verts[i+2])
+		if point!=null and (not closest.is_finite() or point.y>closest.y):
+			closest = point
+	return closest
 
 static func _face(m: VDMesh,a: Vector3,b: Vector3,c: Vector3,tint: Color) -> void:
 	var n := (c-a).cross(b-a)

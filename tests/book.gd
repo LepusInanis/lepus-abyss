@@ -89,6 +89,8 @@ func run() -> void:
 	app.command("tab/fish")
 	g.equip("rod")
 	app.command("cast/plain")
+	assert(app.screen=="aiming" and app.ui.gauge.valid)
+	app.command("send_line")
 	var angler := scene.traveler
 	angler.rig.player.advance(2.0)
 	angler.tick(0.01,true)

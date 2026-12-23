@@ -19,6 +19,10 @@ func run() -> void:
 		for lod in 3:
 			var mesh := geology.boulder(&"highland",i,lod)
 			assert(geology.boulder(&"highland",i,lod)==mesh)
+			for face in 8:
+				var dir := Vector3.RIGHT.rotated(Vector3.UP,TAU*face/8.0)
+				var hit := Strata.strike_face(mesh,dir)
+				assert(hit.is_finite() and hit.dot(dir)>0 and hit.y>.12)
 			var array := mesh.surface_get_arrays(0)
 			assert(mesh.get_surface_count()==1 and mesh.surface_get_material(0)==VDMaterials.get_set(&"B").lit)
 			counts.append(array[Mesh.ARRAY_INDEX].size()/3)

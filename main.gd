@@ -1625,7 +1625,7 @@ func advance_strike(delta: float) -> bool:
 			cancel_strike()
 			return false
 		pending_strike = {}
-		interact("collect",true)
+		interact("collect",true,job.mark)
 	else:
 		if build_kind!=job.target or turn!=job.turn or game.site.snap(build_kind,cursor,turn,free_mode)!=job.point:
 			cancel_strike()
@@ -1636,7 +1636,7 @@ func advance_strike(delta: float) -> bool:
 	prompt()
 	return true
 
-func interact(action: String, contact: bool=false) -> void:
+func interact(action: String, contact: bool=false, mark: Vector2=Vector2.INF) -> void:
 	if pending_strike:
 		return
 	if action == "collect":
@@ -1660,7 +1660,8 @@ func interact(action: String, contact: bool=false) -> void:
 				toast(problem)
 				return
 			pending_strike = {"screen":screen,"origin":game.position,"target":target,"hand":game.hand,"left":SWING*0.5}
-			var mark := scene.contact_point(target,tree,aim)
+			mark = scene.contact_point(target,tree,aim)
+			pending_strike.mark = mark
 			scene.traveler.act(&"chop" if tree else &"mine",maxi(0,grade),aim,SWING,mark)
 			return
 		if contact:
@@ -1680,7 +1681,7 @@ func interact(action: String, contact: bool=false) -> void:
 			game.recovery = maxf(0,game.recovery-SWING*0.5)
 			if id:
 				history.destroyed(id,"tree" if tree else "rock",game)
-			scene.strike_resource(target,tree,aim,id!="")
+			scene.strike_resource(target,tree,aim,id!="",mark)
 		if id.is_empty():
 			refresh_hud()
 			if game.warning:

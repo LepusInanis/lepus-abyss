@@ -406,15 +406,27 @@ func contact_point(id: String, tree: bool, aim: Vector2) -> Vector2:
 	if not models.has(id):
 		return Vector2.INF
 	var model := models[id]
-	return Vector2(maxf(.05,aim.length()-(.21 if tree else .51)*model.scale.x),
-		model.position.y+(.91 if tree else .47)*model.scale.x-game.island.deck(game.position))
+	var lip := Vector2(.21,.91) if tree else Vector2(.51,.47)
+	if not tree and climate and not aim.is_zero_approx():
+		var toward := model.basis.inverse()*Vector3(-aim.x,0,-aim.y)
+		var above := -1.0
+		for part in model.get_children():
+			if part is MeshInstance3D:
+				var hit := Landscape.Strata.strike_face(part.mesh,toward.normalized())
+				if hit.is_finite() and hit.y>above:
+					above = hit.y
+					lip = Vector2(hit.dot(toward.normalized()),hit.y)
+	lip *= model.scale.x
+	return Vector2(maxf(.05,aim.length()-lip.x),model.position.y+lip.y-game.island.deck(game.position))
 
-func strike_resource(id: String, tree: bool, aim: Vector2, finished: bool) -> void:
+func strike_resource(id: String, tree: bool, aim: Vector2, finished: bool, mark: Vector2 = Vector2.INF) -> void:
 	if not models.has(id):
 		return
 	var model := models[id]
 	var dir := Vector3(aim.x,0,aim.y).normalized() if not aim.is_zero_approx() else Vector3.FORWARD
-	var spot := model.position + (Vector3.UP*(0.91 if tree else 0.47)-dir*(0.21 if tree else 0.51))*model.scale.x
+	if not mark.is_finite():
+		mark = contact_point(id,tree,aim)
+	var spot := Vector3(game.position.x,game.island.deck(game.position),game.position.y)+dir*mark.x+Vector3.UP*mark.y
 	if isolation!=3:
 		impacts.contact(self,model,spot,dir,tree,preset,finished)
 	if finished:
