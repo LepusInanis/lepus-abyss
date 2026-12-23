@@ -301,7 +301,8 @@ func home(has_save: bool, note: String = "") -> void:
 	button(group, "Мои миры", "world/list", Rect2(0, y + 72, 330, 64))
 	button(group, "Настройки", "settings", Rect2(0, y + 144, 330, 64))
 	button(group, "Как играть", "lesson/start", Rect2(0, y + 216, 330, 64))
-	text(group, note, Rect2(-32, 514, 394, 40), 17, GOLD)
+	var notice := text(group, note.replace(" · ","\n"), Rect2(-32, 514, 394, 56), 17, GOLD)
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func dialog(heading: String, height: int) -> Panel:
 	clear()
