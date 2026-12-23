@@ -34,6 +34,7 @@ func at_station(kind: String, position: Vector2, floor_id: int=0, building: Stri
 
 # Coarse sectors are sufficient for the island. No actor position reaches the journal.
 static func sector(at: Vector2) -> int:
+	if at.x< -48:return 8+preload("res://modules/world/frontier.gd").region(at)
 	return clampi(floori((at.x+48)/32),0,2)+3*clampi(floori((at.y+48)/32),0,2)
 
 func discover(kind: String, source: String, at: Vector2) -> void:
@@ -63,7 +64,7 @@ func restore(data: Variant, known: Array) -> bool:
 		var info := {}
 		for source: String in data.seen[key]:
 			var bits: Variant = data.seen[key][source]
-			if source not in SOURCES or not bits is float or bits!=floorf(bits) or bits<1 or bits>511:
+			if source not in SOURCES or not bits is float or bits!=floorf(bits) or bits<1 or bits>65535:
 				return false
 			info[source] = int(bits)
 		sightings[key] = info

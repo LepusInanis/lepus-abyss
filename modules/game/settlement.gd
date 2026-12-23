@@ -46,6 +46,9 @@ func blocked(p: Vector2, radius: float) -> bool:
 # Same test for the prompt and the final transfer. Ignore the target door
 # itself, never a closed door between the player and a different object.
 func reachable(p: Vector2, q: Vector2, target: int=-1) -> bool:
+	if p.x< -140 or q.x< -140:
+		for box:Rect2 in Island.Land.WALLS:
+			if AABB(Vector3(box.position.x,-1,box.position.y),Vector3(box.size.x,2,box.size.y)).intersects_segment(Vector3(p.x,0,p.y),Vector3(q.x,0,q.y))!=null:return false
 	for i in parts.size():
 		var wall := parts[i]
 		if i==target or wall.kind not in EDGES or wall.open:
@@ -125,6 +128,8 @@ func supported(extra: Variant=null, exclude: int=-1) -> bool:
 	return roof.is_empty()
 
 func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int, loading: bool = false, reach: float = 4.5) -> String:
+	if not loading and (Island.Land.protected(p) or p.distance_to(Island.Land.RUIN)<12):
+		return "Строительство в охраняемой зоне и руинах запрещено"
 	if parts.size() >= LIMIT:
 		return "Достигнут предел построек"
 	if not loading and hero.distance_to(p) > reach:
@@ -245,7 +250,7 @@ func restore(data: Variant, island: Island, hero: Vector2) -> bool:
 		if not row is Array or row.size() not in [6,8] or not row[0] is String or not PIECES.has(row[0]):
 			return false
 		for i in [1, 2, 3]:
-			if not row[i] is float or not is_finite(row[i]) or absf(row[i]) > 48:
+			if not row[i] is float or not is_finite(row[i]) or absf(row[i]) > 1068:
 				return false
 		var p := Vector2(row[1], row[2])
 		var turn := int(row[3])

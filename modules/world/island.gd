@@ -48,6 +48,9 @@ func vertex(cell: Vector2i) -> float:
 	if heights.has(cell):
 		return heights[cell]
 	var p := Vector2(cell)
+	if p.x < -48:
+		heights[cell] = snappedf(Land.height(self,p),0.001)
+		return heights[cell]
 	var d := p.length()
 	var coast := 18.0 + noise(p / 6.0, 1) * 5.0 - d
 	var inlet := p.distance_to(Vector2(12, -5)) - 8.0 + (noise(p / 4.0, 2) - 0.5) * 2.5
@@ -174,7 +177,7 @@ func populate() -> void:
 			generate_chunk(Vector2i(x, z))
 
 func clear_at(p: Vector2, radius: float) -> bool:
-	if ground(p) < SHORE:
+	if Land.obstruction(p,radius) or deck(p)<SHORE:
 		return false
 	for id in nearby(p, radius + 0.7):
 		var obj := objects[id]
@@ -200,13 +203,25 @@ func insert(id: String, kind: String, p: Vector2, style: float) -> void:
 
 
 func erase(id: String) -> bool:
+	if not resolve_resource(id):return false
+	if id.begins_with("w"):depleted[id]=true
+	return unindex(id)
+
+func unindex(id: String) -> bool:
 	if not objects.has(id):
 		return false
 	regions[chunk_at(objects[id].at)].erase(id)
-	buckets[bucket(objects[id].at)].erase(id)
+	var cell:=bucket(objects[id].at)
+	buckets[cell].erase(id)
+	if buckets[cell].is_empty():buckets.erase(cell)
 	return objects.erase(id)
 
 func nearby(p: Vector2, radius: float) -> Array:
+	if p.x-radius < -48:
+		var a:=chunk_at(p-Vector2.ONE*radius)
+		var b:=chunk_at(p+Vector2.ONE*radius)
+		for x in range(a.x,b.x+1):
+			for z in range(a.y,b.y+1):ensure_region(Vector2i(x,z))
 	var first := bucket(p - Vector2.ONE * radius)
 	var last := bucket(p + Vector2.ONE * radius)
 	var ids := []
@@ -224,6 +239,9 @@ func biome(p: Vector2) -> String:
 	var h := ground(p)
 	if h < 0.5:
 		return "Побережье"
+	if p.x< -60:
+		if Land.region(p)==3:return "Лес"
+		if Land.region(p) in [4,5]:return "Горы"
 	if h > 2.4:
 		return "Горы"
 	return "Лес" if noise(p / 9.0,21) > 0.55 else "Луг"
@@ -246,3 +264,55 @@ func forecast(p: Vector2, clock: float, override_mode: int) -> int:
 	if roll<0.27:
 		return 3 if biome(p)=="Горы" else 2
 	return 4 if roll<0.39 else 1
+
+const Land := preload("res://modules/world/frontier.gd")
+var distant := {}
+var depleted := {}
+var focus := Vector2i.MAX
+var discoveries := {}
+func resource_id(cell: Vector2i,index:int) -> String:
+	return "w%d:%d:%d"%[cell.x,cell.y,index]
+
+func ensure_region(cell:Vector2i) -> void:
+	if distant.has(cell) or not Land.valid_cell(cell):return
+	var ids:Array[String]=[]
+	var list:=Land.deposits(self,cell)
+	for i in list.size():
+		var id:=resource_id(cell,i)
+		if id in depleted: continue
+		var row:Array=list[i]
+		insert(id,"tree" if row[1] in ["wood","ash"] else "stone",row[0],row[2])
+		objects[id].resource=row[1]
+		ids.append(id)
+	distant[cell]=ids
+
+func resolve_resource(id:String) -> bool:
+	if id.begins_with("w") and id.length()<20 and id.count(":")==2:
+		var cell:=Vector2i(id.substr(1).get_slice(":",0).to_int(),id.get_slice(":",1).to_int())
+		if not Land.valid_cell(cell):return false
+		ensure_region(cell)
+	return id in objects
+
+func prune(center: Vector2i) -> void:
+	for c:Vector2i in distant.keys():
+		if maxi(absi(c.x-center.x),absi(c.y-center.y))>4:
+			for id:String in distant[c]:
+				if objects.has(id):unindex(id)
+			distant.erase(c)
+			if regions.get(c,{}).is_empty():regions.erase(c)
+	if heights.size()>18000:heights.clear()
+
+func stream_around(p:Vector2) -> void:
+	var cell:=chunk_at(p)
+	if cell==focus:return
+	focus=cell
+	prune(cell)
+	if cell.x<= -3:
+		for x in range(cell.x-2,cell.x+3):
+			for z in range(cell.y-2,cell.y+3):ensure_region(Vector2i(x,z))
+	discoveries[str(Land.region(p))]=true
+
+func deck(p:Vector2) -> float:
+	var h:=ground(p)
+	if Land.bridge(p) and h<0.32:return 0.32
+	return h

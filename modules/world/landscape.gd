@@ -19,6 +19,7 @@ func _init(source: Island, art: Kit) -> void:
 func tint(p: Vector3) -> Color:
 	var pos := Vector2(p.x, p.z)
 	var moss := island.noise(pos / 3.4, 40)
+	if Island.Land.road(pos)<1.4:return Color("be945d")
 	var green := Color("569053").lerp(Color("aac75d"), moss)
 	if island.version >= 2:
 		green = green.lerp(Color("397658"),0.56 * smoothstep(0.36,0.72,island.noise(pos / 9.0,21)))
@@ -75,6 +76,7 @@ func field_mesh(land: Facets) -> ArrayMesh:
 			var sand := 1.0-smoothstep(0.16,0.55,v.y)
 			# Exposed stone and scree underneath the snow line.
 			var rock := smoothstep(1.72,2.75,v.y)*(1.0-smoothstep(4.2,5.35,v.y))
+			color = color.lerp(Color("b6885b"),1.0-smoothstep(0.85,1.95,Island.Land.road(p)))
 			layers[p] = [color,Vector2(0.42*patch,sand),Vector2(rock,1.0-smoothstep(-0.08,0.22,v.y))]
 		land.colors[i] = layers[p][0]
 		uv.append(layers[p][1])
@@ -137,6 +139,7 @@ func chunk(at: Vector2i) -> Node3D:
 		surface.material_override = sea
 		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(surface)
+	if at.x<0:landmarks(node,at)
 	return node
 
 func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
@@ -152,6 +155,7 @@ func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
 		return source.ground(origin + Vector2(x,z))
 	batch.mask_fn = func(x: float, z: float, species: StringName) -> float:
 		var p := origin + Vector2(x,z)
+		if Island.Land.road(p)<1.6 or Island.Land.bridge(p):return 0.0
 		for rect in clearings:
 			if rect.has_point(p):
 				return 0.0
@@ -169,3 +173,58 @@ func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
 		batch.add_rule(&"flower_daisy",9,{"max_variants":1})
 	node.add_child(batch)
 	batch.build()
+
+const Land := Island.Land
+
+func mark_material(node:Node3D, key:String) -> void:
+	var tones := {"ore":"a44f31","copper_ore":"30c5a1","moonstone":"bfa4ff","ash":"e2d690"}
+	if not key in tones:return
+	var m:=Facets.new()
+	var c:=Color(tones[key])
+	if key=="ash":
+		for i in 3:m.lump(Vector3(0,1.7+i*0.22,0),Vector3(0.31,0.11,0.31),c)
+	else:
+		for i in 6:
+			var base:=Vector3(0.47,0.16,0).rotated(Vector3.UP,i*TAU/6)
+			var tip:=base*1.32+Vector3.UP*(0.43+0.19*(i%3))
+			m.taper(base,tip,Vector2.ONE*0.17,Vector2.ONE*0.09,c)
+			m.taper(tip,tip+Vector3.UP*0.15,Vector2.ONE*0.09,Vector2.ZERO,c.lightened(0.4))
+	node.add_child(kit.instance(m.mesh()))
+
+func landmarks(node:Node3D, cell:Vector2i) -> void:
+	var m:=Facets.new()
+	var wood:=Color("8c5231")
+	var stone:=Color("7b7889")
+	if cell.y==0 and cell.x>= -6:
+		for i in range(maxi(cell.x*24,-128),mini(cell.x*24+24,-32)):
+			var x:=i*0.5+0.25
+			if island.ground(Vector2(x,0))>0.39:continue
+			m.box(Vector3(x,0.22,0),Vector3(0.487,0.20,2.66),wood.lightened(0.12+0.16*island.sample(i,1,779)))
+			for k in [-1,1]:
+				m.box(Vector3(x,0.77,1.32*k),Vector3(0.5,0.083,0.085),wood)
+				if i%4==0:
+					m.box(Vector3(x,-0.12,1.32*k),Vector3(0.19,2.34,0.19),wood)
+					m.box(Vector3(x,1.02,1.32*k),Vector3(0.22,0.12,0.22),Color("d4a450"))
+	if island.chunk_at(Land.GATE)==cell:
+		var foot:=island.point(Land.GATE)
+		for k in [-1,1]:
+			var base:=foot+Vector3(0,0,2*k)
+			for i in 8:m.box(base+Vector3.UP*(i*0.46+0.21),Vector3(1.52,0.46,1.63)*(1.08 if i%3==0 else 1.0),stone.lightened(i*0.024))
+			m.taper(base+Vector3.UP*3.76,base+Vector3.UP*5.3,Vector2.ONE*1.73,Vector2.ONE*0.04,Color("44456a"),4)
+			m.box(base+Vector3(0.86,2.3,0),Vector3(0.06,2,0.75),Color("76468d"))
+			m.lump(base+Vector3(0.92,2.56,0),Vector3(0.08,0.34,0.24),Color("f3bf60"),4)
+		m.box(foot+Vector3.UP*3.12,Vector3(1.05,0.63,3.26),wood)
+	for wall:Rect2 in Land.WALLS:
+		if island.chunk_at(wall.get_center())!=cell:continue
+		var long_x:=wall.size.x>wall.size.y
+		var span:=maxf(wall.size.x,wall.size.y)
+		var count:=ceili(span/1.5)
+		for j in count:
+			var p:=wall.get_center()+(Vector2.RIGHT if long_x else Vector2.DOWN)*((j+0.5)*span/count-span*0.5)
+			var level:=2+int(island.sample(roundi(p.x),roundi(p.y),772)*5)
+			var base:=island.point(p)
+			for i in level:
+				var size:=Vector3(span/count-0.023,0.45,0.81)
+				m.box(base+Vector3.UP*(0.46*i+0.19),size if long_x else Vector3(size.z,size.y,size.x),stone.lerp(Color("507957") if i==level-1 else Color("b6ada6"),0.32))
+			if j==0:m.taper(base,base+Vector3.UP*3.9,Vector2.ONE*0.71,Vector2.ONE*0.43,stone,8)
+	if not m.vertices.is_empty():node.add_child(kit.instance(m.mesh()))

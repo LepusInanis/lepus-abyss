@@ -58,6 +58,16 @@ func nearest_station() -> Dictionary:
 			result = entry
 	return result
 
+func outside_gate()->bool:
+	return not walk.room and not walk.climbing and (not city or point().distance_to(Vector2(0,3.73))<2.6)
+
+func stall()->Vector2:
+	var p:Vector3=transforms.produce.origin
+	return Vector2(p.x,p.z)
+
+func at_stall()->bool:
+	return city and not walk.room and not walk.climbing and point().distance_to(stall())<=2.65
+
 func selected_workplace() -> String:
 	return nearest_station().get("kind","")
 

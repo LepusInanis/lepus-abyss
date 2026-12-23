@@ -104,6 +104,8 @@ func visual(kind: String, style: float) -> Node3D:
 			return result
 	return kit.create_visual(kind, style)
 
+var backdrop := MeshInstance3D.new()
+
 func setup(state: Journey, quality: int) -> void:
 	game = state
 	add_child(crops)
@@ -125,7 +127,6 @@ func setup(state: Journey, quality: int) -> void:
 		ocean.subdivide_depth = 96
 	else:
 		ocean.material = mat
-	var backdrop := MeshInstance3D.new()
 	backdrop.mesh = terrain.sea_mesh(ocean) if terrain.detailed else ocean
 	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	backdrop.position.y = 0.0 if terrain.detailed else -0.06
@@ -363,6 +364,7 @@ func spawn(id: String) -> void:
 			node.add_child(twig)
 	if not loose and obj.kind == "stone" and game.island.find_at(obj.at) == "quartz":
 		node.add_child(visual("crystal",0))
+	if obj.has("resource"):terrain.mark_material(node,obj.resource)
 	node.position = game.island.point(obj.at)
 	if obj.kind != "camp":
 		node.rotation.y = obj.style * TAU
@@ -508,6 +510,7 @@ func update_view(delta: float, moving: bool) -> void:
 		lighting()
 		next_light = 0.2
 	var pos := game.island.point(game.position)
+	pos.y=game.island.deck(game.position)
 	if hero is CLHeroRoot or traveler.rig:
 		traveler.move(pos,game.direction,delta,moving)
 		traveler.hold(game.hand,game.workshop.grade(game.hand))
@@ -544,9 +547,13 @@ func stream() -> void:
 		var origin := game.island.chunk_at(anchor - Vector2.ONE * radius)
 		var end := game.island.chunk_at(anchor + Vector2.ONE * radius)
 		var bound := game.island.extent
-		for x in range(maxi(-bound,origin.x),mini(bound,end.x + 1)):
-			for z in range(maxi(-bound,origin.y),mini(bound,end.y + 1)):
+		backdrop.position.x = 0 if anchor.x> -44 else roundf(anchor.x/12)*12
+		backdrop.position.z = 0 if anchor.x> -44 else roundf(anchor.y/12)*12
+		for x in range(origin.x,end.x+1):
+			for z in range(origin.y,end.y+1):
 				var cell := Vector2i(x,z)
+				if x< -bound or x>=bound or z< -bound or z>=bound:
+					if not Island.Land.valid_cell(cell) and not (x>= -5 and x<0 and z in [-1,0]):continue
 				if not chunks.has(cell):
 					pending.append(cell)
 		for cell: Vector2i in chunks.keys():
@@ -557,6 +564,7 @@ func stream() -> void:
 				for id: String in game.island.regions.get(cell,{}):
 					models.erase(id)
 				var old := chunks[cell]
+				for id:String in old.get_meta("deposits",[]):models.erase(id)
 				remove_child(old)
 				old.queue_free()
 				chunks.erase(cell)
@@ -564,7 +572,9 @@ func stream() -> void:
 				seen_garden = -1
 	while not pending.is_empty():
 		var cell: Vector2i = pending.pop_front()
+		game.island.ensure_region(cell)
 		var chunk := terrain.chunk(cell)
+		chunk.set_meta("deposits",game.island.regions.get(cell,{}).keys())
 		terrain_shadows(chunk)
 		chunks[cell] = chunk
 		add_child(chunk)
@@ -640,7 +650,7 @@ func aim(pixel: Vector2) -> Vector2:
 	var p := Vector2.ZERO
 	for i in 4:
 		var hit := origin + ray * ((height - origin.y) / ray.y)
-		p = Vector2(hit.x, hit.z).limit_length(64)
+		p = Vector2(hit.x, hit.z)
 		height = clampf(game.island.ground(p), 0, 8)
 	return p
 
@@ -719,6 +729,16 @@ func show_line(grade: int) -> void:
 	m.lump(bob,Vector3(0.11,0.14,0.11),Color("ff4936"))
 	fishing_line = kit.instance(m.mesh())
 	add_child(fishing_line)
+
+func track_float() -> Vector2:
+	var p := game.line.float_point()
+	var lift := 0.65*sin(PI*minf(1.0,game.line.elapsed/0.56))
+	var bob := Vector3(p.x,0.075+lift,p.y)
+	if traveler.fishing:
+		traveler.target = bob
+		if not traveler.rig:
+			traveler.actor.line_target = bob
+	return camera.unproject_position(bob)
 
 func hide_line() -> void:
 	traveler.stop()
