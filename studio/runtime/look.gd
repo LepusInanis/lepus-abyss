@@ -68,6 +68,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var waist:=lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,.4)
 	var female: bool = visual.get("sex","m")=="f"
 	var cloth := Contours.tailor(arrays,body.skin,sk)
+	preload("res://studio/runtime/armature.gd").bind_skin(arrays,body.skin,sk)
 	pos = arrays[Mesh.ARRAY_VERTEX]
 	var eyes:=base+(.108 if race=="human" else .132)
 	var hair:=clampi(int(look.get("hair",0)),0,3)
