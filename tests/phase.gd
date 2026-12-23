@@ -136,9 +136,11 @@ func fishing() -> void:
 	check(result == -1, "one press fails")
 	check(g.cast(false) == "", "plain hook")
 	var species := g.line.fish
-	for frame in 900:
+	for frame in 1600:
+		if g.line.phase=="bite": assert(g.line.hook())
 		result = g.reel(1.0/60,g.line.tension < g.line.target)
 		if result: break
+	check(result==1 and not g.inventory.get(species,0) and g.decide_catch(true)!="", "manual landing")
 	check(result == 1 and g.inventory.get(species) == 1, "land a fish")
 	check(g.reel(1.0/60,false) == 0 and g.inventory.get(species) == 1, "no duplicate catch")
 	check(Steps.craft(g,"soup_" + species) != "", "fire required")

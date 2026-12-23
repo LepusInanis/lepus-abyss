@@ -97,6 +97,7 @@ func line_to_water() -> void:
 		bob.position = root.to_local(target)
 	var prop := rig.mount.get_child(0) as Node3D
 	var tip := root.to_local(prop.to_global(ROD_EYE))
+	thread.get_child(0).position = root.to_local(target)
 	var mesh := thread.mesh as ImmediateMesh
 	mesh.clear_surfaces()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)

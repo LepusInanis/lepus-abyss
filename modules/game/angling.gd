@@ -1,14 +1,17 @@
 extends RefCounted
 
 const Island := preload("res://modules/world/island.gd")
-const HABITATS := {"perch":"залив","trout":"чаще в заливе","mullet":"открытый берег","moonfish":"ночью у любого берега"}
+const HABITATS := {"perch":"тихий залив или озеро","trout":"глубина, чаще в дождь","mullet":"открытый берег","moonfish":"ночью у любого берега"}
 const SPECIES := {
 	"perch":["Окунь","обычный",2],
 	"mullet":["Кефаль","обычная",3],
 	"trout":["Форель","необычная",6],
 	"moonfish":["Лунник","редкий",15]
 }
+const HABITS := {"perch":"плывёт ровно","trout":"резко рвётся","mullet":"ищет укрытие","moonfish":"резко меняет курс"}
+const LENGTH := {"perch":24,"mullet":32,"trout":34,"moonfish":38}
 var spot := Vector2.ZERO
+var origin := Vector2.ZERO
 var fish := ""
 var tension := 0.28
 var target := 0.42
@@ -19,52 +22,197 @@ var held := false
 var pulls := 0
 var casts := 0
 var gulf := false
+var lake := false
+var phase := ""
+var delay := 0.0
+var fight := 0.0
+var slack := 0.0
+var escape := 0.0
+var steer := 0.0
+var direction := 0.0
+var burst := false
+var why := ""
+var skill := 0.0
+var deep := false
+var released := {}
+var length_cm := 0
+var record := {}
+
+func set_spot(world: Island, q: Vector2) -> void:
+	spot = q
+	lake = spot.x < -55
+	gulf = not lake and q.distance_to(Vector2(12,-5)) < 9
+	deep = world.ground(q)<-0.52
 
 func near_water(world: Island, p: Vector2) -> bool:
+	if fish:
+		return true
 	for step in range(2, 9):
 		for i in 16:
 			var q := p + Vector2.RIGHT.rotated(TAU * i / 16) * step * 0.5
 			if world.ground(q) < -0.08:
-				spot = q
-				gulf = q.distance_to(Vector2(12,-5)) < 9
+				set_spot(world,q)
 				return true
 	return false
 
-func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool) -> bool:
-	if grade < 0 or not near_water(world,p):
+func place_name() -> String:
+	return "Западное озеро" if lake else ("Залив" if gulf else "Морской берег")
+
+func reach(grade: int) -> float:
+	return 4.4+0.7*grade+skill*1.8
+
+# The local pool remembers the released representative of a species until
+# removed. Its biography survives a restart. No GPS coordinates are exposed.
+func pool() -> String:
+	return "%s/%d/%d"%[fish,floori(spot.x/12),floori(spot.y/12)]
+
+func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, climate: int=0) -> bool:
+	if grade < 0 or fish or p.distance_to(spot)>reach(grade) or world.ground(spot)>=-0.08:
 		return false
+	origin = p
 	casts += 1
 	var roll := world.sample(int(spot.x * 10),int(spot.y * 10),casts + 43)
 	var night := clock < 0.25 or clock > 0.75
 	var rare := 0.02 + 0.02 * grade + (0.12 if bait else 0.0)
 	if night and roll < rare:
 		fish = "moonfish"
-	elif roll < rare + (0.35 if gulf else 0.14):
+	elif roll < (0.35 if gulf or lake else 0.14)+(0.13 if deep else 0.0)+(0.1 if climate==2 else 0.0)+(0.1 if bait else 0.0):
 		fish = "trout"
 	else:
-		fish = "perch" if gulf else "mullet"
-	margin = 0.14 + grade * 0.025 + (0.025 if bait else 0.0)
+		fish = "perch" if gulf or lake else "mullet"
+	margin = 0.145 + grade * 0.025 + (0.025 if bait else 0.0)
 	elapsed = 0
 	tension = 0.28
 	target = 0.42
 	progress = 0.12
 	pulls = 0
 	held = false
+	phase = "wait"
+	why = ""
+	delay = (1.0 if bait else 1.5)+world.sample(casts,27,4)*(1.0 if bait else 1.6)
+	fight = 0
+	escape = 0
+	slack = 0
+	steer = 0
+	direction = 0
+	burst = false
+	length_cm = released.get(pool(),LENGTH[fish]+roundi((world.sample(casts,24,55)-0.5)*8))
 	return true
 
-# Return 1 for a landed fish, -1 for escape, 0 while the line is live.
-func step(delta: float, reel: bool) -> int:
+func hook() -> bool:
+	if phase!="bite":
+		return false
+	phase = "fight"
+	return true
+
+func float_point() -> Vector2:
+	if phase=="wait":
+		return origin.lerp(spot,smoothstep(0,0.56,elapsed))
+	if phase=="fight":
+		var side := origin.direction_to(spot).orthogonal()
+		return spot.lerp(origin,progress*0.24)+side*(direction*0.26+steer*0.12)
+	return spot
+
+func close() -> void:
+	phase = ""
+	fish = ""
+	held = false
+
+func result(keep: bool) -> bool:
+	var id := pool()
+	var first := id not in released
+	if keep:
+		released.erase(id)
+	elif not first or released.size()<4096:
+		released[id] = length_cm
+	else:
+		first = false
+	record[fish] = maxi(length_cm,record.get(fish,0))
+	close()
+	return first
+
+# 1 = landed and waiting for an explicit decision, -1 = escaped, 0 = active.
+func step(delta: float, reel: bool, angle: float=0) -> int:
+	if not fish or phase=="landed":
+		return 0
+	elapsed += delta
+	if phase=="wait":
+		if elapsed>=delay:
+			phase = "bite"
+		return 0
+	if phase=="bite":
+		if elapsed>delay+2.25+skill:
+			why = "Поклёвка пропущена · подсеките при всплеске"
+			return -1
+		return 0
 	if reel and not held:
 		pulls += 1
 	held = reel
-	elapsed += delta
-	var speed: float = 1.43 + SPECIES[fish][2] * 0.035
-	target = 0.5 + 0.255 * sin(elapsed * speed) + 0.085 * sin(elapsed * 3.7)
-	tension = clampf(tension + delta * (0.68 if held else -0.52),0,1)
-	var inside := absf(tension - target) <= margin
-	progress = clampf(progress + delta * (0.235 if inside else -0.078),0,1)
-	if progress >= 1.0 and pulls >= 2:
+	fight += delta
+	steer = clampf(angle,-1,1)
+	var surge := maxf(0,sin(fight*3.0))
+	burst = false
+	target = 0.49+0.125*sin(fight*1.65)
+	direction = sin(fight*1.12)
+	var force := 0.0
+	match fish:
+		"trout","moonfish":
+			burst = surge>0.72
+			force = 0.32*surge
+			target -= 0.11*surge
+			direction = sin(fight*2.7)
+		"mullet":
+			direction = 1.0 if fmod(fight,5.0)<2.5 else -1.0
+			escape = maxf(0,escape+delta*(0.25+steer*direction*0.65-(0.43 if reel else 0.0)))
+	var counter := -steer*direction
+	tension = clampf(tension + delta * ((0.635 if held else -0.49)+force+counter*0.14),0,1)
+	var inside := absf(tension-target)<=margin
+	slack = slack+delta if tension<0.035 else 0.0
+	progress = clampf(progress + delta * ((0.24+0.07*counter) if inside else -0.052),0,1)
+	if tension>=1:
+		why = "Обрыв · натяжение предельное, отпустите подмотку при рывке"
+	elif slack>1.65:
+		why = "Сход · слишком долго провисала леска"
+	elif escape>=1:
+		why = "Рыба ушла в укрытие · отклоняйте удилище против рывка"
+	elif fight>=18:
+		why = "Рыба устала бороться и освободилась · удерживайте натяжение"
+	elif progress>=1 and pulls>=2:
+		phase = "landed"
+		held = false
 		return 1
-	if elapsed >= 14.0 or tension >= 1.0:
-		return -1
-	return 0
+	return -1 if why else 0
+
+func encode() -> Dictionary:
+	var landed := [fish,length_cm,spot.x,spot.y] if phase=="landed" else []
+	return {"released":released,"record":record,"landed":landed}
+
+func valid_size(id: String, n: Variant) -> bool:
+	return id in SPECIES and n is float and is_finite(n) and n==floorf(n) and absi(int(n)-LENGTH[id])<=4
+
+func restore(d: Variant, world: Island, p: Vector2) -> bool:
+	if not d is Dictionary or not d.get("released") is Dictionary or not d.get("record") is Dictionary or not d.get("landed") is Array or d.released.size()>4096:
+		return false
+	for key: String in d.released:
+		var parts := key.split("/")
+		if parts.size()!=3 or not parts[1].is_valid_int() or not parts[2].is_valid_int() or not valid_size(parts[0],d.released[key]):
+			return false
+		released[key] = int(d.released[key])
+	for id: String in d.record:
+		if not valid_size(id,d.record[id]):
+			return false
+		record[id] = int(d.record[id])
+	var l: Array = d.landed
+	if l.is_empty():
+		return true
+	if l.size()!=4 or not l[0] is String or not valid_size(l[0],l[1]) or not l[2] is float or not l[3] is float:
+		return false
+	var at := Vector2(l[2],l[3])
+	if not at.is_finite() or p.distance_to(at)>7.61 or world.ground(at)>-0.07:
+		return false
+	origin = p
+	set_spot(world,at)
+	fish = l[0]
+	length_cm = int(l[1])
+	phase = "landed"
+	return true
