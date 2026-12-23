@@ -7,6 +7,17 @@ const Water := preload("res://modules/art/lagoon.gdshader")
 const Strata := preload("res://modules/art/strata.gd")
 var strata := Strata.new()
 var detailed := false
+var detail_tier := 1
+
+# Counts are decorative instances per 100 m², before the biome/clearance mask.
+# The GPU light cap on Android is independent from this scene detail tier.
+const TUFTS := [22,49,76,112]
+const FLOWERS := [0,5,9,15]
+const SHRUBS := [1.8,2.8,4.0,4.5]
+
+func grass_distance() -> float:
+	return [12.0,18.0,25.0,34.0][detail_tier]
+
 var island: Island
 var kit: Kit
 var sea := ShaderMaterial.new()
@@ -199,10 +210,13 @@ func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
 				return 0.0 if species==&"bush_round" else 0.22
 			return 0.45 if species==&"bush_round" else 0.74
 		return 1.0
-	batch.add_rule(&"grass_tuft",76,{"max_variants":1,"y_offset":-0.025})
-	batch.add_rule(&"bush_round",4,{"max_variants":1,"scale_max":0.8,"scale_min":0.55})
-	if VLQuality.level > VLQuality.Level.LOW:
-		batch.add_rule(&"flower_daisy",9,{"max_variants":1})
+	batch.fixed_density = true
+	batch.add_rule(&"grass_tuft",TUFTS[detail_tier],{"max_variants":1,"y_offset":-0.025})
+	batch.add_rule(&"bush_round",SHRUBS[detail_tier],{"max_variants":1,"scale_max":0.8,"scale_min":0.55})
+	if FLOWERS[detail_tier]>0:
+		# Alternate species by patch on Ultra, keeping one flower batch per chunk.
+		var species := &"flower_tulip" if detail_tier==3 and island.sample(cell.x,cell.y,65)<0.45 else &"flower_daisy"
+		batch.add_rule(species,FLOWERS[detail_tier],{"max_variants":1})
 	node.set_meta("plants",batch)
 	node.add_child(batch)
 	batch.build()

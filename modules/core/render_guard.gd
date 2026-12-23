@@ -10,6 +10,7 @@ var changes: Array = []
 var previous_targets: Array = []
 var last_crash: Array = []
 var tracking := false
+var foreground_active := true
 var transition := 0
 var frames := 0
 
@@ -57,6 +58,7 @@ func report(settings: Settings, world: Node) -> Dictionary:
 func foreground(active: bool, settings: Settings) -> void:
 	if active and not tracking:
 		return
+	foreground_active = active
 	if active:
 		save_note(path+".active",snapshot(settings,"foreground"))
 		if pending:
@@ -76,6 +78,9 @@ func snapshot(settings: Settings, phase: String, world: Node=null) -> Dictionary
 		"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),
 		"gpu_vendor":RenderingServer.get_video_adapter_vendor(),"api":RenderingServer.get_video_adapter_api_version(),
 		"preset":settings.LEVELS[settings.quality],"budget":settings.LEVELS[settings.budget()],
+		"selected_preset":settings.LEVELS[settings.selected_quality()],
+		"applied_preset":"unloaded","safe_reason":settings.safe_reason,
+		"pending_restart":settings.restart_quality>=0,"trial":pending,
 		"models":settings.detailed,"weather":settings.weather,"fps":Engine.get_frames_per_second(),
 		"godot_bytes":OS.get_static_memory_usage(),"peak_bytes":OS.get_static_memory_peak_usage(),
 		"vram_bytes":Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED),
@@ -88,6 +93,21 @@ func snapshot(settings: Settings, phase: String, world: Node=null) -> Dictionary
 	if world:
 		info.merge(lighting(world))
 		info.target = VDRenderTarget.snapshot(world.get_viewport())
+		info.applied_preset = settings.LEVELS[world.detail_tier]
+		info.budget = settings.LEVELS[world.preset]
+		info.actual_models = world.terrain.detailed
+		info.shadow_distance = world.sun.directional_shadow_max_distance
+		info.camera_far = world.camera.far
+		info.faded_trees = world.masked.size()
+		if world.climate:
+			var policy: Dictionary = world.climate.atmosphere.preset
+			info.mesh_lod = policy.lod
+			info.shadow_atlas = policy.shadow
+			info.grass_fade = world.terrain.grass_distance()
+			info.water_detail = policy.water
+			info.terrain_detail = world.climate.texture_strength
+			info.grass_density = world.terrain.TUFTS[world.detail_tier]
+			info.fog_enabled = world.sky.fog_enabled
 		info.merge({"style":world.active_style(),"light_budget":world.light_budget(),"indoor":world.indoor,
 			"active_lights":world.local_lights.filter(func(lamp: Variant) -> bool: return is_instance_valid(lamp) and lamp.visible).size(),
 			"chunks":world.chunks.size(),"models_loaded":world.models.size(),"lights":world.local_lights.size(),
@@ -120,8 +140,7 @@ func boot(settings: Settings, config: String=Settings.PATH) -> void:
 			settings.restart_quality = -1
 			# Consume exactly once, even if the process dies before the first frame.
 			if settings.write(config)==OK:
-				settings.quality = level
-				settings.safe_target = false
+				settings.activate(level)
 				if begin(settings) and settings.write(config)==OK:
 					return
 				settings.read(config)
@@ -132,12 +151,7 @@ func boot(settings: Settings, config: String=Settings.PATH) -> void:
 	previous = last if last is Dictionary else {}
 	save_note(path+".failed",previous)
 	recovered = true
-	settings.restart_quality = -1
-	settings.safe_target = true
-	settings.quality = 0
-	settings.detailed = false
-	settings.weather = 1
-	settings.cap = 30
+	settings.protect("trial" if marker.ends_with(".pending") else "interrupted")
 	if settings.write(config)==OK:
 		finish()
 		if FileAccess.file_exists(path+".active"):
@@ -158,7 +172,7 @@ func begin(settings: Settings) -> bool:
 	return pending
 
 func tick(dt: float, settings: Settings, world: Node) -> void:
-	if not pending:
+	if not pending or not foreground_active:
 		return
 	remaining -= minf(dt,0.1)
 	next_sample -= dt

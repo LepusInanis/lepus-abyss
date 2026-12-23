@@ -13,10 +13,18 @@ class FieldSky extends VDAtmosphere:
 var atmosphere := FieldSky.new()
 var weather := VLWeather.new()
 var choice := 0
+var texture_strength := 0.0
 
-func setup(hero: Node3D, quality: int) -> void:
+func setup(hero: Node3D, quality: int, detail: int = -1) -> void:
 	# Configure before attaching. The Game Core owns the window and atlas.
 	atmosphere.setup(quality)
+	var tier := detail if detail>=0 else quality
+	texture_strength = [0.0,0.13,0.22,0.30][tier]
+	if detail>quality:
+		var art := VDQuality.get_preset(detail)
+		for key: String in ["lod","rim","water","detail"]:
+			atmosphere.preset[key] = art[key]
+	atmosphere.preset.water = [0.0,0.55,0.85,1.0][tier]
 	# The ortho rig sits 22 m from the player. Exponential fog was applied
 	# across those empty 22 m even at the character's feet.
 	atmosphere.env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -51,3 +59,4 @@ func sync(island: Island, pos: Vector2, clock: float, abyss: float, dusk: float)
 	env.fog_light_color = env.fog_light_color.lerp(haze,0.58*mist*(1.0-dusk))
 	env.fog_light_energy = lerpf(0.87,0.64,dusk)
 	VDMaterials.configure_look(&"B",atmosphere.light,abyss,dusk,atmosphere.preset)
+	VDMaterials.get_set(&"B").terrain.set_shader_parameter(&"detail_strength",texture_strength)

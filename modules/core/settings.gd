@@ -17,11 +17,53 @@ var weather := 0
 var quality: int = 1
 var restart_quality := -1
 var safe_target := false
+var safe_reason := ""
+var cap: int = 30
+# The temporary safe scene must not silently become a permanent preference.
+var preferred_quality := -1
+var restore_detail := true
+var restore_weather := 0
+var restore_cap := 30
+const SCALES := [0.62,0.76,0.90,1.0]
+const DESKTOP_SCALES := [0.65,0.8,1.0,1.0]
 
-func choose_quality(mobile: bool = OS.has_feature("android")) -> void:
+static func mobile_target() -> bool:
+	return OS.has_feature("android") or VDQuality.simulate_mobile
+
+func selected_quality() -> int:
+	if restart_quality>=0:
+		return restart_quality
+	return preferred_quality if safe_target and preferred_quality>=0 else quality
+
+func protect(reason: String) -> void:
+	if not safe_target:
+		preferred_quality = selected_quality()
+		restore_detail = detailed
+		restore_weather = weather
+		restore_cap = cap
+	safe_target = true
+	safe_reason = reason
+	restart_quality = -1
+	quality = 0
+	detailed = false
+	weather = 1
+	cap = 30
+
+func activate(level: int) -> void:
+	if safe_target:
+		detailed = restore_detail
+		weather = restore_weather
+		if cap==30:
+			cap = restore_cap
+	quality = level
+	safe_target = false
+	safe_reason = ""
+	preferred_quality = -1
+	restart_quality = -1
+
+func choose_quality(mobile: bool = mobile_target()) -> void:
 	if not mobile:
-		quality = (quality+1)%LEVELS.size()
-		safe_target = false
+		activate((quality+1)%LEVELS.size())
 		return
 	restart_quality = ((quality if restart_quality<0 else restart_quality)+1)%LEVELS.size()
 	if restart_quality==quality and not safe_target:
@@ -29,9 +71,28 @@ func choose_quality(mobile: bool = OS.has_feature("android")) -> void:
 
 func quality_label() -> String:
 	if restart_quality>=0:
-		return LEVELS[restart_quality]+" · после перезапуска"
+		return LEVELS[quality]+" → "+LEVELS[restart_quality]
 	return LEVELS[quality]
-var cap: int = 30
+
+func safe_label() -> String:
+	match safe_reason:
+		"storage": return "Безопасный Low · ошибка записи защиты"
+		"trial": return "Безопасный Low · прервана проверка графики"
+		_: return "Безопасный Low · прошлый сеанс прерван"
+
+func graphics_note() -> String:
+	if safe_target:
+		var next := "Выберите качество и перезапустите игру."
+		if restart_quality>=0:
+			next = "После перезапуска · "+LEVELS[restart_quality]
+		return safe_label()+"\n"+next
+	if restart_quality>=0:
+		return "Сейчас "+LEVELS[quality]+". Полностью закройте игру и откройте снова для "+LEVELS[restart_quality]+"."
+	if not detailed:
+		return "Включены простые модели. Для детального мира измените «Модели»."
+	if quality==3 and mobile_target():
+		return "Ultra · детальная растительность, масштаб 100%. Свет и эффекты ограничены High."
+	return "После смены графики игра проверит стабильность запуска."
 
 func read(path: String = PATH) -> void:
 	var file := ConfigFile.new()
@@ -66,8 +127,25 @@ func read(path: String = PATH) -> void:
 		var fps: Variant = file.get_value("video", "fps", 30)
 		quality = clampi(preset, 0, LEVELS.size() - 1) if preset is int else 1
 		cap = fps if fps is int and fps in CAPS else 30
+		safe_reason = ""
+		preferred_quality = -1
+		if safe_target:
+			# dev.7 did not store the pre-crash profile. A deliberate quality
+			# choice can re-enable detailed models even for a legacy recovery.
+			var why: Variant = file.get_value("video","safe_reason","interrupted")
+			safe_reason = why if why is String and why in ["trial","interrupted","storage"] else "interrupted"
+			var requested: Variant = file.get_value("video","preferred",quality)
+			preferred_quality = clampi(requested,0,3) if requested is int else 0
+			restore_detail = file.get_value("video","restore_detail",true)!=false
+			var previous_weather: Variant = file.get_value("video","restore_weather",0)
+			restore_weather = clampi(previous_weather,0,4) if previous_weather is int else 0
+			var previous_cap: Variant = file.get_value("video","restore_cap",30)
+			restore_cap = previous_cap if previous_cap is int and previous_cap in CAPS else 30
+			quality = 0
+			detailed = false
+			weather = 1
 
-func budget(mobile: bool=OS.has_feature("android")) -> int:
+func budget(mobile: bool=mobile_target()) -> int:
 	# Avoid the unverified Ultra lighting and particle budget on Android.
 	return mini(quality,2) if mobile else quality
 
@@ -75,10 +153,10 @@ func apply_audio() -> void:
 	AudioServer.set_bus_mute(0,volume==0)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.01,volume/4.0)))
 
-func apply(view: Viewport, trace: Callable=Callable(), mobile: bool=OS.has_feature("android")) -> void:
+func apply(view: Viewport, trace: Callable=Callable(), mobile: bool=mobile_target()) -> void:
 	apply_audio()
 	Engine.max_fps = cap
-	var scale: float = [0.62,0.76,0.90,1.0][quality] if mobile else [0.65,0.8,1.0,1.0][quality]
+	var scale: float = SCALES[quality] if mobile else DESKTOP_SCALES[quality]
 	var samples: int = 0 if mobile or safe_target else [0,0,2,4][quality]
 	# The camera and its environment may not exist yet. Assume a post pass.
 	VDRenderTarget.apply(view,1.0 if safe_target else scale,samples,true,VDRenderTarget.guarded(mobile),trace)
@@ -101,6 +179,12 @@ func write(path: String = PATH) -> Error:
 	file.set_value("video", "level", quality)
 	file.set_value("video", "fps", cap)
 	file.set_value("video","safe",safe_target)
+	if safe_target:
+		file.set_value("video","safe_reason",safe_reason)
+		file.set_value("video","preferred",preferred_quality)
+		file.set_value("video","restore_detail",restore_detail)
+		file.set_value("video","restore_weather",restore_weather)
+		file.set_value("video","restore_cap",restore_cap)
 	file.set_value("video","restart",restart_quality)
 	var error := file.save(path+".tmp")
 	if error!=OK:
