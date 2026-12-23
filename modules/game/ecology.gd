@@ -2,6 +2,7 @@ extends RefCounted
 
 const Island := preload("res://modules/world/island.gd")
 const Site := preload("res://modules/game/settlement.gd")
+const Frontier := preload("res://modules/game/frontier_fauna.gd")
 const STEP := 0.2
 const NEAR := 18.0
 # Group order defines persistent IDs. Extend via a save migration.
@@ -35,6 +36,28 @@ class Creature:
 	var fish := false
 	var bird := false
 	var radius := 0.2
+	var regional := false
+	var variant := "common"
+	var elite := false
+	var retired := false
+	var winding := false
+
+	func max_health() -> int:
+		return int(Frontier.ROLES.get(kind,{}).get("hp",3))+(2 if elite else 0)
+
+	func reach() -> float:
+		return Frontier.ROLES.get(kind,{}).get("reach",1.55)
+
+	func windup() -> float:
+		return Frontier.ROLES.get(kind,{}).get("delay",.8)
+
+	func damage() -> int:
+		return int(Frontier.ROLES.get(kind,{}).get("damage",12))+(3 if elite else 0)
+
+	func qualifier() -> String:
+		if elite:
+			return "Элитный "
+		return {"albino":"Белый ","unique":"Лунный ","regional":"Горный "}.get(variant,"")
 
 	# Canonical precision keeps threshold decisions stable across JSON parsers.
 	func normalize() -> void:
@@ -45,6 +68,8 @@ class Creature:
 		flight = snappedf(flight,0.000001)
 		speed = snappedf(speed,0.000001)
 
+var expanded := false
+var nightfall := false
 var world: Island
 var animals: Array[Creature] = []
 var shores: Array[Vector2] = []
@@ -90,7 +115,27 @@ func _init(source: Island) -> void:
 			a.normalize()
 			animals.append(a)
 
+func open_frontier() -> void:
+	if expanded:
+		return
+	expanded = true
+	for slot: Array in Frontier.sites(world):
+		var a := Creature.new()
+		a.id = animals.size()
+		a.leader = a.id
+		a.regional = true
+		a.kind = slot[0]
+		a.home = slot[1]
+		a.pos = a.home
+		a.variant = slot[2]
+		a.elite = slot[3]
+		a.health = a.max_health()
+		a.radius = .35 if a.kind in Frontier.ROLES or a.kind=="deer" else .21
+		animals.append(a)
+
 func allowed(a: Creature, p: Vector2, site: Site = null) -> bool:
+	if a.regional:
+		return p.distance_squared_to(a.home)<144 and not Frontier.Land.protected(p) and world.clear_at(p,a.radius) and (site==null or not site.blocked(p,a.radius))
 	if absf(p.x) >= world.extent*Island.SIDE:
 		return false
 	if absf(p.y) >= world.extent*Island.SIDE:
@@ -157,6 +202,9 @@ func water_source(p: Vector2) -> Vector2:
 	return best
 
 func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
+	if not expanded and hero.x< -50:
+		open_frontier()
+	nightfall = clock<.23 or clock>.79
 	elapsed += delta
 	while elapsed >= STEP:
 		elapsed -= STEP
@@ -164,12 +212,14 @@ func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
 		near_count = 0
 		far_count = 0
 		for a in animals:
+			if a.retired:
+				continue
 			if a.absent > 0:
 				a.absent = maxf(0,a.absent-STEP)
 				a.normalize()
 				if a.absent == 0:
 					a.pos = a.home
-					a.health = 3
+					a.health = a.max_health()
 					a.thirst = 0.1
 					a.hunger = 0.1
 					a.alarm = 0
@@ -182,7 +232,15 @@ func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
 				far_count += 1
 			else:
 				continue
-			think(a,STEP if near else STEP*10,clock,hero,site,near)
+			if a.regional and not near:
+				# Keep unloaded territories quiet. Timers still run without
+				# generating terrain, resource chunks or distant actors.
+				a.alarm = maxf(0,a.alarm-STEP*10)
+				halt(a,"idle")
+			elif a.regional and a.kind in Frontier.ROLES:
+				patrol(a,hero,site)
+			else:
+				think(a,STEP if near else STEP*10,clock,hero,site,near)
 			a.normalize()
 
 func halt(a: Creature, state: String) -> void:
@@ -190,9 +248,55 @@ func halt(a: Creature, state: String) -> void:
 	a.speed = 0
 
 func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
-	if not mode or not a.kind in ["boar","wolf"]:
+	if not mode or Frontier.Land.protected(hero) or Frontier.Land.protected(a.pos):
+		return false
+	if a.regional and (a.kind in Frontier.ROLES or a.elite):
+		if a.kind=="revenant" and not nightfall and not a.alarm:
+			return false
+		var radius: float = Frontier.ROLES.get(a.kind,{}).get("range",3.6)
+		return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<radius*radius)
+	if not a.kind in ["boar","wolf"]:
 		return false
 	return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<25)
+
+func patrol(a: Creature, hero: Vector2, site: Site) -> void:
+	a.alarm = maxf(0,a.alarm-STEP)
+	var offset := hero-a.pos
+	var dist := offset.length()
+	var phase := ticks+a.id*13
+	var role: Dictionary = Frontier.ROLES[a.kind]
+	if a.winding:
+		halt(a,"alert")
+		return
+	if not hostile(a,hero,aggression):
+		if a.kind=="revenant" and not nightfall:
+			halt(a,"sleep")
+		elif a.kind=="elder" and dist<2.2:
+			move_to(a,-offset,.85,"walk",STEP,site)
+		elif a.kind in ["elder","bandit"] and phase%44<25:
+			move_to(a,a.home+Vector2.RIGHT.rotated(phase/20.0)*2.7-a.pos,.82,"walk",STEP,site)
+		elif a.pos.distance_to(a.home)>1.8:
+			move_to(a,a.home-a.pos,.85,"walk",STEP,site)
+		else:
+			halt(a,"idle")
+		return
+	if dist>0.001:
+		a.dir = offset.normalized()
+	if a.kind=="bandit" and a.health==1 and phase%21<7:
+		move_to(a,-offset,1.88,"flee",STEP,site)
+	elif dist<=a.reach()*.87:
+		halt(a,"alert")
+	elif a.kind=="ooze" and phase%6<3:
+		halt(a,"idle")
+	elif a.kind=="sentinel" and hero.distance_to(a.home)>5.5:
+		move_to(a,a.home-a.pos,1.0,"walk",STEP,site)
+	else:
+		if a.kind=="bandit" and dist>2.65:
+			offset = offset.rotated(.61 if a.id%2 else -.61)
+		var speed: float = role.speed
+		if a.kind=="borer" and phase%10<6:
+			speed = .63
+		move_to(a,offset,speed,"hunt",STEP,site)
 
 func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near: bool) -> void:
 	a.hunger = minf(1,a.hunger+dt/135)
@@ -236,7 +340,7 @@ func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near
 	elif night != predator and not a.fish and a.thirst<0.94 and a.hunger<0.94:
 		halt(a,"sleep")
 	elif a.thirst>0.65 or (a.state=="drink" and a.thirst>0.1):
-		if world.ground(a.pos)<0.48:
+		if a.regional or world.ground(a.pos)<0.48:
 			a.thirst = maxf(0,a.thirst-dt*0.3)
 			halt(a,"drink")
 		else:
@@ -289,14 +393,26 @@ func move_to(a: Creature, aim: Vector2, speed: float, state: String, dt: float, 
 func encode() -> Dictionary:
 	var rows := []
 	for a in animals:
-		rows.append([a.kind,a.pos.x,a.pos.y,a.dir.x,a.dir.y,a.state,a.speed,a.hunger,a.thirst,a.absent,a.alarm,a.flight,a.health])
-	return {"ticks":ticks,"elapsed":elapsed,"rows":rows}
+		var row := [a.kind,a.pos.x,a.pos.y,a.dir.x,a.dir.y,a.state,a.speed,a.hunger,a.thirst,a.absent,a.alarm,a.flight,a.health]
+		if a.regional:
+			row.append_array([a.variant,a.elite,a.retired])
+		rows.append(row)
+	var data := {"ticks":ticks,"elapsed":elapsed,"rows":rows}
+	if expanded:
+		data.frontier = 1
+	return data
 
 static func bounded(v: Variant, lo: float, hi: float) -> bool:
 	return (v is float or v is int) and is_finite(v) and v>=lo and v<=hi
 
 func restore(data: Variant) -> bool:
-	if not data is Dictionary or not data.get("rows") is Array or data.rows.size()!=animals.size():
+	if not data is Dictionary or not data.get("rows") is Array:
+		return false
+	if data.has("frontier"):
+		if data.frontier!=1:
+			return false
+		open_frontier()
+	if data.rows.size()!=animals.size():
 		return false
 	if not bounded(data.get("ticks"),0,1e12) or data.ticks!=floorf(data.ticks) or not bounded(data.get("elapsed"),0,STEP):
 		return false
@@ -304,16 +420,26 @@ func restore(data: Variant) -> bool:
 	elapsed = data.elapsed
 	for a in animals:
 		var r: Variant = data.rows[a.id]
-		if not r is Array or r.size()!=13 or not r[0] is String or r[0]!=a.kind or not r[5] is String or not r[5] in MODES:
+		if not r is Array or r.size()!=(16 if a.regional else 13) or not r[0] is String or r[0]!=a.kind or not r[5] is String or not r[5] in MODES:
 			return false
+		if a.regional:
+			if r[13]!=a.variant or r[14]!=a.elite or not r[15] is bool:
+				return false
+			a.retired = r[15]
+		var limit := 1068 if a.regional else 48
 		for i in [1,2,3,4,6,7,8,9,10,11,12]:
-			if not bounded(r[i],-48 if i<=4 else 0,[0,48,48,1,1,0,4,1,1,180,10,2,3][i]):
+			if not bounded(r[i],-limit if i<=4 else 0,[0,limit,limit,1,1,0,4,1,1,180,10,2,a.max_health()][i]):
 				return false
 		a.pos = Vector2(r[1],r[2])
 		a.dir = Vector2(r[3],r[4])
 		if not is_equal_approx(a.dir.length(),1.0) or r[12]!=floorf(r[12]) or r[12]<1:
 			return false
-		if maxf(absf(a.pos.x),absf(a.pos.y))>=world.extent*Island.SIDE:
+		if a.regional:
+			if a.pos.distance_squared_to(a.home)>144.001 or Frontier.Land.protected(a.pos) or Frontier.Land.obstruction(a.pos,a.radius):
+				return false
+			if a.retired and (a.variant!="unique" or r[9]<=0):
+				return false
+		elif maxf(absf(a.pos.x),absf(a.pos.y))>=world.extent*Island.SIDE:
 			return false
 		if (a.fish and world.ground(a.pos) >= -0.22) or (not a.fish and world.ground(a.pos)<Island.SHORE):
 			return false

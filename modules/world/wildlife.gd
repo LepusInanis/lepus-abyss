@@ -60,12 +60,14 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 	for id in visible_ids:
 		var a := e.animals[id]
 		var lod := Fauna.level(a.pos.distance_to(focus),levels.get(id,-1),level)
-		if a.kind in Fauna.Studio.ANIMALS and (not actors.has(id) or
+		if (a.kind in Fauna.Studio.ANIMALS or a.kind in Ecology.Frontier.ROLES) and (not actors.has(id) or
 				(players.has(id) and replacements>0 and levels[id]!=lod)):
 			var replacing := actors.has(id)
 			if install(e,a,lod) and replacing:
 				replacements -= 1
 		if not actors.has(id):
+			if a.kind in Ecology.Frontier.ROLES:
+				continue
 			var variant := int(e.world.sample(id,123,991)*3)
 			var animal := CharacterLibrary.create_animal(StringName(a.kind),variant)
 			actors[id] = animal
@@ -80,11 +82,19 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 		if players.has(id):
 			var clip := motion(a)
 			if players[id].current_animation!=clip:
-				Fauna.Studio.play(actors[id],clip)
+				Fauna.Studio.play(actors[id],clip,0,.09)
+			if a.kind in Ecology.Frontier.ROLES:
+				players[id].speed_scale = players[id].current_animation_length/a.windup() if a.winding else 1.0
 		else:
 			animate(actors[id] as CLAnimal,a)
 
 func motion(a: Ecology.Creature) -> String:
+	if a.kind=="bandit":
+		return "stab" if a.winding else ("run" if a.speed>1.7 else ("walk" if a.speed>0 else "stance_1h"))
+	if a.kind in Fauna.Studio.MONSTERS:
+		return "attack" if a.winding else ("walk" if a.speed>0 else "idle")
+	if a.winding:
+		return "alert"
 	if a.state in ["eat","drink"]:
 		return "eat"
 	if a.state in ["alert","sleep"]:
@@ -99,8 +109,21 @@ func install(e: Ecology, a: Ecology.Creature, lod: int) -> bool:
 	var phase := 0.0
 	if players.has(id) and players[id].current_animation==clip:
 		phase = players[id].current_animation_position/maxf(0.001,players[id].current_animation_length)
-	var data := {"species":a.kind,"variant":"common","combat_rank":"normal","clip":clip,"phase":phase}
-	var model := fauna.create(data,lod,"island/"+str(id),e.ticks)
+	var model: Node3D
+	if a.kind=="bandit":
+		# Reuse playable rig, sockets, skin and animation adapter. No duplicate
+		# inventory or character controller on NPCs.
+		var outfit := {"head":"armor.hood","chest":"armor.cuirass_leather","cloak":"armor.cloak"}
+		var look := VDRaces.default_appearance(&"human")
+		look.outfit = 3
+		var data := {"race":"human","rig_id":"CLHumanoid","active":"dagger","offhand":"","worn":outfit,"clip":clip,"phase":phase}
+		var view := {"type":"gear.view","schema":1,"context_id":"road","state_rev":e.ticks,"data":data}
+		model = Fauna.Studio.from_view(view,lod+1,{"sex":"m","look":look,"mood":"grim"})
+	else:
+		var data := {"species":a.kind,"variant":a.variant,"combat_rank":"elite" if a.elite else "normal","clip":clip,"phase":phase}
+		model = fauna.create(data,lod,"island/"+str(id),e.ticks)
+		if model and a.elite and a.kind!="deer":
+			model.scale *= 1.12
 	if not model:
 		return false
 	if actors.has(id):

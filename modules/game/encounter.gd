@@ -5,7 +5,7 @@ const Vitals := preload("res://modules/game/vitals.gd")
 const Site := Ecology.Site
 const MODES := ["Охота выключена","Ответная защита","Территория"]
 const Arsenal := preload("res://modules/game/arsenal.gd")
-const LEVEL := {"rabbit":1,"deer":2,"fox":2,"boar":3,"wolf":3}
+const LEVEL := {"sentinel":5,"elder":4,"borer":4,"ooze":2,"revenant":5,"bandit":3,"rabbit":1,"deer":2,"fox":2,"boar":3,"wolf":3}
 # One partly used item at the front of each stack. Remaining copies are fresh.
 var loot := preload("res://modules/game/loot.gd").new()
 var durability := {}
@@ -30,16 +30,23 @@ var recovery := 0.0
 var evade := 0.0
 var cooldown := 0.0
 var dash := Vector2.ZERO
+var winding: Ecology.Creature
 var warning := -1
 var countdown := 0.0
 var grace := 0.0
 
 func cancel() -> void:
 	target = -1
-	warning = -1
+	stop_windup()
 	evade = 0
 	guard = 0
 	opening = 0
+
+func stop_windup() -> void:
+	if winding:
+		winding.winding = false
+		winding = null
+	warning = -1
 
 func clear_path(e: Ecology, site: Site, p: Vector2, q: Vector2) -> bool:
 	var steps := maxi(10,ceili(p.distance_to(q)/0.17))
@@ -78,11 +85,13 @@ func facing(at: Vector2, axis: Vector2) -> bool:
 	return axis.is_zero_approx() or at.is_zero_approx() or axis.dot(at.normalized())>=0.33
 
 func select(e: Ecology, site: Site, p: Vector2, axis: Vector2, radius: float) -> int:
+	if Ecology.Frontier.Land.protected(p):
+		return -1
 	var chosen := -1
 	var best := INF
 	for a in e.animals:
 		var delta := a.pos-p
-		if a.absent>0 or a.fish or a.bird or delta.length()>radius or not facing(delta,axis):
+		if Ecology.Frontier.Land.protected(a.pos) or a.absent>0 or a.fish or a.bird or delta.length()>radius or not facing(delta,axis):
 			continue
 		var score := delta.length()+0.45*(1-axis.dot(delta.normalized()))
 		if score<best and clear_path(e,site,p,a.pos):
@@ -93,6 +102,8 @@ func select(e: Ecology, site: Site, p: Vector2, axis: Vector2, radius: float) ->
 func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2.ZERO) -> String:
 	if not mode:
 		return "Охота отключена при создании мира"
+	if Ecology.Frontier.Land.protected(p):
+		return "Городская стража запрещает охоту"
 	if target>=0 or recovery>0 or evade>0 or guard>0:
 		return "Дождитесь конца движения"
 	var w: Dictionary = Arsenal.WEAPONS[weapon]
@@ -134,12 +145,12 @@ func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
 func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	var a := e.animals[target]
 	target = -1
+	if not mode or Ecology.Frontier.Land.protected(p) or Ecology.Frontier.Land.protected(a.pos):
+		return "Охота запрещена"
 	if a.absent>0 or p.distance_to(a.pos)>reach+0.25 or not facing(a.pos-p,aim) or not clear_path(e,site,p,a.pos):
 		return "Зверь ушёл от удара"
 	a.alarm = 5
 	if a.kind in ["boar","wolf"] and not charged:
-		if weapon=="fists":
-			return "Парируйте или уклонитесь, затем бейте"
 		if damage>1 and a.health>1:
 			damage = mini(damage,a.health-1)
 	landed = true
@@ -148,13 +159,27 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	wear(bag)
 	a.health -= damage
 	if a.health>0:
-		return "Попадание   ·   %d / 3" % a.health
-	a.health = 3
+		return "Попадание   ·   %d / %d" % [a.health,a.max_health()]
+	a.health = a.max_health()
 	killed = true
 	a.absent = 145
 	if warning == a.id:
-		warning = -1
-	loot.drop(a.pos,{"meat":1},"corpse",a.kind)
+		stop_windup()
+	a.retired = a.variant=="unique"
+	var source := "corpse"
+	var drops := {"meat":1}
+	if a.kind in Ecology.Frontier.ROLES:
+		drops = Ecology.Frontier.ROLES[a.kind].loot.duplicate()
+		source = "humanoid" if a.kind=="bandit" else "monster"
+	elif a.variant=="albino":
+		drops.white_hide = 1
+	elif a.variant=="regional":
+		drops.horn = 1
+	if a.elite or a.retired:
+		drops.heart_shard = drops.get("heart_shard",0)+1
+	loot.drop(a.pos,drops,source,a.kind)
+	if source!="corpse":
+		return "Противник повержен · обыскать"
 	return "Дичь на земле · подойдите и подберите"
 
 func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:
@@ -162,6 +187,7 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 	killed = false
 	broken = ""
 	if mode==0 or v.health<=0:
+		cancel()
 		return ""
 	if not v.mode and recovery<=0 and guard<=0 and evade<=0:
 		v.stamina = minf(100,v.stamina+dt*9)
@@ -177,22 +203,28 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 		delay -= dt
 		if delay<=0:
 			result = resolve(e,site,p,bag)
+	if Ecology.Frontier.Land.protected(p):
+		stop_windup()
+		return result
 	if grace>0:
 		return result
 	if warning<0:
 		for a in e.animals:
-			if a.absent<=0 and e.hostile(a,p,mode) and p.distance_to(a.pos)<1.55 and clear_path(e,site,p,a.pos):
+			if a.absent<=0 and e.hostile(a,p,mode) and p.distance_to(a.pos)<a.reach() and clear_path(e,site,p,a.pos):
 				warning = a.id
-				countdown = 0.8
+				countdown = a.windup()
+				winding = a
+				a.winding = true
 				break
 		return result
 	countdown -= dt
 	if countdown>0:
 		return result
 	var foe := e.animals[warning]
-	warning = -1
+	stop_windup()
+	var contact := foe.reach()+.2
 	grace = 2.0
-	if foe.absent<=0 and (evade>0 or (guard>0 and foe.pos.distance_to(p)<=1.75 and clear_path(e,site,p,foe.pos))):
+	if foe.absent<=0 and (evade>0 or (guard>0 and foe.pos.distance_to(p)<=contact and clear_path(e,site,p,foe.pos))):
 		opening = 3.0
 		counter_target = foe.id
 		guard = 0
@@ -201,8 +233,8 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 		elif evade<=0:
 			v.health = maxf(0,v.health-2)
 		return "Защита! Ответьте в течение 3 с"
-	if foe.absent>0 or foe.pos.distance_to(p)>1.75 or not clear_path(e,site,p,foe.pos):
+	if foe.absent>0 or Ecology.Frontier.Land.protected(foe.pos) or foe.pos.distance_to(p)>contact or not clear_path(e,site,p,foe.pos):
 		return "Атака миновала"
 	opening = 0 # Taking another hit loses the previous counter window.
-	v.health = maxf(0,v.health-12)
-	return "Удар зверя   −12"
+	v.health = maxf(0,v.health-foe.damage())
+	return "Удар противника   −%d"%foe.damage()

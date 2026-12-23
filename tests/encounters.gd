@@ -108,7 +108,9 @@ func run() -> void:
 	check(Steps.craft(g,"club")!="" and g.inventory.wood==20,"clubs need a workbench")
 	g.inventory.stone = 8
 	check(g.site.place(g.island,g.position,g.inventory,"forge",Vector2(0,-1),0)=="","place forge")
-	g.site.add("bench",Vector2(1,1),0)
+	# Validate the fixture too. A bench at (1,1) overlaps the camp and
+	# used to trigger backup recovery instead of checking shield wear.
+	check(g.site.place(g.island,g.position,g.inventory,"bench",Vector2(.48,1.48),0)=="","place bench clear of camp")
 	assert(Steps.craft(g,"axe0")=="")
 	for key: String in g.Data.Arsenal.WEAPONS:
 		g.inventory.wood = 10
@@ -126,7 +128,7 @@ func run() -> void:
 		app.command("strike")
 		check(c.target==boar.id and c.recovery>0 and v.stamina<100,"action "+key)
 		c.advance(1.8,e,g.site,g.position,v,g.inventory)
-		check(boar.health>=1 and (key!="fists" or boar.health==3),"no free kill "+key)
+		check(boar.health in [1,2] and (key!="fists" or boar.health==2),"damage without mandatory counter "+key)
 	c.cancel()
 	c.recovery = 0
 	c.grace = 0
