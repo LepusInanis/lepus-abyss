@@ -54,14 +54,17 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var tail_ids := PackedInt32Array()
 	var arrays:=original.surface_get_arrays(0)
 	preload("res://studio/runtime/hands.gd").remove_mittens(arrays,body.skin)
-	var portrait := actor.scene_file_path.ends_with("_0.glb")
+	var lod := actor.scene_file_path.get_basename().rsplit("_",true,1)[-1].to_int()
+	var portrait := lod==0
 	var female: bool = visual.get("sex","m")=="f"
 	var worn: Array = actor.get_meta("worn_meshes",[])
 	var under_plate := "Plate" in worn or "Cuirass" in worn
 	Contours.refine(arrays,portrait)
 	# A second pass on the tunic alone rounds the profile at portrait distance.
 	if female and portrait and not under_plate:
-		Contours.refine(arrays,false,true)
+		Contours.refine(arrays,false)
+	var sk:=actor.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+	preload("res://studio/runtime/breeches.gd").new().cut(arrays,sk,lod)
 	var pos: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 	var tags: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV2]
@@ -70,7 +73,6 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var dyes:=palette(look)
 	var skin_tile: int={"lepus":60,"human":62,"draconid":61}[race]
 	var neutral:=[-1,56,56,57,58,15,60,skin_tile,skin_tile]
-	var sk:=actor.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
 	var base:=sk.get_bone_global_rest(sk.find_bone("head")).origin.y
 	var waist:=lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,.4)
 	var cloth := Contours.tailor(arrays,body.skin,sk)
@@ -104,6 +106,12 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		var y:=p.y-base
 		if tag in [8,10]:
 			torso_ids.append(i)
+		if tag==8 and dye==2:
+			# Reinforced riding panels and a narrow contrasting outside welt.
+			var across := absf((uv[i].x*8.-.06)/.88-.375)
+			var insert := 1.-smoothstep(.054,.14,across)
+			var piping := 1.-smoothstep(.0,.037,across)
+			colors[i] = dyes[2].darkened(.24*insert).lerp(dyes[4],.33*piping)
 		if female and tag==8 and dye==1:
 			# Tailored side panels and a narrow embroidered seam follow
 			# the garment's topology rather than a separate floating prop.
@@ -113,7 +121,9 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			var seam := 1.0-smoothstep(.012,.075,absf(along-edge))
 			var shade := smoothstep(edge-.08,edge+.05,along)*.25
 			shade += (1.0-smoothstep(.0,.082,absf(h-sternum+.071)))*.16
-			colors[i] = dyes[1].darkened(shade).lerp(dyes[4],seam*.79)
+			var yoke := h-sternum-.037-.068*along
+			var trim := (1.-smoothstep(.003,.025,absf(yoke)))*smoothstep(.025,.078,p.z/waist)
+			colors[i] = dyes[1].darkened(shade).lerp(dyes[4],maxf(seam*.79,trim*.92))
 		if tag==11:
 			var span := smoothstep(.16,.31,absf(p.x)/waist)
 			p.x *= 1+span*(-.028 if female else .025)

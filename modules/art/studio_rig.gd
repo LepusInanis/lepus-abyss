@@ -96,6 +96,7 @@ func fit_layers() -> void:
 		var original := part.get_meta("neutral",part.mesh) as ArrayMesh
 		var arrays := original.surface_get_arrays(0)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var stride := joints.size()/vertices.size()
 		var fit := {}
@@ -105,8 +106,11 @@ func fit_layers() -> void:
 				fit[j] = true
 		for i in vertices.size():
 			if fit.has(joints[i*stride]):
+				if female and plate:
+					normals[i] = Studio.Look.Contours.shell_normal(vertices[i],normals[i],waist,sternum,bust)
 				vertices[i] = Studio.Look.Contours.silhouette(vertices[i],waist,fullness,female,bust,sternum,false,plate)
 		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
 		var adjusted := ArrayMesh.new()
 		adjusted.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		adjusted.surface_set_material(0,original.surface_get_material(0))

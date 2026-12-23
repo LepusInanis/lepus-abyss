@@ -1,7 +1,7 @@
 extends RefCounted
 ## Studio submeshes share an atlas. Refine only curved portrait patches on
 ## the close LOD, after hair removal and before fitting. Preserve split UVs.
-static func refine(a: Array, portrait: bool, tunic_only: bool=false) -> void:
+static func refine(a: Array, portrait: bool) -> void:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
@@ -18,7 +18,10 @@ static func refine(a: Array, portrait: bool, tunic_only: bool=false) -> void:
 		var j := ids[k+1]
 		var l := ids[k+2]
 		var tag := roundi(z[i].x*16)
-		var garment := tag==8 and (roundi(z[i].y*16)==1 or (not tunic_only and roundi(z[i].y*16)==2))
+		# Leave the authored indices for all other parts unchanged.
+		if tag==8 and roundi(z[i].y*16)==2:
+			continue
+		var garment := tag==8 and roundi(z[i].y*16)==1
 		if not garment and (not portrait or tag not in [1,2,13,14] or maxf(v[i].distance_squared_to(v[j]),maxf(v[j].distance_squared_to(v[l]),v[l].distance_squared_to(v[i])))<.000035):
 			output.append(i)
 			output.append(j)
@@ -64,8 +67,8 @@ static func silhouette(p: Vector3, waist: float, build: float, female: bool, bus
 	var mid := 1.0-smoothstep(.02,.32,absf(y-.96))
 	var hips := 1.0-smoothstep(.04,.21,absf(y-.80))
 	var shoulders := 1.0-smoothstep(.01,.15,absf(y-1.28))
-	var shape := (.078 if female else -.02)*(hips-mid)
-	var breadth := (.028 if not female else -.035)*shoulders
+	var shape := (.089 if female else -.02)*(hips-mid)
+	var breadth := (.028 if not female else -.045)*shoulders
 	if p.z>0.0:
 		var x := absf(p.x/waist)
 		var front := smoothstep(.02,.086,p.z/waist)
@@ -75,15 +78,16 @@ static func silhouette(p: Vector3, waist: float, build: float, female: bool, bus
 			# horizontal lames together so the coarse shell stays behind them.
 			var dy := y-sternum
 			if shell:
-				var dome := smoothstep(-.115,.015,dy)*(1.0-smoothstep(.052,.165,dy))
-				var mass := smoothstep(.93,1.055,y)*(1.0-smoothstep(.052,.165,dy))
-				p.z += waist*front*lerpf(.023,.071,bust)*(.5*dome+.5*mass)
+				p.z += waist*shell_curve(y,p.z/waist,sternum,bust)
 			else:
-				var ribs := 1.0-smoothstep(.012,.134 if dy<0 else .163,absf(dy))
-				var lateral := 1.0-smoothstep(.006,.119,absf(x-.072))
-				var volume := lerpf(.028,.086,bust)
-				p.z += waist*volume*ribs*lateral*front*(.40 if under_plate else 1.0)
-				shape += (.052+.057*bust)*ribs*front
+				# A fitted front, rounded into both side panels. The
+				# central fabric bridges the two sides without a deep cleft.
+				var centre := dy+.016*bust
+				var ribs := 1.0-smoothstep(.011,.128 if centre<0 else .17,absf(centre))
+				var lateral := 1.0-smoothstep(.017,.144,absf(x-.068))
+				var volume := lerpf(.031,.136,bust)
+				p.z += waist*volume*ribs*lateral*front*(.34 if under_plate else 1.0)
+				shape += (.065+.11*bust)*ribs*front
 		else:
 			var ribs := 1.0-smoothstep(.014,.15,absf(y-1.193))
 			var profile := 1.0-smoothstep(.025,.13,absf(x-.077))
@@ -95,8 +99,30 @@ static func silhouette(p: Vector3, waist: float, build: float, female: bool, bus
 	p.x *= 1+shape+breadth+fullness*(.34*mid+.12*hips+.11*shoulders)
 	p.z *= 1+fullness*(.22*mid+.16*hips+.12*shoulders)
 	if p.z<0:
-		p.z -= (.023 if female else .013)*hips*smoothstep(.015,.11,-p.z)
+		p.z -= (.013 if female else .006)*hips*smoothstep(.015,.11,-p.z)
 	return p
+
+# Raise the breastplate as a broad, convex shell. Keep the back, collar
+# and lower rim in place. Bend the surface normals with the plate so that
+# the highlight follows its curvature at both ends of the slider.
+static func shell_curve(y: float, z: float, sternum: float, bust: float) -> float:
+	var offset := y-sternum
+	var dome := smoothstep(-.171,-.009,offset)
+	var base := smoothstep(.97,1.074,y)
+	var crest := 1.-smoothstep(.015,.178,offset)
+	return lerpf(.025,.114,bust)*smoothstep(.02,.138,z)*crest*(.52*dome+.48*base)
+
+static func shell_normal(p: Vector3, n: Vector3, waist: float, sternum: float, bust: float) -> Vector3:
+	var y := p.y/waist
+	var z := p.z/waist
+	if z<.02 or y<.97 or y>sternum+.178:
+		return n
+	var dy := (shell_curve(y+.01,z,sternum,bust)-shell_curve(y-.01,z,sternum,bust))/.02
+	var dz := (shell_curve(y,z+.01,sternum,bust)-shell_curve(y,z-.01,sternum,bust))/.02
+	# Inverse transpose for (x,y,z) -> (x,y,z+curve(y,z)).
+	n.z /= 1.+dz
+	n.y -= n.z*dy
+	return n.normalized()
 
 # The fitted tunic uses side panels instead of a rigid V harness. Hide
 # all buried belts under armour. The studs are separate unweighted islands
@@ -170,23 +196,18 @@ static func tailor(a: Array,skin: Skin,sk: Skeleton3D) -> Dictionary:
 				w[h+1] = spine-chest
 				w[h+2] = chest
 				continue
-			var flank := smoothstep(.0,.21,x)
-			var thigh := 1.0-smoothstep(.753+.06*flank,.99+.082*flank,y)
-			var shin := 1.0-smoothstep(height.lower_leg_l-.074*legs,height.lower_leg_l+.069*legs,p.y)
-			var left := smoothstep(-.043,.043,p.x/legs)
+			# No opposite leg influence on an inseam. The centre of
+			# the gusset stays on the pelvis, the flank follows the hip.
+			var flank := smoothstep(.0,.145,x)
+			var thigh := 1.0-smoothstep(.731+.098*flank,.88+.191*flank,y)
+			thigh *= smoothstep(.0,.061,x+maxf(.0,.83-y))
+			var shin := 1.0-smoothstep(height.lower_leg_l-.077*legs,height.lower_leg_l+.073*legs,p.y)
 			b[h] = bind.hips
-			b[h+1] = bind.upper_leg_l
-			b[h+2] = bind.upper_leg_r
-			b[h+3] = bind.lower_leg_l if p.x>0.0 else bind.lower_leg_r
+			b[h+1] = bind.upper_leg_l if p.x>0.0 else bind.upper_leg_r
+			b[h+2] = bind.lower_leg_l if p.x>0.0 else bind.lower_leg_r
 			w[h] = 1.0-thigh
-			w[h+1] = (thigh-shin)*left
-			w[h+2] = (thigh-shin)*(1.0-left)
-			w[h+3] = shin
-			var seat := 1.0-smoothstep(.015,.15,absf(y-.903))
-			p.y -= .014*legs*(1.0-smoothstep(.008,.091,x))*seat
-			p.z *= 1.0+seat*(.082 if p.z<0.0 else .025)
-			p.x *= 1.0+.03*seat-.037*(1.0-smoothstep(.015,.14,absf(y-.656)))
-			v[i] = p
+			w[h+1] = thigh-shin
+			w[h+2] = shin
 	a[Mesh.ARRAY_VERTEX] = v
 	a[Mesh.ARRAY_BONES] = b
 	a[Mesh.ARRAY_WEIGHTS] = w
