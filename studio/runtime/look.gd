@@ -54,8 +54,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var tail_ids := PackedInt32Array()
 	var arrays:=original.surface_get_arrays(0)
 	preload("res://studio/runtime/hands.gd").remove_mittens(arrays,body.skin)
-	if actor.scene_file_path.ends_with("_0.glb"):
-		Contours.portrait(arrays)
+	Contours.refine(arrays,actor.scene_file_path.ends_with("_0.glb"))
 	var pos: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 	var tags: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV2]
@@ -68,6 +67,8 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var base:=sk.get_bone_global_rest(sk.find_bone("head")).origin.y
 	var waist:=lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,.4)
 	var female: bool = visual.get("sex","m")=="f"
+	var cloth := Contours.tailor(arrays,body.skin,sk)
+	pos = arrays[Mesh.ARRAY_VERTEX]
 	var eyes:=base+(.108 if race=="human" else .132)
 	var hair:=clampi(int(look.get("hair",0)),0,3)
 	var marking:=clampi(int(look.get("markings",0)),0,3)
@@ -95,12 +96,6 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		var y:=p.y-base
 		if tag in [8,10]:
 			torso_ids.append(i)
-			# Round the seam at the top of the inseam, ease the straight cut
-			# of the old trouser into the knee and hip.
-			if tag==8 and dye==2:
-				var seam := 1.0-smoothstep(.0,.108,absf(p.x))
-				p.y -= .019*seam*(1.0-smoothstep(.02,.11,absf(p.y/waist-.77)))
-				p.z *= 1+.10*seam
 		if tag==11:
 			var span := smoothstep(.16,.31,absf(p.x)/waist)
 			p.x *= 1+span*(-.028 if female else .025)
@@ -178,7 +173,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		surface.vertex_color_use_as_albedo=true
 		surface.vertex_color_is_srgb=true
 	var anchor := sk.get_bone_global_rest(sk.find_bone("tail")).origin if race=="lepus" else Vector3.ZERO
-	var morph := {"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
+	var morph := {"cloth":cloth,"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
 		"anchor":anchor,"lepus":race=="lepus","material":surface}
 	if visual.get("editing",false):
 		body.set_meta("morph",morph)
@@ -201,6 +196,7 @@ static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, wid
 			p.z = anchor.z+(p.z-anchor.z)*size
 		pos[i] = p
 	arrays[Mesh.ARRAY_VERTEX] = pos
+	Contours.stitch_normals(arrays,base.cloth)
 	var edited := ArrayMesh.new()
 	edited.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	edited.surface_set_material(0,base.material)

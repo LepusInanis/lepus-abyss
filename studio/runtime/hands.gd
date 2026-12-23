@@ -106,19 +106,21 @@ func hand(w: Vector3, h: Vector3, axis: Vector3, side: float, closed: bool) -> v
 	sweep([base,w,w.lerp(center,.55),center,knuckle,knuckle+f*.009*size],
 		[.029,.032,width*.92,width,width*.96,width*.76],radial,coat,.56 if race=="human" else .66)
 	for k in 4:
-		var offset := (1.5-k)*width*.50
+		var offset := (1.5-k)*width*.52
 		var reach: float = [.075,.083,.078,.062][k]
 		var r: float = [.011,.0115,.0105,.009][k]
-		var start := knuckle+size*(radial*offset-f*(.003 if k<3 else .007))
+		# The knuckles form a shallow arc descending to the little finger.
+		var setback: float = [.004,.001,.004,.010][k]
+		var start := knuckle+size*(radial*offset-f*setback+inward*.001*k)
 		if race=="lepus":
 			reach *= .84
 			r *= 1.17
 		elif race=="draconid":
 			r *= 1.12
 		if closed:
-			digit(start,reach,r,(f*.69+inward*.72).normalized(),(inward*.69-f*.72).normalized(),2.06,0.0)
+			digit(start,reach,r,(f*.69+inward*.72).normalized(),(inward*.69-f*.72).normalized(),1.81+.13*k,side*(k-1.5)*.012)
 		else:
-			digit(start,reach,r,f,inward,.53+.093*k,side*(k-1.5)*.058)
+			digit(start,reach,r,f,inward,.71+.175*k,side*(k-1.5)*.066)
 		if detail<=1 and race!="human":
 			var top := w.lerp(knuckle,.79)+size*(radial*offset-inward*.017)
 			if race=="draconid":
@@ -134,7 +136,7 @@ func hand(w: Vector3, h: Vector3, axis: Vector3, side: float, closed: bool) -> v
 			h+(.023*radial-.012*f+.035*inward)*size,h+(.011*radial+.037*inward)*size],
 			[.021,.016,.014,.012,.006],radial,coat)
 	else:
-		digit(thumb,.074,.016,(f*.62+radial*.78).normalized(),inward,1.02,0)
+		digit(thumb,.074,.016,(f*.71+radial*.70).normalized(),inward,1.24,0)
 
 func build(sk: Skeleton3D, skin: Skin, params: Dictionary, grip: String) -> ArrayMesh:
 	detail = params.lod
