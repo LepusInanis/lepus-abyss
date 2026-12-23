@@ -212,6 +212,11 @@ const Land := Island.Land
 func mark_material(node:Node3D, key:String) -> void:
 	var tones := {"ore":"a44f31","copper_ore":"30c5a1","moonstone":"bfa4ff","ash":"e2d690"}
 	if not key in tones:return
+	# Deposits vary by their parent transform. Markers share four local meshes.
+	var cache_id := "deposit_"+key
+	if kit.cache.has(cache_id):
+		node.add_child(kit.instance(kit.cache[cache_id]))
+		return
 	var m:=Facets.new()
 	var c:=Color(tones[key])
 	if key=="ash":
@@ -222,7 +227,8 @@ func mark_material(node:Node3D, key:String) -> void:
 			var tip:=base*1.32+Vector3.UP*(0.43+0.19*(i%3))
 			m.taper(base,tip,Vector2.ONE*0.17,Vector2.ONE*0.09,c)
 			m.taper(tip,tip+Vector3.UP*0.15,Vector2.ONE*0.09,Vector2.ZERO,c.lightened(0.4))
-	node.add_child(kit.instance(m.mesh()))
+	kit.cache[cache_id] = m.mesh()
+	node.add_child(kit.instance(kit.cache[cache_id]))
 
 func landmarks(node:Node3D, cell:Vector2i) -> void:
 	var m:=Facets.new()

@@ -25,6 +25,8 @@ var wildlife := Wildlife.new()
 var crops := Node3D.new()
 var seen_garden := -1
 var structures := Node3D.new()
+var visible_parts: Dictionary[Array, Node3D] = {}
+var visible_plots: Dictionary[Vector2, MeshInstance3D] = {}
 var seen_revision := -1
 var ghost: Node3D
 var ghost_type := ""
@@ -218,8 +220,9 @@ func set_quality(level: int) -> void:
 	for chunk in chunks.values():
 		terrain_shadows(chunk)
 
+	# VDQuality owns the shadow-enable decision, including diagnostic overrides.
 	VDQuality.apply(null,sun,level)
-	sun.shadow_enabled = level > 0
+	light_anchor = Vector2.INF
 	sun.directional_shadow_max_distance = [0.0,23.0,36.0,42.0][level]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if level < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
@@ -503,7 +506,7 @@ func update_view(delta: float, moving: bool) -> void:
 	sync_site()
 	sync_garden()
 	wildlife.sync(game.ecology,game.position,delta)
-	if climate and light_anchor != anchor:
+	if light_anchor != anchor and (climate or not local_lights.is_empty()):
 		budget_lights()
 	next_light -= delta
 	if next_light <= 0.0 or delta == 0:
@@ -565,7 +568,11 @@ func stream() -> void:
 				for id: String in game.island.regions.get(cell,{}):
 					models.erase(id)
 				var old := chunks[cell]
-				for id:String in old.get_meta("deposits",[]):models.erase(id)
+				for id: String in old.get_meta("deposits",[]):
+					models.erase(id)
+					# The shadow proxy belongs to the departing tree. A new
+					# instance of the same resource must not reuse that proxy.
+					masked.erase(id)
 				remove_child(old)
 				old.queue_free()
 				chunks.erase(cell)
@@ -622,9 +629,9 @@ func sync_site() -> void:
 	seen_revision = game.site.revision
 	light_anchor = Vector2.INF
 	roofs.clear()
-	for old in structures.get_children():
-		structures.remove_child(old)
-		old.queue_free()
+	# A terrain boundary may change the visible set without changing the
+	# settlement. Keep every unchanged mesh, light and particle emitter alive.
+	var next: Dictionary[Array, Node3D] = {}
 	if provider is VLFieldProvider:
 		provider.biome = &"meadow"
 	for part in game.site.parts:
@@ -635,14 +642,24 @@ func sync_site() -> void:
 		var shape: String = "door_open" if part.open else part.kind
 		if shape=="fire" and not part.lit:
 			shape = "cold_fire"
+		var key := [part.at, part.turn, shape]
+		if visible_parts.has(key):
+			next[key] = visible_parts[key]
+			visible_parts.erase(key)
+			continue
 		var model := visual(shape, 0)
 		model.position = game.island.point(part.at)
 		model.rotation.y = part.turn * PI/2
 		if part.kind in ["roof","wall","window","door","fence","bench","chest","forge","furnace"]:
 			occlusion.bind(model,part.kind=="roof",true)
 		structures.add_child(model)
-		if climate and part.kind == "fire":
+		next[key] = model
+		if shape == "fire":
 			register_lights(model)
+	for old in visible_parts.values():
+		structures.remove_child(old)
+		old.queue_free()
+	visible_parts = next
 	last_cell = Vector2.INF
 
 func aim(pixel: Vector2) -> Vector2:
@@ -688,9 +705,7 @@ func sync_garden() -> void:
 	if seen_garden == game.garden.revision:
 		return
 	seen_garden = game.garden.revision
-	for old in crops.get_children():
-		crops.remove_child(old)
-		old.queue_free()
+	var next: Dictionary[Vector2, MeshInstance3D] = {}
 	for plot in game.garden.plots:
 		if not chunks.has(game.island.chunk_at(plot.at)):
 			continue
@@ -712,9 +727,20 @@ func sync_garden() -> void:
 						tint = Color({"wheat":"ffcc52","radish":"f84559","berry":"9555d2"}[plot.crop])
 					m.lump(p + Vector3.UP * h, Vector3(0.1,0.07,0.08),tint,5)
 			kit.cache[key] = m.mesh()
-		var plant := kit.instance(kit.cache[key])
-		plant.position = game.island.point(plot.at)
-		crops.add_child(plant)
+		var plant := visible_plots.get(plot.at) as MeshInstance3D
+		if plant:
+			visible_plots.erase(plot.at)
+			if plant.mesh != kit.cache[key]:
+				plant.mesh = kit.cache[key]
+		else:
+			plant = kit.instance(kit.cache[key])
+			plant.position = game.island.point(plot.at)
+			crops.add_child(plant)
+		next[plot.at] = plant
+	for old in visible_plots.values():
+		crops.remove_child(old)
+		old.queue_free()
+	visible_plots = next
 
 var fishing_line: MeshInstance3D
 

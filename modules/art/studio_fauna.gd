@@ -17,10 +17,15 @@ func create(data: Dictionary, lod: int, context: String, revision: int) -> Node3
 	var model := Studio.from_view(view,lod)
 	if not model:
 		return null
-	# Keep a bounded set of strong references for Studio's ResourceLoader cache.
+	# Hold the scene while rotating this LRU entry. Erasing the last reference
+	# first made the loader read the same scene on every warm LOD switch.
 	var path := model.scene_file_path
-	scenes.erase(path)
-	scenes[path] = load(path)
+	var scene := scenes.get(path) as PackedScene
+	if scene:
+		scenes.erase(path)
+	else:
+		scene = load(path)
+	scenes[path] = scene
 	if scenes.size()>LIMIT:
 		scenes.erase(scenes.keys()[0])
 	return model
