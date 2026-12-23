@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 
 DIGESTS = {
+    "0.5.0-dev.8": "3db4b2e3430381e9b58e5507e6e9eed617a87f9aa3fa0d69a7eb453051f57583",
     "0.5.0-dev.7": "d734993ad8efce35cec6ed48bf79b10cb8d1c53ce50d4511ccfb74e7449671bf",
     "0.5.0-dev.6": "6efa2184857a9548b0c770480e07d86a37630cb434dd3e16dd0815030bd2c400",
     "0.5.0-dev.5": "b189b95b4e6d46ee3da2e527a87fd49312f123f6011c0acd58564f4a7c8f2a29",
@@ -75,7 +76,7 @@ def pck_records(data):
 def scenes():
     # GLB import assigns random IDs to subresources. Only use reviewed Godot
     # imports for matching source models (see export.sh). No executable scripts.
-    source_version = "0.5.0-dev.5" if VERSION in ("0.5.0-dev.6","0.5.0-dev.7") else VERSION
+    source_version = "0.5.0-dev.5" if VERSION in ("0.5.0-dev.6","0.5.0-dev.7","0.5.0-dev.8") else VERSION
     folder = Path(__file__).with_name(f"{source_version}.scenes")
     return {"assets/.godot/imported/" + p.name: p.read_bytes()
             for p in folder.glob("*.glb-*.scn")}
