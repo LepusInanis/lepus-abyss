@@ -17,6 +17,9 @@ var facing: Vector2:
 	get: return state.facing
 var spot := Vector3.ZERO
 var detail := false
+var close_detail := false
+var close_home := ""
+var last_sort := Vector2.INF
 var exterior := ShaderMaterial.new()
 var road:ShaderMaterial
 var nocturne:float
@@ -27,6 +30,7 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 	walk = state.walk
 	position = Vector3(District.Land.CITY.x,District.Land.QUAY,District.Land.CITY.y) if walk.open_world else ORIGIN
 	detail = quality>0
+	close_detail = walk.open_world and quality>=2
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://modules/art/c01/paint.gdshader")
 	paint.set_shader_parameter("grain",preload("res://modules/art/c01/grain.png"))
@@ -42,17 +46,18 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 		exterior.set_shader_parameter(key,paint.get_shader_parameter(key))
 	api.shared_material = exterior
 	if state.city:
-		add_child(api.create_visual("arch.fountain.far",0))
+		add_child(api.create_visual("arch.fountain" if close_detail else "arch.fountain.far",0))
 	for id: String in state.transforms:
 		var base := Node3D.new()
 		base.transform = state.transforms[id]
 		add_child(base)
-		var facade := api.create_visual("arch."+id+".far",0)
+		var suffix := "" if close_detail and not state.views.has(id) else ".far"
+		var facade := api.create_visual("arch."+id+suffix,0)
 		base.add_child(facade)
 		if id in state.views:
 			var interior := Node3D.new()
 			base.add_child(interior)
-			kits[id] = {"id":id,"outside":facade,"inside":interior}
+			kits[id] = {"id":id,"outside":facade,"distant":facade,"inside":interior}
 			if id=="tavern":
 				house = base
 	api.shared_material = paint
@@ -79,8 +84,53 @@ func step(axis: Vector2, dt: float) -> void:
 		if active:
 			api.sync(kits[active],loaded,detail,api.shared_material)
 			kits[active].outside.hide()
+	if close_detail:
+		refresh_front()
 	var lift: float = walk.elevation+walk.current.plan.base*walk.current.scale if walk.room else 0.04
 	spot = position+walk.position+Vector3.UP*lift
+
+# Retain the complete far silhouette until the replacement is ready. Only one
+# near exterior is resident, with spatial hysteresis at crossroads. Interiors
+# own their own kit and never display either facade.
+func refresh_front() -> void:
+	var at := state.point()
+	if active:
+		last_sort = Vector2.INF
+	elif at.distance_squared_to(last_sort)<.16:
+		return
+	else:
+		last_sort = at
+	var chosen := ""
+	if not active:
+		var best := 11.0
+		for key: String in kits:
+			var centre: Vector3 = state.transforms[key].origin
+			var distance := at.distance_to(Vector2(centre.x,centre.z))
+			if key == close_home:
+				distance -= 1.8
+			if distance < best:
+				best = distance
+				chosen = key
+	if chosen == close_home:
+		return
+	if close_home:
+		var old: Dictionary = kits[close_home]
+		old.outside.hide()
+		old.outside.queue_free()
+		old.outside = old.distant
+		old.outside.visible = active!=close_home
+		close_home = ""
+	if chosen:
+		var kit: Dictionary = kits[chosen]
+		var interior_paint := api.shared_material
+		api.shared_material = exterior
+		var near_front := api.create_visual("arch."+chosen,0)
+		api.shared_material = interior_paint
+		if near_front:
+			kit.distant.get_parent().add_child(near_front)
+			kit.distant.hide()
+			kit.outside = near_front
+			close_home = chosen
 
 func hint() -> String:
 	if not walk.room:
@@ -112,7 +162,7 @@ func pave(abyss: bool) -> void:
 	add_child(plaza)
 	# Lamps stand on the existing blocked porch strips, away from door channels.
 	for id:String in ["tavern","forge","workshop","warehouse","cottage","townhouse"]:
-		var lamp:=api.create_visual("arch.lamp_post.far",0)
+		var lamp:=api.create_visual("arch.lamp_post" if close_detail else "arch.lamp_post.far",0)
 		lamp.position=state.transforms[id]*Vector3(-1.68,0,walk.plans[id].depth*.5+1.47)
 		add_child(lamp)
 	# Beyond streamed shore tiles the ortho camera sees the sky below the

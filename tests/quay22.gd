@@ -50,11 +50,16 @@ func run()->void:
 	place(Land.CITY+Vector2(p.x,p.z),135,39,9)
 	await shot("shade")
 	assert(not app.scene.port.active and app.scene.port.kits.guild.outside.visible)
+	if "close_home" in app.scene.port:
+		assert(app.scene.port.close_home=="guild")
+		assert(not app.scene.port.kits.guild.distant.visible)
 	for who:String in ["pilot","tailor","warden","smith"]:
 		var approach:Vector2={"pilot":Vector2(0,1.65),"tailor":Vector2(0,1.75),"warden":Vector2(.84,-.25),"smith":Vector2(.62,1.96)}[who]
 		var at:Vector3=g.town.transforms[Jobs.ROOMS[who]]*Vector3(approach.x,0,approach.y)
 		place(Land.CITY+Vector2(at.x,at.z),-45+rad_to_deg(g.town.transforms[Jobs.ROOMS[who]].basis.get_euler().y),45,7.5)
 		assert(app.scene.residents.actors.has(who) and app.scene.residents.actors.size()==1)
+		if "close_home" in app.scene.port:
+			assert(not app.scene.port.close_home and not app.scene.port.kits[Jobs.ROOMS[who]].outside.visible)
 		await shot(who)
 	app.ui.visible=true
 	app.command("nearby")
