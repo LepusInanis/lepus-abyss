@@ -2,6 +2,14 @@ extends RefCounted
 
 const MODES := ["Спокойный","Поход","Экспедиция"]
 var mode := 0
+var max_health := 100.0
+var max_stamina := 100.0
+var exertion := 0.0
+
+func exert(cost: float) -> void:
+	stamina = maxf(0,stamina-cost)
+	exertion = 1.2
+
 var health := 100.0
 var stamina := 100.0
 var food := 100.0
@@ -31,12 +39,12 @@ func advance(delta: float, moving: bool) -> void:
 	var drained := food<12 or water<12 or fatigue>91
 	if moving:
 		stamina = maxf(0,stamina-delta*(0.38+cold*0.55+float(drained)))
-	else:
-		stamina = minf(100,stamina+delta*(2.0 if drained else 8.0))
+	elif not exertion:
+		stamina = minf(max_stamina,stamina+delta*(2.0 if drained else 8.0))
 	if food==0 or water==0 or fatigue==100:
 		health = maxf(0,health-delta*0.45)
 	elif not moving and not drained:
-		health = minf(100,health+delta*0.22)
+		health = minf(max_health,health+delta*0.22)
 
 func pace() -> float:
 	if not mode:
@@ -46,12 +54,12 @@ func pace() -> float:
 func eat(cooked: bool) -> void:
 	food = minf(100,food+(55 if cooked else 22))
 	water = minf(100,water+(24 if cooked else 9))
-	health = minf(100,health+(15 if cooked else 3))
+	health = minf(max_health,health+(15 if cooked else 3))
 
 func recover(sleeping: bool) -> void:
-	stamina = 100
+	stamina = max_stamina
 	fatigue = maxf(0,fatigue-(90 if sleeping else 18))
-	health = minf(100,health+(40 if sleeping else 6))
+	health = minf(max_health,health+(40 if sleeping else 6))
 
 func encode() -> Array:
 	# Hundredths suffice for the UI, and survive JSON exchange exactly.
@@ -62,7 +70,7 @@ func restore(row: Variant) -> bool:
 		return false
 	for i in row.size():
 		var v: Variant = row[i]
-		if not v is float or not is_finite(v) or v!=floorf(v) or v<0 or v>(2 if i==0 else 10000):
+		if not v is float or not is_finite(v) or v!=floorf(v) or v<0 or v>[2,13500,14500,10000,10000,10000][i]:
 			return false
 	mode = int(row[0])
 	health = row[1]/100.0

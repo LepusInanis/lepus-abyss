@@ -103,7 +103,7 @@ func overview(game: Journey, note: String) -> void:
 		text(panel,labels[i],Rect2(x,387,82,27),15)
 		var bar := VDBar.new(Color("e3797f") if i==0 or value<20 else JADE,74,7)
 		place(panel,bar,Vector2.ZERO,Rect2(x+4,418,74,7))
-		bar.set_value(value)
+		bar.set_value(value*100/[v.max_health,v.max_stamina,100,100,100][i])
 		text(panel,str(roundi(value)),Rect2(x,426,82,27),16)
 	text(panel,note if note else ("Потребности отключены" if not v.mode else "Пейте у берега. Спите в укрытии."),Rect2(19,456,434,43),16,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for i in 4:
@@ -117,7 +117,7 @@ func overview(game: Journey, note: String) -> void:
 		entry.plus = small_button(panel,"+","add/"+id,Rect2(962,y,51,44))
 		stat_rows[id] = entry
 		y += 47
-	stat_note = text(panel,"",Rect2(457,457,565,44),15,GOLD)
+	stat_note = text(panel,"",Rect2(450,454,574,51),15,GOLD)
 	reset_stats = small_button(panel,"Отменить","reset_stats",Rect2(464,506,221,50))
 	commit_stats = small_button(panel,"Применить","apply_stats",Rect2(692,506,321,50),true)
 	show_stats(game)
@@ -157,7 +157,7 @@ func show_stats(game: Journey) -> void:
 		entry.value.modulate = JADE if add else CREAM
 	var id := focused_stat
 	var delta := maxi(1,proposed.get(id,0))
-	var breakdown := "База %d   +   очки %d   +   вещи %d   +   эффекты %d"%[r.BASE,r.spent.get(id,0),r.gear.get(id,0),r.temporary.get(id,0)]
+	var breakdown := "База %d  ·  практика %d  ·  очки %d  ·  вещи %d  ·  эффекты %d"%[r.BASE,r.training(id),r.spent.get(id,0),r.gear.get(id,0),r.temporary.get(id,0)]
 	stat_note.text = "%s\n%s (%+d)   %s  →  %s"%[breakdown,r.STATS[id][1],delta,r.preview(id,0),r.preview(id,delta)]
 	commit_stats.disabled = not n
 	reset_stats.disabled = not n
@@ -407,6 +407,6 @@ func talent_detail(g: Journey, i: int, note: String) -> void:
 	text(talent_pane,req,Rect2(14,219,302,76),16,VDUI.TEXT_DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text(talent_pane,note,Rect2(8,291,314,39),15,GOLD)
 	if talent_id=="wind" and rank:
-		button(talent_pane,"%d с"%ceili(r.cooldown) if r.cooldown else "Применить","wind",Rect2(12,333,306,54),true).disabled = r.cooldown>0 or g.vitals.stamina>=100
+		button(talent_pane,"%d с"%ceili(r.cooldown) if r.cooldown else "Применить","wind",Rect2(12,333,306,54),true).disabled = r.cooldown>0 or g.vitals.stamina>=g.vitals.max_stamina
 	else:
 		button(talent_pane,"Изучено" if rank==node.cap else "Изучить · 1 очко","invest/"+talent_id,Rect2(12,333,306,54),true).disabled = not graph.can_learn(i)

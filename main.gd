@@ -1740,6 +1740,8 @@ func interact(action: String, contact: bool=false, mark: Vector2=Vector2.INF) ->
 			var problem := game.needs_tool("axe" if tree else "pick")
 			if not game.regions.allowed("gather",game.island.objects[target].at):
 				problem = "В охраняемой зоне добыча запрещена"
+			if not problem:
+				problem = game.breath(game.swing_cost(target))
 			if problem or game.visit:
 				game.reason = problem
 				toast(problem)
@@ -2071,7 +2073,7 @@ func _physics_process(delta: float) -> void:
 		if rest_left <= 0:
 			learn("rest")
 			game.vitals.recover(sleeping)
-			game.vitals.health = minf(100,game.vitals.health+game.skills.rpg.bonus("vitality"))
+			game.vitals.health = minf(game.vitals.max_health,game.vitals.health+game.skills.rpg.bonus("vitality"))
 			scene.traveler.stop()
 			resume()
 			toast(persist("Силы восстановлены"))

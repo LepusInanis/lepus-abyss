@@ -189,8 +189,8 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 	if mode==0 or v.health<=0:
 		cancel()
 		return ""
-	if not v.mode and recovery<=0 and guard<=0 and evade<=0:
-		v.stamina = minf(100,v.stamina+dt*9)
+	if not v.mode and not v.exertion and recovery<=0 and guard<=0 and evade<=0:
+		v.stamina = minf(v.max_stamina,v.stamina+dt*9)
 	guard = maxf(0,guard-dt)
 	guard_wait = maxf(0,guard_wait-dt)
 	opening = maxf(0,opening-dt)

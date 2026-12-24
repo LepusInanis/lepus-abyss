@@ -720,10 +720,10 @@ func refresh(game: Journey) -> void:
 	var fight := game.encounter
 	quick_refresh(game)
 	heart.level = game.skills.rpg.level()
-	heart.health = v.health/100
+	heart.health = v.health/v.max_health
 	heart.queue_redraw()
-	health_track.set_value(v.health)
-	energy_track.set_value(v.stamina)
+	health_track.set_value(v.health*100/v.max_health)
+	energy_track.set_value(v.stamina*100/v.max_stamina)
 	condition.visible = true
 	heart.portrait = portrait_texture
 	var fighting := fight.mode!=0 and not game.guide.protected_intro()

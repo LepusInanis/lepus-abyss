@@ -14,13 +14,13 @@ const BASE := 10
 const SOFTEN := 6.0
 const GEAR := {"armor.hood":"sense","armor.bracers":"aim","boots":"agility","armor.cuirass_leather":"vitality"}
 const STATS := {
-	"strength":["Сила","Груз","кг",12.0],
-	"agility":["Ловкость","Разделка","% времени",-20.0],
-	"endurance":["Выносливость","Силы в покое","/с",3.0],
-	"vitality":["Живучесть","Еда и отдых","ОЗ",8.0],
-	"mind":["Интеллект","Нагрев","%",50.0],
-	"sense":["Восприятие","Радиус сбора","м",0.5],
-	"aim":["Точность","Натяжение","п. п.",6.0]
+	"strength":["Сила","Груз и усилие","кг",12.0],
+	"agility":["Ловкость","Разделка и уклон","% времени",-20.0],
+	"endurance":["Выносливость","Силы и отдых","/с",3.0],
+	"vitality":["Живучесть","ОЗ и лечение","ОЗ",8.0],
+	"mind":["Интеллект","Нагрев и допуск","%",50.0],
+	"sense":["Восприятие","Сбор и обзор","м",0.5],
+	"aim":["Точность","Леска и рез","п. п.",6.0]
 }
 # Show only paths with a source of XP and at least one playable technique.
 const SOURCES := {
@@ -101,8 +101,27 @@ func sync(worn: Dictionary, meals: int) -> void:
 			gear[GEAR[item]] = 1
 	temporary = {"endurance":1} if meals>0 else {}
 
+# Use already recorded professional practice. Never add, consume or serialize XP twice.
+const TRAINING := {
+	"strength":["gather","builder"], "agility":["engineer","process"],
+	"endurance":["adventure","farmer"], "vitality":["cook","hunt"],
+	"mind":["merchant","smith"], "sense":["nature","adventure"], "aim":["angler","hunt"]
+}
+
+func training(key: String) -> int:
+	var xp := 0
+	for track: String in TRAINING[key]:
+		xp += tracks[track]
+	return floori(sqrt(xp/120.0))
+
+func max_hp(extra: int=0) -> float:
+	return 100.0+roundf(35*stat("vitality",extra))
+
+func max_energy(extra: int=0) -> float:
+	return 100.0+roundf(45*stat("endurance",extra))
+
 func total(key: String, extra: int=0) -> int:
-	return BASE+int(spent.get(key,0))+int(gear.get(key,0))+int(temporary.get(key,0))+extra
+	return BASE+training(key)+int(spent.get(key,0))+int(gear.get(key,0))+int(temporary.get(key,0))+extra
 
 func stat(key: String, extra: int=0) -> float:
 	var n := float(total(key,extra)-BASE)
@@ -124,7 +143,10 @@ func preview(key: String, extra: int) -> String:
 	var amount := bonus(key,extra)
 	match key:
 		"agility": return "−%.2f%% · уклон −%.2f с"%[-amount,dodge_discount(extra)]
-		"strength": return "%.2f кг"%(capacity(preload("res://modules/game/cargo.gd").BASE_LIMIT,extra)*0.001)
+		"strength": return "%.2f кг · труд −%.1f%%"%[capacity(preload("res://modules/game/cargo.gd").BASE_LIMIT,extra)*0.001,stat(key,extra)*25]
+		"endurance": return "%d сил · +%.1f/с"%[max_energy(extra),amount]
+		"vitality": return "%d ОЗ · +%.1f ОЗ"%[max_hp(extra),amount]
+		"aim": return "+%.1f п.п. · +%.1f пкс"%[amount,stat(key,extra)*16]
 		"mind": return "+%.1f%% · +%.1f пкс"%[amount,stat(key,extra)*12]
 		"sense": return "+%.2f м · обзор +%.2f м"%[amount,range_bonus(extra)]
 	return "+%.2f %s"%[amount,STATS[key][2]]

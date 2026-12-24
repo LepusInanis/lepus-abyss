@@ -17,16 +17,23 @@ func discover(kind: String, source: String, at: Vector2) -> void:
 
 var skills := Mastery.new()
 
+var last_training_xp := -1
+
 func apply_stats() -> void:
+	last_training_xp = skills.rpg.experience
 	var r := skills.rpg
 	r.sync(cargo.worn,meals)
 	cargo.limit = r.capacity(Cargo.BASE_LIMIT)
+	vitals.max_health = r.max_hp()
+	vitals.max_stamina = r.max_energy()
+	vitals.health = minf(vitals.health,vitals.max_health)
+	vitals.stamina = minf(vitals.stamina,vitals.max_stamina)
 
 func second_wind() -> bool:
 	var r := skills.rpg
-	if not r.rank("wind") or r.cooldown>0 or vitals.stamina>=100 or vitals.health<=0:
+	if not r.rank("wind") or r.cooldown>0 or vitals.stamina>=vitals.max_stamina or vitals.health<=0:
 		return false
-	vitals.stamina = minf(100,vitals.stamina+30)
+	vitals.stamina = minf(vitals.max_stamina,vitals.stamina+30)
 	r.cooldown = 90
 	return true
 
@@ -107,6 +114,7 @@ func respawn() -> bool:
 		encounter.grace = 12
 		vitals = Vitals.new()
 		vitals.mode = needs
+		apply_stats()
 		equip(hand)
 		return true
 	return false
@@ -269,6 +277,23 @@ func cut(id: String) -> String:
 	skills.award("skinning",6)
 	return ""
 
+# One debit per confirmed contact. Winding up or canceling has no cost.
+# Tool mass is in kg. Large deposits take longer and demand a heavier swing.
+func labor(skill: String, tool: String, effort: float) -> float:
+	var grade := maxi(0,workshop.grade(tool))
+	var mass := Cargo.grams(tool)*0.001 if tool else 0.0
+	var shape := 1.0+0.15*float(vitals.fatigue>80 or vitals.water<12)
+	var economy := 1.0-0.25*skills.rpg.stat("strength")
+	var demand := (effort+mass)*shape*economy*(1-0.12*grade)*(1-0.3*skills.effect(skill))
+	return snappedf(demand*(1.0 if vitals.mode else 0.45),0.1)
+
+func swing_cost(id: String) -> float:
+	var tree: bool = island.objects[id].kind=="tree"
+	return labor("logging" if tree else "mining","axe" if tree else "pick",5.0+size_of(id)+(0.0 if tree else 1.5))
+
+func breath(cost: float) -> String:
+	return "Нужно %.1f сил · передохните"%cost if vitals.stamina<cost else ""
+
 func gather() -> String:
 	hit = false
 	if visit:
@@ -294,11 +319,14 @@ func gather() -> String:
 			return ""
 	if size>0:
 		reason = needs_tool(tool)
+		if not reason:
+			reason = breath(swing_cost(id))
 		if reason:
 			return ""
 	hit = true
 	var grade := workshop.grade(tool)
 	if size>0:
+		vitals.exert(swing_cost(id))
 		work[id] = work.get(id,0)+power(id)
 		recovery = Balance.RECOVERY[grade+1]
 		if grade>=0:
@@ -482,9 +510,10 @@ func restore_jobs(data: Variant) -> bool:
 
 func make_order(key: String, joinery: bool, simmer: bool) -> Production:
 	var r: Array = workshop.recipes[key]
-	return Production.new(key,r,skills.effect("craft"),skills.rpg.stat("mind"),
-		-1, # The station supplies its own hammer.
+	var piece := Production.new(key,r,skills.effect("craft"),skills.rpg.stat("mind"),-1,
 		skills.rpg.rank("temper") if r[1] in ["forge","furnace"] else 0,joinery,simmer)
+	piece.precision += skills.rpg.stat("aim")*16
+	return piece
 
 func work_label(key: String) -> String:
 	var r: Array = workshop.recipes[key]
@@ -626,6 +655,10 @@ func farm(action: String, crop: String) -> String:
 				return "Нужна свободная ровная земля"
 			if needs_tool("hoe"):
 				return needs_tool("hoe")
+			var cost := labor("farm","hoe",4.0)
+			if breath(cost):
+				return breath(cost)
+			vitals.exert(cost)
 			garden.till(p, tool_use("hoe"))
 		"sow":
 			if not garden.plant(i,crop):
@@ -650,6 +683,10 @@ func farm(action: String, crop: String) -> String:
 				return "Можно убрать только пустую грядку"
 			if needs_tool("spade"):
 				return needs_tool("spade")
+			var cost := labor("farm","spade",4.0)
+			if breath(cost):
+				return breath(cost)
+			vitals.exert(cost)
 			tool_use("spade")
 			garden.plots.remove_at(i)
 			garden.revision += 1
@@ -754,8 +791,12 @@ func build_range() -> float:
 func construct(kind: String, p: Vector2, turn: int) -> String:
 	if garden.conflict(kind,p,turn):
 		return "Здесь грядка"
+	var cost := labor("building","",6.0 if kind in ["base","forge","furnace"] else 3.0)
+	if breath(cost):
+		return breath(cost)
 	var reason := site.place(island, position, inventory, kind, p, turn, build_range())
 	if reason == "":
+		vitals.exert(cost)
 		skills.structure(site.parts.size() + camps.size())
 	return reason
 
@@ -772,7 +813,7 @@ func eat(item: String) -> bool:
 		meals += 3
 		apply_stats()
 	vitals.eat(cooked)
-	vitals.health = minf(100,vitals.health+skills.rpg.bonus("vitality"))
+	vitals.health = minf(vitals.max_health,vitals.health+skills.rpg.bonus("vitality"))
 	return true
 
 func drink() -> bool:
@@ -784,9 +825,17 @@ func drink() -> bool:
 	return false
 
 func advance_time(delta: float, moving: bool) -> void:
+	if last_training_xp!=skills.rpg.experience:
+		apply_stats()
 	skills.rpg.cooldown = maxf(0,skills.rpg.cooldown-delta)
-	if not moving and vitals.health>0:
-		vitals.stamina = minf(100,vitals.stamina+delta*skills.rpg.bonus("endurance"))
+	vitals.exertion = maxf(0,vitals.exertion-delta)
+	if not moving and not vitals.exertion and vitals.health>0:
+		var regen := skills.rpg.bonus("endurance")
+		if (not vitals.mode or guide.protected_intro()) and not encounter.mode:
+			regen += 9.0
+		elif guide.protected_intro() and vitals.mode:
+			regen += 8.0
+		vitals.stamina = minf(vitals.max_stamina,vitals.stamina+delta*regen)
 	market.advance(delta)
 	encounter.loot.advance(delta)
 	for part in site.parts:
