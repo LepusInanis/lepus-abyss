@@ -38,6 +38,33 @@ func hands(mesh:Mesh)->void:
 		assert(points[i].is_finite() and normals[i].length()>.95 and absf(total-1.)<.001)
 	count+=1
 
+func toe_seams(r:Rig)->void:
+	var body:=r.model.find_child("Body",true,false) as MeshInstance3D
+	var data:=body.mesh.surface_get_arrays(0)
+	var v:PackedVector3Array=data[Mesh.ARRAY_VERTEX]
+	var ids:PackedInt32Array=data[Mesh.ARRAY_INDEX]
+	var sk:=Studio.skeleton(r.model)
+	var h:=sk.get_bone_global_rest(sk.find_bone("hips")).origin.y
+	var weld:={}
+	var edges:={}
+	for k in range(0,ids.size(),3):
+		for i in 3:
+			var a:=ids[k+i]
+			var b:=ids[k+(i+1)%3]
+			if v[a].y>.105*h or v[b].y>.105*h or minf(v[a].z,v[b].z)<.133*h:continue
+			for id:int in [a,b]:
+				var p:=Vector3i((v[id]*100000.).round())
+				if not weld.has(p):weld[p]=id
+			var x:int=weld[Vector3i((v[a]*100000.).round())]
+			var y:int=weld[Vector3i((v[b]*100000.).round())]
+			assert(x!=y)
+			var edge:=Vector2i(x,y)
+			assert(not edges.has(edge))
+			edges[edge]=true
+	assert(edges.size()>100)
+	for edge:Vector2i in edges:
+		assert(edges.has(Vector2i(edge.y,edge.x)))
+
 func gait(r:Rig,run:bool)->void:
 	var sk:=Studio.skeleton(r.model)
 	var length:=Studio.Motion.stride(r.player.get_meta("figure"),run)
@@ -73,6 +100,7 @@ func run()->void:
 				r.configure(VDRaces.default_appearance(species),{"sex":sex,"layers":true},{},"world")
 				assert(r.build(holder,lod,"fists","idle"))
 				r.player.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+				toe_seams(r)
 				for item:String in ["fists","axe","hammer","shield"]:
 					Studio.pose_hands(r.model,item,"idle")
 					hands(r.model.find_child("Hands",true,false).mesh)

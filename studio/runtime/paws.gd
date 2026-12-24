@@ -235,6 +235,10 @@ func digit(index:int,digits:int,ball:float)->void:
 			var p:=Vector3(mid+cos(a)*width,maxf(.002,h+top*width),lerpf(start,end,t))
 			vertex(p,tint,float(i)/loops,.46+t*.22)
 		stitch(at,loops,true)
+	# The terminal section has finite width even at the lowest LOD.
+	# Close the exposed disk in the same winding as the adjoining sleeve.
+	for i in range(1,loops-1):
+		tris.append_array(PackedInt32Array([prev,prev+i+int(side>0),prev+i+int(side<0)]))
 
 func shoe(ankle:float,leather:Color,trim:Color)->void:
 	var hide:=leather.lerp(Color("914931"),.46)
