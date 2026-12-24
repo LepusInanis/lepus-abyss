@@ -11,6 +11,16 @@ const SPECIES := {
 const HABITS := {"perch":"плывёт ровно","trout":"резко рвётся","mullet":"ищет укрытие","moonfish":"резко меняет курс"}
 const LENGTH := {"perch":24,"mullet":32,"trout":34,"moonfish":38}
 var perks := {}
+const RIGS := ["plain","bait","berry","spinner"]
+var rig := "plain"
+var threshold := 0.0
+var attraction := 0.0
+var trailing := false
+var travel := 0.0
+var streak := 0.0
+var pause := 0.0
+var pulses := 0
+var coached := false
 var spot := Vector2.ZERO
 var origin := Vector2.ZERO
 var fish := ""
@@ -67,17 +77,18 @@ func reach(grade: int) -> float:
 func pool() -> String:
 	return "%s/%d/%d"%[fish,floori(spot.x/12),floori(spot.y/12)]
 
-func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, climate: int=0) -> bool:
-	if grade < 0 or fish or p.distance_to(spot)>reach(grade) or world.ground(spot)>=-0.08:
+func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, climate: int=0, tackle: String="plain") -> bool:
+	if tackle not in RIGS or grade < 0 or fish or p.distance_to(spot)>reach(grade) or world.ground(spot)>=-0.08:
 		return false
 	origin = p
 	casts += 1
 	var roll := world.sample(int(spot.x * 10),int(spot.y * 10),casts + 43)
 	var night := clock < 0.25 or clock > 0.75
-	var rare := 0.02 + 0.02 * grade + (0.12 if bait else 0.0)
+	rig = "bait" if bait else tackle
+	var rare := 0.02 + 0.02 * grade + (0.12+0.10*float(perks.has("night_line")) if rig=="bait" else 0.0)
 	if night and roll < rare:
 		fish = "moonfish"
-	elif roll < (0.35 if gulf or lake else 0.14)+(0.13 if deep else 0.0)+(0.1 if climate==2 else 0.0)+(0.1 if bait else 0.0):
+	elif roll < (0.35 if gulf or lake else 0.14)+(0.13 if deep else 0.0)+(0.1 if climate==2 else 0.0)+(0.25 if rig=="spinner" else 0.0):
 		fish = "trout"
 	else:
 		fish = "perch" if gulf or lake else "mullet"
@@ -90,7 +101,21 @@ func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, clima
 	held = false
 	phase = "wait"
 	why = ""
-	delay = (1.0 if bait else 1.5)+world.sample(casts,27,4)*(1.0 if bait else 1.6)
+	# Spot and cast serial seed one threshold. FPS or repeated tapping cannot
+	# reroll it. A short retrieve then a pause draws predators, not mullet.
+	threshold = world.sample(floori(spot.x*10),floori(spot.y*10),casts+731)
+	delay = (7.0 if rig=="plain" else 3.5)+world.sample(casts,27,4)*2.2
+	travel = 0.0
+	streak = 0.0
+	pause = 0.0
+	pulses = 0
+	trailing = false
+	var base: Dictionary = {
+		"plain":[0.22,0.18,0.09,0.05], "bait":[0.84,0.66,0.71,0.73],
+		"berry":[0.32,0.89,0.08,0.11],"spinner":[0.08,0.03,0.07,0.08]}
+	attraction = base[rig][SPECIES.keys().find(fish)]
+	attraction += 0.025*grade+0.09*skill+0.04*float(pool() in released)
+	if fish=="trout" and climate==2: attraction += 0.05
 	fight = 0
 	escape = 0
 	slack = 0
@@ -108,11 +133,16 @@ func hook() -> bool:
 
 func float_point() -> Vector2:
 	if phase=="wait":
-		return origin.lerp(spot,smoothstep(0,0.56,elapsed))
+		var p := origin.lerp(spot,smoothstep(0,0.56,elapsed))
+		if rig=="spinner":
+			p = p.lerp(origin,travel*0.24)
+			p += origin.direction_to(spot).orthogonal()*sin(elapsed*7)*0.1*float(held)
+		return p
+	var end := spot.lerp(origin,travel*0.24)
 	if phase=="fight":
 		var side := origin.direction_to(spot).orthogonal()
-		return spot.lerp(origin,progress*0.24)+side*(direction*0.26+steer*0.12)
-	return spot
+		return end.lerp(origin,progress*0.24)+side*(direction*0.26+steer*0.12)
+	return end
 
 func close() -> void:
 	phase = ""
@@ -132,17 +162,47 @@ func result(keep: bool) -> bool:
 	close()
 	return first
 
+func interest() -> float:
+	if rig!="spinner":
+		return attraction
+	if fish=="mullet":
+		return attraction+travel*0.09
+	var chase := minf(1.0,travel*1.3)
+	return attraction+0.38*chase+0.21*mini(2,pulses)+(0.12 if pulses and perks.has("twitch") else 0.0)
+
+func approach(dt: float, reel: bool) -> void:
+	if rig=="spinner" and elapsed>=0.56:
+		if reel:
+			if not held: pause = 0.0
+			streak += dt
+			travel = minf(1.0,travel+dt/3.0)
+		else:
+			pause += dt
+			if pause>=0.32:
+				# Spamming and holding forever do not count as short pulls.
+				if streak>=0.36 and streak<=1.65: pulses += 1
+				streak = 0
+		held = reel
+	trailing = elapsed>delay*0.55 and (coached or threshold<interest()+0.16)
+
 # 1 = landed and waiting for an explicit decision, -1 = escaped, 0 = active.
 func step(delta: float, reel: bool, angle: float=0) -> int:
 	if not fish or phase=="landed":
 		return 0
 	elapsed += delta
 	if phase=="wait":
+		approach(delta,reel)
 		if elapsed>=delay:
+			if not coached and threshold>=minf(0.96,interest()):
+				why = "Рыба отвернулась · попробуйте другую оснастку или место"
+				if rig=="spinner" and not pulses:
+					why = "Нет погони · подтягивайте блесну коротко и делайте паузы"
+				return -1
+			held = false
 			phase = "bite"
 		return 0
 	if phase=="bite":
-		if elapsed>delay+2.25+skill:
+		if elapsed>delay+2.25+skill+float(perks.has("strike_time")):
 			why = "Поклёвка пропущена · подсеките при всплеске"
 			return -1
 		return 0
@@ -164,7 +224,9 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 			direction = sin(fight*2.7)
 		"mullet":
 			direction = 1.0 if fmod(fight,5.0)<2.5 else -1.0
-			escape = maxf(0,escape+delta*(0.25+steer*direction*0.65-(0.43 if reel else 0.0)))
+			var tendency := 0.25+steer*direction*0.65-(0.43 if reel else 0.0)
+			if tendency>0 and perks.has("current"): tendency *= 0.5
+			escape = maxf(0,escape+delta*tendency)
 	var counter := -steer*direction
 	tension = clampf(tension + delta * ((0.635 if held else -0.49)+force+counter*0.14),0,1)
 	var inside := absf(tension-target)<=margin
@@ -172,7 +234,7 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 	progress = clampf(progress + delta * ((0.24+0.07*counter) if inside else -0.052),0,1)
 	if tension>=1:
 		why = "Обрыв · натяжение предельное, отпустите подмотку при рывке"
-	elif slack>1.65:
+	elif slack>(2.5 if perks.has("slack") else 1.65):
 		why = "Сход · слишком долго провисала леска"
 	elif escape>=1:
 		why = "Рыба ушла в укрытие · отклоняйте удилище против рывка"

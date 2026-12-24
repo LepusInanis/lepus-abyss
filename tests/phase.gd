@@ -135,6 +135,9 @@ func fishing() -> void:
 		if result: break
 	check(result == -1, "one press fails")
 	check(g.cast(false) == "", "plain hook")
+	for attempt in 100:
+		if g.reel(g.line.delay,false)==0: break
+		check(not g.cast(false),"retry after refusal")
 	var species := g.line.fish
 	for frame in 1600:
 		if g.line.phase=="bite": assert(g.line.hook())
@@ -152,7 +155,7 @@ func fishing() -> void:
 	check(Steps.craft(g,"soup_" + species) == "" and g.inventory.supper > 0, "cook catch")
 	var loaded := roundtrip(g)
 	if loaded:
-		check(loaded.line.casts == 2 and loaded.inventory.supper == g.inventory.supper, "catch persisted")
+		check(loaded.line.casts == g.line.casts and loaded.inventory.supper == g.inventory.supper, "catch persisted")
 
 func skills() -> void:
 	var g := Journey.new("Рубеж",2)

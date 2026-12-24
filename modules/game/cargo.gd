@@ -5,7 +5,7 @@ const Data := preload("res://modules/game/catalog.gd")
 const BAGS := {
 	"bag.field":["back",20,850,[]],"bag.frame":["back",28,1350,[]],
 	"bag.pouch":["belt_l",4,140,[]],"bag.satchel":["extra",8,420,[]],
-	"bag.creel":["profession",8,320,["perch","mullet","trout","moonfish","bait","scale"]]
+	"bag.creel":["profession",8,320,["perch","mullet","trout","moonfish","bait","spinner","scale"]]
 }
 const ARMOR := {
 	"shirt":["outfit",390],
@@ -15,7 +15,7 @@ const ARMOR := {
 }
 const MASS := {"white_hide":650,"heart_shard":130,"copper_ore":680,"copper":510,"moonstone":180,"ash":385,"handle":155,"copper_ring":185,
 	"ore":740,"ingot":600,"wood":350,"stone":550,"board":250,"fiber":40,"quartz":160,"resin":70,
-	"shell":65,"bait":10,"meat":450,"hide":650,"bone":220,"fat":120,"horn":380,
+	"shell":65,"spinner":35,"bait":10,"meat":450,"hide":650,"bone":220,"fat":120,"horn":380,
 	"fang":50,"sinew":30,"feather":5,"scale":8,"perch":350,"mullet":520,"trout":630,
 	"moonfish":740,"radish":80,"wheat":65,"berry":20,"stew":250,"supper":280}
 const BASE_LIMIT := 40000

@@ -44,6 +44,7 @@ const PIECES := {
 }
 const RECIPES := {
 	"copper":[{"copper_ore":1,"wood":1},"furnace","copper",1],
+	"spinner":[{"copper_ring":1,"fiber":1},"bench","spinner",1],
 	"copper_ring":[{"copper":1,"wood":1},"furnace","copper_ring",2],
 	"handle":[{"ash":1},"bench","handle",2],
 	"wood_handle":[{"wood":1},"bench","handle",1],

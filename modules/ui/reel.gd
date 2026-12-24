@@ -27,6 +27,9 @@ func _draw() -> void:
 	var r := 22.0 if aim else 11.0
 	var big := line.phase=="bite" or (line.phase=="fight" and line.burst)
 	var t := fmod(line.elapsed*1.65,1.0)
+	if line.phase=="wait" and line.trailing:
+		for wake in 3:
+			draw_arc(point+Vector2(-26,14),8+fposmod(t*32+wake*11,33),1.8,4.4,18,Color("c2ebe4"),2,true)
 	if big or (line.elapsed>0.55 and line.elapsed<1.0):
 		for i in 7:
 			var ray := Vector2.UP.rotated((i-3)*0.44)
@@ -44,8 +47,9 @@ func update_state() -> String:
 	var caught := line.phase=="landed"
 	left.visible = battle
 	right.visible = battle
-	reel_button.visible = battle
-	hook.visible = not battle and not caught
+	var lure := line.rig=="spinner" and line.phase=="wait"
+	reel_button.visible = battle or lure
+	hook.visible = not battle and not caught and not lure
 	pull.visible = caught
 	if not battle:
 		press_left = false
@@ -54,7 +58,11 @@ func update_state() -> String:
 		return "%s · %d см · %d г   /   Уха, продажа или отпускание"%[line.SPECIES[line.fish][0],line.length_cm,preload("res://modules/game/cargo.gd").grams(line.fish)]
 	hook.disabled = line.phase!="bite"
 	hook.text = "Подсечь  ·  Пробел" if not hook.disabled else "Подсечь после всплеска"
+	if lure:
+		return "Видна погоня! Делайте паузы до всплеска" if line.trailing else "Подмотка около секунды, пауза и снова подмотка"
 	if not battle:
+		if line.phase=="wait" and line.trailing:
+			return "Рябь у поплавка · не спешите, дождитесь всплеска"
 		return "Клюёт! Подсеките сейчас" if not hook.disabled else "Следите за поплавком. Дождитесь всплеска."
 	var side := "◀" if line.direction<0 else "▶"
 	if line.tension>0.82:
@@ -75,7 +83,7 @@ class Meter extends Control:
 				draw_rect(Rect2(0,22,size.x,5),Color("93dcb4"))
 			else:
 				draw_rect(Rect2(0,22,size.x,5),Color("453653"))
-				draw_circle(Vector2(size.x*0.5,23),8+2*sin(line.elapsed*7),Color("93dcb4") if line.phase=="bite" else Color("af99d1"))
+				draw_circle(Vector2(size.x*(0.5-0.4*line.travel),23),8+2*sin(line.elapsed*7),Color("93dcb4") if line.phase=="bite" else Color("af99d1"))
 			return
 		var w := size.x
 		draw_rect(Rect2(0,6,w,22),Color("16111e"))

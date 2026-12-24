@@ -805,13 +805,15 @@ func farm(action: String, crop: String) -> String:
 		_: return "Нет действия"
 	return ""
 
-func cast_error(bait: bool, point: Vector2=Vector2.INF) -> String:
+func cast_error(bait: bool, point: Vector2=Vector2.INF, rig: String="plain") -> String:
 	if visit:
 		return "Здесь рыбалка запрещена" if not visit.rules.allowed("fish",visit.point()) else "Нет водоёма"
 	if line.fish:
 		return "Сначала завершите предыдущий заброс"
-	if bait and inventory.get("bait",0) <= 0:
-		return "Создайте наживку"
+	if bait: rig="bait"
+	if rig not in Angling.RIGS: return "Выберите оснастку"
+	if rig!="plain" and inventory.get(rig,0)<=0:
+		return "Нужно в сумке · "+ITEMS[rig]
 	if needs_tool("rod"):
 		return needs_tool("rod")
 	if not regions.allowed("fish",position):
@@ -834,16 +836,19 @@ func cast_error(bait: bool, point: Vector2=Vector2.INF) -> String:
 	line.set_spot(island,point)
 	return ""
 
-func cast(bait: bool, point: Vector2=Vector2.INF, weather: int=0) -> String:
-	var why := cast_error(bait,point)
+func cast(bait: bool, point: Vector2=Vector2.INF, weather: int=0, rig: String="plain") -> String:
+	if bait: rig="bait"
+	var why := cast_error(bait,point,rig)
 	if why:
 		return why
 	var climate := island.forecast(line.spot,clock,weather)
-	if not line.cast(island,position,clock,workshop.grade("rod"),bait,climate):
+	line.coached = guide.active and guide.step in ["cast","hooked"]
+	line.perks = skills.rpg.ranks
+	if not line.cast(island,position,clock,workshop.grade("rod"),bait,climate,rig):
 		return "Подойдите к воде"
 	line.margin += skills.effect("fish")*0.08+skills.rpg.bonus("aim")/100.0+skills.rpg.rank("line")*0.02
-	if bait:
-		inventory.bait -= 1
+	if rig in ["bait","berry"] and not (skills.rpg.rank("baitsave") and line.casts%3==0):
+		inventory[rig] -= 1
 	return ""
 
 func reel(delta: float, active: bool, angle: float=0) -> int:

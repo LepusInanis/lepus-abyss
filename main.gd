@@ -2422,10 +2422,11 @@ func book_action(action: String) -> void:
 				journal_grade = 0
 				note = persist("Бонус к добыче   × %d" % game.meals)
 		"cast":
-			note = game.cast_error(key=="bait")
+			note = game.cast_error(key=="bait",Vector2.INF,key)
 			if not note:
 				screen = "aiming"
 				ui.cast_bait = key=="bait"
+				ui.cast_rig = key
 				ui.fishing(game.line,true)
 				aim_cast(game.line.spot)
 				return
@@ -2529,7 +2530,7 @@ func placement(action: String, contact: bool=false) -> void:
 	refresh_ghost()
 
 func aim_cast(at: Vector2) -> void:
-	var reason := game.cast_error(ui.cast_bait,at)
+	var reason := game.cast_error(ui.cast_bait,at,ui.cast_rig)
 	ui.gauge.valid = reason==""
 	ui.gauge.chosen = at
 	ui.cast_button.disabled = reason!=""
@@ -2538,7 +2539,7 @@ func aim_cast(at: Vector2) -> void:
 	ui.details.text = reason if reason else "%s, %s · %.1f м   /   Коснитесь воды, чтобы сменить цель"%[game.line.place_name(),depth,game.position.distance_to(at)]
 
 func send_line() -> void:
-	var note := game.cast(ui.cast_bait,ui.gauge.chosen,settings.weather)
+	var note := game.cast(ui.cast_bait,ui.gauge.chosen,settings.weather,ui.cast_rig)
 	if note:
 		ui.details.text = note
 		return

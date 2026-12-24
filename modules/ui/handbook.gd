@@ -460,14 +460,17 @@ func fish_page(game: Journey) -> void:
 	var water := "Подойдите к воде"
 	if line.near_water(game.island, game.position):
 		water = line.place_name()
-	describe(water, "Коснитесь воды, забросьте и подсеките при всплеске. Держите подмотку в мятном секторе, отпускайте при рывках. Наживка помогает редким уловам. Ночью клюёт лунник.")
+	describe(water, "Пустой крючок привлекает редко. Наживка для окуня и форели, ягоды для кефали. Расход по одной за заброс. Блесна многоразовая · тяните по секунде с паузами. Подсеките при всплеске.")
 	act("Без наживки", "cast/plain", 0, 0)
 	act("С наживкой   ×%d" % game.inventory.get("bait",0), "cast/bait", 0, 1, game.inventory.get("bait",0)>0)
-	act("Сделать удочку или наживку", "tab/craft", 1)
+	act("Ягода   ×%d"%game.inventory.get("berry",0),"cast/berry",1,0,game.inventory.get("berry",0)>0)
+	act("Блесна   ×%d"%game.inventory.get("spinner",0),"cast/spinner",1,1,game.inventory.get("spinner",0)>0)
+	act("Сделать удочку или приманку", "tab/craft", 2)
 
 var rod_meter: Reel.Meter
 var cast_button: Button
 var cast_bait := false
+var cast_rig := "plain"
 
 func fishing(line: Journey.Angling, aiming: bool=false) -> void:
 	clear()

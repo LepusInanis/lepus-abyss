@@ -18,6 +18,18 @@ func land(g: Main.Journey) -> void:
 			return
 	assert(false,"did not land")
 
+func find_bite(g: Main.Journey, desired: String="") -> void:
+	# Recast after a refusal. Empty hooks must not be guaranteed on frame N.
+	for cast_index in 180:
+		if not g.line.fish: assert(not g.cast(false))
+		if desired and g.line.fish!=desired:
+			g.cancel_fishing()
+			continue
+		g.reel(g.line.delay,false)
+		if g.line.phase=="bite":
+			return
+	assert(false,"no bites")
+
 func tap(action: String) -> void:
 	for b: Button in app.ui.frame.find_children("*","Button",true,false):
 		if b.get_meta("action","")==action:
@@ -49,6 +61,7 @@ func run() -> void:
 	assert(g.cast(false,Vector2(-10,0))!="" and g.line.casts==0)
 	assert(g.cast(true)=="")
 	assert(not g.line.hook() and g.workshop.tools.rod.left==40)
+	find_bite(g)
 	var fish := g.line.fish
 	assert(g.inventory.bait==0)
 	land(g)
@@ -62,22 +75,19 @@ func run() -> void:
 	var xp := int(g.skills.xp.fish)
 	g = Save.new().decode_text(Save.serialize(g))
 	assert(g and g.line.record.has(fish) and g.line.released.size()==1)
-	for i in 80:
-		assert(not g.cast(false))
-		if g.line.fish==fish:
-			break
-		g.cancel_fishing()
+	find_bite(g,fish)
 	assert(g.line.fish==fish)
 	land(g)
 	assert("повторная" in g.decide_catch(false) and g.skills.xp.fish==xp)
 	assert(not g.cast(false))
-	g.reel(4,false)
+	find_bite(g)
 	assert(g.line.hook())
 	for i in 240:
 		if g.reel(1.0/60,true)<0:
 			break
 	assert("Обрыв" in g.line.why and g.workshop.tools.rod.left==37)
 	assert(not g.cast(false))
+	find_bite(g)
 	land(g)
 	g.cargo.limit = 1
 	fish = g.line.fish
@@ -97,6 +107,14 @@ func run() -> void:
 	app.aim_cast(g.line.spot)
 	tap("send_line")
 	assert(app.screen=="fish" and g.line.phase=="wait")
+	for attempt in 100:
+		app._physics_process(g.line.delay)
+		if g.line.phase=="bite":
+			break
+		assert(app.screen=="play")
+		app.book("fish","cast")
+		tap("cast/plain")
+		tap("send_line")
 	for i in 1400:
 		if g.line.phase=="bite":
 			tap("set_hook")

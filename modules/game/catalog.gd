@@ -18,7 +18,7 @@ const ITEMS := {
 	"perch":"Окунь", "mullet":"Кефаль", "trout":"Форель", "moonfish":"Лунник",
 	"supper":"Уха", "stew":"Похлёбка",
 	"quartz":"Кварц", "resin":"Смола", "shell":"Ракушка",
-	"bait":"Наживка","meat":"Дичь"
+	"spinner":"Медная блесна","bait":"Наживка","meat":"Дичь"
 }
 const GEAR := {"tools":"Инструменты","weapons":"Оружие","armor":"Броня","shields":"Щиты","bags":"Сумки"}
 

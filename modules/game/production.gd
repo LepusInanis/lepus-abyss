@@ -80,6 +80,8 @@ static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 		if key!="armor.greaves_iron":
 			seq.append("seat" if "handle" in r[0] else handle)
 		return seq+["join"]
+	if key=="spinner":
+		return ["bind","join"]
 	if key=="moon_rod":
 		return ["staff","fit","wind","join"]
 	if key in ["haft_axe","bronze_pick"]:
