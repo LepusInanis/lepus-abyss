@@ -115,7 +115,7 @@ func run() -> void:
 		assert(last.save.state=="ok" and last.sources==1)
 		print("Interrupted before pickup · wood=4 distance=",last.field.distance_m," last save=",last.save.state)
 	var current: Array=report.sessions.active.records
-	assert(current.any(func(e: Dictionary) -> bool:return e.event=="sample" and e.data.audio.players==10 and e.data.chunks>0))
+	assert(current.any(func(e: Dictionary) -> bool:return e.event=="sample" and e.data.audio.players==10 and e.data.chunks>0 and e.data.world_version==3 and e.data.residents==0 and not e.data.in_town))
 	var keys := [old.id]
 	var path:="user://export-%d.json"%randi()
 	app.report_chosen(false,PackedStringArray(),0,text,keys)

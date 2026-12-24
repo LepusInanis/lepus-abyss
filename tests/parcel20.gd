@@ -86,6 +86,16 @@ func _initialize() -> void:
 	g.site.add("wall",Vector2(0,-1),0)
 	g.encounter.loot.drop(Vector2(0,-1.5),{"ore":3})
 	assert(not g.stock("8") and g.nearby_rows("5").ore.n==5)
+	# Same XZ, wrong vertical layer. An already open view can never
+	# transfer the item after the actor has walked upstairs.
+	g.town.walk.room = "tavern"
+	g.town.walk.level = 1
+	assert(not g.stock("5") and not g.nearby_rows("5") and not g.drop_near())
+	assert(not Parcel.chest(g,ID))
+	assert(Parcel.new(g).discard(g,where(g,"wood"),1)!="")
+	assert(g.pickup_near("5")!="" and g.encounter.loot.sources["5"].items.ore==5)
+	g.town.walk.room = ""
+	g.town.walk.level = 0
 	var bad: Dictionary = JSON.parse_string(Save.serialize(g))
 	bad.parts[0][6]["box:0"] = {"id":"axe","n":1,"serial":1,"grade":1,"left":20}
 	assert(Save.new().decode_text(JSON.stringify(bad))==null)

@@ -282,7 +282,15 @@ func tick(app: Node) -> void:
 		row.resident_cells = g.island.distant.size()
 		row.deposits = g.island.objects.size()
 		row.held = g.hand
-		row.in_town = g.visit!=null
+		# Count bounded runtime state only. No map coordinates, order titles,
+		# actor names, custom pins or inventory contents in this summary.
+		row.in_town = g.visit!=null or g.island.Land.PORT.has_point(g.position)
+		row.inside = not g.town.walk.room.is_empty()
+		row.residents = scene.residents.actors.size()
+		row.surveyed = g.skills.surveyed.size()
+		row.jobs = g.contracts.rows.size()
+		row.cargo_slots = g.cargo.cells.size()
+		row.world_version = g.island.version
 		if scene.traveler.rig:
 			row.hero_lod = scene.traveler.rig.lod
 			row.clip = scene.traveler.rig.clip

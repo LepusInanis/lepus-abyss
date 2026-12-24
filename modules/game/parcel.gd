@@ -35,7 +35,7 @@ static func valid_box(addr: String) -> bool:
 	return addr==PREFIX+str(slot) and slot>=0 and slot<SLOTS
 
 static func chest(g: RefCounted, source: String) -> Dictionary:
-	if g.visit or not source.begins_with("chest/"):
+	if g.visit or g.town.walk.room or g.town.walk.climbing or not source.begins_with("chest/"):
 		return {}
 	var i: int = g.site.closest(g.position,["chest"])
 	if i<0 or source!="chest/"+str(i):
