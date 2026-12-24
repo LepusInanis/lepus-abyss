@@ -82,7 +82,13 @@ func follow(pos: Vector3, dt: float, region_inside: int=-1) -> void:
 	focus = goal if t>=1 else focus.lerp(goal,t)
 	var pitch := deg_to_rad(profile.y)
 	var target_offset := Vector3(sin(PI/4+yaw)*cos(pitch),sin(pitch),cos(PI/4+yaw)*cos(pitch))*22
-	camera_offset = camera_offset.slerp(target_offset,t)
+	# slerp has no well-defined axis at the last fraction of a degree.
+	if t>=1 or camera_offset.distance_squared_to(target_offset)<.000001:
+		camera_offset = target_offset
+	elif camera_offset.cross(target_offset).length_squared()<.05:
+		camera_offset = camera_offset.lerp(target_offset,t)
+	else:
+		camera_offset = camera_offset.slerp(target_offset,t)
 	camera.position = focus+camera_offset
 	camera.look_at(focus)
 	camera.size = lerpf(camera.size,zoom,t)
@@ -576,18 +582,7 @@ func lighting() -> void:
 
 var drop_meshes := {}
 var bundles := {}
-func bundle_mesh(key: String) -> BoxMesh:
-	if not drop_meshes.has(key):
-		var mesh := BoxMesh.new()
-		if key=="strap":
-			mesh.size = Vector3(.08,.32,.42)
-		else:
-			mesh.size = Vector3(.6,.3,.4)
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(key)
-			mesh.material = mat
-		drop_meshes[key] = mesh
-	return drop_meshes[key]
+const Parcels:=preload("res://modules/art/parcels.gd")
 
 var loot_anchor := Vector2.INF
 var loot_count := -1
@@ -638,13 +633,13 @@ func sync_loot() -> void:
 				bundles[id] = body
 				continue
 		var node := MeshInstance3D.new()
-		node.mesh = bundle_mesh("c65a44" if "meat" in drop.items else ("ce9652" if "wood" in drop.items else "afbbc9"))
-		node.position = Vector3(drop.at.x,game.island.deck(drop.at)+.2,drop.at.y)
+		var shape:=Parcels.kind(drop.items)
+		if not drop_meshes.has(shape):drop_meshes[shape]=Parcels.build(shape)
+		node.mesh=drop_meshes[shape]
+		node.rotation.y=float(id.to_int()%17)*.91
+		node.position = Vector3(drop.at.x,game.island.deck(drop.at)+.025,drop.at.y)
 		add_child(node)
 		bundles[id] = node
-		var tie := MeshInstance3D.new()
-		tie.mesh = bundle_mesh("strap")
-		node.add_child(tie)
 
 func update_view(delta: float, moving: bool) -> void:
 	# The isolation window never suppresses initial load, a teleport

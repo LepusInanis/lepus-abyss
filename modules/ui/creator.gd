@@ -17,7 +17,16 @@ var _zoom := 1.0
 var _pitch := .065
 var _preview_fingers := {}
 
+func _fit() -> void:
+	_zoom = 1.
+	_pitch = .065
+	_preview_fingers.clear()
+	_drag = false
+
 func _on_view_input(e: InputEvent) -> void:
+	if (e is InputEventScreenTouch and e.double_tap) or (e is InputEventMouseButton and e.double_click):
+		_fit()
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed and not e.canceled:
 			_preview_fingers[e.index] = e.position
@@ -68,9 +77,9 @@ func _build_tab(id: StringName) -> void:
 	for button: Button in _anim_chips[&"idle"].get_parent().get_children():
 		if button not in _anim_chips.values():
 			_face_button = button
+	_face_button.tooltip_text = "Двойное касание модели возвращает исходный масштаб"
 	_face_button.pressed.connect(func() -> void:
-		_zoom = 1
-		_pitch = .065
+		_fit()
 		if close_up and cos(deg_to_rad(_yaw_target))<0:
 			_yaw_target += 180)
 	var turn := VDUI.chip("Повернуть",false,13)
@@ -113,6 +122,7 @@ func _show_availability() -> void:
 
 func set_race(id: StringName) -> void:
 	if not locked or id==StringName(locked):
+		_fit()
 		if id==_race():
 			var layered: bool = details.get("layers",false)
 			details = Identity.DEFAULT_STYLE.duplicate()
@@ -124,6 +134,7 @@ func set_race(id: StringName) -> void:
 		_opts.get_parent().get_parent().scroll_vertical = 0
 
 func randomize_look() -> void:
+	_fit()
 	var shape := VDRaces.random_appearance(_race(),int(Time.get_ticks_usec()%2147483647))
 	shape.build = maxf(shape.build,VDRaces.RACES[_race()].build[0])
 	set_look(shape)
@@ -178,7 +189,11 @@ func _process(delta: float) -> void:
 	var h := 2.12 if _race()==&"draconid" else VDRaces.top_height(_race())
 	# Constant full-body framing makes stature directly comparable.
 	var target := h*0.54
-	var distance := h*2.35
+	# Keep ears, horns and the toe roll within the default frame. On
+	# narrow windows leave room for the lateral reach of the tail.
+	var aspect:=float(_view.size.x)/maxf(1.,_view.size.y)
+	var distance := h*maxf(2.41,1.74/maxf(aspect,.55))
+	if _race()==&"draconid":distance=maxf(distance,5.22/maxf(aspect,.55))
 	if close_up:
 		var head := h*0.86 if hero.visible else _head_height
 		target = head*float(look.height)

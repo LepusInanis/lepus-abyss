@@ -3,7 +3,7 @@ extends Node3D
 const District := preload("res://modules/game/district.gd")
 const ORIGIN := Vector3(144,0,0)
 const NAMES := {"guild":"Гильдия","tavern":"Трактир","forge":"Кузница","workshop":"Мастерская",
-	"fishery":"Рыбный двор","warehouse":"Склад","townhouse":"Особняк","cottage":"Дом"}
+	"fishery":"Рыбный двор","warehouse":"Склад","townhouse":"Дом травника","cottage":"Дом портной"}
 var state: District
 const Foundation := preload("res://architecture/foundation.gd")
 const Walk := preload("res://architecture/walk.gd")
