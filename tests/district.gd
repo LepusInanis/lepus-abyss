@@ -16,31 +16,36 @@ func checkpoint(d: District) -> void:
 	assert(restored.walk.climbing==d.walk.climbing)
 	assert(restored.facing.is_equal_approx(d.facing))
 
+func sync() -> void:
+	app.scene.update_view(0,true)
+	app.refresh_hud()
+
 func go(id: String, x: float, z: float) -> void:
-	var inn := app.inn
+	var inn := app.scene.port
 	var target: Vector3 = inn.state.transforms[id]*Vector3(x,0,z)
 	for i in 120:
 		var delta := target-inn.walk.position
 		if delta.length()<0.018:
 			break
-		inn.step(Vector2(delta.x,delta.z).normalized(),minf(0.04,delta.length()/3.35))
+		app.game.walk(Vector2(delta.x,delta.z).normalized().rotated(PI/4),minf(0.05,delta.length()/3.7))
 	assert(inn.walk.position.distance_to(target)<0.05,id+" blocked at "+str(inn.walk.position)+" to "+str(target))
-	app.visit_step(0)
+	sync()
 
 func arrive(id: String) -> void:
-	var d := app.game.visit
+	var d := app.game.town
 	var door: Vector3 = d.views[id].portals[0].exit
 	d.walk.position = d.transforms[id]*door
 	d.walk.locate()
+	app.game.position = app.game.island.Land.CITY+d.point()
 	assert(not d.walk.room and not d.walk.blocked(d.walk.position),id)
-	app.visit_step(0)
-	assert(not app.ui.door_marker.visible and not app.ui.stair_marker.visible)
+	sync()
+	assert(not is_instance_valid(app.ui.door_marker) or (not app.ui.door_marker.visible and not app.ui.stair_marker.visible))
 	go(id,0,d.walk.plans[id].depth/2-0.62)
-	assert(app.inn.active==id and app.ui.door_marker.visible)
+	assert(app.scene.port.active==id and app.ui.door_marker.visible)
 	checkpoint(d)
 
 func flights() -> void:
-	var d := app.game.visit
+	var d := app.game.town
 	for id: String in d.views:
 		arrive(id)
 		if d.walk.current.plan.has("stairs"):
@@ -54,14 +59,14 @@ func flights() -> void:
 			go(id,st.x,st.back-0.62)
 			assert(not d.walk.climbing and d.walk.level==1)
 			checkpoint(d)
-			for i in 120:
-				app.visit_step(0.016)
+			for i in 14:
+				sync()
 				assert(not app.ui.door_marker.visible and app.ui.stair_marker.visible)
 			go(id,st.x,st.front+0.66)
 			assert(d.walk.level==0 and not d.walk.climbing)
 			go(id,0,st.front+0.66)
 		go(id,0,d.walk.plans[id].depth/2+1.78)
-		assert(app.inn.loaded==-1 and app.inn.kits[id].inside.get_child_count()==0)
+		assert(app.scene.port.loaded==-1 and app.scene.port.kits[id].inside.get_child_count()==0)
 
 func streets(d: District) -> void:
 	# Check that all outdoor doorsteps are connected to the spawn around the fountain.
@@ -80,7 +85,7 @@ func streets(d: District) -> void:
 				continue
 			seen[next] = true
 			var p := d.walk.position+Vector3(next.x,0,next.y)*0.36
-			if d.walk.blocked(p):
+			if maxf(absf(p.x),absf(p.z))>33 or d.walk.blocked(p):
 				continue
 			queue.append(next)
 			for id: String in targets.keys():
@@ -90,30 +95,35 @@ func streets(d: District) -> void:
 
 func stations(g: Main.Journey) -> void:
 	arrive("forge")
-	assert(g.station_ready("forge") and app.ui.oven.visible)
-	app.command("oven")
-	app.command("cook/sword")
+	assert(g.station_ready("forge") and app.ui.nearby.visible)
+	app.command("nearby")
+	assert(app.screen=="pack")
+	app.start_work("sword")
 	assert(app.screen=="working")
 	app.back()
-	assert(app.screen=="kitchen" and not g.order and not g.inventory.get("sword",0))
-	app.command("cook/sword")
+	assert(app.screen=="play" and not g.order and not g.inventory.get("sword",0))
+	app.command("nearby")
+	assert(app.screen=="pack")
+	app.start_work("sword")
 	Steps.drive(app)
-	assert(app.screen=="kitchen" and g.inventory.sword==1)
+	assert(app.screen=="pack" and g.inventory.sword==1)
 	app.back()
 	go("forge",0.6,1.91)
 	go("forge",0.6,-1.02)
 	go("forge",0.22,-1.02)
 	assert(g.station_ready("furnace"))
-	app.command("oven")
-	app.command("cook/crystal_hook")
+	app.command("nearby")
+	assert(app.screen=="pack")
+	app.start_work("crystal_hook")
 	Steps.drive(app)
 	assert(g.inventory.bait==12)
 	app.back()
 	arrive("workshop")
 	go("workshop",0,0)
 	assert(g.station_ready("bench") and not g.station_ready("forge"))
-	app.command("oven")
-	app.command("cook/glue")
+	app.command("nearby")
+	assert(app.screen=="pack")
+	app.start_work("glue")
 	Steps.drive(app)
 	assert(g.inventory.board==3)
 	app.back()
@@ -139,20 +149,18 @@ func run() -> void:
 	for item: String in ["bag.pouch","armor.hood","bag.creel"]:
 		g.inventory[item] = 1
 		assert(g.cargo.dress(item,g.inventory,{})=="")
-	g.position=g.island.Land.GATE
+	g.position=g.island.Land.CITY+Vector2(0,3.73)
 	app.start(g)
-	app.command("city")
-	assert(app.screen=="play")
-	app.command("nearby")
-	assert(app.screen=="visit" and g.visit.city)
-	assert(not g.gather() and g.cast(false) and g.visit.rules.allowed("trade",Vector2.ZERO))
-	assert(not g.visit.rules.allowed("gather",Vector2(29,28)) and g.regions.allowed("gather",Vector2.ZERO))
-	checkpoint(g.visit)
-	assert(app.slot.read_game(),"initial visit not restored")
+	assert(app.screen=="play" and not g.visit and g.town.city)
+	assert(not g.gather() and g.cast(false) and g.town.rules.allowed("trade",Vector2.ZERO))
+	assert(not g.town.rules.allowed("gather",Vector2(29,28)) and g.regions.allowed("gather",Vector2.ZERO))
+	checkpoint(g.town)
+	assert(app.write_game()==OK and app.slot.read_game(),"initial visit not restored")
 	var outside := app.scene.profile
-	app.command("tilt_up")
+	app.command("higher")
+	app.back()
 	assert(app.scene.profile.y==minf(outside.y+5,58))
-	streets(g.visit)
+	streets(g.town)
 	flights()
 	stations(g)
 	for variant in 2*VDRaces.IDS.size():
@@ -169,23 +177,23 @@ func run() -> void:
 		for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 			if part.name in ["Body","Worn"]:
 				var top := part.get_aabb().end.y*model.scale.y
-				for plan: Dictionary in g.visit.views.values():
+				for plan: Dictionary in g.town.views.values():
 					assert(top<plan.portals[0].height*plan.scale)
 		arrive("tavern")
 		go("tavern",2.99,2.5)
 		go("tavern",2.99,-2.43)
-		var previous := app.inn.spot
+		var previous := app.scene.port.spot
 		var mass := g.cargo.mass(g.inventory,g.workshop.tools)
 		var contents := g.cargo.encode(g.inventory,g.workshop.tools).duplicate(true)
 		app._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 		var saved := app.slot.read_game()
-		assert(saved and not app.slot.recovered and saved.visit.walk.level==1)
+		assert(saved and not app.slot.recovered and saved.town.walk.level==1)
 		assert(saved.cargo.worn==g.cargo.worn and saved.hotbar==g.hotbar and saved.hand=="spear")
 		assert(saved.identity.style.sex==sex)
 		assert(saved.inventory.shield==1 and saved.identity.race==String(race))
 		app.start(saved)
 		g = saved
-		assert(app.screen=="visit" and app.scene.indoor and app.inn.spot.is_equal_approx(previous))
+		assert(app.screen=="play" and app.scene.indoor and app.scene.port.spot.is_equal_approx(previous))
 		assert(app.scene.traveler.attachment.get_bone_idx()>=0 and not app.scene.traveler.rig.model.get_meta("worn_meshes").is_empty())
 		assert(g.cargo.mass(g.inventory,g.workshop.tools)==mass)
 		assert(g.cargo.encode(g.inventory,g.workshop.tools)==contents)
@@ -193,13 +201,13 @@ func run() -> void:
 			assert(app.scene.traveler.Rig.Studio.GEAR[id] in app.scene.traveler.rig.model.get_meta("worn_meshes"),id)
 		for weapon: String in ["shield","sword","spear"]:
 			assert(g.equip(weapon))
-			app.visit_step(0)
+			sync()
 			assert(app.scene.traveler.held_weapon==weapon and app.scene.traveler.attachment.get_bone_idx()>=0)
 		assert(not g.station_ready("fire"))
 		go("tavern",2.99,0)
 		app._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 		g = app.slot.read_game()
-		assert(g and g.visit.walk.climbing and not app.slot.recovered)
+		assert(g and g.town.walk.climbing and not app.slot.recovered)
 		app.start(g)
 		go("tavern",2.99,2.5)
 		await process_frame
@@ -209,27 +217,25 @@ func run() -> void:
 	file.store_string("{")
 	file.close()
 	var recovery := app.slot.read_game()
-	assert(recovery and app.slot.recovered and recovery.visit.walk.climbing)
+	assert(recovery and app.slot.recovered and recovery.town.walk.climbing)
 	assert(app.slot.write(g)==OK)
 	for field: String in ["floor","progress","building","region","at","facing","schema"]:
 		var bad := raw.duplicate(true)
-		bad.visit[field] = {"floor":2,"progress":0.3,"building":"forge","region":"bad","at":[0,0],"facing":[0,0],"schema":2}[field]
+		bad.visit[field] = {"floor":2,"progress":0.3,"building":"forge","region":"bad","at":[0,0],"facing":[0,0],"schema":3}[field]
 		assert(not app.slot.decode_text(JSON.stringify(bad)),field)
 	raw.erase("visit")
 	assert(not app.slot.decode_text(JSON.stringify(raw)))
 	raw.version = 7
 	var old := app.slot.decode_text(JSON.stringify(raw))
 	assert(old and not old.visit and old.cargo.worn==g.cargo.worn)
+	var final := g.position
 	app.back()
-	assert(app.screen=="visit") # No fast travel from an upper floor.
-	g.visit.walk.position=Vector3(0,0,3.73)
-	g.visit.walk.locate()
+	assert(app.screen=="pause" and g.position==final)
 	app.slot.unsupported = true
-	app.back()
-	assert(app.screen=="visit" and app.visit_error and g.visit==app.inn.state)
+	assert(app.write_game()!=OK and g.position==final and app.game.town==app.scene.port.state)
 	app.slot.unsupported = false
 	app.back()
-	assert(app.screen=="play" and not g.visit and not app.slot.read_game().visit and g.position==g.island.Land.GATE)
+	assert(app.screen=="play" and not g.visit and g.position==final)
 	for ext in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+ext)
 	app.queue_free()
