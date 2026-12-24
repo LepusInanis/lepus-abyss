@@ -37,11 +37,14 @@ func run() -> void:
 	app.refresh_hud()
 	app.command("nearby")
 	check(app.screen=="loot" and app.ui.loot_id=="chest/0","interact with projected chest")
-	app.command("deposit/stone")
+	for addr: String in app.game.cargo.cells:
+		if app.game.cargo.cells[addr][0]=="stone":
+			app.command("drag/"+addr+"/box:0")
+			break
 	app.command("resume")
 	app.command("leave")
 	app.command("load")
-	check(app.scene.structures.get_child_count() == 1 and app.game.inventory.stone == 0, "stored in chest")
+	check(app.scene.structures.get_child_count() == 1 and app.game.inventory.stone == 0 and app.game.site.parts[0].box["box:0"].id=="stone", "stored in chest")
 	app.refresh_hud()
 	app.command("nearby")
 	check(app.screen=="loot" and app.ui.loot_id=="chest/0","interact with projected chest")

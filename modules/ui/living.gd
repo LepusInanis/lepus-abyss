@@ -76,6 +76,22 @@ func tile(parent: Control, bounds: Rect2) -> Panel:
 	place(parent,sheet,Vector2.ZERO,bounds)
 	return sheet
 
+func loadout(sheet: Panel, game: Journey) -> void:
+	var slots := ["head","chest","shoulders","arms","legs","feet","cloak","hand","back","belt_l","extra","profession"]
+	var hints := ["armor.hood","armor.cuirass_leather","armor.pauldrons_leather","armor.bracers","armor.greaves_iron","boots","armor.cloak","axe","bag.field","bag.pouch","bag.satchel","bag.creel"]
+	for i in slots.size():
+		var piece: String = game.hand if slots[i]=="hand" and game.hand!="fists" else game.cargo.worn.get(slots[i],"")
+		var id: String = piece if piece else hints[i]
+		var x := 8+(i%2)*54+(304 if i>=6 else 0)
+		var slot := small_button(sheet,"","loadout/"+id,Rect2(x,62+(i%6)/2*49,49,46))
+		slot.tooltip_text = Journey.Cargo.label(id)
+		var emblem := Emblem.new(id)
+		if id in game.workshop.tools:
+			emblem.grade = game.workshop.tools[id].grade
+		if not piece:
+			emblem.modulate.a = .25
+		place(slot,emblem,Vector2.ZERO,Rect2(6,4,37,37))
+
 func overview(game: Journey, note: String) -> void:
 	var r := game.skills.rpg
 	var v := game.vitals
@@ -89,6 +105,7 @@ func overview(game: Journey, note: String) -> void:
 	var actor := HeroModel.new()
 	place(sheet,actor,Vector2.ZERO,Rect2(0,0,428,254))
 	actor.dress(game)
+	loadout(sheet,game)
 	var equip := small_button(sheet,"Надето","hero/gear",Rect2(10,9,103,50))
 	equip.tooltip_text = "Снаряжение и сумки"
 	text(sheet,"%d °C"%roundi(v.temperature),Rect2(335,9,83,45),18,JADE)

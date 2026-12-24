@@ -69,15 +69,7 @@ func cargo_view(g: Journey, note: String="") -> void:
 			var b := button(panel,"","cell/"+addr,rect,addr==from_slot)
 			boxes[addr] = b
 			if addr in c.cells:
-				var row: Array = c.cells[addr]
-				place(b,Emblem.new(row[0]),Vector2.ZERO,Rect2(5,2,42,42))
-				var count := text(b,str(row[1]),Rect2(24,23,31,26),15,Color.WHITE)
-				count.add_theme_constant_override("outline_size",4)
-				count.mouse_filter = MOUSE_FILTER_IGNORE
-				if row.size()==3:
-					wear_bar(b,g.workshop.instance(row),Rect2(4,48,48,4))
-				else:
-					show_wear(g,b,row[0],Rect2(4,48,48,4))
+				slot_symbol(b,Parcel.packet(g,addr))
 			else:
 				b.add_theme_stylebox_override("normal",VDUI.box(Color("302b3ba0"),10))
 		if secondary:
@@ -97,7 +89,9 @@ func cargo_view(g: Journey, note: String="") -> void:
 		button(panel,"−","split/down",Rect2(width+8,258,56,55))
 		button(panel,"½   ·   Выбрано "+str(carry_n),"split/half",Rect2(width+71,258,184,55)).add_theme_font_size_override("font_size",17)
 		button(panel,"+","split/up",Rect2(width+262,258,56,55))
-		button(panel,"Карточка предмета","inspect",Rect2(width+8,326,310,54),true)
+		button(panel,"Карточка","inspect",Rect2(width+8,326,128,54),true).add_theme_font_size_override("font_size",17)
+		var label := "Подтвердить" if confirm_drop==from_slot else "Выбросить ×%d"%carry_n
+		button(panel,label,"discard",Rect2(width+144,326,174,54)).add_theme_font_size_override("font_size",17)
 		if row[0] in g.equipment():
 			var spare : bool = row.size()==3 and row[2]!=g.workshop.tools[row[0]].serial
 			button(panel,"Взять в руки" if spare or g.hand!=row[0] else "Убрать","quick_equip",Rect2(width+8,392,149,56)).add_theme_font_size_override("font_size",16)
@@ -108,9 +102,9 @@ func cargo_view(g: Journey, note: String="") -> void:
 			info += Cargo.label(key)+" ×"+str(c.excess[key])+"\n"
 	if info:
 		text(panel,info,Rect2(width+10,93,306,153),17).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var w := (width-32)/3
-	for i in 3:
-		button(panel,["Собрать","Снаряжение","Фильтры"][i],["organize","tab/gear","tab/pack"][i],Rect2(16+i*w,height-105,w-5,51)).add_theme_font_size_override("font_size",16)
+	var w := (width-32)/2
+	for i in 2:
+		button(panel,["Собрать","Фильтры"][i],["organize","tab/pack"][i],Rect2(16+i*w,height-105,w-5,51)).add_theme_font_size_override("font_size",16)
 	var tip := "Коснитесь стопки или перетащите её"
 	if from_slot in c.cells:
 		tip = "½ делит стопку. Выберите место для переноса." if c.cells[from_slot][1]>1 else "Выберите свободную ячейку"
@@ -232,18 +226,103 @@ func cargo_pointer(e: InputEvent) -> bool:
 		return true
 	return false
 
+const Parcel := Journey.Parcel
+var confirm_drop := ""
+
+func slot_symbol(host: Button, p: Dictionary, side: int=56) -> void:
+	var key: String = p.id
+	var emblem := Emblem.new(key)
+	emblem.grade = p.get("grade",-1)
+	place(host,emblem,Vector2.ZERO,Rect2(6,2,side-11,side-11))
+	if p.has("grade"):
+		wear_bar(host,p,Rect2(4,side-9,side-8,4))
+	elif key in Journey.Data.Arsenal.LIFE:
+		wear_bar(host,{"left":p.left,"limit":Journey.Data.Arsenal.LIFE[key]},Rect2(4,side-9,side-8,4))
+	elif Cargo.stack(key)>1:
+		var count := text(host,str(p.n),Rect2(side-33,side-30,31,26),15,Color.WHITE)
+		count.add_theme_constant_override("outline_size",4)
+		count.mouse_filter = MOUSE_FILTER_IGNORE
+
+func chest_grid(g: Journey, note: String) -> void:
+	var part := Parcel.chest(g,loot_id)
+	if not part:
+		text(panel,"Сундук недоступен",Rect2(40,120,940,90))
+		return
+	var c := g.cargo
+	c.sync(g.inventory,g.workshop.tools)
+	var bags := []
+	for addr: String in c.slots():
+		var id := addr.get_slice(":",0)
+		if id not in bags:
+			bags.append(id)
+	if bag_id not in bags:
+		bag_id = bags[0]
+	text(panel,capacity(g),Rect2(300,20,508,56),18,JADE)
+	for i in bags.size():
+		var w := 471/bags.size()
+		var tab := button(panel,"","bag/"+bags[i],Rect2(23+i*w,92,w-6,53),bags[i]==bag_id)
+		if w<175:
+			place(tab,Emblem.new(bags[i]),Vector2(.5,.5),Rect2(-21,-21,42,42))
+		else:
+			tab.text = Cargo.label(bags[i])
+			tab.add_theme_font_size_override("font_size",17)
+	text(panel,"Сундук    %d / %d"%[part.box.size(),Parcel.SLOTS],Rect2(535,94,456,48),21,GOLD)
+	boxes.clear()
+	var pocket := 0
+	for addr: String in c.slots():
+		if not addr.begins_with(bag_id+":"):
+			continue
+		var rect := Rect2(24+pocket%7*67,158+pocket/7*66,61,60)
+		var b := button(panel,"","cell/"+addr,rect,addr==from_slot)
+		boxes[addr] = b
+		if c.cells.has(addr):
+			slot_symbol(b,Parcel.packet(g,addr),61)
+		pocket += 1
+	for i in Parcel.SLOTS:
+		var addr := Parcel.PREFIX+str(i)
+		var rect := Rect2(557+i%6*74,158+i/6*66,61,60)
+		var b := button(panel,"","cell/"+addr,rect,addr==from_slot)
+		boxes[addr] = b
+		if part.box.has(addr):
+			slot_symbol(b,part.box[addr],61)
+	var selected_row: Dictionary = part.box.get(from_slot,{}) if Parcel.valid_box(from_slot) else Parcel.packet(g,from_slot)
+	if selected_row:
+		var label := Cargo.label(selected_row.id)
+		if "grade" in selected_row:
+			label += " "+["I","II","III"][selected_row.grade]
+		if "left" in selected_row:
+			label += " · "+str(selected_row.left)+" ед."
+		text(panel,label,Rect2(19,425,312,58),17,JADE).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button(panel,"−","split/down",Rect2(338,425,58,56))
+		button(panel,"½   ·   ×"+str(carry_n),"split/half",Rect2(406,425,144,56))
+		button(panel,"+","split/up",Rect2(560,425,58,56))
+	else:
+		text(panel,"Перетащите вещь или коснитесь двух ячеек",Rect2(20,426,574,56),18,JADE)
+	button(panel,"Взять всё доступное","take/all",Rect2(668,425,332,56),true)
+	var msg := "Выбор количества   ·   перенос   ·   обмен"
+	if part.stock:
+		msg = "Остаток из старого мира перейдёт в освободившиеся ячейки"
+	text(panel,note if note else msg,Rect2(24,496,978,56),17,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
 func loot_view(g: Journey, note: String="") -> void:
 	page = "loot"
 	inset = 0
 	book_shell()
-	var source := g.stock(loot_id)
+	if loot_id.begins_with("chest/"):
+		chest_grid(g,note)
+		return
+	var source := g.nearby_rows(loot_id)
 	var loot := g.encounter.loot
-	var chest := loot_id.begins_with("chest/")
-	var kind: String = "chest" if chest else loot.sources[loot_id].kind
+	if not loot_id in loot.sources:
+		text(panel,"Источник недоступен",Rect2(34,119,960,64))
+		return
+	var kind: String = loot.sources[loot_id].kind
 	var title: String = {"ground":"На земле","chest":"Сундук","humanoid":"Обыск","corpse":"Туша","cache":"Тайник","monster":"Добыча"}[kind]
-	if not chest:
+	if kind!="ground":
 		title += " · %d с"%ceili(loot.sources[loot_id].ttl)
-	text(panel,title,Rect2(18,86,355,52),21,GOLD)
+	else:
+		title = "Стопки в пределах досягаемости"
+	text(panel,title,Rect2(18,86,355,52),16,GOLD)
 	var area := ScrollContainer.new()
 	place(panel,area,Vector2.ZERO,Rect2(22,142,362,325))
 	list = VBoxContainer.new()
@@ -253,14 +332,23 @@ func loot_view(g: Journey, note: String="") -> void:
 	icons.clear()
 	var names := {}
 	for key: String in source:
-		names[key] = Cargo.label(key)+" ×"+str(source[key])
+		var row: Dictionary = source[key]
+		icons[key] = row.id
+		names[key] = Cargo.label(row.id)+(" "+["I","II","III"][row.meta.grade] if "grade" in row.meta else "")+" ×"+str(row.n)
 	if names:
 		choices(names)
-		quantity = clampi(quantity,1,source[selected])
-		var details := Cargo.properties(selected,source[selected])
-		if selected in Journey.Data.Arsenal.LIFE:
-			details += " · Прочность %d/%d"%[Journey.Data.Arsenal.LIFE[selected],Journey.Data.Arsenal.LIFE[selected]]
-		describe(Cargo.label(selected),details+"\n"+capacity(g))
+		var chosen: Dictionary = source[selected]
+		quantity = clampi(quantity,1,chosen.n)
+		var details := Cargo.properties(chosen.id,chosen.n)
+		if chosen.id in Journey.Data.Arsenal.LIFE:
+			var life: int = Journey.Data.Arsenal.LIFE[chosen.id]
+			details += " · Прочность %d/%d"%[chosen.meta.get("left",life),life]
+		elif "grade" in chosen.meta:
+			details += " · Прочность %d/%d"%[chosen.meta.left,Journey.Data.GRADES[chosen.meta.grade].uses]
+		var time_left := INF
+		for uid: String in chosen.ids:
+			time_left = minf(time_left,loot.sources[uid].ttl)
+		describe(Cargo.label(chosen.id)+"   ·   "+str(ceili(time_left))+" с",details+"\n"+capacity(g))
 		button(panel,"−","count/down",Rect2(418,286,70,58))
 		button(panel,"Взять "+str(quantity),"take/part",Rect2(498,286,300,58),true)
 		button(panel,"+","count/up",Rect2(807,286,70,58))
@@ -269,10 +357,7 @@ func loot_view(g: Journey, note: String="") -> void:
 	else:
 		selected = ""
 		describe(title,"Доступных предметов нет.")
-	if chest:
-		act("Положить дерево","deposit/wood",1,0)
-		act("Положить камень","deposit/stone",1,1)
-	elif loot.can_cut(loot_id):
+	if loot.can_cut(loot_id):
 		var why := g.cut_problem(loot_id)
 		act(why if why else "Разделать кинжалом","skin",1,-1,not why)
 	text(panel,note if note else "Остаток остаётся в источнике. Закройте окно крестиком.",Rect2(18,495,1000,65),18,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -362,7 +447,8 @@ func bazaar(g:Journey, note:String="")->void:
 		var row:=Control.new()
 		row.custom_minimum_size=Vector2(414,84)
 		stack.add_child(row)
-		text(row,Journey.ITEMS[key]+"\nлавка %d · у вас %d"%[m.stock[key],g.inventory.get(key,0)],Rect2(0,0,185,80),16)
+		place(row,Emblem.new(key),Vector2.ZERO,Rect2(0,19,38,38))
+		text(row,Journey.ITEMS[key]+"\nлавка %d · у вас %d"%[m.stock[key],g.inventory.get(key,0)],Rect2(40,0,146,80),15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		for buy in [true,false]:
 			var label:=("Купить" if buy else "Продать")+"\n%d мон."%(trade_amount*m.price(g,key,buy))
 			var b:=button(row,label,("trade/buy/" if buy else "trade/sell/")+key,Rect2(188 if buy else 302,4,109,72))

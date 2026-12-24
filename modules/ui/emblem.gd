@@ -9,6 +9,7 @@ const STEEL := Color("abbfe0")
 const CORAL := Color("ff8272")
 const OAK := Color("bd7849")
 var key: String
+var grade := -1
 var custom: Texture2D
 
 func _init(id: String) -> void:

@@ -660,6 +660,8 @@ func open_loot(id: String) -> void:
 	history.interaction("open",id)
 	controls.reset()
 	ui.loot_id = id
+	ui.from_slot = ""
+	ui.finger_id = -2
 	ui.selected = ""
 	ui.quantity = 1
 	screen = "loot"
@@ -672,11 +674,78 @@ func open_loot(id: String) -> void:
 	if game.guide.active:
 		ui.highlight_action("take/all")
 
+func chest_action(action: String) -> void:
+	const Parcel := Journey.Parcel
+	var id := ui.loot_id
+	var part := Parcel.chest(game,id)
+	if not part:
+		resume()
+		toast("Сундук недоступен")
+		return
+	var c := game.cargo
+	var key := action.get_slice("/",1)
+	var op := action.get_slice("/",0)
+	var note := ""
+	var dirty := false
+	var src := ui.from_slot
+	match op:
+		"bag": ui.bag_id = key
+		"split":
+			var p: Dictionary = part.box.get(src,{}) if Parcel.valid_box(src) else Parcel.packet(game,src)
+			if p:
+				ui.carry_n = clampi(ceili(p.n/2.0) if key=="half" else ui.carry_n+(1 if key=="up" else -1),1,p.n)
+		"cell","drag":
+			if op=="drag":
+				src = key
+				key = action.get_slice("/",2)
+			var p: Dictionary = part.box.get(src,{}) if Parcel.valid_box(src) else Parcel.packet(game,src)
+			if src==key:
+				ui.from_slot = ""
+			elif p:
+				var n: int = ui.carry_n if src==ui.from_slot else p.n
+				note = Parcel.new(game).exchange(game,id,src,key,n)
+				if not note:
+					learn("transfer")
+					dirty = true
+					ui.from_slot = ""
+			elif op=="cell":
+				var selected: Dictionary = part.box.get(key,{}) if Parcel.valid_box(key) else Parcel.packet(game,key)
+				if selected:
+					ui.from_slot = key
+					ui.carry_n = selected.n
+		"take":
+			for addr: String in part.box.keys():
+				var p: Dictionary = part.box[addr]
+				for dest: String in c.slots():
+					if not c.accepts(dest,p.id):
+						continue
+					var occupied: Array = c.cells.get(dest,[])
+					if occupied and (occupied[0]!=p.id or occupied[1]>=game.Cargo.stack(p.id)):
+						continue
+					var n := mini(p.n,maxi(0,(c.limit-c.mass(game.inventory,game.workshop.tools))/game.Cargo.grams(p.id)))
+					if not n:
+						note = "Не хватает грузоподъёмности"
+						break
+					var error := Parcel.new(game).exchange(game,id,addr,dest,n)
+					if error:
+						note = error
+						break
+					dirty = true
+					if not addr in part.box:
+						break
+					p = part.box[addr]
+			if part.box and not note:
+				note = "Остаток в сундуке · нет подходящих ячеек"
+			ui.from_slot = ""
+		_: return
+	if dirty:
+		note = persist(note if note else "Перемещено")
+	ui.loot_view(game,note)
+
 func loot_action(op: String, key: String) -> void:
 	var id := ui.loot_id
 	history.interaction(op,id)
 	var note := ""
-	var source := game.stock(id)
 	if not id.begins_with("chest/") and id not in game.encounter.loot.sources:
 		resume()
 		toast("Источник больше недоступен")
@@ -696,21 +765,17 @@ func loot_action(op: String, key: String) -> void:
 				ui.working("Разделка")
 				scene.traveler.act(&"skin" if scene.traveler.rig else &"interact",0,Vector2.ZERO,work_duration)
 				return
-		"deposit":
-			var index := game.site.closest(game.position,["chest"])
-			if index<0 or id!="chest/"+str(index) or not game.site.transfer(index,game.inventory,key,true):
-				note = "Нет запаса"
-			else:
-				note = persist("Предмет в сундуке")
 		"take":
 			var obj: Dictionary = game.encounter.loot.sources.get(id,{})
 			var before := game.inventory.duplicate()
-			note = game.pickup(id,"" if key=="all" else ui.selected,0 if key=="all" else (ui.quantity if key=="part" else 1))
-			if before!=game.inventory:
+			var tools := game.workshop.tools.duplicate(true)
+			note = game.pickup_near(id,"" if key=="all" else ui.selected,0 if key=="all" else (ui.quantity if key=="part" else 1))
+			if before!=game.inventory or tools!=game.workshop.tools:
 				if ui.isolation!=3:
 					sound.cue("pickup")
 				if obj.get("kind","")=="ground":
 					learn("take_drop")
+					learn("retrieve")
 				if obj.get("kind","")=="corpse" and obj.get("cut",false):
 					learn("claim")
 				if game.inventory.get("ore",0)>before.get("ore",0):learn("ore")
@@ -718,7 +783,12 @@ func loot_action(op: String, key: String) -> void:
 					if before[item]<game.inventory[item]:
 						learn("take_"+item)
 				note = persist(note if note else "Получено")
-				if game.guide.explaining or (not source and id not in game.encounter.loot.sources and not id.begins_with("chest/")):
+				if id not in game.encounter.loot.sources and obj.get("kind")=="ground":
+					var another := game.drop_near()
+					if another and game.encounter.loot.sources[another].kind=="ground":
+						id = another
+						ui.loot_id = id
+				if game.guide.explaining or id not in game.encounter.loot.sources:
 					resume()
 					toast(note)
 					return
@@ -726,12 +796,29 @@ func loot_action(op: String, key: String) -> void:
 	ui.loot_view(game,note)
 
 func cargo_action(action: String) -> void:
+	if action!="discard":
+		ui.confirm_drop = ""
 	var c := game.cargo
 	var op := action.get_slice("/",0)
 	var key := action.get_slice("/",1)
 	var note := ""
 	match op:
 		"bag": ui.bag_id = key
+		"discard":
+			var addr := ui.from_slot
+			var p := Journey.Parcel.packet(game,addr)
+			if not p:
+				return
+			var valuable: bool = p.has("left") or p.id==game.hand or p.id in ["moonstone","moonfish","white_hide","heart_shard"] or p.id in game.Cargo.ARMOR or p.id in game.Cargo.BAGS
+			if valuable and ui.confirm_drop!=addr:
+				ui.confirm_drop = addr
+				note = "Оставить на земле на 30 минут? Нажмите ещё раз."
+			else:
+				note = Journey.Parcel.new(game).discard(game,addr,ui.carry_n)
+				if not note:
+					learn("discarded")
+					ui.from_slot = ""
+					note = persist("На земле · 30 минут игрового времени")
 		"organize":
 			c.cells.clear()
 			ui.from_slot = ""
@@ -879,6 +966,7 @@ func execute(action: String) -> void:
 			return
 	if action=="cargo" and screen in ["play","pack"]:
 		screen = "cargo"
+		ui.confirm_drop = ""
 		ui.from_slot = ""
 		ui.finger_id = -2
 		learn("bags")
@@ -904,6 +992,8 @@ func execute(action: String) -> void:
 	if screen in ["loot","cargo"] and action not in ["help","back","resume","pause","pack"]:
 		if action.begins_with("tab/"):
 			book(action.get_slice("/",1))
+		elif screen=="loot" and ui.loot_id.begins_with("chest/"):
+			chest_action(action)
 		elif screen=="loot":
 			loot_action(action.get_slice("/",0),action.get_slice("/",1))
 		else:
@@ -919,6 +1009,13 @@ func execute(action: String) -> void:
 				if action!="unpin":
 					learn("slot")
 				book(ui.page,key,persist("Панель сохранена · перетащите значок для обмена"))
+		return
+	if screen=="break" and action.begins_with("loadout/"):
+		var item := action.get_slice("/",1)
+		ui.gear_group = Journey.Data.gear_group(item)
+		if not ui.gear_group:
+			ui.gear_group = "tools"
+		book("gear",item)
 		return
 	if action.begins_with("hero/") and (screen=="break" or (screen=="pack" and ui.page in ["skills","gear"])):
 		var section := action.get_slice("/",1)
@@ -1870,7 +1967,7 @@ func _input(event: InputEvent) -> void:
 	if screen=="arrange" and ui.drag_layout(settings,event):
 		get_viewport().set_input_as_handled()
 		return
-	if screen=="cargo" and ui.cargo_pointer(event):
+	if (screen=="cargo" or screen=="loot" and ui.loot_id.begins_with("chest/")) and ui.cargo_pointer(event):
 		get_viewport().set_input_as_handled()
 		return
 	if screen not in ["play","visit"] or game.guide.explaining:
