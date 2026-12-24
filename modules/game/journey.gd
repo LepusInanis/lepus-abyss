@@ -399,7 +399,7 @@ func cut(id: String, part: String="skin") -> String:
 func labor(skill: String, tool: String, effort: float) -> float:
 	var grade := maxi(0,workshop.grade(tool))
 	var mass := Cargo.grams(tool)*0.001 if tool else 0.0
-	var shape := 1.0+0.15*float(vitals.fatigue>80 or vitals.water<12)
+	var shape := 1.0/vitals.efficiency()
 	var economy := 1.0-0.25*skills.rpg.stat("strength")
 	if skill in ["logging","mining"]:
 		economy *= 1.0-0.2*skills.rpg.rank("stroke")
@@ -980,7 +980,8 @@ func construct(kind: String, p: Vector2, turn: int) -> String:
 	return reason
 
 func update_temperature(weather: int) -> void:
-	var covered := site.closest(position,["roof"],1.4)>=0
+	vitals.outfit(cargo.worn,cargo.mass(inventory,workshop.tools)*.001)
+	var covered := site.closest(position,["roof","camp"],1.4)>=0 or (sheltered() and not by_fire())
 	vitals.climate(clock,island.ground(position),island.forecast(position,clock,weather),by_fire(),covered or not town.walk.room.is_empty())
 
 func eat(item: String) -> bool:
@@ -991,7 +992,7 @@ func eat(item: String) -> bool:
 	if cooked:
 		meals += 3+skills.rpg.rank("ration")
 		apply_stats()
-	vitals.eat(cooked)
+	vitals.eat(cooked,item)
 	var r := skills.rpg
 	if cooked:
 		vitals.water = minf(100,vitals.water+12*r.rank("stock"))
@@ -1012,8 +1013,34 @@ func drink() -> bool:
 	for i in 12:
 		if island.ground(position+Vector2.RIGHT.rotated(i*TAU/12)*2.6)<0:
 			vitals.water = 100
+			if inventory.get("flask",0):
+				var plan := inventory.duplicate()
+				plan.flask -= 1
+				plan.spring = plan.get("spring",0)+1
+				if not cargo.problem(plan,workshop.tools):
+					inventory.flask -= 1
+					inventory.spring = inventory.get("spring",0)+1
 			return true
+	if inventory.get("spring",0) and vitals.water<100:
+		var plan := inventory.duplicate()
+		plan.spring -= 1
+		plan.flask = plan.get("flask",0)+1
+		if cargo.problem(plan,workshop.tools):return false
+		inventory.spring -= 1
+		inventory.flask = inventory.get("flask",0)+1
+		vitals.water = minf(100,vitals.water+65)
+		return true
 	return false
+
+func bandage() -> String:
+	if vitals.health<=0 or vitals.health>=vitals.max_health:return "Нет ран"
+	if not inventory.get("wrap",0):return "Нужна повязка · шнур и ягоды"
+	if vitals.treatment>0:return "Следующая перевязка через %d с"%ceili(vitals.treatment)
+	inventory.wrap -= 1
+	vitals.health = minf(vitals.max_health,vitals.health+26)
+	vitals.treatment = 15
+	vitals.exert(4)
+	return ""
 
 func advance_time(delta: float, moving: bool) -> void:
 	if last_training_xp!=skills.rpg.experience:
@@ -1026,7 +1053,7 @@ func advance_time(delta: float, moving: bool) -> void:
 			regen += 9.0
 		elif guide.protected_intro() and vitals.mode:
 			regen += 8.0
-		vitals.stamina = minf(vitals.max_stamina,vitals.stamina+delta*regen)
+		vitals.stamina = minf(vitals.max_stamina,vitals.stamina+delta*regen*vitals.regen())
 	market.advance(delta)
 	encounter.loot.advance(delta)
 	for part in site.parts:

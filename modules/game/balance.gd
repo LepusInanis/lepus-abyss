@@ -73,6 +73,8 @@ const RECIPES := {
 	"glue":[{"resin":1,"wood":1},"bench","board",3],
 	"shell_bait":[{"shell":1},"hand","bait",5],
 	"board":[{"wood":1},"bench","board",2],
+	"flask":[{"wood":2,"resin":1},"hand","flask",1],
+	"wrap":[{"fiber":2,"berry":1},"hand","wrap",1],
 	"fiber":[{"wood":1},"hand","fiber",3],
 	"bait":[{"fiber":1},"hand","bait",4]
 }

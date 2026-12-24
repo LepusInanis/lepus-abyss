@@ -375,6 +375,18 @@ func symbol() -> void:
 			line(Vector2(-14,0),Vector2(14,0),SAND,4)
 			for x: int in [-6,0,6]:
 				line(Vector2(x,-4),Vector2(x+2,-11),WHITE,2)
+		"flask","spring":
+			line(Vector2(0,-13),Vector2(0,-5),SAND,10)
+			disk(Vector2(0,3),11,MINT if key=="spring" else OAK)
+			draw_arc(o+Vector2(0,3),11,0,TAU,24,SAND,2,true)
+		"wrap":
+			line(Vector2(-12,6),Vector2(12,-6),WHITE,15)
+			line(Vector2(0,-7),Vector2(0,7),CORAL,4)
+			line(Vector2(-7,0),Vector2(7,0),CORAL,4)
+		"seal_mine","seal_crypt":
+			shape([-9,15,0,-14,9,15,0,9],CORAL)
+			disk(Vector2(0,-3),10,SAND)
+			disk(Vector2(0,-3),6,MINT if key=="seal_crypt" else OAK)
 		"fiber":
 			for i in 3:
 				draw_arc(o,5+i*4,-1.8,3.8,24,SAND,2,true)

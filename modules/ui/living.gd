@@ -41,6 +41,10 @@ func break_menu(game: Journey, note: String, section: String="stats") -> void:
 			return
 		"effects":
 			var effects := PackedStringArray()
+			if v.mode:
+				if v.warning():effects.append(v.warning())
+				effects.append("Намокание %d%%   ·   холод %d%%   ·   жара %d%%"%[100*v.wet,100*v.chill,100*v.heat])
+				effects.append("Работа %d%%   ·   восстановление сил %d%%"%[100*v.efficiency(),100*v.regen()])
 			if game.meals:
 				effects.append("Сытость  ·  +1 к добыче ещё %d раз"%game.meals)
 			if game.encounter.grace>0:
@@ -50,7 +54,7 @@ func break_menu(game: Journey, note: String, section: String="stats") -> void:
 			if game.by_fire():
 				effects.append("Тепло костра")
 			text(card,"Действующие эффекты",Rect2(20,110,816,72),26,GOLD)
-			text(card,"\n\n".join(effects) if effects else "Сейчас эффектов нет",Rect2(20,182,816,308),21)
+			text(card,"\n".join(effects) if effects else "Сейчас эффектов нет",Rect2(20,182,816,308),21)
 			return
 	overview(game,note)
 
@@ -138,8 +142,8 @@ func overview(game: Journey, note: String) -> void:
 		bar.set_value(value*100/[v.max_health,v.max_stamina,100,100,100][i])
 		text(panel,str(roundi(value)),Rect2(x,426,82,27),16)
 	text(panel,note if note else ("Потребности отключены" if not v.mode else "Пейте у берега. Спите в укрытии."),Rect2(19,456,434,43),16,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for i in 4:
-		small_button(panel,["Пить","Поесть","Отдых","Сон"][i],"break/"+["water","eat","rest","sleep"][i],Rect2(22+i*109,506,102,50))
+	for i in 5:
+		small_button(panel,["Пить","Поесть","Отдых","Сон","Лечить"][i],"break/"+["water","eat","rest","sleep","wrap"][i],Rect2(22+i*87,506,83,50))
 	var y := 127
 	for id: String in r.STATS:
 		var entry := {}

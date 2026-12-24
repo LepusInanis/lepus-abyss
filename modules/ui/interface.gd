@@ -751,7 +751,10 @@ func refresh(game: Journey) -> void:
 	attack.tooltip_text = "Ответ" if fight.opening>0 else ("Выстрел" if fight.weapon=="bow" else "Удар")
 	attack.disabled = fight.recovery>0 or fight.evade>0 or fight.guard>0
 	dodge.disabled = fight.cooldown>0
-	danger.visible = fight.warning>=0
+	danger.visible = fight.warning>=0 or not v.warning().is_empty()
+	if fight.warning<0 and danger.visible:
+		danger.text = v.warning()
+		danger.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	enemy.hide()
 	if fighting and game.hand not in Journey.Data.TOOLS:
 		var selected_id := fight.target
@@ -766,7 +769,7 @@ func refresh(game: Journey) -> void:
 			var animal := game.ecology.animals[selected_id]
 			enemy.text = "%s%s · Ур. %d · ♥ %d/%d"%[animal.qualifier(),preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health,animal.max_health()]
 			enemy.visible = not danger.visible
-			danger.text = "Блок или отойти · %.1f м · %.1f с"%[animal.reach()+.2,fight.countdown]
+			if fight.warning>=0:danger.text = "Блок или отойти · %.1f м · %.1f с"%[animal.reach()+.2,fight.countdown]
 	condition.text = "ОЗ %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))

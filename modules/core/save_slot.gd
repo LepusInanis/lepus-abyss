@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 11
+const VERSION := 12
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -27,7 +27,7 @@ static func serialize(game: Journey) -> String:
 		"visit": game.visit.encode() if game.visit else (game.town.encode() if game.town.walk.room else null),
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
 		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "lessons":game.guide.journal(), "look": game.look, "wildlife": game.ecology.encode(),
-		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
+		"exposure":game.vitals.exposure(),"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
 		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals,
@@ -54,11 +54,11 @@ func write(game: Journey) -> Error:
 	if error != OK or FileAccess.get_file_as_string(tmp) != data:
 		return ERR_FILE_CANT_WRITE
 	var source:=path+".bak" if recovered else path
-	var backup:=path+".pre11"
+	var backup:=path+".pre12"
 	if FileAccess.file_exists(source) and not FileAccess.file_exists(backup):
 		var previous:=read_text(source)
 		var prev:Variant=JSON.parse_string(previous)
-		if prev is Dictionary and number(prev.get("version")) and prev.version<10:backup=path+".pre10"
+		if prev is Dictionary and number(prev.get("version")) and prev.version<11:backup=path+(".pre10" if prev.version<10 else ".pre11")
 		if prev is Dictionary and number(prev.get("version")) and prev.version<VERSION and not FileAccess.file_exists(backup):
 			if DirAccess.copy_absolute(source,backup+".tmp")!=OK or read_text(backup+".tmp")!=previous:return ERR_FILE_CANT_WRITE
 			if DirAccess.rename_absolute(backup+".tmp",backup)!=OK:return ERR_FILE_CANT_WRITE
@@ -159,7 +159,7 @@ func decode_text(data: String) -> Journey:
 		if not number(mode) or mode != floorf(mode) or mode<0 or mode>2:
 			return null
 		game.encounter.mode = int(mode)
-		if not game.vitals.restore(d.vitals):
+		if not game.vitals.restore(d.vitals) or (d.version>=12 and not game.vitals.resume_exposure(d.get("exposure"))):
 			return null
 		if not game.ecology.restore(d.wildlife):
 			return null

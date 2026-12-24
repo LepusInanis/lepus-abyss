@@ -229,7 +229,7 @@ func death() -> void:
 		scene.traveler.pose(game.hand,"death",1.3)
 	screen = "death"
 	Engine.max_fps = 20
-	var note := "Снаряжение и вещи сохранены" if write_game()==OK else "Ошибка записи мира"
+	var note := (game.vitals.cause if game.vitals.cause else "Снаряжение и вещи сохранены") if write_game()==OK else "Ошибка записи мира"
 	ui.death_screen(note)
 
 # A scene rebuild is a transaction on the main thread. Keep the Journey,
@@ -1477,9 +1477,15 @@ func break_action(key: String) -> void:
 				learn("drink")
 				resume()
 				scene.traveler.act(&"interact")
-				toast(persist("Запас воды восстановлен"))
+				toast(persist("Вода %d · фляг с водой %d"%[game.vitals.water,game.inventory.get("spring",0)]))
 				return
-			note = "Подойдите ближе к берегу"
+			note = "У берега можно пить и наполнить флягу"
+		"wrap":
+			note = game.bandage()
+			if not note:
+				resume()
+				toast(persist("Раны перевязаны"))
+				return
 		"eat":
 			for item: String in ["supper","stew","radish","berry"]:
 				if game.eat(item):
@@ -2292,7 +2298,7 @@ func _physics_process(delta: float) -> void:
 		if game.guide.distance>=1:
 			learn("move")
 	next_climate -= delta
-	if next_climate<=0 and game.vitals.mode:
+	if next_climate<=0:
 		game.update_temperature(settings.weather)
 		next_climate = 1.0
 	game.advance_time(delta,previous!=game.position)
