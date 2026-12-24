@@ -745,6 +745,8 @@ func chest_action(action: String) -> void:
 		note = persist(note if note else "Перемещено")
 	ui.loot_view(game,note)
 
+var cut_part := "skin"
+
 func loot_action(op: String, key: String) -> void:
 	var id := ui.loot_id
 	history.interaction(op,id)
@@ -758,14 +760,17 @@ func loot_action(op: String, key: String) -> void:
 			ui.selected = key
 			ui.quantity = 1
 		"count": ui.quantity += 1 if key=="up" else -1
-		"skin":
+		"skin","butcher":
 			if not game.cut_problem(id):
+				cut_part = "skin" if op=="skin" else "meat"
+				if game.encounter.loot.sources[id].get("body",{}).get(cut_part,false):
+					return
 				work_recipe = ""
 				work_duration = 3.0*(1.0-0.5*game.skills.effect("skinning")+game.skills.rpg.bonus("agility")/100.0)
-				work_duration = maxf(0.4,work_duration*(1.0-0.25*game.skills.rpg.rank("quickcut"))-0.25*game.skills.rpg.rank("paring"))
+				work_duration = maxf(0.4,(work_duration*(1.0-0.25*game.skills.rpg.rank("quickcut"))-0.25*game.skills.rpg.rank("paring"))*.55)
 				work_left = work_duration
 				screen = "working"
-				ui.working("Разделка")
+				ui.working("Снятие шкуры" if cut_part=="skin" else "Разделка")
 				scene.traveler.act(&"skin" if scene.traveler.rig else &"interact",0,Vector2.ZERO,work_duration)
 				return
 		"take":
@@ -779,7 +784,7 @@ func loot_action(op: String, key: String) -> void:
 				if obj.get("kind","")=="ground":
 					learn("take_drop")
 					learn("retrieve")
-				if obj.get("kind","")=="corpse" and obj.get("cut",false):
+				if obj.get("kind","")=="corpse":
 					learn("claim")
 				if game.inventory.get("ore",0)>before.get("ore",0):learn("ore")
 				for item in ["wood","stone"]:
@@ -2205,10 +2210,10 @@ func _physics_process(delta: float) -> void:
 		work_left = maxf(0,work_left-delta)
 		ui.work_bar.value = 100*(1-work_left/work_duration)
 		if not work_left:
-			var reason := game.cut(ui.loot_id)
+			var reason := game.cut(ui.loot_id,cut_part)
 			if not reason:
 				learn("cut")
-				reason = persist("Туша разделана")
+				reason = persist("Отделено · заберите добычу")
 			screen = "loot"
 			ui.loot_view(game,reason)
 			ui.coach(game,screen)

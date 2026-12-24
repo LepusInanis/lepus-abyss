@@ -118,12 +118,13 @@ func checks() -> void:
 		verify(g.pickup(id,drop.items.keys()[0],1)=="","take "+key)
 		verify(key in g.observed,"loot knowledge")
 	var carcass := defeat(g,white)
-	verify(c.loot.can_cut(carcass) and c.loot.sources[carcass].items.white_hide==1,"valuable pelt")
+	verify(c.loot.can_cut(carcass) and not c.loot.sources[carcass].items and g.pickup(carcass)!="","uncut pelt")
 	verify(g.market.price(g,"white_hide",false)>g.market.price(g,"hide",false),"pelt price")
 	g.inventory.dagger = 1
 	assert(g.equip("dagger"))
 	g.skills.xp.skinning = 40
-	assert(g.cut(carcass)=="")
+	assert(g.cut(carcass)=="" and g.stock(carcass).white_hide==1 and not "meat" in g.stock(carcass))
+	assert(g.cut(carcass,"meat")=="" and g.stock(carcass).meat==1)
 	verify(c.loot.sources[carcass].items.sinew==2,"skilled recovery")
 	var experience: int = g.skills.xp.skinning
 	g.position = origin

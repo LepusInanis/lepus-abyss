@@ -35,7 +35,7 @@ const SOURCES := {
 	"adventure":"Исследуйте новые земли.",
 	"nature":"Открывайте ранее неизвестные виды.",
 	"hunt":"Побеждайте противников.",
-	"process":"Разделывайте туши кинжалом."
+	"process":"Разделывайте туши ножом."
 }
 const PRACTICES := {"gather":["logging","mining"],"builder":["building"],"farmer":["farm"],
 	"angler":["fish"],"engineer":["craft"],"smith":["craft"],"cook":["craft"],

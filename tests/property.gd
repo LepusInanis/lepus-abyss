@@ -71,6 +71,8 @@ func run() -> void:
 	app.command("cell/bag.field:0")
 	assert(c.cells["bag.field:0"][1]==7)
 	app.command("resume")
+	for id: String in ["2","3"]:
+		g.encounter.loot.sources[id].at = Vector2(0,1)
 	app.open_loot("1")
 	app.command("count/up")
 	app.command("take/part")

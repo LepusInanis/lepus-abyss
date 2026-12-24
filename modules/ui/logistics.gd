@@ -356,10 +356,17 @@ func loot_view(g: Journey, note: String="") -> void:
 		button(panel,"Взять всё доступное","take/all",Rect2(418,354,565,64),true)
 	else:
 		selected = ""
-		describe(title,"Доступных предметов нет.")
+		describe(title,"Нож теряет единицу прочности за каждую отделённую часть. Заберите материалы вручную." if loot.can_cut(loot_id) else "Доступных предметов нет.")
 	if loot.can_cut(loot_id):
 		var why := g.cut_problem(loot_id)
-		act(why if why else "Разделать кинжалом","skin",1,-1,not why)
+		var body: Dictionary = loot.sources[loot_id].get("body",{})
+		if why or not body:
+			act(why if why else "Разделать ножом","skin",1,-1,not why)
+		else:
+			if not body.skin:
+				act("Снять шкуру · −1","skin",1,0)
+			if not body.meat:
+				act("Отделить мясо · −1","butcher",1,1)
 	text(panel,note if note else "Остаток остаётся в источнике. Закройте окно крестиком.",Rect2(18,495,1000,65),18,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func working(title: String) -> void:

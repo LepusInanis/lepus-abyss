@@ -332,30 +332,63 @@ func cut_problem(id: String) -> String:
 	if visit or not encounter.mode or not loot.can_cut(id) or not site.reachable(position,loot.sources[id].at) or loot.sources[id].at.distance_to(position)>REACH:
 		return "Разделка недоступна"
 	if hand!="dagger" or encounter.target>=0 or encounter.guard>0:
-		return "Возьмите кинжал"
+		return "Нужен нож для шкуры в руке"
 	return ""
 
-func cut(id: String) -> String:
+# New carcasses keep two independent, irreversible cuts. Old saves already
+# exposed meat and variant items, so their remaining cut never grants them twice.
+func cut(id: String, part: String="skin") -> String:
 	var reason := cut_problem(id)
 	if reason:
 		return reason
 	var loot := encounter.loot
 	var source: Dictionary = loot.sources[id]
-	source.cut = true
-	for key: String in loot.CUTS[source.species]:
-		source.items[key] = source.items.get(key,0)+loot.CUTS[source.species][key]
-	# Skilled cuts keep tendon and fat intact. Exactly one award per carcass.
-	if skills.level("skinning")>=3 and source.species in ["wolf","deer","boar"]:
-		source.items.sinew = source.items.get("sinew",0)+1
-	if skills.level("skinning")>=6 and source.species in ["rabbit","fox","deer"]:
-		source.items.fat = source.items.get("fat",0)+1
-	if source.items.has("hide") and skills.rpg.rank("carve"):
-		source.items.hide += 1
+	var legacy := not source.has("body")
+	var body: Dictionary = source.get("body",{})
+	if part not in ["skin","meat"] or (legacy and part!="skin") or body.get(part,false):
+		return "Часть уже отделена"
+	var items := {}
+	var large: bool = source.species in ["wolf","deer","boar"]
+	var r := skills.rpg
+	if legacy or part=="skin":
+		var hide: int = loot.CUTS[source.species].get("hide",0)
+		if hide:
+			items.hide = hide+int(r.rank("carve")>0)
+		if body.get("variant")=="albino":
+			items.white_hide = 1+int(r.rank("pelt")>0)
+	if legacy or part=="meat":
+		for key: String in loot.CUTS[source.species]:
+			if key!="hide":
+				items[key] = loot.CUTS[source.species][key]
+		if not legacy:
+			items.meat = 1+int(large and r.rank("anatomy")>0)
+		if body.get("elite",false) or body.get("variant")=="unique":
+			items.heart_shard = 1
+		if body.get("variant")=="regional":
+			items.horn = items.get("horn",0)+1
+		if skills.level("skinning")>=3 and large:
+			items.sinew = items.get("sinew",0)+1
+		if skills.level("skinning")>=6 and source.species in ["rabbit","fox","deer"]:
+			items.fat = items.get("fat",0)+1
+		if r.rank("tallow") and large:
+			items.fat = items.get("fat",0)+1
+		if r.rank("marrow") and "bone" in items:
+			items.bone += 1
+		if r.rank("sinew") and "sinew" in items:
+			items.sinew += 1
+	for key: String in items:
+		if source.items.get(key,0)+items[key]>loot.LIMIT:
+			return "Заберите прежнюю добычу"
+	for key: String in items:
+		source.items[key] = source.items.get(key,0)+items[key]
+	if not legacy:
+		body[part] = true
+	source.cut = legacy or body.meat and body.skin
 	encounter.wear(inventory)
 	if not inventory.dagger:
 		hand = "fists"
 		assign_slot(hotbar.find("dagger"),"")
-	skills.award("skinning",6)
+	skills.award("skinning",6 if legacy else 3)
 	return ""
 
 # One debit per confirmed contact. Winding up or canceling has no cost.

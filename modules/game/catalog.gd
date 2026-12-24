@@ -11,7 +11,7 @@ const ITEMS := {
 	"armor.bracers":"Наручи","armor.greaves_iron":"Поножи","armor.cloak":"Плащ","boots":"Сапоги","shirt":"Дорожный костюм",
 	"hide":"Шкура","bone":"Кость","horn":"Рога","fang":"Клык","sinew":"Сухожилие",
 	"fat":"Жир","feather":"Перо","scale":"Чешуя",
-	"club":"Дубина","dagger":"Кинжал","sword":"Меч","spear":"Копьё",
+	"club":"Дубина","dagger":"Нож для снятия шкуры","sword":"Меч","spear":"Копьё",
 	"battleaxe":"Секира","maul":"Боевой молот","bow":"Лук","shield":"Щит",
 	"ore":"Железная руда","ingot":"Слиток железа","wood":"Дерево", "stone":"Камень", "board":"Брус", "fiber":"Шнур",
 	"radish":"Редис", "wheat":"Пшеница", "berry":"Ягоды",

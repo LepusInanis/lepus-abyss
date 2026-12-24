@@ -176,21 +176,14 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	if warning == a.id:
 		stop_windup()
 	a.retired = a.variant=="unique"
-	var source := "corpse"
-	var drops := {"meat":1}
 	if a.kind in Ecology.Frontier.ROLES:
-		drops = Ecology.Frontier.ROLES[a.kind].loot.duplicate()
-		source = "humanoid" if a.kind=="bandit" else "monster"
-	elif a.variant=="albino":
-		drops.white_hide = 1
-	elif a.variant=="regional":
-		drops.horn = 1
-	if a.elite or a.retired:
-		drops.heart_shard = drops.get("heart_shard",0)+1
-	loot.drop(a.pos,drops,source,a.kind)
-	if source!="corpse":
+		var items: Dictionary = Ecology.Frontier.ROLES[a.kind].loot.duplicate()
+		if a.elite or a.retired:
+			items.heart_shard = items.get("heart_shard",0)+1
+		loot.drop(a.pos,items,"humanoid" if a.kind=="bandit" else "monster",a.kind)
 		return "Противник повержен · обыскать"
-	return "Дичь на земле · подойдите и подберите"
+	loot.carcass(a.pos,a.kind,a.variant,a.elite)
+	return "Добудьте шкуру и мясо ножом"
 
 func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:
 	landed = false

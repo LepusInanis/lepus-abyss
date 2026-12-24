@@ -578,6 +578,17 @@ func sync_loot() -> void:
 			continue
 		if log_event.is_valid():
 			log_event.call("loot","create/"+id)
+		if drop.has("body"):
+			var data := {"species":drop.species,"variant":drop.body.variant,"combat_rank":"elite" if drop.body.elite else "normal","clip":"sleep","phase":.65}
+			var body := wildlife.fauna.create(data,2,"corpse/"+id,0)
+			if body:
+				var player := body.find_child("AnimationPlayer",true,false) as AnimationPlayer
+				player.pause()
+				body.position = game.island.point(drop.at)
+				body.rotation.y = float(id.to_int()%7)
+				add_child(body)
+				bundles[id] = body
+				continue
 		var node := MeshInstance3D.new()
 		node.mesh = bundle_mesh("c65a44" if "meat" in drop.items else ("ce9652" if "wood" in drop.items else "afbbc9"))
 		node.position = Vector3(drop.at.x,game.island.deck(drop.at)+.2,drop.at.y)

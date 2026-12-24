@@ -18,6 +18,10 @@ func drop(point: Vector2, items: Dictionary, kind: String="ground", species: Str
 	sources[str(serial)] = {"at":point,"items":items.duplicate(),"kind":kind,"species":species,
 		"cut":false,"ttl":600.0 if kind=="corpse" else 1800.0}
 
+func carcass(point: Vector2, species: String, variant: String, elite: bool) -> void:
+	drop(point,{},"corpse",species)
+	sources[str(serial)].body = {"skin":false,"meat":false,"variant":variant,"elite":elite}
+
 func advance(dt: float) -> void:
 	until_tick -= dt
 	if until_tick>0:
@@ -58,6 +62,8 @@ func encode() -> Dictionary:
 		rows[id] = [p.x,p.y,s.items,s.kind,s.species,s.cut,s.ttl]
 		if s.has("parcel"):
 			rows[id].append(s.parcel)
+		elif s.has("body"):
+			rows[id].append(s.body)
 	return {"serial":serial,"rows":rows}
 
 func restore(data: Variant) -> bool:
@@ -93,7 +99,16 @@ func restore(data: Variant) -> bool:
 		if items.is_empty() and (row[3]!="corpse" or row[5]):
 			return false
 		sources[id] = {"at":Vector2(row[0],row[1]),"items":items,"kind":row[3],"species":row[4],"cut":row[5],"ttl":row[6]}
-		if row.size()==8:
+		if row.size()==8 and row[3]=="corpse":
+			var b: Variant = row[7]
+			if not b is Dictionary or b.size()!=4 or not b.get("skin") is bool or not b.get("meat") is bool or not b.get("elite") is bool:
+				return false
+			if b.get("variant") not in ["common","albino","regional","unique",""] or (b.skin and b.meat)!=row[5]:
+				return false
+			if not b.skin and not b.meat and items:
+				return false
+			sources[id].body = b
+		elif row.size()==8:
 			var p := Parcel.decode(row[7])
 			if not p or not p.has("left") or row[3]!="ground" or items!={p.id:p.n}:
 				return false

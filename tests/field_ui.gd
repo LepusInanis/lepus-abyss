@@ -53,7 +53,7 @@ func run() -> void:
 	tap(ui.nearby)
 	assert(app.screen=="loot" and ui.loot_id=="2")
 	app.command("take/all")
-	assert(g.inventory.stone==2 and g.stock("1").wood==4)
+	assert(g.inventory.stone==2 and g.inventory.wood==4 and not g.stock("1"))
 	g.inventory["bag.pouch"] = 1
 	assert(not g.cargo.dress("bag.pouch",g.inventory,g.workshop.tools))
 	tap(ui.stock)
