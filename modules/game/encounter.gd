@@ -117,6 +117,7 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	var discount := 5 if weapon=="spear" and perks.has("spearwork") else 0
 	if weapon in ["battleaxe","maul"] and perks.has("heavy"):discount+=6
 	var demand := cost(w.cost-discount,v)
+	if opening>0:demand*=.72
 	if v.stamina<demand:
 		return "Нужно сил · %.1f"%demand
 	reach = w.reach+(2.0 if weapon=="bow" and perks.has("archery") else 0.0)
@@ -352,6 +353,8 @@ func impact(z: Dictionary, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: D
 		opening=1.8
 		counter_target=foe.id
 		if hit:
+			if guard>.18 and weapon in ["sword","shield"]:
+				v.stamina=minf(v.max_stamina,v.stamina+5)
 			guard=0
 			if weapon=="shield":
 				wear(bag)

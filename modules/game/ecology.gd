@@ -93,8 +93,9 @@ var far_count := 0
 
 var perks := {}
 
-func _init(source: Island) -> void:
+func _init(source: Island, cavern:bool=false) -> void:
 	world = source
+	if cavern:return
 	var groups := GROUPS
 	if world.version>=3:
 		var predator := "wolf" if world.sample(0,0,510)<0.5 else "boar"

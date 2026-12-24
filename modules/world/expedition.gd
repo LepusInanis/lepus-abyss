@@ -113,6 +113,8 @@ func visual(kind: String, style: float) -> Node3D:
 
 var backdrop := MeshInstance3D.new()
 
+var hollows := preload("res://modules/world/hollows.gd").new()
+
 func setup(state: Journey, quality: int, detail: int = -1) -> void:
 	game = state
 	detail_tier = detail if detail>=0 else quality
@@ -142,6 +144,9 @@ func setup(state: Journey, quality: int, detail: int = -1) -> void:
 	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	backdrop.position.y = 0.0 if terrain.detailed else -0.06
 	add_child(backdrop)
+	backdrop.visible=not game.depths.active
+	add_child(hollows)
+	hollows.setup(game)
 	CLActor.lod_camera_offset = CAMERA.length()
 	WLWeapon.lod_camera_offset = CAMERA.length()
 	preset = quality
@@ -161,7 +166,7 @@ func setup(state: Journey, quality: int, detail: int = -1) -> void:
 	outline.material = gold
 	target.mesh = outline
 	add_child(target)
-	if terrain.detailed:
+	if terrain.detailed and not game.depths.active:
 		climate = Climate.new()
 		climate.choice = weather_mode
 		add_child(climate)
@@ -510,6 +515,15 @@ func coastal_view(pos: Vector3) -> Vector3:
 	return pos
 
 func lighting() -> void:
+	if game.depths.active:
+		var amber:=game.depths.active=="mine"
+		sun.rotation_degrees=Vector3(-56,-31,0)
+		sun.light_color=Color("ffd9ae" if amber else "becffe")
+		sun.light_energy=1.08
+		sky.ambient_light_color=Color("d0b1ab" if amber else "93b2d0")
+		sky.ambient_light_energy=.57
+		sky.background_color=Color("201923" if amber else "111726")
+		return
 	var clock := 0.5 if safe_day else game.clock
 	var dusk := smoothstep(0.20,0.31,absf(clock-0.5))
 	var abyss := 1.0 if active_style()=="C" else 0.0
@@ -614,11 +628,13 @@ func update_view(delta: float, moving: bool) -> void:
 	# or a walk beyond the loaded margin. Simulation is unaffected.
 	if not stream_after or Time.get_ticks_msec()>=stream_after or anchor.distance_squared_to(game.position)>9:
 		stream()
+	hollows.sync(game)
 	sync_loot()
 	if climate and (seen_revision != game.site.revision or seen_garden != game.garden.revision):
 		clear_plants()
-	sync_site()
-	sync_garden()
+	if not game.depths.active:
+		sync_site()
+		sync_garden()
 	wildlife.sync(game.ecology,game.position,delta)
 	if light_anchor != anchor and (climate or not local_lights.is_empty()):
 		budget_lights()
@@ -629,8 +645,9 @@ func update_view(delta: float, moving: bool) -> void:
 	var pos := game.island.point(game.position)
 	pos.y=game.island.deck(game.position)
 	game.town.align(game.position)
-	pos=coastal_view(pos)
-	residents.sync(self,game,delta)
+	if not game.depths.active:
+		pos=coastal_view(pos)
+		residents.sync(self,game,delta)
 	if hero is CLHeroRoot or traveler.rig:
 		traveler.move(pos,game.direction,delta,moving)
 		traveler.hold(game.hand,game.workshop.grade(game.hand))
@@ -660,6 +677,7 @@ func update_view(delta: float, moving: bool) -> void:
 		target.position = models[id].position + Vector3.UP * 0.17
 
 func stream() -> void:
+	if game.depths.active:return
 	var rect := get_viewport().get_visible_rect().size
 	var view := Vector2(zoom * rect.x / maxf(1,rect.y),zoom)
 	var jump := anchor.distance_squared_to(game.position) > 36 or coverage != view

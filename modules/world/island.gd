@@ -5,6 +5,8 @@ const VERSION := 5
 const LIMITS := {"tree":155,"stone":49}
 const MIN_SPACE := 2.55
 var town: RefCounted
+var room_floor := {}
+var room_base:=Vector2.ZERO
 var landmarks := {}
 var flags: Array[Vector2] = []
 var prepared := false
@@ -78,6 +80,7 @@ func vertex(cell: Vector2i) -> float:
 
 # Same diagonal as the rendered mesh, including at negative coordinates.
 func ground(p: Vector2) -> float:
+	if p.x>400:return .54
 	var cell := Vector2i(p.floor())
 	var t := p - p.floor()
 	var a := vertex(cell)
@@ -191,6 +194,10 @@ func populate() -> void:
 			generate_chunk(Vector2i(x, z))
 
 func clear_at(p: Vector2, radius: float) -> bool:
+	if p.x>400:
+		for corner:Vector2 in [Vector2(-1,-1),Vector2(1,1),Vector2(1,-1),Vector2(-1,1)]:
+			if not room_floor.has(Vector2i((p-room_base+corner*radius).floor())):return false
+		return true
 	if town and Land.PORT.has_point(p) and town.blocks(p):
 		return false
 	if Land.obstruction(p,radius) or deck(p)<SHORE:
@@ -319,6 +326,7 @@ func prune(center: Vector2i) -> void:
 	if heights.size()>18000:heights.clear()
 
 func stream_around(p:Vector2) -> void:
+	if p.x>400:return
 	var cell:=chunk_at(p)
 	if cell==focus:return
 	focus=cell

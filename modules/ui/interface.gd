@@ -863,6 +863,8 @@ func context(g: Journey) -> Dictionary:
 		var obj: Dictionary = loot.sources[id]
 		var title := "Обыскать" if obj.kind=="humanoid" else ("Разделать" if loot.can_cut(id) else ("Открыть" if obj.items.size()!=1 else loot.label(id)))
 		return {"id":id,"kind":"loot","key":"loot/"+id,"title":title,"at":g.island.point(obj.at)+Vector3.UP*0.62}
+	var gate:=g.depths.prompt(g)
+	if gate:return gate
 	if i>=0:
 		var part := g.site.parts[i]
 		var title: String = ACTIONS[part.kind]

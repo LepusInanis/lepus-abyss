@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Mastery := preload("res://modules/game/mastery.gd")
+var depths := preload("res://modules/game/depths.gd").new()
 var guide := preload("res://modules/game/guide.gd").new()
 var contracts := preload("res://modules/game/commissions.gd").new()
 var origin := preload("res://modules/game/origin.gd").new()
@@ -101,6 +102,7 @@ func _init(world_key: String, version: int = Island.VERSION, clearing: bool=fals
 func respawn() -> bool:
 	if vitals.health>0:
 		return false
+	depths.leave(self)
 	# Search a bounded spiral around spawn, including worlds built over the start.
 	for n in 8192:
 		var point := island.start_point+Vector2.RIGHT.rotated(n*2.399963)*sqrt(n)*0.46
@@ -150,7 +152,7 @@ func walk(axis: Vector2, delta: float) -> void:
 				position += offset
 		town.align(position)
 	island.stream_around(position)
-	skills.explore(position)
+	if not depths.active:skills.explore(position)
 
 func at_gate() -> bool:
 	return not visit and not guide.protected_intro() and position.distance_to(Island.Land.GATE)<=2.25 and absf(position.y)<1.15
@@ -215,6 +217,7 @@ func needs_tool(id: String) -> String:
 	return "Возьмите в руки · "+str(Data.TOOLS[id])
 
 func loot_reachable(a: Vector2,b: Vector2) -> bool:
+	if depths.active:return encounter.clear_path(ecology,site,a,b)
 	if not site.reachable(a,b):return false
 	if Island.Land.PORT.has_point(a) or Island.Land.PORT.has_point(b):
 		for i in range(1,8):
@@ -490,6 +493,7 @@ func gather() -> String:
 	return id
 
 func add_camp(p: Vector2) -> String:
+	if depths.active:return "В подземелье нет места лагерю"
 	if not regions.allowed("build",p):return ""
 	for plot in garden.plots:
 		if p.distance_to(plot.at) < 1.65:
@@ -826,6 +830,7 @@ func plot_action() -> String:
 	return "harvest" if plot.growth>=1 else "water"
 
 func farm(action: String, crop: String) -> String:
+	if depths.active:return "Нужна открытая почва"
 	var p := position.round()
 	var i := garden.index(p)
 	match action:
@@ -984,6 +989,7 @@ func build_cost(kind: String) -> Dictionary:
 	return price
 
 func construct(kind: String, p: Vector2, turn: int) -> String:
+	if depths.active:return "Под землёй нельзя строить"
 	if garden.conflict(kind,p,turn):
 		return "Здесь грядка"
 	var cost := labor("building","",6.0 if kind in ["base","forge","furnace"] else 3.0)
@@ -999,6 +1005,9 @@ func construct(kind: String, p: Vector2, turn: int) -> String:
 
 func update_temperature(weather: int) -> void:
 	vitals.outfit(cargo.worn,cargo.mass(inventory,workshop.tools)*.001)
+	if depths.active:
+		vitals.climate(.25,1,0,false,true)
+		return
 	var covered := site.closest(position,["roof","camp"],1.4)>=0 or (sheltered() and not by_fire())
 	vitals.climate(clock,island.ground(position),island.forecast(position,clock,weather),by_fire(),covered or not town.walk.room.is_empty())
 
@@ -1072,6 +1081,7 @@ func advance_time(delta: float, moving: bool) -> void:
 		elif guide.protected_intro() and vitals.mode:
 			regen += 8.0
 		vitals.stamina = minf(vitals.max_stamina,vitals.stamina+delta*regen*vitals.regen())
+	depths.advance(delta,position)
 	market.advance(delta)
 	encounter.loot.advance(delta)
 	for part in site.parts:

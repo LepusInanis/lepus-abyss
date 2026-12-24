@@ -13,6 +13,7 @@ func exists() -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
 
 static func serialize(game: Journey) -> String:
+	var surface:=game.depths.entrance if game.depths.active else game.position
 	var locations := []
 	for p in game.camps:
 		locations.append([p.x, p.y])
@@ -26,9 +27,9 @@ static func serialize(game: Journey) -> String:
 		"benchwork":game.encode_jobs(),"angling":game.line.encode(),
 		"visit": game.visit.encode() if game.visit else (game.town.encode() if game.town.walk.room else null),
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
-		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "lessons":game.guide.journal(), "look": game.look, "wildlife": game.ecology.encode(),
+		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "lessons":game.guide.journal(), "look": game.look, "depths":game.depths.encode(game.position),"wildlife": (game.depths.surface if game.depths.active else game.ecology).encode(),
 		"combat":[game.encounter.practice,game.encounter.temper],"exposure":game.vitals.exposure(),"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
-		"position": [game.position.x, game.position.y], "time": game.clock,
+		"position": [surface.x,surface.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
 		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals,
 		"skills": game.skills.encode(), "uses": game.uses
@@ -301,4 +302,5 @@ func decode_text(data: String) -> Journey:
 	game.island.stream_around(game.position)
 	if not game.island.clear_at(game.position, Journey.RADIUS):
 		return null
+	if d.version>=12 and not game.depths.restore(game,d.get("depths")):return null
 	return game

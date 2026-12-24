@@ -1308,6 +1308,21 @@ func execute(action: String) -> void:
 			if screen!="play" or ui.focus_key!=ui.context(game).key:
 				return
 			match ui.nearest_action:
+				"depth":
+					var id:=ui.source_id
+					if write_game("threshold")!=OK:
+						toast("Ошибка записи · переход отменён")
+						return
+					if game.depths.interact_now(game,id):
+						controls.reset()
+						if id=="cache":
+							learn("cache_open")
+							refresh_hud()
+							toast(persist("Заберите содержимое тайника"))
+						else:
+							start(game)
+							learn("go_up" if id=="exit" else "go_down")
+							toast(persist("Снова на поверхности" if id=="exit" else game.depths.TITLE[id]+" · "+game.depths.status(id)))
 				"speak":
 					if game.contracts.talk(game,ui.source_id):
 						controls.reset()

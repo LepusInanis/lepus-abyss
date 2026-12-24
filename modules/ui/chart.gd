@@ -227,6 +227,19 @@ func habitats()->void:
 
 func _draw()->void:
 	if not game or size.x<1 or size.y<1:return
+	var d:=game.depths
+	if d.active:
+		var scale_cell:=minf(size.x,size.y)/37
+		draw_rect(Rect2(Vector2.ZERO,size),INK)
+		var offset:Vector2=size*.5-(Vector2(12,5) if d.active=="mine" else Vector2(1,-4))*scale_cell
+		for point:Vector2i in d.floor_cells[d.active]:
+			draw_rect(Rect2(offset+Vector2(point)*scale_cell,Vector2.ONE*(scale_cell+.4)),FOG.lightened(.24))
+		draw_circle(offset,4,GOLD)
+		draw_circle(offset+(game.position-d.BASE[d.active])*scale_cell,4,MINT)
+		if not mini:
+			draw_string(get_theme_default_font(),Vector2(18,28),d.TITLE[d.active]+" · "+d.status(d.active),HORIZONTAL_ALIGNMENT_LEFT,-1,17,GOLD)
+			draw_string(get_theme_default_font(),Vector2(18,size.y-18),"Золото — выход · мята — герой",HORIZONTAL_ALIGNMENT_LEFT,-1,16,MINT)
+		return
 	if pending or not raster:map_sheet()
 	text_boxes.clear()
 	text_boxes.append(Rect2(size*.5-Vector2.ONE*13,Vector2.ONE*26))
@@ -237,6 +250,10 @@ func _draw()->void:
 	road(Vector2(-63,-83),Land.WEST)
 	town()
 	if not mini:habitats()
+	for key:String in d.known:
+		var door:=project(d.DOORS[key])
+		draw_rect(Rect2(door-Vector2.ONE*4,Vector2.ONE*8),MINT)
+		if not mini:label(door,d.TITLE[key]+" · "+d.status(key) if d.runs[key].visited else d.TITLE[key],MINT)
 	for i in ANCHORS.size():
 		var p:Vector2=ANCHORS[i]
 		if not found(p):continue
