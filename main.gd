@@ -1431,6 +1431,7 @@ func report_chosen(ok: bool, paths: PackedStringArray, _filter: int, data: Strin
 	ui.options(settings,message)
 
 func fight(action: String) -> void:
+	game.update_temperature(settings.weather)
 	var combat := game.encounter
 	if combat.mode==0:
 		toast("В этом мире охота отключена")
@@ -1447,7 +1448,7 @@ func fight(action: String) -> void:
 		else:
 			toast("Для блока нужны силы и передышка")
 	elif action=="evade":
-		if combat.dodge(Input.get_vector("west","east","north","south").rotated(-scene.yaw),game.direction,game.vitals):
+		if combat.dodge(controls.movement(get_viewport().get_mouse_position()-get_viewport().get_visible_rect().size/2).rotated(-scene.yaw),game.direction,game.vitals):
 			sound.cue("cast",.74,.77)
 			combat.cooldown -= game.skills.rpg.dodge_discount()
 			learn("dodge")

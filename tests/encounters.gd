@@ -45,7 +45,7 @@ func run() -> void:
 	check(c.strike(e,g.site,g.position,v)!="","cooldown")
 	for i in 17:
 		app._physics_process(1.0/60)
-	check(boar.health==1 and boar.alarm>0,"impact and reaction")
+	check(0<boar.health and boar.health<boar.max_health() and boar.alarm>0,"impact and reaction")
 	boar.pos = Vector2.RIGHT
 	c.advance(0.01,e,g.site,g.position,v,g.inventory)
 	app.refresh_hud()
@@ -53,11 +53,16 @@ func run() -> void:
 	c.advance(0.58,e,g.site,g.position,v,g.inventory)
 	tap(app.ui.dodge)
 	check(c.evade>0 and not c.dodge(Vector2.UP,g.direction,v),"manual dodge and cooldown")
-	c.advance(0.24,e,g.site,g.position,v,g.inventory)
+	# Move out of the locked lane. Starting the dodge alone cannot evade it.
+	g.position=Vector2(0,.86)
+	c.advance(0.42,e,g.site,g.position,v,g.inventory)
+	g.position=Vector2.ZERO
+	boar.pos=Vector2.RIGHT
 	check(v.health==100,"evade damage")
 	c.advance(2.1,e,g.site,g.position,v,g.inventory)
-	c.advance(0.81,e,g.site,g.position,v,g.inventory)
-	check(v.health==88,"receive damage")
+	c.advance(1.0,e,g.site,g.position,v,g.inventory)
+	boar.health=3
+	check(v.health==74,"receive damage")
 	check(c.strike(e,g.site,g.position,v)=="","second strike")
 	c.advance(0.3,e,g.site,g.position,v,g.inventory)
 	check(boar.absent>0 and c.remaining("sword")==58,"armed finisher without forced counter")
@@ -80,18 +85,18 @@ func run() -> void:
 	check(g.pickup(drop)=="" and g.inventory.meat==1,"manually take")
 	g.inventory.erase("meat")
 	c.advance(2.1,e,g.site,g.position,v,g.inventory)
-	c.advance(0.51,e,g.site,g.position,v,g.inventory)
+	c.advance(0.71,e,g.site,g.position,v,g.inventory)
 	app.refresh_hud()
 	tap(app.ui.guard)
 	c.advance(0.3,e,g.site,g.position,v,g.inventory)
-	check(c.opening>0 and v.health==86,"timed block")
+	check(c.opening>0 and v.health==70,"timed block")
 	check(c.strike(e,g.site,g.position,v)=="","counter")
 	c.advance(0.3,e,g.site,g.position,v,g.inventory)
 	check(g.equip("dagger") and g.cut(g.drop_near(),"meat")=="" and g.equip("sword"),"separate second carcass")
 	check(g.pickup(g.drop_near())=="" and g.inventory.get("meat",0)==1 and boar.absent>0,"loot with respawn timer")
 	var slot := Main.SaveSlot.new()
 	var restored := slot.decode_text(Main.SaveSlot.serialize(g))
-	check(restored and restored.encounter.mode==1 and restored.ecology.animals[16].absent>0 and restored.vitals.health==86 and restored.encounter.weapon=='sword',"persist result")
+	check(restored and restored.encounter.mode==1 and restored.ecology.animals[16].absent>0 and restored.vitals.health==70 and restored.encounter.weapon=='sword',"persist result")
 	g.inventory.wood = 3
 	g.inventory.stone = 1
 	g.build()
@@ -125,14 +130,14 @@ func run() -> void:
 			check(Steps.craft(g,key)=="","recipe "+key)
 		check(g.equip(key),"equip "+key)
 		boar.pos = Vector2.RIGHT
-		boar.health = 3
+		boar.health = boar.max_health()
 		c.recovery = 0
 		c.grace = 10
 		v.stamina = 100
 		app.command("strike")
 		check(c.target==boar.id and c.recovery>0 and v.stamina<100,"action "+key)
 		c.advance(1.8,e,g.site,g.position,v,g.inventory)
-		check(boar.health in [1,2] and (key!="fists" or boar.health==2),"damage without mandatory counter "+key)
+		check(0<boar.health and boar.health<boar.max_health() and (key!="fists" or boar.health==boar.max_health()-1),"damage without mandatory counter "+key)
 	c.cancel()
 	c.recovery = 0
 	c.grace = 0
@@ -141,17 +146,17 @@ func run() -> void:
 	boar.health = 3
 	check(c.strike(e,g.site,g.position,v,Vector2.LEFT)!="" and c.target<0,"facing")
 	var before := c.remaining("shield")
-	c.warning = boar.id
-	c.countdown = 0.1
+	c.announce(boar,g.position)
+	c.pending[boar.id].time=.1
 	check(c.block(v),"raise shield")
 	c.advance(0.11,e,g.site,g.position,v,g.inventory)
 	check(c.remaining("shield")==before-1,"wear only on contact")
-	c.warning = boar.id
-	c.countdown = 0
+	c.announce(boar,g.position)
+	c.pending[boar.id].time=.05
 	c.grace = 0
 	v.health = 1
 	app._physics_process(0.1)
-	check(v.health==0 and app.screen=="death","fatal attack")
+	check(v.health==0 and app.screen=="death" and v.cause=="Атака противника","fatal attack")
 	var copy := app.slot.read_game()
 	check(copy and copy.encounter.remaining("shield")==before-1,"persist shield wear")
 	app.command("respawn")

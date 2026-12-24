@@ -27,7 +27,7 @@ static func serialize(game: Journey) -> String:
 		"visit": game.visit.encode() if game.visit else (game.town.encode() if game.town.walk.room else null),
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
 		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "lessons":game.guide.journal(), "look": game.look, "wildlife": game.ecology.encode(),
-		"exposure":game.vitals.exposure(),"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
+		"combat":[game.encounter.practice,game.encounter.temper],"exposure":game.vitals.exposure(),"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [game.position.x, game.position.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
 		"garden": game.garden.encode(), "casts": game.line.casts, "meals": game.meals,
@@ -161,7 +161,7 @@ func decode_text(data: String) -> Journey:
 		game.encounter.mode = int(mode)
 		if not game.vitals.restore(d.vitals) or (d.version>=12 and not game.vitals.resume_exposure(d.get("exposure"))):
 			return null
-		if not game.ecology.restore(d.wildlife):
+		if not game.ecology.restore(d.wildlife,d.version<12):
 			return null
 	if not d.items.has_all(["wood","stone"]) or not game.workshop.restore(d.get("tools", {}),d.version<5):
 		return null
@@ -175,6 +175,7 @@ func decode_text(data: String) -> Journey:
 	if d.version>=7:
 		if d.version>=9 and (not d.get("identity") is Dictionary or not d.identity.has("style")):
 			return null
+		if d.version>=12 and not game.encounter.training(d.get("combat"),game.inventory):return null
 		if not game.identity.restore(d.get("identity")):
 			return null
 		if (d.version<11 and not d.items.has("bag.field")) or not game.cargo.restore(d.get("cargo"),game.inventory,game.workshop.tools):

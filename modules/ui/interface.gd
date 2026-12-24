@@ -25,6 +25,7 @@ var guard: Button
 var attack: Button
 var dodge: Button
 var danger: Label
+var lanes: Variant
 var enemy: Label
 const ACTIONS := {"forge":"Ковать","furnace":"Переплавить","bench":"Изготовить","fire":"Готовить","chest":"Открыть","door":"Дверь","farm":"Огород"}
 var focus_key := ""
@@ -702,6 +703,9 @@ func play(settings: Settings=Settings.new()) -> void:
 	use = world_button("collect")
 	enemy = text(frame,"",Rect2(-182,96,364,49),19,CREAM,Vector2(0.5,0))
 	enemy.add_theme_stylebox_override("normal",style(GLASS,17))
+	lanes = preload("res://modules/ui/telegraph.gd").new()
+	frame.add_child(lanes)
+	frame.move_child(lanes,0)
 	danger = text(frame,"Угроза · блок или уклон",Rect2(-177,96,354,49),20,CREAM,Vector2(0.5,0))
 	danger.add_theme_stylebox_override("normal",style(Color("932f2a"),20))
 	stick = Glyph.new("stick")
@@ -731,6 +735,7 @@ func play(settings: Settings=Settings.new()) -> void:
 		place(frame, meter, Vector2.ZERO, Rect2(24, 153, 300, 86))
 
 func refresh(game: Journey) -> void:
+	lanes.state=game
 	mini.bind(game,true)
 	var v := game.vitals
 	var fight := game.encounter
@@ -769,7 +774,7 @@ func refresh(game: Journey) -> void:
 			var animal := game.ecology.animals[selected_id]
 			enemy.text = "%s%s · Ур. %d · ♥ %d/%d"%[animal.qualifier(),preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health,animal.max_health()]
 			enemy.visible = not danger.visible
-			if fight.warning>=0:danger.text = "Блок или отойти · %.1f м · %.1f с"%[animal.reach()+.2,fight.countdown]
+			if fight.warning>=0:danger.text = "%s · %.1f с  ×%d"%[fight.pending.get(fight.warning,{}).get("name","Удар"),fight.countdown,maxi(1,fight.pending.size())]
 	condition.text = "ОЗ %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
@@ -930,6 +935,10 @@ func anchor_prompt(b: Button, camera: Camera3D, at: Vector3, avoid: Rect2=Rect2(
 	b.position = location.clamp(Vector2(6,84),limit.max(Vector2(6,84)))
 
 func project_actions(camera: Camera3D) -> void:
+	if is_instance_valid(lanes) and lanes.state:
+		lanes.lens=camera
+		lanes.visible=not lanes.state.encounter.pending.is_empty()
+		if lanes.visible:lanes.queue_redraw()
 	if probe=="labels":
 		return
 	anchor_prompt(nearby,camera,target_at)

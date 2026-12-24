@@ -42,19 +42,31 @@ class Creature:
 	var retired := false
 	var winding := false
 
+	var boss := ""
+	var sequence := 0
+	var braced := false
+	var instance := false
+	const HP := {"rabbit":3,"fox":7,"deer":13,"boar":29,"wolf":22,"bandit":26,"ooze":12,"borer":18,"revenant":26,"sentinel":42,"elder":28}
 	func max_health() -> int:
+		if boss:return 72 if boss=="mine" else 82
+		return HP.get(kind,3)+(9 if elite else 0)
+
+	func old_cap() -> int:
 		return int(Frontier.ROLES.get(kind,{}).get("hp",3))+(2 if elite else 0)
 
 	func reach() -> float:
+		if boss:return 4.3
+		if kind=="boar":return 3.9
 		return Frontier.ROLES.get(kind,{}).get("reach",1.55)
 
 	func windup() -> float:
 		return Frontier.ROLES.get(kind,{}).get("delay",.8)
 
 	func damage() -> int:
-		return int(Frontier.ROLES.get(kind,{}).get("damage",12))+(3 if elite else 0)
+		return int(Frontier.ROLES.get(kind,{}).get("damage",{"wolf":19,"boar":26,"deer":12}.get(kind,12)))+(5 if elite else 0)+(6 if boss else 0)
 
 	func qualifier() -> String:
+		if boss:return "Бурильщик · " if boss=="mine" else "Смотритель · "
 		if elite:
 			return "Элитный "
 		return {"albino":"Белый ","unique":"Лунный ","regional":"Горный "}.get(variant,"")
@@ -102,6 +114,7 @@ func _init(source: Island) -> void:
 			var a := Creature.new()
 			a.kind = group[0]
 			a.id = animals.size()
+			a.health = a.max_health()
 			a.leader = first
 			a.bird = a.kind in BIRDS
 			a.fish = a.kind in AQUATIC
@@ -252,6 +265,8 @@ func halt(a: Creature, state: String) -> void:
 func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
 	if not mode or Frontier.Land.protected(hero) or Frontier.Land.protected(a.pos):
 		return false
+	if a.instance:return a.alarm>0 or (mode==2 and a.pos.distance_to(hero)<(7 if a.boss else 5))
+	if a.kind=="deer":return a.alarm>0 and a.pos.distance_to(hero)<1.55
 	if a.regional and (a.kind in Frontier.ROLES or a.elite):
 		if a.kind=="revenant" and not nightfall and not a.alarm:
 			return false
@@ -267,6 +282,7 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 	var dist := offset.length()
 	var phase := ticks+a.id*13
 	var role: Dictionary = Frontier.ROLES[a.kind]
+	a.braced = a.kind=="bandit" and dist<2.5 and phase%15<4 and not a.winding
 	if a.winding:
 		halt(a,"alert")
 		return
@@ -284,7 +300,7 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 		return
 	if dist>0.001:
 		a.dir = offset.normalized()
-	if a.kind=="bandit" and a.health==1 and phase%21<7:
+	if a.kind=="bandit" and a.health*3<a.max_health() and phase%21<7:
 		move_to(a,-offset,1.88,"flee",STEP,site)
 	elif dist<=a.reach()*.87:
 		halt(a,"alert")
@@ -328,9 +344,14 @@ func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near
 				prey = other
 				closest = d
 	var phase := ticks + a.id*37
-	if hostile(a,hero,aggression):
+	if a.winding:
+		halt(a,"alert")
+	elif hostile(a,hero,aggression):
 		if a.pos.distance_to(hero)>1.15:
-			move_to(a,hero-a.pos,2.3,"hunt",dt,site)
+			var path := hero-a.pos
+			if a.kind=="wolf" and path.length()>1.95 and a.id!=a.leader:
+				path=path.rotated(.72 if a.id%2 else -.72)
+			move_to(a,path,2.95 if a.kind=="wolf" else 2.3,"hunt",dt,site)
 		else:
 			a.dir = a.pos.direction_to(hero) if a.pos!=hero else a.dir
 			halt(a,"alert")
@@ -411,7 +432,7 @@ func encode() -> Dictionary:
 static func bounded(v: Variant, lo: float, hi: float) -> bool:
 	return (v is float or v is int) and is_finite(v) and v>=lo and v<=hi
 
-func restore(data: Variant) -> bool:
+func restore(data: Variant, legacy: bool=false) -> bool:
 	if not data is Dictionary or not data.get("rows") is Array:
 		return false
 	if data.has("frontier"):
@@ -434,7 +455,7 @@ func restore(data: Variant) -> bool:
 			a.retired = r[15]
 		var limit := 1068 if a.regional else 48
 		for i in [1,2,3,4,6,7,8,9,10,11,12]:
-			if not bounded(r[i],-limit if i<=4 else 0,[0,limit,limit,1,1,0,4,1,1,180,10,2,a.max_health()][i]):
+			if not bounded(r[i],-limit if i<=4 else 0,[0,limit,limit,1,1,0,4,1,1,180,10,2,a.old_cap() if legacy else a.max_health()][i]):
 				return false
 		a.pos = Vector2(r[1],r[2])
 		a.dir = Vector2(r[3],r[4])
@@ -456,6 +477,6 @@ func restore(data: Variant) -> bool:
 		a.absent = r[9]
 		a.alarm = r[10]
 		a.flight = r[11]
-		a.health = int(r[12])
+		a.health = maxi(1,roundi(r[12]*a.max_health()/a.old_cap())) if legacy else int(r[12])
 		a.normalize()
 	return true

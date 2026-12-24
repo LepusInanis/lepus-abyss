@@ -28,6 +28,7 @@ func apply_stats() -> void:
 	r.sync(cargo.worn,meals)
 	cargo.limit = r.capacity(Cargo.BASE_LIMIT)
 	encounter.perks = r.ranks
+	encounter.rpg = r
 	ecology.perks = r.ranks
 	garden.perks = r.ranks
 	line.perks = r.ranks
@@ -115,11 +116,15 @@ func respawn() -> bool:
 		position = point
 		town.align(position)
 		var rules := encounter.mode
+		var training := encounter.practice
+		var temper := encounter.temper
 		var wear := encounter.durability
 		var loot := encounter.loot
 		var needs := vitals.mode
 		encounter = Encounter.new()
 		encounter.mode = rules
+		encounter.practice = training
+		encounter.temper = temper
 		encounter.durability = wear
 		encounter.loot = loot
 		encounter.grace = 12
@@ -780,6 +785,7 @@ func craft(key: String) -> String:
 		tool.left = mini(tool.left,roundi(tool.left*(0.8+quality*0.2))+extra)
 		finish_label += " · прочность %d"%tool.left
 	elif r[2] in Data.Arsenal.LIFE and inventory[r[2]]==1:
+		encounter.temper[r[2]]=roundi(quality*100)
 		var cap: int = Data.Arsenal.LIFE[r[2]]
 		var left := roundi(cap*(0.8+quality*0.2))
 		if r[1]=="forge": left = mini(cap,left+3*skills.rpg.rank("harden"))

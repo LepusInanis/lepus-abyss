@@ -28,6 +28,9 @@ static func decode(v: Variant) -> Dictionary:
 		if not valid_integer(v.get("left"),1,Data.Arsenal.LIFE[id]):
 			return {}
 		p.left = int(v.left)
+		if v.has("temper"):
+			if not valid_integer(v.temper,0,100):return {}
+			p.temper=int(v.temper)
 	return p if v.size()==p.size() else {}
 
 static func valid_box(addr: String) -> bool:
@@ -104,11 +107,13 @@ static func packet(g: RefCounted, addr: String) -> Dictionary:
 			if g.cargo.cells[a][0]==key:
 				if a==addr:
 					p.left = g.encounter.remaining(key)
+					if key in g.encounter.temper:p.temper=g.encounter.temper[key]
 				break
 	return p
 
 var tools: Dictionary
 var inventory: Dictionary
+var temper: Dictionary
 var life: Dictionary
 var cells: Dictionary
 var cancel := ""
@@ -118,6 +123,7 @@ func _init(g: RefCounted) -> void:
 	tools = g.workshop.tools.duplicate(true)
 	inventory = g.inventory.duplicate()
 	life = g.encounter.durability.duplicate()
+	temper = g.encounter.temper.duplicate()
 	cells = g.cargo.cells.duplicate(true)
 	reserved = g.workshop.counter
 
@@ -153,9 +159,10 @@ func remove(addr: String, p: Dictionary) -> bool:
 		if inventory.get(id,0)<p.n:
 			return false
 		inventory[id] -= p.n
-		if id in Data.Arsenal.LIFE and (p.left<Data.Arsenal.LIFE[id] or inventory[id]==0):
+		if id in Data.Arsenal.LIFE and (p.has("temper") or p.left<Data.Arsenal.LIFE[id] or inventory[id]==0):
 			cancel = id
 			life.erase(id)
+			temper.erase(id)
 	cells[addr][1] -= p.n
 	if cells[addr][1]==0:
 		cells.erase(addr)
@@ -183,10 +190,11 @@ func receive(p: Dictionary, addr: String="") -> String:
 			more.append(t)
 			old.spares = more
 	else:
-		if key in Data.Arsenal.LIFE and p.left<Data.Arsenal.LIFE[key]:
-			if life.get(key,0) and life[key]<Data.Arsenal.LIFE[key]:
+		if key in Data.Arsenal.LIFE and (p.has("temper") or p.left<Data.Arsenal.LIFE[key]):
+			if key in temper or life.get(key,0) and life[key]<Data.Arsenal.LIFE[key]:
 				return "Уже есть изношенное оружие этого вида. Уберите его в сундук."
-			life[key] = p.left
+			if p.has("temper"):temper[key] = p.temper
+			if p.left<Data.Arsenal.LIFE[key]:life[key] = p.left
 		inventory[key] = inventory.get(key,0)+p.n
 		if inventory[key]>100000:
 			return "Достигнут предел запаса"
@@ -211,6 +219,7 @@ func commit(g: RefCounted, gaining: bool) -> String:
 		g.assign_slot(g.hotbar.find(cancel),"")
 	g.inventory = inventory
 	g.encounter.durability = life
+	g.encounter.temper = temper
 	g.workshop.tools = tools
 	g.workshop.counter = reserved
 	g.cargo.cells = plan.cells

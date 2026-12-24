@@ -44,6 +44,8 @@ func cancel() -> void:
 	opening = 0
 
 func stop_windup() -> void:
+	for z:Dictionary in pending.values():z.actor.winding=false
+	pending.clear()
 	if winding:
 		winding.winding = false
 		winding = null
@@ -58,10 +60,11 @@ func clear_path(e: Ecology, site: Site, p: Vector2, q: Vector2) -> bool:
 	return true
 
 func block(v: Vitals) -> bool:
-	if not mode or evade>0 or guard_wait>0 or v.stamina<9:
+	var debit:=cost(9,v)
+	if not mode or evade>0 or guard_wait>0 or v.stamina<debit or not can_cancel():
 		return false
 	target = -1
-	v.stamina -= 9
+	v.exert(debit)
 	guard = 0.8 if weapon=="shield" else (0.55 if weapon=="sword" else 0.38)
 	guard_wait = 0.98 if weapon=="shield" and perks.has("shield") else 1.28
 	if weapon=="sword" and perks.has("riposte"):
@@ -80,6 +83,7 @@ func wear(bag: Dictionary) -> void:
 		return
 	broken = weapon
 	durability.erase(weapon)
+	temper.erase(weapon)
 	bag[weapon] -= 1
 	if not bag[weapon]:
 		weapon = "fists"
@@ -110,8 +114,11 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	if target>=0 or recovery>0 or evade>0 or guard>0:
 		return "Дождитесь конца движения"
 	var w: Dictionary = Arsenal.WEAPONS[weapon]
-	if v.stamina<w.cost:
-		return "Нужно сил · %d"%w.cost
+	var discount := 5 if weapon=="spear" and perks.has("spearwork") else 0
+	if weapon in ["battleaxe","maul"] and perks.has("heavy"):discount+=6
+	var demand := cost(w.cost-discount,v)
+	if v.stamina<demand:
+		return "Нужно сил · %.1f"%demand
 	reach = w.reach+(2.0 if weapon=="bow" and perks.has("archery") else 0.0)
 	target = select(e,site,p,axis,reach)
 	if target<0:
@@ -125,31 +132,28 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	charged = opening>0 and counter_target==target
 	if charged:
 		opening = 0
-	damage = w.damage
-	if charged and weapon in ["club","dagger","battleaxe"]:
-		damage += 1
-	if charged and perks.has("opening"):
-		damage += 1
-	recovery = w.period-(0.25 if weapon=="bow" and perks.has("tracking") else 0.0)
-	delay = w.period * (0.44 if weapon=="bow" else 0.29)
-	v.stamina -= w.cost
-	if weapon=="spear" and perks.has("spearwork"):
-		v.stamina += 5
-	if weapon in ["battleaxe","maul"] and perks.has("heavy"):
-		v.stamina += 6
+	var force := rpg.stat("aim" if weapon=="bow" else "strength") if rpg else 0.0
+	var points := float(practice.get(weapon,0))
+	var factor := (1+.17*force+.14*points/(points+70))*v.efficiency()
+	factor *= 1.0+.0028*(temper.get(weapon,50)-50)
+	if charged:factor*=1.5+.15*float(perks.has("opening"))
+	damage = maxi(1,roundi(w.damage*factor))
+	recovery = (float(w.period)-(.25 if weapon=="bow" and perks.has("tracking") else 0.0))/v.efficiency()
+	delay = recovery*(.44 if weapon=="bow" else .26+.035*w.kg)
+	v.exert(demand)
 	return ""
 
 func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
 	var weight: float = Arsenal.WEAPONS[weapon].kg
-	if not mode or cooldown>0 or v.stamina<12+weight:
+	var debit:=cost(12+weight-(4 if perks.has("breathe") else 0),v)
+	if not mode or cooldown>0 or v.stamina<debit or not can_cancel():
 		return false
 	target = -1
 	guard = 0
 	evade = 0.3
 	cooldown = 1.05+weight*0.08
 	dash = axis.normalized() if not axis.is_zero_approx() else -facing.rotated(PI/4)
-	v.stamina -= 12+weight
-	if perks.has("breathe"): v.stamina += 4
+	v.exert(debit)
 	return true
 
 func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
@@ -160,9 +164,15 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	if a.absent>0 or p.distance_to(a.pos)>reach+0.25 or not facing(a.pos-p,aim) or not clear_path(e,site,p,a.pos):
 		return "Зверь ушёл от удара"
 	a.alarm = 5
-	if a.kind in ["boar","wolf"] and not charged:
-		if damage>1 and a.health>1:
-			damage = mini(damage,a.health-1)
+	var w:Dictionary=Arsenal.WEAPONS[weapon]
+	var resist:Vector3=RESIST.get(a.kind,Vector3.ZERO)
+	var reduction:float=resist[w.type]
+	if a.braced and not charged and w.kg<2.5:reduction+=.48
+	if w.material=="железо":reduction-=.035*w.tier
+	damage=maxi(1,roundi(damage*(1-clampf(reduction,0,.8))))
+	if (damage>=11 or charged) and not a.boss:
+		interrupt(a.id,1.18)
+	practice[weapon]=mini(1000000000,practice.get(weapon,0)+1)
 	landed = true
 	last_species = a.kind
 	last_spot = a.pos
@@ -173,12 +183,14 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	a.health = a.max_health()
 	killed = true
 	a.absent = 145
-	if warning == a.id:
-		stop_windup()
-	a.retired = a.variant=="unique"
+	interrupt(a.id,1)
+	a.retired = a.instance or a.variant=="unique"
 	if a.kind in Ecology.Frontier.ROLES:
 		var items: Dictionary = Ecology.Frontier.ROLES[a.kind].loot.duplicate()
-		if a.elite or a.retired:
+		if a.boss:
+			items["seal_"+a.boss]=1
+			items.ingot=2
+		if a.elite or a.variant=="unique":
 			items.heart_shard = items.get("heart_shard",0)+1
 		loot.drop(a.pos,items,"humanoid" if a.kind=="bandit" else "monster",a.kind)
 		return "Противник повержен · обыскать"
@@ -210,34 +222,177 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 		stop_windup()
 		return result
 	if grace>0:
+		stop_windup()
 		return result
-	if warning<0:
-		for a in e.animals:
-			if a.absent<=0 and e.hostile(a,p,mode) and p.distance_to(a.pos)<a.reach() and clear_path(e,site,p,a.pos):
-				warning = a.id
-				countdown = a.windup()
-				winding = a
-				a.winding = true
-				break
-		return result
-	countdown -= dt
-	if countdown>0:
-		return result
-	var foe := e.animals[warning]
-	stop_windup()
-	var contact := foe.reach()+.2
-	grace = 2.0
-	if foe.absent<=0 and (evade>0 or (guard>0 and foe.pos.distance_to(p)<=contact and clear_path(e,site,p,foe.pos))):
-		opening = 3.0
-		counter_target = foe.id
-		guard = 0
-		if evade<=0 and weapon=="shield":
-			wear(bag)
-		elif evade<=0:
-			v.health = maxf(0,v.health-2)
-		return "Защита! Ответьте в течение 3 с"
-	if foe.absent>0 or Ecology.Frontier.Land.protected(foe.pos) or foe.pos.distance_to(p)>contact or not clear_path(e,site,p,foe.pos):
-		return "Атака миновала"
-	opening = 0 # Taking another hit loses the previous counter window.
-	v.health = maxf(0,v.health-foe.damage())
-	return "Удар противника   −%d"%foe.damage()
+	var retaliation := threats(dt,e,site,p,v,bag)
+	return result if result else retaliation
+
+# Stored practice counts connected blows. Combat timers belong to each actor.
+var practice := {}
+var temper := {}
+var pending := {}
+var rests := {}
+const Stats := preload("res://modules/game/progression.gd")
+var rpg: Stats
+const RESIST := { # cut, thrust, impact
+	"boar":Vector3(.32,.02,.18),"wolf":Vector3(.05,0,.06),"bandit":Vector3(.22,.11,.17),
+	"elder":Vector3(0,.38,.26),"borer":Vector3(.46,.25,.05),"sentinel":Vector3(.52,.44,.06),
+	"ooze":Vector3(.12,.48,.24),"revenant":Vector3(.28,.42,.02),"deer":Vector3(.06,.03,.08)
+}
+
+func training(row: Variant, inventory: Dictionary) -> bool:
+	if not row is Array or row.size()!=2:return false
+	for i in 2:
+		if not row[i] is Dictionary:return false
+		for k: String in row[i]:
+			if k not in Arsenal.WEAPONS or (i==1 and (k=="fists" or not inventory.get(k,0))):return false
+			var n: Variant = row[i][k]
+			if not n is float or n!=floorf(n) or n<0 or n>(100 if i else 1000000000):return false
+			(temper if i else practice)[k]=int(n)
+	return true
+
+func cost(base: float, v: Vitals) -> float:
+	var strength := rpg.stat("strength") if rpg else 0.0
+	var points := float(practice.get(weapon,0))
+	return maxf(3,snappedf(base*(1+.18*v.load_factor-.21*strength-.16*points/(points+75))/v.efficiency(),.1))
+
+func can_cancel() -> bool:
+	return target<0 or delay>.06+.055*float(Arsenal.WEAPONS[weapon].kg)
+
+func interrupt(id: int, pause: float) -> void:
+	if pending.has(id):
+		pending[id].actor.winding=false
+		pending.erase(id)
+	rests[id]=pause
+	if warning==id:
+		winding=null
+		warning=-1
+
+func announce(a: Ecology.Creature, p: Vector2) -> void:
+	var length := a.reach()+.16
+	var axis := a.pos.direction_to(p)
+	if not axis:axis=a.dir
+	var shape := "arc"
+	var name := "Укус"
+	var wait := a.windup()
+	var width := .57
+	var power := a.damage()
+	var origin := a.pos
+	var kind := 1
+	var inside := 0.0
+	if a.kind=="bandit":
+		name="Рубка"
+		kind=0
+	elif a.kind in ["boar","borer"]:
+		name="Таран"
+		shape="line"
+		wait+=.16
+	elif a.kind in ["sentinel","ooze","elder"]:
+		name="Толчок"
+		shape="disk"
+		kind=2
+	elif a.kind=="revenant":
+		name="Выпад"
+		shape="line"
+	if a.boss:
+		var phase := a.health*2<=a.max_health()
+		var index := a.sequence%(3 if phase else 2)
+		wait=1.18 if phase else 1.35
+		power+=4 if phase else 0
+		if index==2:
+			shape="disk"
+			inside=1.55
+			name="Волна · внутрь"
+			kind=2
+		elif index==1 and a.boss=="mine":
+			name="Обвал · в сторону"
+			origin=p
+			length=1.42
+			shape="disk"
+			kind=2
+		elif index==1:
+			name="Серп · за спину"
+			shape="arc"
+			kind=0
+		elif a.boss=="crypt":
+			name="Печать · отойти"
+			shape="disk"
+			length=2.55
+			kind=2
+		else:
+			width=.84
+	a.sequence+=1
+	a.braced=false
+	a.winding=true
+	a.dir=axis
+	# Separate warnings scheduled on the same frame. Never grant global i-frames.
+	for other: Dictionary in pending.values():
+		if absf(wait-other.time)<.22:wait=other.time+.23
+	pending[a.id]={"actor":a,"shape":shape,"origin":origin,"axis":axis,"length":length,"inside":inside,"width":width,
+		"name":name,"type":kind,"damage":power,"time":wait,"total":wait}
+
+static func contacts(zone: Dictionary, p: Vector2) -> bool:
+	var q: Vector2 = p-zone.origin
+	if zone.shape=="line":
+		var along: float = q.dot(zone.axis)
+		return along>=-.16 and along<=zone.length and absf(q.cross(zone.axis))<=zone.width
+	if q.length()>zone.length or q.length()<zone.inside:return false
+	return zone.shape=="disk" or q.length()<.1 or q.normalized().dot(zone.axis)>=.25
+
+func impact(z: Dictionary, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:
+	var foe: Ecology.Creature=z.actor
+	var hit := contacts(z,p) and clear_path(e,site,p,foe.pos)
+	if z.shape=="line":
+		# Sweep the charge against scenery. Stop short of the player.
+		for n in ceili(z.length/.14):
+			var step: Vector2=foe.pos+z.axis*.14
+			if not e.allowed(foe,step,site) or step.distance_to(p)<.55:break
+			foe.pos=step
+	if not hit or guard>0:
+		opening=1.8
+		counter_target=foe.id
+		if hit:
+			guard=0
+			if weapon=="shield":
+				wear(bag)
+			else:
+				var fraction := .13 if weapon=="sword" else (.6 if weapon=="fists" else .32)
+				v.hurt(ceilf(z.damage*fraction),Vitals.CAUSES[7])
+		return "Окно ответа · 1,8 с" if hit else "Мимо · можно ответить"
+	opening=0
+	var amount := maxi(1,roundi(z.damage*(1-v.plating[z.type]/100.0)))
+	v.hurt(amount,Vitals.CAUSES[7])
+	if amount>=18 and target>=0:
+		target=-1
+		recovery=maxf(.52,recovery)
+	return "%s   −%d"%[z.name,amount]
+
+func threats(dt:float, e:Ecology, site:Site, p:Vector2, v:Vitals, bag:Dictionary) -> String:
+	var result := ""
+	for id:int in rests.keys():
+		rests[id]-=dt
+		if rests[id]<=0:rests.erase(id)
+	for id:int in pending.keys():
+		var z:Dictionary=pending[id]
+		var a:Ecology.Creature=z.actor
+		if a.absent or Ecology.Frontier.Land.protected(a.pos):
+			interrupt(id,1)
+			continue
+		z.time-=dt
+		if z.time<=0:
+			interrupt(id,1.05 if a.boss else (1.9 if a.kind=="boar" else 1.22))
+			result=impact(z,e,site,p,v,bag)
+			if v.health<=0:return result
+	for a in e.animals:
+		if a.absent or a.id in rests or a.winding or a.braced:continue
+		if p.distance_squared_to(a.pos)>22:continue
+		if e.hostile(a,p,mode) and p.distance_to(a.pos)<a.reach() and clear_path(e,site,p,a.pos):
+			announce(a,p)
+	warning=-1
+	countdown=INF
+	for z:Dictionary in pending.values():
+		if z.time<countdown:
+			countdown=z.time
+			winding=z.actor
+			warning=winding.id
+	return result
