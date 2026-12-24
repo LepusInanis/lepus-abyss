@@ -35,33 +35,7 @@ func run(id:String)->void:
 	assert(not g.island.clear_at(base+Vector2(4,4),.1))
 	g.inventory.maul=1
 	assert(g.equip("maul"))
-	for i in 4:
-		var a:=g.ecology.animals[i]
-		g.position=a.pos+Vector2(.4,0)
-		g.direction=Vector2.LEFT
-		assert(g.island.clear_at(g.position,g.RADIUS))
-		for n in 18:
-			g.encounter.grace=3
-			var result:=g.encounter.strike(g.ecology,g.site,g.position,g.vitals,g.direction)
-			assert(not result,result)
-			g.encounter.advance(2,g.ecology,g.site,g.position,g.vitals,g.inventory)
-			g.vitals.advance(7,false)
-			g.vitals.exertion=0
-			g.vitals.advance(7,false)
-			if a.retired:break
-		assert(a.retired and a.absent and g.drop_near())
-		if i==0:
-			reload()
-			assert(g.depths.active==id and g.ecology.animals[0].retired and not g.depths.report(id).clear)
-			g.vitals.hurt(1000,"Атака противника")
-			reload()
-			assert(g.respawn() and not g.depths.active and g.hand=="maul")
-			g.position=spot
-			assert(g.depths.interact_now(g,id) and g.ecology.animals[0].retired)
-		if i==3:
-			reload()
-			assert(not g.pickup(g.drop_near(),"seal_"+id,1))
-			assert(g.inventory.get("seal_"+id)==1 and g.depths.report(id).clear)
+	clear_room(id,spot,true)
 	g.position=base+g.depths.CACHE[id]
 	assert(g.depths.interact_now(g,"cache"))
 	reload()
@@ -91,7 +65,58 @@ func run(id:String)->void:
 	assert(not g.contracts.act(g,"deliver",id+"_boss","warden"))
 	assert(g.contracts.act(g,"deliver",id+"_boss","warden"))
 	assert(g.contracts.act(g,"deliver",job,"warden"))
-	print("Depths21 ",id," · partial, death, sealed trophy, cache, re-entry, receipt, next cycle")
+	# Skip an entire accepted cycle without refreshing the journal or visiting
+	# a town NPC, then clear the next one and report only after another reset.
+	g.position=spot
+	g.town.align(spot)
+	assert(g.depths.interact_now(g,id))
+	g.position=base
+	assert(g.depths.interact_now(g,"exit"))
+	g.depths.advance(g.depths.DAY+1,spot)
+	assert(g.depths.report(id).cycle==3 and g.depths.interact_now(g,id))
+	clear_room(id,spot,false)
+	g.position=base
+	g.depths.advance(g.depths.DAY+1,base)
+	assert(g.depths.interact_now(g,"exit"))
+	reload()
+	assert(g.depths.report(id).cycle==4)
+	guild("warden")
+	wallet=g.market.purse
+	assert(not g.contracts.act(g,"deliver",job,"warden"))
+	assert(g.inventory.get("seal_"+id)==0 and g.market.purse==wallet+g.contracts.OFFERS[job][5])
+	reload()
+	guild("warden")
+	assert(g.contracts.act(g,"deliver",job,"warden"))
+	print("Depths21 ",id," · partial, death, sealed trophy, cache, re-entry, receipt, two clears, skipped cycle, delayed report")
+func clear_room(id:String,spot:Vector2,first:bool)->void:
+	for i in 4:
+		var a:=g.ecology.animals[i]
+		g.position=a.pos+Vector2(.4,0)
+		g.direction=Vector2.LEFT
+		assert(g.island.clear_at(g.position,g.RADIUS))
+		for n in 18:
+			g.encounter.grace=3
+			var result:=g.encounter.strike(g.ecology,g.site,g.position,g.vitals,g.direction)
+			assert(not result,result)
+			g.encounter.advance(2,g.ecology,g.site,g.position,g.vitals,g.inventory)
+			g.vitals.advance(7,false)
+			g.vitals.exertion=0
+			g.vitals.advance(7,false)
+			if a.retired:break
+		assert(a.retired and a.absent and g.drop_near())
+		if first and i==0:
+			reload()
+			assert(g.depths.active==id and g.ecology.animals[0].retired and not g.depths.report(id).clear)
+			g.vitals.hurt(1000,"Атака противника")
+			reload()
+			assert(g.respawn() and not g.depths.active and g.hand=="maul")
+			g.position=spot
+			assert(g.depths.interact_now(g,id) and g.ecology.animals[0].retired)
+		if i==3:
+			reload()
+			assert(not g.pickup(str(g.encounter.loot.serial),"seal_"+id,1))
+			assert(g.inventory.get("seal_"+id)==1 and g.depths.report(id).clear)
+
 func _initialize()->void:
 	for key:String in ["mine","crypt"]:run(key)
 	quit()

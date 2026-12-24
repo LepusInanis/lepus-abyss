@@ -96,6 +96,9 @@ func available(g:RefCounted,id:String)->String:
 # Only accepted, achieved objectives cross the boundary. A receipt is not
 # the trophy: inventory is still checked and consumed by the same transaction.
 func confirm_run(g:RefCounted)->void:
+	# An unfinished order follows the current expedition even if the player
+	# skipped a visit to the guild. Preserve already earned, unpaid receipts.
+	refresh(g)
 	for id:String in GOALS:
 		if state(id)!=ACCEPTED:continue
 		var r:=report(g,id)
