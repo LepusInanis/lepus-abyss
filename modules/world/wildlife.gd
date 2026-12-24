@@ -14,6 +14,7 @@ var last_tick := -1
 var last_focus := Vector2.INF
 var level := 1
 var surface := false
+var pin_lod := false
 
 func sync(e: Ecology, focus: Vector2, delta: float) -> void:
 	if last_tick != e.ticks or last_focus.distance_squared_to(focus)>1.0:
@@ -57,7 +58,7 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 			players.erase(id)
 			intervals.erase(id)
 			levels.erase(id)
-	var replacements := 1
+	var replacements := 0 if pin_lod else 1
 	for id in visible_ids:
 		var a := e.animals[id]
 		var lod := Fauna.level(a.pos.distance_to(focus),levels.get(id,-1),level)

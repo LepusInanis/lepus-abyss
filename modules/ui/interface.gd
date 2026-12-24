@@ -431,9 +431,28 @@ func options(settings: Settings, note: String="") -> void:
 	notice.text = note if note else settings.graphics_note()
 
 var isolation := 0
+var probe := "normal"
+const CHECKS := {"normal":"Обычная игра","no_beds":"Без звуковых петель","delay":"Петли через 6 с","silent":"Без всего звука",
+	"no_music":"Без музыки","lod":"Фиксировать LOD зверей","crown":"Непрозрачные кроны","stream":"Чанки · пауза 10 с",
+	"minimal":"Без замеров ресурсов","labels":"Без кнопок над целью"}
+
+func probes_menu() -> void:
+	var panel := dialog("Проверка вылета",586)
+	panel.position.x-=160
+	panel.size.x+=320
+	panel.get_child(0).position.x+=160
+	text(panel,"Выберите одну пробу до входа в мир. Сброс при перезапуске.",Rect2(10,72,764,46),18)
+	var i := 0
+	for key: String in CHECKS:
+		var selected: bool = probe==key
+		var b := button(panel,("✓   " if selected else "")+CHECKS[key],"probe/"+key,Rect2(24+374*(i%2),126+72*(i/2),362,60),selected)
+		b.add_theme_font_size_override("font_size",19)
+		i+=1
+	button(panel,"К диагностике","log/menu",Rect2(210,502,364,60))
+
 const PROBES := ["Обычная","Без надписей","Без моделей","Без эффектов и звука"]
 func diagnostic_menu(pending: int, failed: bool) -> void:
-	var card := dialog("Диагностика",512)
+	var card := dialog("Диагностика",582)
 	var note := "Незавершённых сеансов · %d"%pending
 	if failed:
 		note = "Ошибка записи журнала"
@@ -442,7 +461,8 @@ func diagnostic_menu(pending: int, failed: bool) -> void:
 	button(card,"ZIP · журнал + стек Android" if OS.has_feature("android") else "ZIP · журнал","log/android",Rect2(30,222,402,62),true)
 	button(card,"Только журнал · JSON","log/export",Rect2(30,298,402,62))
 	button(card,"Проба добычи · "+PROBES[isolation],"log/isolate",Rect2(30,366,402,53))
-	button(card,"Назад","back",Rect2(30,426,402,60))
+	button(card,"Проба · "+CHECKS[probe],"log/probes",Rect2(30,427,402,56)).add_theme_font_size_override("font_size",18)
+	button(card,"Назад","back",Rect2(30,496,402,60))
 
 func mixer(settings: Settings, notice: String="") -> void:
 	var card := dialog("Звук и музыка",548)
@@ -722,6 +742,14 @@ func refresh(game: Journey) -> void:
 		phase.queue_redraw()
 
 func resolve_actions(game: Journey) -> void:
+	if probe=="labels":
+		focus_key=""
+		harvest_key=""
+		for control in [nearby,use,hint,progress,seeds]:
+			control.hide()
+		for b in [nearby,use]:
+			b.remove_meta("target")
+		return
 	var spec := context(game)
 	nearest_action = spec.kind
 	source_id = spec.id
@@ -841,6 +869,8 @@ func anchor_prompt(b: Button, camera: Camera3D, at: Vector3, avoid: Rect2=Rect2(
 	b.position = location.clamp(Vector2(6,84),limit.max(Vector2(6,84)))
 
 func project_actions(camera: Camera3D) -> void:
+	if probe=="labels":
+		return
 	anchor_prompt(nearby,camera,target_at)
 	anchor_prompt(use,camera,harvest_at,nearby.get_rect() if nearby.visible else Rect2())
 

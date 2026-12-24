@@ -26,6 +26,32 @@ var recent_loads: Array = []
 var chunk_count := 0
 var largest_gap := 0
 var last_draw := 0
+var world_origin := -1
+var checkpoint := 0
+const START_MS := [500,2000,3200,3600,3900,4400,5500,6500,9500,10400,12000]
+
+func enter(tutorial: bool, probe: String) -> void:
+	world_origin=Time.get_ticks_msec()
+	checkpoint=0
+	event("enter",{"tutorial":tutorial,"probe":probe,"pid":OS.get_process_id(),
+		"ticks_ms":world_origin,"wall_ms":int(Time.get_unix_time_from_system()*1000)})
+
+func first_seconds(app: Node, now: int) -> void:
+	if not app.game:
+		world_origin=-1
+	if world_origin<0 or checkpoint>=START_MS.size() or now-world_origin<START_MS[checkpoint]:
+		return
+	# Never replay missed checkpoints as a burst of writes after a long pause.
+	while checkpoint<START_MS.size() and now-world_origin>=START_MS[checkpoint]:
+		checkpoint+=1
+	if not app.scene or not is_instance_valid(app.scene):
+		return
+	event("first_seconds",{"elapsed":now-world_origin,"wall_ms":int(Time.get_unix_time_from_system()*1000),
+		"screen":app.screen,"explaining":app.game.guide.explaining,"trial":app.guard.pending,
+		"probe":app.ui.probe,"chunks":app.scene.chunks.size(),"canopies":app.scene.masked.size(),
+		"lod":last_lod,"audio_bed_start":app.sound.bed_since,"last_cue":app.sound.last_clip,
+		"music":app.sound.theme,"motion":last_motion,"pending":app.scene.pending.size()})
+
 
 func start(folder: String = "user://sessions") -> void:
 	directory = ProjectSettings.globalize_path(folder)
@@ -47,7 +73,7 @@ func start(folder: String = "user://sessions") -> void:
 
 func begin() -> void:
 	enabled = true
-	event("boot",{"version":ProjectSettings.get_setting("application/config/version"),
+	event("boot",{"wall_ms":int(Time.get_unix_time_from_system()*1000),"version":ProjectSettings.get_setting("application/config/version"),
 		"pid":OS.get_process_id(),"os":OS.get_name(),"os_version":OS.get_version(),
 		"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),
 		"api":RenderingServer.get_video_adapter_api_version(),"driver":RenderingServer.get_current_rendering_driver_name()})
@@ -208,12 +234,13 @@ func tick(app: Node) -> void:
 	var screen: String = app.screen
 	if screen!=last_screen:
 		last_screen=screen
-		event("screen",{"screen":screen})
+		event("screen",{"screen":screen,"wall_ms":int(Time.get_unix_time_from_system()*1000)})
 	var moving: bool = screen=="play" and app.scene and app.scene.traveler.gait in ["walk","run"]
 	if moving!=last_motion:
 		last_motion=moving
 		action(screen,"moving" if moving else "idle")
-	if now < next_sample:
+	first_seconds(app,now)
+	if now < next_sample or app.ui.probe=="minimal":
 		return
 	next_sample=now+SAMPLE_MS
 	var scene: Node = app.scene

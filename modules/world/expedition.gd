@@ -401,6 +401,18 @@ func spawn(id: String) -> void:
 var impacts := preload("res://modules/art/strike.gd").new()
 
 var isolation := 0
+var probe := "normal"
+var stream_after := 0
+
+func set_probe(mode: String) -> void:
+	probe=mode
+	wildlife.pin_lod=mode=="lod"
+	stream_after=Time.get_ticks_msec()+10000 if mode=="stream" else 0
+	previous_hero=Vector3.INF
+	if mode=="crown":
+		for id in masked.keys():
+			clear_fade(id)
+
 
 func contact_point(id: String, tree: bool, aim: Vector2) -> Vector2:
 	if not models.has(id):
@@ -552,7 +564,10 @@ func sync_loot() -> void:
 		node.add_child(tie)
 
 func update_view(delta: float, moving: bool) -> void:
-	stream()
+	# The isolation window never suppresses initial load, a teleport
+	# or a walk beyond the loaded margin. Simulation is unaffected.
+	if not stream_after or Time.get_ticks_msec()>=stream_after or anchor.distance_squared_to(game.position)>9:
+		stream()
 	sync_loot()
 	if climate and (seen_revision != game.site.revision or seen_garden != game.garden.revision):
 		clear_plants()
@@ -577,7 +592,8 @@ func update_view(delta: float, moving: bool) -> void:
 		hero.rotation.y = atan2(game.direction.x, game.direction.y)
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	follow(pos,delta)
-	cutaway(pos)
+	if probe!="crown":
+		cutaway(pos)
 	var old_lod: int = traveler.rig.lod if traveler.rig else -1
 	traveler.detail(camera,preset)
 	if traveler.rig and old_lod!=traveler.rig.lod and log_event.is_valid():

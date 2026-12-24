@@ -39,6 +39,32 @@ var played := 0
 var restarts := 0
 var previous_mix := -1
 var log_event := Callable()
+# Session-only A/B switches. Never persist or override a user's mixer values.
+var probe := "normal"
+var delay_until := 0
+var bed_since := [0,0]
+var record := Callable()
+
+func set_probe(mode: String) -> void:
+	probe=mode
+	delay_until=Time.get_ticks_msec()+6000 if mode=="delay" and game else 0
+	if mode in ["silent","no_beds","delay"]:
+		for player in beds:
+			player.stop()
+			player.stream=null
+			player.volume_linear=0
+		bed_since=[0,0]
+	if mode in ["silent","no_music"]:
+		score.stop()
+		score.stream=null
+		score_gain=0
+		theme=""
+	if mode=="silent":
+		for player in voices:
+			player.stop()
+			player.stream=null
+		timers.clear()
+	previous_mix=-1
 
 func _ready() -> void:
 	name = "Soundscape"
@@ -79,7 +105,7 @@ func _ready() -> void:
 			voices.append(player)
 
 func cue(id: String, gain: float=1.0, speed: float=1.0, channel: String="fx") -> bool:
-	if snooze or cfg.volume==0 or gain<=0 or timers.get(id,0)>0 or id not in clips or clips[id].loop_end>0:
+	if probe=="silent" or snooze or cfg.volume==0 or gain<=0 or timers.get(id,0)>0 or id not in clips or clips[id].loop_end>0:
 		return false
 	if not cfg.mix[channel]:
 		return false
@@ -119,6 +145,7 @@ func craft(id: String) -> void:
 func monitor(dt: float, state: Journey, screen: String) -> void:
 	if game!=state:
 		game = state
+		delay_until = Time.get_ticks_msec()+6000 if state and probe=="delay" else 0
 		previous = Vector2.INF
 		old_health = game.vitals.health if game else 0.0
 		threat = 0
@@ -220,9 +247,14 @@ func ambience(i: int, key: String, delta: float) -> void:
 		if player.volume_linear<.0001:
 			player.stop()
 			player.stream = asset
+			bed_since[i]=0
 	elif asset:
 		if not player.playing:
 			player.play()
+			bed_since[i]=Time.get_ticks_msec()
+			if record.is_valid():
+				record.call("ambient_start",{"bed":i,"clip":key,"frames":asset.loop_end,
+					"rate":asset.mix_rate,"period_ms":roundi(1000.0*asset.loop_end/asset.mix_rate),"probe":probe})
 		player.volume_linear = move_toward(player.volume_linear,goal,delta*.053)
 
 func metrics() -> Dictionary:
@@ -231,17 +263,19 @@ func metrics() -> Dictionary:
 		count += int(voice.playing)
 	return {"players":get_child_count(),"playing_fx":count,"cues":played,"last_cue":last_clip,
 		"music":theme,"score_playing":score.playing,"starts":restarts,"paused":snooze,
-		"ambient":[ground,weather],"beds_playing":int(beds[0].playing)+int(beds[1].playing),
+		"probe":probe,"bed_start_ms":bed_since,"ambient":[ground,weather],"beds_playing":int(beds[0].playing)+int(beds[1].playing),
 		"master":cfg.volume,"channels":cfg.mix,"mix_rate":AudioServer.get_mix_rate(),
 		"cooldowns":timers.size()}
 
 func _process(delta: float) -> void:
-	if snooze:
+	if snooze or probe=="silent":
 		return
 	# Zero volume must isolate actual playback, not only mute the output bus.
 	# The Android system routes the default device. Do not enumerate or reset
 	# native drivers during gameplay, especially on focus/headset changes.
 	var mix := (int(cfg.mix.music>0) | int(cfg.mix.world>0)<<1 | int(cfg.mix.fx>0)<<2 | int(cfg.mix.ui>0)<<3) if cfg.volume else 0
+	if probe=="no_music":
+		mix &= ~1
 	if mix!=previous_mix:
 		if not (mix & 1):
 			score.stop()
@@ -270,7 +304,7 @@ func _process(delta: float) -> void:
 	monitor(dt,get_parent().game,get_parent().screen)
 	if mix & 1:
 		play_theme(dt,"menu" if not game else ("danger" if threat>0 else ("town" if ground=="town" else "meadow")))
-	if mix & 2:
+	if mix & 2 and probe!="no_beds" and Time.get_ticks_msec()>=delay_until:
 		ambience(0,ground,dt)
 		ambience(1,weather,dt)
 

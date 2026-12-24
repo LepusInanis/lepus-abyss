@@ -55,6 +55,7 @@ func _ready() -> void:
 	history.start()
 	NativeArchive.clear_partial()
 	sound.log_event = history.resource
+	sound.record = history.event
 	worlds = Worlds.new(slot)
 	slot = worlds.current()
 	settings.read()
@@ -97,6 +98,7 @@ func show_world(state: Journey) -> void:
 	scene = Expedition.new()
 	scene.log_event = history.resource
 	scene.isolation = ui.isolation
+	scene.set_probe(ui.probe)
 	scene.kit = kit
 	scene.style_mode = settings.style_mode
 	scene.safe_day = settings.safe_target
@@ -110,7 +112,8 @@ func show_world(state: Journey) -> void:
 	scene.setup(state,settings.budget(),settings.quality)
 	if guard.tracking and scene.climate:
 		scene.preheat(guard.trace)
-	history.event("world_ready",{"chunks":scene.chunks.size(),"models":scene.models.size()})
+	history.event("world_ready",{"chunks":scene.chunks.size(),"models":scene.models.size(),
+		"wall_ms":int(Time.get_unix_time_from_system()*1000),"probe":ui.probe,"menu":game==null})
 
 func show_home(note: String = "") -> void:
 	screen = "home"
@@ -132,6 +135,7 @@ func write_game(reason: String="action") -> Error:
 func start(state: Journey) -> void:
 	game = state
 	show_world(game)
+	history.enter(game.guide.enabled,ui.probe)
 	if game.vitals.health<=0:
 		death()
 		return
@@ -268,6 +272,9 @@ func back() -> void:
 	if selecting_file:
 		return
 	match screen:
+		"probes":
+			screen="diagnostics"
+			ui.diagnostic_menu(history.archived.size(),history.io_failed)
 		"mixer","diagnostics":
 			screen = "settings"
 			ui.options(settings)
@@ -443,8 +450,31 @@ func command(action: String) -> void:
 	if selecting_file or screen=="applying":
 		return
 	history.action(screen,action)
+	if screen=="probes":
+		if action in ["back","log/menu"]:
+			back()
+		elif action.begins_with("probe/") and action.get_slice("/",1) in ui.CHECKS:
+			ui.probe=action.get_slice("/",1)
+			ui.isolation=0
+			sound.set_probe(ui.probe)
+			history.event("probe",{"name":ui.probe})
+			if scene:
+				scene.set_probe(ui.probe)
+				scene.isolation=0
+				scene.loot_count=-1
+				scene.sync_loot()
+			ui.probes_menu()
+		return
 	if screen=="diagnostics":
-		if action=="log/isolate":
+		if action=="log/probes":
+			screen="probes"
+			ui.probes_menu()
+		elif action=="log/isolate":
+			if ui.probe!="normal":
+				ui.probe="normal"
+				sound.set_probe(ui.probe)
+				if scene:
+					scene.set_probe(ui.probe)
 			ui.isolation = (ui.isolation+1)%ui.PROBES.size()
 			history.event("isolation",{"mode":ui.isolation})
 			if scene:
@@ -1194,6 +1224,7 @@ func hearth(key: String) -> void:
 func diagnostic_report(include_android: bool) -> Dictionary:
 	var report := guard.report(settings,scene)
 	report.last_frame = measured
+	report.probe=ui.probe
 	report.note = "Zero counters can be unavailable. Interrupted sessions may include OS shutdowns."
 	report.sessions = history.report()
 	if include_android:
@@ -1989,7 +2020,7 @@ func _physics_process(delta: float) -> void:
 	if screen=="play":
 		guard.tick(delta,settings,scene)
 		sample_in -= delta
-		if sample_in<=0:
+		if sample_in<=0 and ui.probe!="minimal":
 			measured = guard.snapshot(settings,"play",scene)
 			sample_in = 4
 	if screen=="working":
