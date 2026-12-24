@@ -133,12 +133,11 @@ func run() -> void:
 		app.controls.drive(g.position.direction_to(path[0]).rotated(PI/4+app.scene.yaw))
 	app.controls.reset()
 	sample()
-	var ok:=app.slot.write(g)==OK
+	var written:=app.slot.write(g)==OK
 	var copy:=app.slot.read_game()
-	ok=ok and copy!=null and not app.slot.recovered and copy.position.distance_to(g.position)<0.001
-	if duration>=1800:
-		ok=ok and saves>0 and nights>0 and panels>0 and (not west or visits>=2)
-	print("SOAK_END ",Time.get_datetime_string_from_system(true)," restored=",ok)
+	var restored:=written and copy!=null and not app.slot.recovered and copy.position.distance_to(g.position)<0.001
+	var coverage:=duration<1800 or (saves>0 and nights>0 and panels>0 and (not west or visits>=2))
+	print("SOAK_END ",Time.get_datetime_string_from_system(true)," restored=",restored," coverage=",coverage)
 	app.free()
 	await create_timer(.4).timeout
-	quit(0 if ok else 6)
+	quit(0 if restored and coverage else 6)

@@ -27,7 +27,8 @@ func hold(n:int)->void:
 		await record()
 
 func walk_to(p:Vector2)->void:
-	for i in 72:
+	# The long promenade between the tailor and the fishery exceeds 26 m.
+	for i in 180:
 		if g.position.distance_to(p)<.045:break
 		for n in 2:
 			var diff:=p-g.position
