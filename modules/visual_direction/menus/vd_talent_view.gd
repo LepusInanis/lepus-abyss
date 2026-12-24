@@ -305,8 +305,16 @@ func _missing(i: int, memo: Dictionary) -> Dictionary:
 	var best_c := 1 << 30
 	for route: Array in rpg.TREE[ids[i]].routes:
 		var path_nodes := {}
+		# A hybrid can also be unlocked in another profession. Only draw a
+		# complete local path or an already satisfied external alternative.
+		var local := true
 		for id in route:
-			path_nodes.merge(_missing(indices[id],memo))
+			if indices.has(id):
+				path_nodes.merge(_missing(indices[id],memo))
+			elif not rpg.rank(id):
+				local = false
+		if not local:
+			continue
 		var c := path_cost_of(path_nodes.keys())
 		if c<best_c:
 			best = path_nodes
