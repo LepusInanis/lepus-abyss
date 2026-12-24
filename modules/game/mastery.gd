@@ -12,6 +12,8 @@ const SKILLS := {
 }
 var rpg := preload("res://modules/game/progression.gd").new()
 var xp := {}
+var origins := {}
+var recent: Array[String] = []
 var visited := {}
 var record := 0
 # Cartography is derived from visits. It cannot pay out repeat exploration
@@ -28,15 +30,35 @@ func _init() -> void:
 	for key: String in SKILLS:
 		xp[key] = 0
 
-func award(key: String, amount: int, track: String="") -> void:
+func award(key: String, amount: int, track: String="", result: String="") -> void:
+	if amount<=0:return
 	xp[key] += amount
-	rpg.earn(track if track else rpg.PRACTICE[key],amount)
+	rpg.earn(track if track else rpg.PRACTICE[key],amount,result if result else SKILLS[key][0],key)
+
+func completed(recipe: String, station: String, quality: float, steps: int, title: String) -> int:
+	var route: String = {"forge":"smith","fire":"cook","furnace":"smith"}.get(station,"engineer")
+	var reward := 3
+	if station=="forge" or steps>=6:
+		reward += 2+int(steps>=8)
+	if quality>=0.9 and station in ["fire","forge","furnace","bench"]:
+		reward += 1
+	if recent.count(recipe)>=3 and steps<=4:
+		reward = 1
+	elif recent.size()==4 and recipe not in recent:
+		reward += 1
+	recent.append(recipe)
+	if recent.size()>4:recent.pop_front()
+	award("craft",reward,route,title)
+	return reward
 
 func level(key: String) -> int:
-	return 1 + int(sqrt(xp[key] / 10.0))
+	return rpg.Pace.level(xp[key],origins.get(key,0))
 
 func next(key: String) -> int:
-	return 10 * level(key) * level(key)
+	return rpg.Pace.threshold(level(key),origins.get(key,0))
+
+func floor_xp(key: String) -> int:
+	return rpg.Pace.threshold(level(key)-1,origins.get(key,0))
 
 # Levels keep increasing. Physical effects approach a bounded maximum.
 func effect(key: String) -> float:
@@ -49,7 +71,8 @@ func explore(p: Vector2) -> void:
 	if not visited.has(id):
 		visited[id] = true
 		chart_area(Vector2(cell)*6)
-		award("explore", 4+2*rpg.rank("scout"))
+		if visited.size()==1:award("explore",4)
+		elif visited.size()%2==0:award("explore",1+rpg.rank("scout"))
 
 func structure(count: int) -> void:
 	if count > record:
@@ -57,7 +80,7 @@ func structure(count: int) -> void:
 		award("building", 5)
 
 func encode() -> Dictionary:
-	return {"rpg":rpg.encode(),"xp":xp, "record":record, "visited":visited.keys()}
+	return {"origins":origins,"recent":recent,"rpg":rpg.encode(),"xp":xp, "record":record, "visited":visited.keys()}
 
 func restore(data: Variant) -> bool:
 	if not data is Dictionary or not data.has_all(["xp","record","visited"]):
@@ -78,6 +101,11 @@ func restore(data: Variant) -> bool:
 		if not n is float or n < 0 or n > 1e15 or n != floorf(n):
 			return false
 		xp[key] = int(n)
+		if not rpg.Pace.migrate(origins,key,int(n),data.get("origins")):return false
+	if not data.get("recent",[]) is Array or data.get("recent",[]).size()>4:return false
+	for key: Variant in data.get("recent",[]):
+		if not key is String or key.length()>64:return false
+		recent.append(key)
 	return not data.has("rpg") or rpg.restore(data.rpg)
 
 func benefit(key: String, advance: int=0) -> String:

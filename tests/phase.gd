@@ -174,7 +174,7 @@ func skills() -> void:
 	g.inventory.wood = 0
 	Steps.craft(g,"hoe0")
 	check(g.skills.xp.craft == 3, "failed recipe no XP")
-	g.skills.award("mining",10000000)
+	g.skills.award("mining",2000000000)
 	check(g.skills.level("mining") > 999 and g.skills.effect("mining") < 1, "no level ceiling")
 	var loaded := roundtrip(g)
 	if loaded:

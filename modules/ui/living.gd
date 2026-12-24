@@ -118,7 +118,7 @@ func overview(game: Journey, note: String) -> void:
 	stat_help = null
 	var who := "%s   ·   %s"%[game.identity.hero_name,VDRaces.get_def(StringName(game.identity.race)).name]
 	text(panel,who,Rect2(22,82,427,42),20,GOLD)
-	text(panel,"Ур. %d   ·   %d / %d опыта"%[r.level(),r.experience,20*r.level()*r.level()],Rect2(453,82,277,42),17)
+	text(panel,"Ур. %d   ·   %d / %d опыта"%[r.level(),r.experience,r.threshold(r.level())],Rect2(453,82,277,42),17)
 	stat_points = text(panel,"",Rect2(729,82,284,42),17,JADE)
 	var sheet := tile(panel,Rect2(22,128,428,254))
 	var actor := HeroModel.new()
@@ -265,9 +265,9 @@ func progression(game: Journey, section: String, note: String="") -> void:
 		text(row,"Ур. %d"%level,Rect2(344,4,94,30),18,GOLD)
 		var bar := VDBar.new(VDUI.ACCENT,346,8)
 		place(row,bar,Vector2.ZERO,Rect2(84,39,346,8))
-		var start := 10*(level-1)*(level-1)
-		bar.set_value(100.0*(xp-start)/(10*level*level-start))
-		text(row,"%d / %d опыта    ·    Очков %d"%[xp,10*level*level,r.available(key)],Rect2(80,48,359,32),16,JADE)
+		var start := r.threshold(level-1,key)
+		bar.set_value(100.0*(xp-start)/(r.threshold(level,key)-start))
+		text(row,"%d / %d опыта    ·    Очков %d"%[xp,r.threshold(level,key),r.available(key)],Rect2(80,48,359,32),16,JADE)
 		if key==path_id:
 			scroll.call_deferred("ensure_control_visible",row)
 	show_path(game,path_id)
@@ -300,11 +300,14 @@ func show_path(game: Journey, id: String) -> void:
 			text(path_panel,mastery.benefit(key),Rect2(12,y+29,482,30),16,VDUI.TEXT_DIM)
 			y += 64
 	else:
-		text(path_panel,"%d / %d опыта направления"%[r.tracks[id],10*r.level(id)*r.level(id)],Rect2(10,135,486,42),19)
+		text(path_panel,"%d / %d опыта направления"%[r.tracks[id],r.threshold(r.level(id),id)],Rect2(10,135,486,42),19)
 		var source := {"nature":"Изучено видов · %d"%game.observed.size(),"hunt":"Опыт за победу, не за каждый удар.","merchant":"Для роста нужны завершённые сделки."}
 		text(path_panel,source.get(id,""),Rect2(10,179,486,52),17,VDUI.TEXT_DIM)
 	text(path_panel,"ПРИЁМЫ    ·    ОЧКОВ %d"%r.available(id),Rect2(14,262,478,32),15,JADE)
 	y = 297
+	if id in r.last:
+		text(path_panel,"За результат · "+r.last[id],Rect2(10,y,486,40),16,GOLD)
+		y += 43
 	for key: String in r.TREE:
 		if r.TREE[key].track==id and y<380:
 			text(path_panel,"%s    %d / %d"%[r.TREE[key].name,r.rank(key),r.TREE[key].cap],Rect2(10,y,486,40),18)

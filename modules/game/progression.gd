@@ -122,7 +122,7 @@ const TREE := {
 	"olympus":{"track":"adventure","name":"Резерв","type":"passive","cap":1,"routes":[["spring"]],"effect":"Второе дыхание восстанавливается за 60 с вместо 90."},
 	"forage":{"track":"adventure","name":"Привал в пути","type":"passive","cap":1,"routes":[["camping"]],"effect":"Отдых без сна дополнительно лечит на 8 ОЗ."},
 	"breathe":{"track":"adventure","name":"Вдох","type":"key","cap":1,"routes":[["olympus"]],"effect":"Возвращает 4 силы после успешного начала уклонения."},
-	"scout":{"track":"adventure","name":"Разведка","type":"key","cap":1,"routes":[["forage"]],"effect":"Новый участок даёт 6 опыта исследования вместо 4."},
+	"scout":{"track":"adventure","name":"Разведка","type":"key","cap":1,"routes":[["forage"]],"effect":"За каждые два новых участка даётся 2 опыта вместо 1."},
 	# nature
 	"watch":{"track":"nature","name":"Полевой бинокль","type":"passive","cap":1,"routes":[],"effect":"Замечайте зверей на 3 м дальше. По-прежнему требуется прямая видимость."},
 	"steps":{"track":"nature","name":"Тихий шаг","type":"passive","cap":1,"routes":[],"effect":"Пугливые травоядные замечают вас на 1,2 м ближе."},
@@ -151,6 +151,10 @@ const TREE := {
 	"paring":{"track":"process","name":"Заточка","type":"key","cap":1,"routes":[["pelt"]],"effect":"Ещё на 0,25 с быстрее разделка, минимум 0,4 с."},
 	"tallow":{"track":"process","name":"Жировик","type":"key","cap":1,"routes":[["marrow"]],"effect":"Ещё 1 жир с крупного зверя."},
 }
+const Pace := preload("res://modules/game/pace.gd")
+var origins := {}
+var last := {}
+var events: Array[Dictionary] = []
 var experience := 0
 var tracks := {}
 var spent := {}
@@ -162,17 +166,25 @@ func _init() -> void:
 	for id: String in TRACKS:
 		tracks[id] = 0
 
-func earn(id: String, points: int) -> void:
+func earn(id: String, points: int, result: String="", practice: String="") -> void:
 	if points>0 and id in tracks:
+		var prior := level(id)
+		var hero := level()
 		experience += points
 		tracks[id] += points
+		last[id] = "+%d · %s"%[points,result if result else TRACKS[id]]
+		events.append({"hero":points,"track":id,"practice":practice,"result":result,"talent":level(id)-prior,"stat":level()-hero})
+		if events.size()>32:events.pop_front()
 
 func reputation(faction: String, change: int) -> void:
 	if faction and faction.length()<=64:
 		standing[faction] = standing.get(faction,0)+change
 
 func level(track: String="") -> int:
-	return 1+floori(sqrt((tracks[track]/10.0) if track else (experience/20.0)))
+	return Pace.level(tracks[track] if track else experience>>1,origins.get(track,0))
+
+func threshold(rank: int, track: String="") -> int:
+	return (1 if track else 2)*Pace.threshold(rank,origins.get(track,0))
 
 func available(track: String="") -> int:
 	var points := level(track)-1
@@ -319,10 +331,10 @@ static func valid_graph(graph: Dictionary) -> bool:
 	return true
 
 func encode() -> Dictionary:
-	return {"schema":1,"xp":experience,"tracks":tracks,"stats":spent,"talents":ranks,"standing":standing,"cooldown":cooldown}
+	return {"schema":2,"origins":origins,"xp":experience,"tracks":tracks,"stats":spent,"talents":ranks,"standing":standing,"cooldown":cooldown}
 
 func restore(data: Variant) -> bool:
-	if not data is Dictionary or data.get("schema")!=1 or not data.has_all(["xp","tracks","stats","talents","standing","cooldown"]):
+	if not data is Dictionary or (data.get("schema")!=1 and data.get("schema")!=2) or not data.has_all(["xp","tracks","stats","talents","standing","cooldown"]):
 		return false
 	if not data.cooldown is float or data.cooldown<0 or data.cooldown>90 or not is_finite(data.cooldown):
 		return false
@@ -338,7 +350,8 @@ func restore(data: Variant) -> bool:
 			match group:
 				"tracks":
 					if key not in TRACKS: return false
-					earn(key,int(value))
+					tracks[key] = int(value)
+					experience += int(value)
 				"stats":
 					if key not in STATS: return false
 					spent[key] = int(value)
@@ -348,6 +361,13 @@ func restore(data: Variant) -> bool:
 				"standing":
 					if not key or key.length()>64: return false
 					reputation(key,int(value))
+	var anchor: Variant = null
+	if data.schema==2:
+		anchor = data.get("origins")
+		if not anchor is Dictionary or anchor.size()>tracks.size()+1:return false
+	for id: String in tracks:
+		if not Pace.migrate(origins,id,tracks[id],anchor):return false
+	if not Pace.migrate(origins,"",experience>>1,anchor):return false
 	for key: String in ranks:
 		if not routes_met(TREE[key]) or available(TREE[key].track)<0:
 			return false

@@ -40,7 +40,7 @@ func _initialize() -> void:
 	g.workshop.tools.axe.grade = 2
 	var high := g.swing_cost("oak")
 	assert(high<base)
-	g.skills.award("logging",1280)
+	g.skills.award("logging",g.skills.rpg.threshold(8))
 	var r := g.skills.rpg
 	var before := g.swing_cost("oak")
 	assert(before<high and not r.spent)

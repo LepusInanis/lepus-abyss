@@ -786,16 +786,11 @@ func craft(key: String) -> String:
 		if left<cap:
 			encounter.durability[r[2]] = left
 		finish_label += " · прочность %d"%left
-	elif r[1]=="furnace" and quality>=0.9:
-		skills.award("craft",1,"smith")
-		finish_label += " · +1 опыт"
 	elif r[1]=="fire":
-		if quality>=0.9:
-			skills.award("craft",1,"cook")
 		finish_label += " · порций %d"%workpiece.amount
 	jobs.erase(key)
 	offer_slot(r[2])
-	skills.award("craft",3,{"forge":"smith","fire":"cook","furnace":"smith"}.get(r[1],"engineer"))
+	finish_label += " · +%d опыта"%skills.completed(key,r[1],quality,workpiece.steps.size(),workshop.label(key))
 	return ""
 
 func plot_action() -> String:

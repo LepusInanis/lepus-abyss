@@ -518,7 +518,7 @@ func skill_page(game: Journey) -> void:
 	choices(names)
 	describe(names[selected], "%s\nСейчас   %s\nСледующий уровень   %s"%[skills.SKILLS[selected][1],skills.benefit(selected),skills.benefit(selected,1)])
 	var level := skills.level(selected)
-	var base := 10 * (level-1) * (level-1)
+	var base := skills.floor_xp(selected)
 	var bar := ProgressBar.new()
 	bar.max_value = skills.next(selected) - base
 	bar.value = skills.xp[selected] - base

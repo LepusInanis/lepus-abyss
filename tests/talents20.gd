@@ -9,7 +9,7 @@ func _initialize() -> void:
 	var r := g.skills.rpg
 	assert(r.valid_graph(r.TREE))
 	for path: String in r.SOURCES:
-		r.earn(path,1440)
+		r.earn(path,r.threshold(12,path))
 		var points := r.available(path)
 		var n := 0
 		for id: String in r.TREE:
