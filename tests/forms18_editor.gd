@@ -34,6 +34,9 @@ func run() -> void:
 	var path := OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(path)
 	editor.nickname.text = "Лира"
+	if "base" in OS.get_cmdline_user_args():
+		editor.show_gear=true
+		editor.details.layers=true
 	root.add_child(editor)
 	await process_frame
 	editor.set_race(&"lepus")

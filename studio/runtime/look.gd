@@ -128,6 +128,14 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			if tag==11:
 				p.z *= .93
 				p.x *= .968
+		# The top binding and the foot share their leather with the shaft.
+		# Continue the lining up the calf so there is no stripe of bare leg
+		# between the folded collar and the ankle when no trousers are worn.
+		if foot_guard and tag==8 and dye==2 and p.y<knee.y*.935:
+			colors[i] = Color("51352d")
+			dst = 56
+		if foot_guard and tag==0 and p.y<knee.y and dye in [3,4]:
+			colors[i] = Color("654337") if dye==3 else Color("c88c54")
 		if layered and foot_guard and tag==0 and p.y<knee.y and tile==8:
 			p.x = lerpf(signf(p.x)*ankle.x,p.x,.90)
 			if p.z>0:p.z *= .94
@@ -227,6 +235,14 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 # same path without another skeleton, material or full recolour per frame.
 static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, width: float, bust: float) -> void:
 	var arrays: Array = base.arrays.duplicate()
+	# Packed arrays are shared by Array.duplicate(). Each refit of
+	# the base garment splits the hem and resizes the skin streams. Never
+	# publish those indices back to the next slider event's rest mesh.
+	if base.bare:
+		for ch in [Mesh.ARRAY_INDEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TANGENT,Mesh.ARRAY_COLOR,Mesh.ARRAY_TEX_UV,Mesh.ARRAY_TEX_UV2,Mesh.ARRAY_BONES,Mesh.ARRAY_WEIGHTS]:
+			if arrays[ch]!=null:arrays[ch]=arrays[ch].duplicate()
+	else:
+		arrays[Mesh.ARRAY_NORMAL]=arrays[Mesh.ARRAY_NORMAL].duplicate()
 	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 	for i: int in base.torso:
 		pos[i] = Contours.silhouette(pos[i],base.waist,fullness,base.female,bust,base.sternum,base.under_plate)

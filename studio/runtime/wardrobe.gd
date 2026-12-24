@@ -41,10 +41,12 @@ static func refit(ob: MeshInstance3D, race: String) -> void:
 		if ob.name=="Boots":
 			var toe:=smoothstep(.34,1.,p.z/bounds.end.z)
 			var x:=signf(p.x)*axis
-			p.x=lerpf(x,p.x,1.-.12*toe+.018*(1.-t))
+			var side:=smoothstep(.035,.104,absf(p.x-x))
+			p.x=lerpf(x,p.x,1.-.15*toe-.05*t+.025*(1.-t))
+			p.z-=.03*toe*side
 			p.z*=length if p.z>0 else 2.4
 			uv[i]+=Vector2(-5.,2.)/8.
-			p.y+=.026*t*(1.-toe)-.024*(1.-t)
+			p.y+=.026*t*(1.-toe)-.024*(1.-t)+.012*toe*toe-.01*side*t
 		else:
 			var center:=1.-smoothstep(.0,.16,absf(p.x))
 			var facing:=smoothstep(.0,.08,p.z)
