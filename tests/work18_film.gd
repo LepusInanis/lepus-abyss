@@ -44,7 +44,7 @@ func take(index: int) -> void:
 	var scene := app.scene
 	var yaw: float = [-34,17,-110,124,74,149][index]
 	var far := field
-	scene.views[0] = Vector3(0,39.5212,10.5) if far else Vector3(yaw,17,3.53)
+	scene.views[0] = Vector3(0,39.5212,10.5) if far else Vector3(yaw,24,4.08)
 	scene.update_view(0,false)
 	app.ui.visible = far
 	for i in 6:
@@ -85,8 +85,8 @@ func take(index: int) -> void:
 		if i>37 and scene.traveler.remaining<=0.0:
 			arrived = true
 		if not far:
-			# The same world camera, closer and raised to centre the shoulders.
-			scene.camera.position = scene.focus+scene.camera_offset+Vector3.UP*.43
+			# Orthographic inspection from beside the actor. Leave canopy, light and shadow settings alone.
+			scene.camera.position = scene.focus+scene.camera_offset.normalized()*3.15+Vector3.UP*.43
 		await process_frame
 		if path:
 			await RenderingServer.frame_post_draw
