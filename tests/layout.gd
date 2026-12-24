@@ -32,7 +32,10 @@ func press(label: String) -> bool:
 func run() -> void:
 	app.slot = Main.SaveSlot.new("user://layout-test.json")
 	root.add_child(app)
-	app.start(Main.Journey.new("Проверка",2))
+	var state:=Main.Journey.new("Проверка",2)
+	state.guide.configure(false)
+	app.start(state)
+	app.set_physics_process(false)
 	app.scene.zoom = 10.5 # Test both directions regardless of persisted camera limits.
 	app.command("collect")
 	app.command("collect")
@@ -73,31 +76,48 @@ func run() -> void:
 		tap(point)
 		await process_frame
 		check(app.cursor.length() < 0.1,"screen to terrain ray")
-		press("Поставить")
+		check(press("Поставить"),"touch confirmation")
+		check(not app.pending_strike.is_empty(),"visible hammer before placement")
+		app._physics_process(.42)
 		await process_frame
 		check(app.game.site.parts.size() == 1,"touch commits floor")
 		app.command("cancel")
-	app.game.position = Vector2(3,-4)
+
 	app.game.inventory.wood = 1
-	Steps.craft(app.game,"rod0")
+	check(not Steps.craft(app.game,"rod0"),"make rod")
 	app.command("hand/rod")
+	var g:=app.game
+	check(g.hand=="rod","hold rod")
+	for x in range(3,10):
+		for z in range(-5,4):
+			g.position=Vector2(x,z)
+			if g.island.clear_at(g.position,g.RADIUS) and not g.cast_error(false):break
+		if g.island.clear_at(g.position,g.RADIUS) and not g.cast_error(false):break
 	app.scene.update_view(0,false)
 	app.refresh_hud()
-	tap(app.ui.use.get_global_rect().get_center())
-	press("Без наживки")
 	await process_frame
-	check(app.screen == "fish", "cast by touch")
-	if app.screen == "fish":
-		app.set_physics_process(false)
-		var held := false
-		var line := app.game.line
-		var species := line.fish
-		var bar := app.ui.gauge.get_parent() as Panel
-		var reel_button := bar.get_child(2) as Button
-		var location := reel_button.get_global_rect().get_center()
-		for tick in 900:
-			if app.screen != "fish":
-				break
+	check(app.ui.use.visible and app.ui.harvest_key=="fish","shore button")
+	tap(app.ui.use.get_global_rect().get_center())
+	await process_frame
+	check(press("Без наживки"),"choose plain rig")
+	await process_frame
+	check(app.screen=="aiming" and app.ui.gauge.valid,"valid aim")
+	check(press("Забросить"),"cast by touch")
+	if app.screen=="fish":
+		var line:=g.line
+		for attempt in 100:
+			app._physics_process(line.delay)
+			if line.phase=="bite":break
+			tap(app.ui.use.get_global_rect().get_center())
+			press("Без наживки")
+			press("Забросить")
+		var species:=line.fish
+		tap(app.ui.gauge.hook.get_global_rect().get_center())
+		check(line.phase=="fight","hook by touch")
+		var held:=false
+		var location:=app.ui.gauge.reel_button.get_global_rect().get_center()
+		for tick in 1400:
+			if line.phase!="fight":break
 			if held != (line.tension < line.target):
 				held = not held
 				var event := InputEventScreenTouch.new()
@@ -105,7 +125,9 @@ func run() -> void:
 				event.position = location
 				root.push_input(event,true)
 			app._physics_process(1.0 / 60.0)
-		check(app.screen == "play" and app.game.inventory.get(species,0)==1,"touch lands fish")
+		check(line.phase=="landed" and press("Взять улов"),"selective catch")
+		check(app.screen == "play" and g.inventory.get(species,0)==1,"touch lands fish")
+	else:check(false,"cast state")
 	for suffix: String in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path + suffix)
 	print("%d layout checks, %d failures" % [checks, failures])

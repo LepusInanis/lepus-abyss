@@ -1115,7 +1115,7 @@ func execute(action: String) -> void:
 				if key=="shirt" and action.begins_with("trade/buy"):learn("port_buy")
 				if key=="ore" and action.begins_with("trade/buy"):learn("ore")
 				save_visit()
-				note="Ошибка записи" if visit_error else "Сделка · "+Journey.ITEMS[key]+" × "+str(ui.trade_amount)
+				note="Ошибка записи" if visit_error else "Сделка · "+Journey.Cargo.label(key)+" × "+str(ui.trade_amount)
 			ui.bazaar(game,note)
 		elif action in ["batch/minus","batch/plus"]:
 			ui.trade_amount=clampi(ui.trade_amount+(1 if action=="batch/plus" else -1),1,20)

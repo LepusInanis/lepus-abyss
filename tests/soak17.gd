@@ -27,6 +27,11 @@ func sample() -> void:
 		"static":OS.get_static_memory_usage(),"gpu":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
 		"tweens":get_processed_tweens().size(), "signal_links":app.ui.command.get_connections().size(),
 		"fps":Engine.get_frames_per_second()}
+	if "stalls" in g.market:
+		row.supply = g.market.stalls.smith.turn
+		row.edition = g.contracts.batch
+		row.staff = s.residents.actors.size()
+		row.drop_meshes = s.drop_meshes.size()
 	if "sound" in app:
 		row.audio = app.sound.get_child_count()
 		row.theme = app.sound.theme

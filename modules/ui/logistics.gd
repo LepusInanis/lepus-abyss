@@ -458,42 +458,58 @@ var trade_amount:=1
 var trade_scroll:=0
 
 func bazaar(g:Journey, note:String="")->void:
+	clear()
 	var m:=g.market
-	var shop:=g.contracts.neighbor(g)
-	var card:=dialog(str(g.contracts.PEOPLE[shop][1]) if shop else "Лавка Прилива",632)
 	var id:=m.counter(g)
+	var shop:String=g.contracts.neighbor(g)
 	var goods:Dictionary=m.stalls[id].items
-	text(card,"Кошелёк  %d   ·   Касса лавки  %d"%[m.purse,m.funds(id)],Rect2(8,72,448,36),18,GOLD)
-	text(card,capacity(g),Rect2(8,106,448,30),16,CREAM)
-	button(card,"−","batch/minus",Rect2(24,142,68,56))
-	text(card,"Партия  × %d"%trade_amount,Rect2(98,144,268,48),20)
-	button(card,"+","batch/plus",Rect2(372,142,68,56))
+	var title:="Прилив · Площадь"
+	if shop:
+		var owner:Array=g.contracts.PEOPLE[shop]
+		title="%s  ·  %s"%[owner[0],owner[1]]
+	var card:=Panel.new()
+	card.add_theme_stylebox_override("panel",VDUI.box(VDUI.PANEL,20))
+	place(frame,card,Vector2(.5,.5),Rect2(-337,-285,674,570))
+	text(card,title,Rect2(24,12,470,44),23,VDUI.ACCENT_HI).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	button(card,"×","back",Rect2(598,12,56,52))
+	text(card,"У вас %d мон.     Касса %d мон."%[m.purse,m.funds(id)],Rect2(24,56,326,30),17,Color("afe4cd")).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	text(card,capacity(g),Rect2(344,56,245,30),16,CREAM)
+	# The list scrolls independently of quantity and the outcome of a sale.
 	var area:=ScrollContainer.new()
-	place(card,area,Vector2.ZERO,Rect2(14,210,438,276))
+	place(card,area,Vector2.ZERO,Rect2(18,104,640,354))
 	area.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var stack:=VBoxContainer.new()
+	stack.add_theme_constant_override("separation",6)
 	area.add_child(stack)
 	area.add_child(Swipe.new())
 	for key:String in m.shelves(g):
-		var row:=Control.new()
-		row.custom_minimum_size=Vector2(414,84)
-		stack.add_child(row)
-		place(row,Emblem.new(key),Vector2.ZERO,Rect2(0,19,38,38))
 		var held:=int(key in g.workshop.tools) if key in Journey.Data.TOOLS else int(g.inventory.get(key,0))
-		text(row,Cargo.label(key)+"\nлавка %d · у вас %d"%[goods[key],held],Rect2(40,0,146,80),15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var row:=Panel.new()
+		row.custom_minimum_size=Vector2(614,84)
+		row.add_theme_stylebox_override("panel",style(Color("252130"),12))
+		stack.add_child(row)
+		place(row,Emblem.new(key),Vector2.ZERO,Rect2(10,17,50,50))
+		text(row,Cargo.label(key),Rect2(74,9,260,32),18).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		var stock_line:="Осталось %d   ·   У вас %d"%[goods[key],held]
+		text(row,stock_line,Rect2(74,42,260,32),16,Color("bdb3ca")).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 		for buy in [true,false]:
-			if not buy and m.price(g,key,false)==0:continue
-			var label:=("Купить" if buy else "Продать")+"\n%d мон."%(trade_amount*m.price(g,key,buy))
-			var b:=button(row,label,("trade/buy/" if buy else "trade/sell/")+key,Rect2(188 if buy else 302,4,109,72))
+			var unit:=m.price(g,key,buy)
+			if not buy and unit==0:continue
+			var label:=("Купить" if buy else "Продать")+"\n%d мон."%(trade_amount*unit)
+			var b:=button(row,label,("trade/buy/" if buy else "trade/sell/")+key,Rect2(340 if buy else 474,9,126,66),buy)
 			b.add_theme_font_size_override("font_size",16)
 			if buy and goods[key]==0:
-				b.text="Нет в\nлавке"
+				b.text="Раскуплено"
 				b.disabled=true
 			elif not buy and not held:b.disabled=true
 	area.set_deferred("scroll_vertical",trade_scroll)
 	area.get_v_scroll_bar().value_changed.connect(func(v:float)->void:trade_scroll=int(v))
-	text(card,note if note else "В каждой лавке свои запасы и касса",Rect2(14,488,436,60),16,GOLD)
-	button(card,"Закрыть","back",Rect2(22,554,420,60))
+	button(card,"−","batch/minus",Rect2(20,484,60,60)).disabled=trade_amount==1
+	text(card,"× %d"%trade_amount,Rect2(84,490,68,48),20)
+	button(card,"+","batch/plus",Rect2(156,484,60,60)).disabled=trade_amount==20
+	var status:=text(card,note if note else "Сумма на кнопке указана за всю партию.",Rect2(238,476,412,76),17,VDUI.ACCENT_HI if note else CREAM)
+	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	status.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 
 var atlas_view: Chart
 var map_hint: Label
