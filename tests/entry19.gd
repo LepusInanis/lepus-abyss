@@ -34,17 +34,20 @@ func trial(mode: String, guide: bool, move: bool, duration: int) -> void:
 	var n := app.history.seq
 	app.start(g)
 	var origin := Time.get_ticks_msec()
-	var walking := false
+	var pressed_ms := -1
 	var finished := false
 	assert(app.scene.wildlife.pin_lod==(mode=="lod"))
 	while Time.get_ticks_msec()-origin<duration:
 		var t := Time.get_ticks_msec()-origin
 		if t>600 and guide and move and g.guide.explaining:
 			app.command("lesson/go")
-		if t>900 and move and not walking:
+		# The first render may take longer than the entire old 900–1550 ms
+		# window on software GL. Measure the hold from the actual press so a
+		# single slow frame cannot dispatch down and up in the same iteration.
+		if t>900 and move and pressed_ms<0:
 			app.controls.drive(Vector2.RIGHT)
-			walking=true
-		if t>1550 and walking and not finished:
+			pressed_ms=t
+		elif pressed_ms>=0 and t-pressed_ms>=650 and not finished:
 			app.controls.reset()
 			finished=true
 		if mode=="silent":
@@ -58,7 +61,12 @@ func trial(mode: String, guide: bool, move: bool, duration: int) -> void:
 		if mode in ["silent","no_beds"] or (mode=="delay" and t<5600):
 			assert(not app.sound.beds[0].playing)
 		await process_frame
-	assert((start.distance_to(g.position)>0.1)==move)
+	var distance:=start.distance_to(g.position)
+	if (distance>0.1)!=move or (move and not finished):
+		printerr("Entry trial failed ",mode," move=",move," pressed=",pressed_ms," distance=",distance," screen=",app.screen)
+		quit(1)
+		await process_frame
+		return
 	var records: Array=app.history.report().active.records.filter(func(r:Dictionary)->bool:return r.seq>n)
 	var starts:=records.filter(func(r:Dictionary)->bool:return r.event=="ambient_start")
 	if mode not in ["silent","no_beds"]:
@@ -73,7 +81,7 @@ func trial(mode: String, guide: bool, move: bool, duration: int) -> void:
 	assert(app.game.encounter.loot.sources.is_empty())
 	print("ENTRY19 ",mode," tutorial=",guide," moving=",move," ms=",Time.get_ticks_msec()-origin,
 		" ambient=",starts[0].data.clip if starts else "-"," start_ms=",starts[0].ms-origin if starts else -1,
-		" fps=",Engine.get_frames_per_second()," detail=",app.scene.terrain.detailed)
+		" press_ms=",pressed_ms," distance=",distance," fps=",Engine.get_frames_per_second()," detail=",app.scene.terrain.detailed)
 	app.controls.reset()
 	app.show_home()
 	await process_frame
