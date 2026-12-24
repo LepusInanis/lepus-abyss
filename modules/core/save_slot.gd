@@ -109,7 +109,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != 7 and d.version != 8 and d.version != 9 and d.version != 10 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
+	if d.version!=floorf(d.version) or d.version<1 or d.version>VERSION or d.generator!=floorf(d.generator) or d.generator<1 or d.generator>Journey.Island.VERSION:
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -126,7 +126,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if d.version>=5 and not d.get("clearing") is bool:
 		return null
-	if d.generator==3 and d.version<5:
+	if d.generator>=3 and d.version<5:
 		return null
 	var game := Journey.new(d.seed,int(d.generator),d.get("clearing",false) if d.version>=5 else false)
 	if d.version>=11:

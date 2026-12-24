@@ -15,6 +15,21 @@ const TERRITORIES := [
 	["ooze",Vector2(-184,193)],["borer",Vector2(-279,-122)],
 	["revenant",Vector2(-340,-176)],["elder",Vector2(-237,99)],
 	["bandit",Vector2(-117,-5)],["bandit",Vector2(-137,-21)],["bandit",Vector2(-195,8)]]
+# New cohorts on the ore route, ridge and lake. No extra unique or
+# elite rolls. Far regions remain dormant under the existing AI budget.
+const TRAILS := [
+	["fox",Vector2(-74,-7)],["rabbit",Vector2(-88,-14)],
+	["boar",Vector2(-118,34)],["wolf",Vector2(-148,-9)],
+	["ooze",Vector2(-99,23)],["deer",Vector2(-114,-27)],
+	["boar",Vector2(-128,-36)],["borer",Vector2(-142,-47)],
+	["fox",Vector2(-174,-36)],["rabbit",Vector2(-165,12)],
+	["elder",Vector2(-203,35)],["wolf",Vector2(-187,-59)],
+	["deer",Vector2(-92,-68)],["boar",Vector2(-213,-20)],
+	["borer",Vector2(-194,-116)],["revenant",Vector2(-143,-178)],
+	["deer",Vector2(-408,38)],["fox",Vector2(-366,117)],
+	["boar",Vector2(-517,-76)],["wolf",Vector2(-603,-115)],
+	["borer",Vector2(-773,96)],["deer",Vector2(-655,198)],
+	["elder",Vector2(-690,304)],["ooze",Vector2(-401,254)]]
 const BANDIT_CHANCE := .135
 const ALBINO_CHANCE := .025
 const REGIONAL_CHANCE := .26
@@ -37,11 +52,12 @@ const NOTES := {
 
 static func sites(world: RefCounted) -> Array:
 	var result := []
-	for id in TERRITORIES.size():
-		var kind: String = TERRITORIES[id][0]
+	var sites := TERRITORIES+TRAILS if world.version>=4 else TERRITORIES
+	for id in sites.size():
+		var kind: String = sites[id][0]
 		if kind=="bandit" and world.sample(id,1,811)>=BANDIT_CHANCE:
 			continue
-		var anchor: Vector2 = TERRITORIES[id][1]
+		var anchor: Vector2 = sites[id][1]
 		for i in 36:
 			var p := anchor+Vector2.RIGHT.rotated(world.sample(id,i,812)*TAU)*(.45+.16*i)
 			# Home selection cannot depend on which resource chunks are loaded.
@@ -49,7 +65,7 @@ static func sites(world: RefCounted) -> Array:
 				continue
 			var variant := "common"
 			var elite := false
-			if kind=="deer":
+			if id<TERRITORIES.size() and kind=="deer":
 				var roll: float = world.sample(id,0,813)
 				# One unique candidate per world. Albino colour has no combat bonus.
 				if id==7 and world.sample(id,0,814)<UNIQUE_CHANCE:
@@ -60,7 +76,7 @@ static func sites(world: RefCounted) -> Array:
 					variant = "regional"
 				else:
 					elite = world.sample(id,0,815)<ELITE_CHANCE
-			elif kind in ROLES:
+			elif id<TERRITORIES.size() and kind in ROLES:
 				elite = world.sample(id,0,815)<ELITE_CHANCE
 			result.append([kind,p,variant,elite])
 			break

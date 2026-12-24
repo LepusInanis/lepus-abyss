@@ -79,6 +79,13 @@ static func deposits(w: RefCounted,cell: Vector2i) -> Array:
 	var biome := region(origin+Vector2(6,6))
 	var vein: float = w.sample(cell.x,cell.y,630)
 	var places := 7 if biome==3 else 4
+	# Only new worlds. Geology/woodland is correlated across adjacent
+	# sectors. Leave prospectors a chance in the gaps, keep guaranteed mines.
+	var cluster:=.5
+	if w.version>=4:
+		cluster=w.noise(origin/28,668)
+		if biome in [4,5]:cluster=w.noise(origin/21,669)
+		places=ceili(places*lerpf(.21,1.0,smoothstep(.32,.8,cluster)))
 	for i in places:
 		var p := origin+Vector2(1.55,1.55)+8.9*Vector2(w.sample(cell.x,cell.y,610+i),w.sample(cell.x,cell.y,620+i))
 		if road(p)<2.1 or bridge(p) or protected(p) or p.distance_to(RUIN)<12 or p.x> -63 or w.ground(p)<0.34:continue
@@ -89,6 +96,7 @@ static func deposits(w: RefCounted,cell: Vector2i) -> Array:
 		if not clear:continue
 		var roll:float=w.sample(cell.x,cell.y,i+648)
 		var rock := biome in [4,5] or (vein<0.19 and biome!=3)
+		if w.version>=4 and biome==2:rock=w.noise(p/19,670)>.65
 		if roll>(0.89 if biome==3 else 0.55):continue
 		var item := "wood"
 		if rock:

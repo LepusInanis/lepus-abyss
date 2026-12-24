@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Retain generator 1 for existing islands. Samples depend only on global coordinates, seed and stream.
-const VERSION := 3
+const VERSION := 4
 const LIMITS := {"tree":155,"stone":49}
 const MIN_SPACE := 2.55
 var town: RefCounted
@@ -142,6 +142,11 @@ func plan_regions() -> void:
 		var stone := h>2.35 or ridge>0.69 or sample(i,2,419)<0.09
 		var kind := "stone" if stone else "tree"
 		var density := (0.53 if ridge>0.64 or h>2.35 else 0.12) if stone else lerpf(0.038,0.73,smoothstep(0.37,0.7,forest))
+		# Keep the curated tutorial deposits and sparse loose material for
+		# starting without a tool. Use broad forest and scree masks elsewhere.
+		if version>=4:
+			if not rich and sample(i,1,422)>.67 and sample(i,3,416)>=.18:continue
+			if counts[kind]>=(102 if kind=="tree" else 33):continue
 		if counts[kind]>=LIMITS[kind] or (not rich and sample(i,2,415)>density):
 			continue
 		if regions.get(chunk_at(p),{}).size()>=11:
