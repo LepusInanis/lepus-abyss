@@ -18,6 +18,8 @@ var facing: Vector2:
 var spot := Vector3.ZERO
 var detail := false
 var exterior := ShaderMaterial.new()
+var road:ShaderMaterial
+var nocturne:float
 
 func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 	state = visit
@@ -31,14 +33,13 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 	paint.set_shader_parameter("dusk",smoothstep(0.22,0.31,absf(clock-0.5)))
 	paint.set_shader_parameter("abyss",1.0 if abyss else 0.0)
 	api.shared_material = paint
-	var plaza := api.create_visual("arch.plaza.far",0)
-	if walk.open_world:plaza.scale=Vector3(.645,1,.645)
-	add_child(plaza)
+	if walk.open_world:
+		pave(abyss)
+	else:
+		add_child(api.create_visual("arch.plaza.far",0))
 	exterior.shader = preload("res://modules/world/facade.gdshader")
 	for key: String in ["grain","dusk","abyss"]:
 		exterior.set_shader_parameter(key,paint.get_shader_parameter(key))
-	exterior.set_shader_parameter("radius",1.58)
-	exterior.set_shader_parameter("hole",1.0)
 	api.shared_material = exterior
 	if state.city:
 		add_child(api.create_visual("arch.fountain.far",0))
@@ -58,30 +59,34 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 	step(Vector2.ZERO,0)
 
 func step(axis: Vector2, dt: float) -> void:
+	if road:
+		var style:float=exterior.get_shader_parameter("abyss")
+		if style!=nocturne:
+			road.set_shader_parameter("abyss",style)
+			nocturne=style
 	if axis:
 		state.facing = axis.normalized()
 	var offset := Vector3(axis.x,0,axis.y)*minf(dt,0.06)*3.35
 	if state.within(walk.position+offset):
 		walk.move(offset)
-	var level: int = walk.level if walk.approach else -1
-	if active!=walk.approach or loaded!=level:
-		if active and active!=walk.approach:
+	var level: int = walk.level if walk.room else -1
+	if active!=walk.room or loaded!=level:
+		if active and active!=walk.room:
 			api.sync(kits[active],-1,detail,api.shared_material)
 			kits[active].outside.show()
-		active = walk.approach
+		active = walk.room
 		loaded = level
 		if active:
 			api.sync(kits[active],loaded,detail,api.shared_material)
 			kits[active].outside.hide()
 	var lift: float = walk.elevation+walk.current.plan.base*walk.current.scale if walk.room else 0.04
 	spot = position+walk.position+Vector3.UP*lift
-	exterior.set_shader_parameter("observer",spot+Vector3.UP*0.92)
 
 func hint() -> String:
 	if not walk.room:
-		if active:
-			return NAMES[active]+" · вход через дверь"
-		return "Площадь Прилива · лавка на западе · выход у фонтана" if state.city else "Войдите в трактир через центральную дверь"
+		if walk.approach:
+			return NAMES[walk.approach]+" · вход через дверь"
+		return "Площадь Прилива · гильдия на севере" if state.city else "Войдите в трактир через центральную дверь"
 	if walk.climbing:
 		return "Идите вдоль лестницы до площадки"
 	if walk.level==1:
@@ -91,3 +96,39 @@ func hint() -> String:
 	if state.can_work():
 		return NAMES[active]+" · выберите рецепт"
 	return NAMES[active]+" · этаж 1 · выход через дверь"
+
+func pave(abyss: bool) -> void:
+	var plaza:=MeshInstance3D.new()
+	var mesh:=PlaneMesh.new()
+	mesh.size=District.Land.PORT.size
+	plaza.mesh=mesh
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://modules/world/quay.gdshader")
+	material.set_shader_parameter("abyss",float(abyss))
+	road=material
+	nocturne=float(abyss)
+	plaza.material_override=material
+	plaza.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(plaza)
+	# Lamps stand on the existing blocked porch strips, away from door channels.
+	for id:String in ["tavern","forge","workshop","warehouse","cottage","townhouse"]:
+		var lamp:=api.create_visual("arch.lamp_post.far",0)
+		lamp.position=state.transforms[id]*Vector3(-1.68,0,walk.plans[id].depth*.5+1.47)
+		add_child(lamp)
+	# Beyond streamed shore tiles the ortho camera sees the sky below the
+	# waterline at oblique angles. A deep-water skirt has no playable surface.
+	var horizon:=MeshInstance3D.new()
+	var plane:=PlaneMesh.new()
+	plane.size=Vector2(240,240)
+	var data:=plane.get_mesh_arrays()
+	var deep:=PackedVector2Array()
+	deep.resize(data[Mesh.ARRAY_VERTEX].size())
+	deep.fill(Vector2(1,12))
+	data[Mesh.ARRAY_TEX_UV]=deep
+	var water:=ArrayMesh.new()
+	water.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	horizon.mesh=water
+	horizon.material_override=VDMaterials.get_set(&"B").water
+	horizon.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	horizon.position.y=-District.Land.QUAY-.43
+	add_child(horizon)

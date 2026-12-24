@@ -54,6 +54,7 @@ func tile(land: Facets, water: Facets, a: Vector3, b: Vector3, c: Vector3, color
 			water.normals.append(Vector3.UP)
 
 func scatter(m: Facets, x: int, z: int) -> void:
+	if Land.PORT.has_point(Vector2(x+.5,z+.5)): return
 	var p := island.point(Vector2(x + island.sample(x, z, 10), z + island.sample(x, z, 11)))
 	if p.y < 0.25 or p.length() < 1.0 or (island.version >= 2 and p.y > 2.4):
 		return
