@@ -29,7 +29,7 @@ func tap(b: Button) -> void:
 		await capture(1)
 
 func run() -> void:
-	if OS.get_cmdline_user_args(): folder = OS.get_cmdline_user_args()[0]
+	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args(): folder = OS.get_cmdline_user_args()[0]
 	VDQuality.simulate_mobile = true
 	app.slot = Main.SaveSlot.new("user://hero-film-%d.json"%randi())
 	root.add_child(app)

@@ -271,6 +271,7 @@ func chest_grid(g: Journey, note: String) -> void:
 			tab.add_theme_font_size_override("font_size",17)
 	text(panel,"Сундук    %d / %d"%[part.box.size(),Parcel.SLOTS],Rect2(535,94,456,48),21,GOLD)
 	boxes.clear()
+	var empty := VDUI.box(Color("302b3b"),10,Color("5e556e"))
 	var pocket := 0
 	for addr: String in c.slots():
 		if not addr.begins_with(bag_id+":"):
@@ -280,6 +281,7 @@ func chest_grid(g: Journey, note: String) -> void:
 		boxes[addr] = b
 		if c.cells.has(addr):
 			slot_symbol(b,Parcel.packet(g,addr),61)
+		else:b.add_theme_stylebox_override("normal",empty)
 		pocket += 1
 	for i in Parcel.SLOTS:
 		var addr := Parcel.PREFIX+str(i)
@@ -288,6 +290,7 @@ func chest_grid(g: Journey, note: String) -> void:
 		boxes[addr] = b
 		if part.box.has(addr):
 			slot_symbol(b,part.box[addr],61)
+		else:b.add_theme_stylebox_override("normal",empty)
 	var selected_row: Dictionary = part.box.get(from_slot,{}) if Parcel.valid_box(from_slot) else Parcel.packet(g,from_slot)
 	if selected_row:
 		var label := Cargo.label(selected_row.id)
@@ -648,7 +651,7 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	var body:=tile(card,Rect2(354,145,535,378))
 	var item:String=job[3]
 	var goal:String=Journey.ITEMS[item]+"   × "+str(job[4]) if item else "Передать письмо"
-	place(body,Emblem.new(item if item else "board"),Vector2.ZERO,Rect2(19,19,59,59))
+	place(body,Emblem.new(item if item else "letter"),Vector2.ZERO,Rect2(19,19,59,59))
 	text(body,goal,Rect2(87,10,424,44),20,GOLD)
 	text(body,"%s    ·    %d мон.    ·    без срока"%[["Предложение","В работе","Выплачено"][status],job[5]],Rect2(87,51,424,35),16,JADE)
 	text(body,"От кого    %s       →       Кому    %s"%[board.PEOPLE[job[0]][0],board.PEOPLE[job[1]][0]],Rect2(8,91,518,35),17)

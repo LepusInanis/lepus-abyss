@@ -319,6 +319,45 @@ func focus_path(game: Journey, key: String) -> void:
 const TRACK_ICONS := {"gather":"pick","smith":"forge","nature":"berry","logistics":"bag.field","engineer":"bench",
 	"adventure":"sword","process":"hide","hunt":"bow","builder":"camp","farmer":"radish","angler":"rod",
 	"mage":"quartz","alchemist":"potion_heal","merchant":"chest","cook":"fire"}
+# Use stable perk IDs. Only the eight textures of the selected graph load.
+const PERK_ART := {
+	# gather
+	"pack":"bag_field","stroke":"need_stamina","timber":"wood","streak":"ore_iron",
+	"splitter":"tool_axe_2","geode":"quartz","bark":"fiber","wedge":"tool_pick_2",
+	# smith
+	"temper":"ingot_iron","jig":"nails","flux":"gem_ruby","hammer":"tool_hammer",
+	"tongs":"handle","harden":"weapon_sword_iron","draft":"piece_fire","salvage":"weapon_hammer_stone",
+	# angler
+	"line":"bag_creel","twitch":"tool_rod_1","release":"trout","strike_time":"action_fish",
+	"baitsave":"bait","slack":"rope","current":"perch","night_line":"moonfish",
+	# merchant
+	"bargain":"action_quest","fresh":"mullet","ore_trade":"ore_copper","harvest_fair":"radish",
+	"foundry":"ingot_copper","furrier":"pelt_fox","account":"piece_chest","auction":"gem_moonstone",
+	# engineer
+	"joinery":"board","fixture":"piece_bench","fiberwork":"thread","truing":"action_settings",
+	"axle":"nails","dowel":"handle","sawyer":"tool_axe_1","brace":"armor_bracers",
+	# farmer
+	"soil":"radish","mulch":"fiber","irrigate":"tool_watering_can","seeds":"seed_wheat",
+	"furrow":"tool_hoe_1","sprout":"seed_radish","sickle":"wheat","berries":"berry",
+	# builder
+	"scaffold":"piece_floor","mason":"stone","survey":"action_map","stud":"piece_wall",
+	"crane":"rope","beam":"board","hearth":"piece_fire","yard":"piece_bench",
+	# cook
+	"simmer":"piece_fire","stock":"bone","snack":"roast_meat","fish_broth":"perch",
+	"ration":"bag_pouch","stewpot":"stew","tea":"potion_heal","carbs":"wheat",
+	# adventure
+	"wind":"potion_heal","stride":"action_sit","spring":"action_evade","camping":"action_sleep",
+	"olympus":"need_health","forage":"berry","breathe":"need_stamina","scout":"action_map",
+	# nature
+	"watch":"skill_explore","steps":"armor_cloak","night_eye":"gear_lantern","caution":"outfit_traveler",
+	"study":"action_recipes","birdsong":"action_talk","plume":"feather","recognise":"antler",
+	# hunt
+	"parry":"action_evade","archery":"weapon_bow_wood","shield":"weapon_shield_iron","tracking":"action_shoot",
+	"opening":"action_attack","spearwork":"weapon_spear_iron","riposte":"weapon_sword_iron","heavy":"weapon_axe_iron",
+	# process
+	"carve":"hide_deer","quickcut":"weapon_dagger_copper","sinew":"sinew","anatomy":"bone",
+	"pelt":"pelt_fox","marrow":"armor_greaves_iron","paring":"ingot_iron","tallow":"meat",
+}
 const TalentView := preload("res://modules/visual_direction/menus/vd_talent_view.gd")
 var graph: TalentView
 var talent_id := ""
@@ -336,7 +375,6 @@ func talent_page(g: Journey, note: String) -> void:
 	# alternative requirements, never invisible vertices in the active graph.
 	if path_id not in r.SOURCES or (not g.encounter.mode and path_id in ["hunt","process"]):
 		path_id = "gather"
-	var icons_by_id := {"pack":"bag.field","soil":"radish","line":"bag.creel","survey":"board","wind":"potion_heal","temper":"ingot_iron"}
 	var themes := []
 	for id: String in r.TREE:
 		var t: Dictionary = r.TREE[id]
@@ -356,7 +394,7 @@ func talent_page(g: Journey, note: String) -> void:
 		var ranks := []
 		for n in t.cap:
 			ranks.append({"cost":1,"requires":{"any":links}})
-		rows.append({"id":id,"title":t.name,"tags":["keystone" if t.type=="key" else t.type],"topic":t.track,"ranks":ranks,"icon_id":icons_by_id.get(id,TRACK_ICONS.get(t.track,""))})
+		rows.append({"id":id,"title":t.name,"tags":["keystone" if t.type=="key" else t.type],"topic":t.track,"ranks":ranks,"icon_id":PERK_ART.get(id,TRACK_ICONS.get(t.track,""))})
 		var n := rows.size()-1
 		positions[id] = [floori(n/2.0)*170,(n%2)*142]
 	graph = TalentView.new()

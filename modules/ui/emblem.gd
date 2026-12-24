@@ -56,6 +56,13 @@ func symbol() -> void:
 	disk(o,23,SEA)
 	draw_arc(o,22,0,TAU,36,Color("3d6571"),1.3,true)
 	match key:
+		"letter":
+			shape([-17,-11,17,-11,17,11,-17,11],SAND)
+			shape([-17,11,-2,-1,2,-1,17,11],WHITE.darkened(.1))
+			shape([-17,-11,17,-11,0,4],OAK)
+			shape([-17,-11,17,-11,0,1],WHITE)
+			disk(Vector2(0,2),5,Color("9b363f"))
+			disk(Vector2(-1,1),3,CORAL)
 		"board":
 			shape([-17,3, 4,-13, 16,-7, 14,-1, -7,15, -17,9],OAK)
 			shape([-17,3, 4,-13, 16,-7, -7,9],SAND)
