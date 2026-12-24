@@ -7,6 +7,7 @@ var app:=Main.new()
 var g:Main.Journey
 var folder:=""
 var frame:=0
+var frame_limit:=1100
 var id:="mine"
 var base:=Vector2.ZERO
 
@@ -22,7 +23,7 @@ func tick(count:int,axis:=Vector2.ZERO)->void:
 			assert(root.get_texture().get_image().save_jpg(folder.path_join("%s%04d.jpg"%[id,frame]),.87)==OK)
 		frame+=1
 		if frame%50==0:print(frame," ",app.screen," ",g.position-base," hp ",roundi(g.vitals.health)," energy ",roundi(g.vitals.stamina))
-		if app.screen=="death" or frame>1100:
+		if app.screen=="death" or frame>frame_limit:
 			print("route failed ",frame," ",g.position)
 			quit(1)
 			await process_frame
