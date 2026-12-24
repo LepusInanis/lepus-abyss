@@ -47,17 +47,25 @@ func _ready() -> void:
 	var source := preload("res://modules/audio/bank.wav")
 	var bytes := source.data
 	for id: String in Bank.INDEX:
-		if source.format!=AudioStreamWAV.FORMAT_16_BITS:
+		if source.stereo or source.format!=AudioStreamWAV.FORMAT_16_BITS:
 			push_error("Lepus audio bank requires PCM16. Reimport with compress/mode=0.")
 			break
 		var part: Array = Bank.INDEX[id]
 		var cue := AudioStreamWAV.new()
 		cue.format = AudioStreamWAV.FORMAT_16_BITS
 		cue.mix_rate = source.mix_rate
-		cue.data = bytes.slice(2*part[0],2*(part[0]+part[1]))
+		var pcm := bytes.slice(2*part[0],2*(part[0]+part[1]))
+		if pcm.size()!=2*part[1] or not pcm:
+			push_error("Invalid PCM16 slice: "+id)
+			continue
 		if part[1]>2*source.mix_rate:
+			# 4.7.2 mixes through loop_end inclusively when the boundary
+			# falls inside a resampler block. Keep the period, but make
+			# frame N valid and identical to frame 0 for wrap interpolation.
+			pcm.append_array(pcm.slice(0,2))
 			cue.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			cue.loop_end = part[1]
+		cue.data = pcm
 		clips[id] = cue
 	add_child(score)
 	score.finished.connect(func() -> void: phrase_pause = noise.randf_range(6,14))

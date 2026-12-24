@@ -22,7 +22,12 @@ func run() -> void:
 	var pcm := 0
 	for id: String in s.Bank.INDEX:
 		var clip: AudioStreamWAV = s.clips[id]
-		assert(clip.data.size()==2*s.Bank.INDEX[id][1],id)
+		var frames: int = s.Bank.INDEX[id][1]
+		var looped := frames>clip.mix_rate*2
+		assert(clip.data.size()==2*(frames+int(looped)),id)
+		if looped:
+			assert(clip.loop_end==frames and clip.loop_end<clip.data.size()/2)
+			assert(clip.data.decode_s16(2*frames)==clip.data.decode_s16(0))
 		pcm += clip.data.size()
 		var bytes := clip.data
 		var peak := 0
