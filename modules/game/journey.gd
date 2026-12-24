@@ -79,6 +79,7 @@ var look: Array[int] = [0,0,0]
 var position := Vector2.ZERO
 var direction := Vector2(0.707, 0.707)
 var clock: float = 0.36
+const Parcel := preload("res://modules/game/parcel.gd")
 const Cargo := preload("res://modules/game/cargo.gd")
 var cargo := Cargo.new()
 var inventory: Dictionary = {"wood": 0, "stone": 0,"bag.field":1}
@@ -218,9 +219,55 @@ func stock(id: String) -> Dictionary:
 		var i := id.get_slice("/",1).to_int()
 		if i>=0 and i==site.closest(position,["chest"]):
 			return site.parts[i].stock
-	elif id in encounter.loot.sources and site.reachable(position,encounter.loot.sources[id].at) and position.distance_to(encounter.loot.sources[id].at)<=REACH+skills.effect("explore")*0.7:
+	elif id in encounter.loot.sources and position.distance_to(encounter.loot.sources[id].at)<=REACH+skills.effect("explore")*0.7 and site.reachable(position,encounter.loot.sources[id].at):
 		return encounter.loot.sources[id].items
 	return {}
+
+# All outdoor piles in arm's reach. The row key is presentation only. Each
+# individual transfer rechecks the original source, walls and carrying limits.
+func nearby_rows(anchor: String) -> Dictionary:
+	var records := encounter.loot.sources
+	var rows := {}
+	if anchor not in records or visit:
+		return rows
+	var ground: bool = records[anchor].kind=="ground"
+	if ground and not stock(anchor):
+		return rows
+	for id: String in (records.keys() if ground else [anchor]):
+		var s: Dictionary = records[id]
+		if ground and s.kind!="ground":
+			continue
+		for item: String in stock(id):
+			var key := item+"@"+id if s.has("parcel") else item
+			if not key in rows:
+				rows[key] = {"id":item,"n":0,"ids":[],"meta":s.get("parcel",{})}
+			rows[key].n += s.items[item]
+			rows[key].ids.append(id)
+	return rows
+
+func pickup_near(anchor: String, key: String="", amount: int=0) -> String:
+	var rows := nearby_rows(anchor)
+	if not rows or amount<0 or (key and key not in rows):
+		return "Предмет недоступен"
+	var why := ""
+	for entry: String in rows:
+		if key and key!=entry:
+			continue
+		var row: Dictionary = rows[entry]
+		var left := amount if amount else int(row.n)
+		for id: String in row.ids:
+			var n := mini(left,stock(id).get(row.id,0))
+			if n<=0:
+				continue
+			var before: int = stock(id)[row.id]
+			var error := pickup(id,row.id,n)
+			left -= before-stock(id).get(row.id,0)
+			if error:
+				why = error
+				break
+			if not left:
+				break
+	return why
 
 func room(key: String, amount: int) -> String:
 	var plan := inventory.duplicate()
@@ -231,6 +278,15 @@ func pickup(id: String, key: String="", amount: int=0) -> String:
 	var source := stock(id)
 	if source.is_empty() or (key and not key in source) or amount<0:
 		return "Предмет недоступен"
+	var obj: Dictionary = encounter.loot.sources.get(id,{})
+	if obj.has("parcel"):
+		var txn := Parcel.new(self)
+		var why := txn.receive(obj.parcel)
+		if not why:
+			why = txn.commit(self,true)
+		if not why:
+			encounter.loot.sources.erase(id)
+		return why
 	var moved := 0
 	var reason := ""
 	for item: String in source.keys():

@@ -1,7 +1,8 @@
 extends RefCounted
 
 const LIMIT := 100000 # Per item in save
-const ITEMS := preload("res://modules/game/catalog.gd").ITEMS
+const Parcel := preload("res://modules/game/parcel.gd")
+const ITEMS := Parcel.Data.ITEMS
 const TYPES := ["ground","corpse","monster","humanoid","cache"]
 const CUTS := {
 	"rabbit":{"hide":1,"bone":1},"fox":{"hide":1,"fang":1},"boar":{"hide":2,"fat":1,"fang":1},
@@ -46,7 +47,7 @@ func nearest(pos: Vector2, reach: float, required: String="", clear: Callable=Ca
 func label(id: String) -> String:
 	var parts := PackedStringArray()
 	for key: String in sources[id].items:
-		parts.append("%s ×%d"%[ITEMS[key],sources[id].items[key]])
+		parts.append("%s ×%d"%[Parcel.Cargo.label(key),sources[id].items[key]])
 	return "Туша · разделать" if parts.is_empty() else " · ".join(parts)
 
 func encode() -> Dictionary:
@@ -55,6 +56,8 @@ func encode() -> Dictionary:
 		var p: Vector2 = sources[id].at
 		var s: Dictionary = sources[id]
 		rows[id] = [p.x,p.y,s.items,s.kind,s.species,s.cut,s.ttl]
+		if s.has("parcel"):
+			rows[id].append(s.parcel)
 	return {"serial":serial,"rows":rows}
 
 func restore(data: Variant) -> bool:
@@ -68,7 +71,7 @@ func restore(data: Variant) -> bool:
 		var row: Variant = data.rows[id]
 		if str(id.to_int())!=id or id.to_int()<1 or id.to_int()>serial:
 			return false
-		if not row is Array or row.size() not in [3,7] or not row[2] is Dictionary:
+		if not row is Array or row.size() not in [3,7,8] or not row[2] is Dictionary:
 			return false
 		for i in 2:
 			if not row[i] is float or not is_finite(row[i]) or absf(row[i])>1068:
@@ -76,7 +79,7 @@ func restore(data: Variant) -> bool:
 		var items := {}
 		for key: String in row[2]:
 			var amount: Variant = row[2][key]
-			if key not in ITEMS or key.begins_with("bag.") or key.begins_with("armor.") or key=="boots" or not amount is float or amount!=floorf(amount) or amount<1 or amount>LIMIT:
+			if (key not in ITEMS and (key not in Parcel.Data.TOOLS or row.size()!=8)) or not amount is float or amount!=floorf(amount) or amount<1 or amount>LIMIT:
 				return false
 			items[key] = int(amount)
 		if row.size()==3:
@@ -90,4 +93,9 @@ func restore(data: Variant) -> bool:
 		if items.is_empty() and (row[3]!="corpse" or row[5]):
 			return false
 		sources[id] = {"at":Vector2(row[0],row[1]),"items":items,"kind":row[3],"species":row[4],"cut":row[5],"ttl":row[6]}
+		if row.size()==8:
+			var p := Parcel.decode(row[7])
+			if not p or not p.has("left") or row[3]!="ground" or items!={p.id:p.n}:
+				return false
+			sources[id].parcel = p
 	return true

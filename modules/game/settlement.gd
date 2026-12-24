@@ -191,7 +191,7 @@ func dismantle(index: int, bag: Dictionary, capacity: Callable=Callable()) -> St
 		return "Сначала снимите стены"
 	if part.lit:
 		return "Сначала потушите огонь"
-	if not part.stock.is_empty():
+	if part.stock or part.get("box",{}):
 		return "Сначала освободите сундук"
 	if part.kind in ["post","roof","wall","door","window","floor","base"] and not supported(null,index):
 		return "Крыша потеряет опору · добавьте стойку или снимите дальние секции"
@@ -222,7 +222,7 @@ func toggle(index: int, hero: Vector2) -> bool:
 
 func transfer(index: int, bag: Dictionary, item: String, deposit: bool) -> bool:
 	var part := parts[index]
-	if part.kind != "chest" or not item in ["wood", "stone"]:
+	if part.kind != "chest" or part.has("box") or not item in ["wood", "stone"]:
 		return false
 	var source: Dictionary = bag if deposit else part.stock
 	var dest: Dictionary = part.stock if deposit else bag
@@ -238,6 +238,8 @@ func encode() -> Array:
 	var data := []
 	for part in parts:
 		var row := [part.kind, part.at.x, part.at.y, part.turn, part.open, part.stock]
+		if part.has("box"):
+			row.append(part.box)
 		if part.kind=="fire":
 			row.append_array([part.fuel,part.lit])
 		data.append(row)
@@ -247,7 +249,7 @@ func restore(data: Variant, island: Island, hero: Vector2) -> bool:
 	if not data is Array or data.size() > LIMIT:
 		return false
 	for row: Variant in data:
-		if not row is Array or row.size() not in [6,8] or not row[0] is String or not PIECES.has(row[0]):
+		if not row is Array or row.size() not in [6,7,8] or not row[0] is String or not PIECES.has(row[0]):
 			return false
 		for i in [1, 2, 3]:
 			if not row[i] is float or not is_finite(row[i]) or absf(row[i]) > 1068:
@@ -262,6 +264,17 @@ func restore(data: Variant, island: Island, hero: Vector2) -> bool:
 			return false
 		add(row[0], p, turn)
 		parts.back().open = row[4]
+		if row.size()==7:
+			const Parcel := preload("res://modules/game/parcel.gd")
+			if row[0]!="chest" or not row[6] is Dictionary or row[6].size()>Parcel.SLOTS:
+				return false
+			var box := {}
+			for addr: String in row[6]:
+				var packet := Parcel.decode(row[6][addr])
+				if not Parcel.valid_box(addr) or not packet:
+					return false
+				box[addr] = packet
+			parts.back().box = box
 		if row.size()==8:
 			if row[0]!="fire" or not row[7] is bool or not row[6] is float or not is_finite(row[6]):
 				return false

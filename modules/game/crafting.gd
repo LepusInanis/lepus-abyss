@@ -3,6 +3,7 @@ extends RefCounted
 const Data := preload("res://modules/game/catalog.gd")
 var recipes := Data.recipes()
 var tools: Dictionary = {}
+var counter := 0
 
 func grade(tool: String) -> int:
 	return tools[tool].grade if tools.has(tool) and tools[tool].left>0 else -1
@@ -83,7 +84,7 @@ func choose(row: Array) -> bool:
 	tools[row[0]] = selected
 	return true
 
-static func make_tool(target: Dictionary, r: Array) -> void:
+static func make_tool(target: Dictionary, r: Array, candidate: int=1) -> void:
 	var key: String = r[2]
 	var t := {"grade":r[4],"left":Data.GRADES[r[4]].uses}
 	if key in target:
@@ -93,13 +94,17 @@ static func make_tool(target: Dictionary, r: Array) -> void:
 		old.serial = old.get("serial",1)
 		more.append(old)
 		t.spares = more
-		t.serial = more.size()+1
+		for prev: Dictionary in more:
+			candidate = maxi(candidate,prev.serial+1)
+	if candidate>1:
+		t.serial = candidate
 	target[key] = t
 
 func apply_recipe(key: String, bag: Dictionary, bonus: int=0) -> void:
 	var r: Array = recipes[key]
 	if r.size()==5:
-		make_tool(tools,r)
+		make_tool(tools,r,counter+1)
+		counter = tools[r[2]].get("serial",1)
 	else:
 		bag[r[2]] = bag.get(r[2],0)+r[3]+bonus
 
@@ -122,6 +127,10 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 				return false
 			left = ceili(float(left)*Data.GRADES[grade_id].uses/previous)
 		tools[key] = {"grade":grade_id,"left":left}
+		if t.has("serial"):
+			if not t.serial is float or floorf(t.serial)!=t.serial or t.serial<1 or t.serial>1_000_000_000:
+				return false
+			tools[key].serial = int(t.serial)
 		if t.has("spares"):
 			if legacy or not t.spares is Array or t.spares.is_empty() or t.spares.size()>40:
 				return false
@@ -132,7 +141,7 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 				for n: Variant in [v.serial,v.grade,v.left]:
 					if not n is float or not is_finite(n) or floorf(n)!=n:
 						return false
-				if v.serial<1 or v.serial>t.spares.size()+1 or v.serial in used or v.grade<0 or v.grade>=Data.GRADES.size() or v.left<0 or v.left>Data.GRADES[int(v.grade)].uses:
+				if v.serial<1 or v.serial>1_000_000_000 or v.serial in used or v.grade<0 or v.grade>=Data.GRADES.size() or v.left<0 or v.left>Data.GRADES[int(v.grade)].uses:
 					return false
 				used.append(v.serial)
 			tools[key].serial = int(t.serial)

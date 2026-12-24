@@ -19,6 +19,7 @@ static func serialize(game: Journey) -> String:
 	var record := {
 		"origin":game.origin.encode(),
 		"market":game.market.encode(),
+		"tool_high":game.workshop.counter,
 		"areas":game.island.discoveries.keys(),
 		"benchwork":game.encode_jobs(),"angling":game.line.encode(),
 		"visit": game.visit.encode() if game.visit else (game.town.encode() if game.town.walk.room else null),
@@ -238,6 +239,8 @@ func decode_text(data: String) -> Journey:
 		if not coords(p) or game.add_camp(Vector2(p[0], p[1])).is_empty():
 			return null
 	if d.version >= 2 and not game.site.restore(d.get("parts"), game.island, game.position):
+		return null
+	if not Journey.Parcel.validate(game,d.get("tool_high",0)):
 		return null
 	if d.has("garden") and not game.garden.restore(d.garden, game.island, game.site):
 		return null
