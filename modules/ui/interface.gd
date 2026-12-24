@@ -317,6 +317,18 @@ func dialog(heading: String, height: int) -> Panel:
 	text(panel, heading, Rect2(0, 20, 464, 50), 30, GOLD)
 	return panel
 
+const Origin := preload("res://modules/game/origin.gd")
+var story := "wayfarer"
+var story_name: Label
+var story_hint: Label
+
+func cycle_story(delta: int) -> void:
+	var options := Origin.CARDS.keys()
+	story = options[posmod(options.find(story)+delta,options.size())]
+	var row: Array = Origin.CARDS[story]
+	story_name.text = row[0]+"    ·    "+row[1]
+	story_hint.text = row[2]
+
 func new_world(_has_save: bool) -> void:
 	var card := dialog("Новый мир",566)
 	card.position.x -= 162
@@ -331,16 +343,22 @@ func new_world(_has_save: bool) -> void:
 	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	field.add_theme_font_size_override("font_size", 22)
 	field.add_theme_stylebox_override("normal", style(Color("332e42")))
-	place(card, field, Vector2.ZERO, Rect2(32,82,724,56))
+	place(card, field, Vector2.ZERO, Rect2(32,66,724,50))
 	button(card,"Создать героя", "start", Rect2(405,477,350,64),true)
 	button(card,"Назад", "home", Rect2(32,477,350,64))
 	rule_buttons.clear()
 	for i in 6:
 		var key: String = ["calm","normal","needs","lesson","hunt","aggression"][i]
-		var b := button(card,"…","rule/"+key,Rect2(32+373*(i%2),158+76*(i/2),350,62))
+		var b := button(card,"…","rule/"+key,Rect2(32+373*(i%2),126+61*(i/2),350,54))
 		b.add_theme_font_size_override("font_size",18)
 		rule_buttons[key] = b
-	text(card,"Правила закрепятся за новым миром. Другие миры сохранятся.",Rect2(16,394,756,56),19,GOLD)
+	story = "wayfarer"
+	button(card,"‹","origin/prev",Rect2(32,324,65,61))
+	button(card,"›","origin/next",Rect2(691,324,65,61))
+	story_name = text(card,"",Rect2(100,320,587,60),20,GOLD)
+	story_hint = text(card,"",Rect2(46,381,696,79),18)
+	story_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cycle_story(0)
 	change_rule("")
 
 func change_rule(key: String) -> void:

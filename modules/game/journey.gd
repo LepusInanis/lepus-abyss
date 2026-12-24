@@ -2,6 +2,7 @@ extends RefCounted
 
 const Mastery := preload("res://modules/game/mastery.gd")
 var guide := preload("res://modules/game/guide.gd").new()
+var origin := preload("res://modules/game/origin.gd").new()
 var market:=preload("res://modules/game/market.gd").new()
 var regions := preload("res://modules/game/regions.gd").new()
 var observed: Array[String] = []

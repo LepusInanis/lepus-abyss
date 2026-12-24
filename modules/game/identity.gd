@@ -53,6 +53,7 @@ func restore(data: Variant) -> bool:
 					return false
 				next[k] = int(n)
 	style = {"sex":details.sex,"mood":details.mood,"tail":float(width)}
+	if details.get("layers",false)==true:style.layers = true
 	if details.has("bust"):
 		style.bust = float(bust)
 	race = data.race

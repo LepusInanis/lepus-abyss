@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 10
+const VERSION := 11
 var path: String
 var recovered: bool = false
 var unsupported: bool = false
@@ -17,6 +17,7 @@ static func serialize(game: Journey) -> String:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
+		"origin":game.origin.encode(),
 		"market":game.market.encode(),
 		"areas":game.island.discoveries.keys(),
 		"benchwork":game.encode_jobs(),"angling":game.line.encode(),
@@ -50,11 +51,12 @@ func write(game: Journey) -> Error:
 	if error != OK or FileAccess.get_file_as_string(tmp) != data:
 		return ERR_FILE_CANT_WRITE
 	var source:=path+".bak" if recovered else path
-	var backup:=path+".pre10"
+	var backup:=path+".pre11"
 	if FileAccess.file_exists(source) and not FileAccess.file_exists(backup):
 		var previous:=read_text(source)
 		var prev:Variant=JSON.parse_string(previous)
-		if prev is Dictionary and number(prev.get("version")) and prev.version<VERSION:
+		if prev is Dictionary and number(prev.get("version")) and prev.version<10:backup=path+".pre10"
+		if prev is Dictionary and number(prev.get("version")) and prev.version<VERSION and not FileAccess.file_exists(backup):
 			if DirAccess.copy_absolute(source,backup+".tmp")!=OK or read_text(backup+".tmp")!=previous:return ERR_FILE_CANT_WRITE
 			if DirAccess.rename_absolute(backup+".tmp",backup)!=OK:return ERR_FILE_CANT_WRITE
 	if FileAccess.file_exists(path) and not recovered:
@@ -106,7 +108,7 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not number(d.version) or not number(d.generator):
 		return null
-	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != 7 and d.version != 8 and d.version != 9 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
+	if (d.version != 1 and d.version != 2 and d.version != 3 and d.version != 4 and d.version != 5 and d.version != 6 and d.version != 7 and d.version != 8 and d.version != 9 and d.version != 10 and d.version != VERSION) or (d.generator != 1 and d.generator != 2 and d.generator != Journey.Island.VERSION):
 		unsupported = true
 		return null
 	if not d.has_all(["seed", "position", "time", "items", "removed", "camps"]):
@@ -126,6 +128,9 @@ func decode_text(data: String) -> Journey:
 	if d.generator==3 and d.version<5:
 		return null
 	var game := Journey.new(d.seed,int(d.generator),d.get("clearing",false) if d.version>=5 else false)
+	if d.version>=11:
+		if not game.origin.restore(d.get("origin")):return null
+		game.inventory.clear()
 	if d.version >= 4:
 		if not game.guide.restore(d.get("guide")):
 			return null
@@ -166,7 +171,7 @@ func decode_text(data: String) -> Journey:
 			return null
 		if not game.identity.restore(d.get("identity")):
 			return null
-		if not d.items.has("bag.field") or not game.cargo.restore(d.get("cargo"),game.inventory,game.workshop.tools):
+		if (d.version<11 and not d.items.has("bag.field")) or not game.cargo.restore(d.get("cargo"),game.inventory,game.workshop.tools):
 			return null
 	else:
 		game.cargo.sync(game.inventory,game.workshop.tools)

@@ -21,15 +21,14 @@ func cargo_view(g: Journey, note: String="") -> void:
 	var c := g.cargo
 	c.sync(g.inventory,g.workshop.tools)
 	if bag_id!="all" and bag_id not in c.worn.values():
-		bag_id = c.worn.back
+		bag_id = c.worn.get("back","hands")
 	var bags := {}
-	for id: String in c.worn.values():
-		if id in Cargo.BAGS:
-			bags[id] = Cargo.label(id)
+	for id: String in c.active_bags():
+		bags[id] = Cargo.label(id)
 	if bags.size()>1:
 		bags.all = "Все"
 	elif bag_id=="all":
-		bag_id = c.worn.back
+		bag_id = c.worn.get("back","hands")
 	var all := bag_id=="all"
 	var inspect := from_slot in c.cells or not c.excess.is_empty()
 	var width := 704 if all else 464
@@ -46,7 +45,7 @@ func cargo_view(g: Journey, note: String="") -> void:
 	for id: String in bags:
 		var tab := button(panel,"","bag/"+id,Rect2(x,68,stride-5,52),bag_id==id)
 		tab.tooltip_text = bags[id]
-		if id=="all" or stride>205:
+		if id in ["all","hands"] or stride>205:
 			tab.text = bags[id]
 			tab.add_theme_font_size_override("font_size",17)
 		else:
@@ -57,14 +56,14 @@ func cargo_view(g: Journey, note: String="") -> void:
 	for id: String in bags:
 		if id=="all" or not all and id!=bag_id:
 			continue
-		var secondary: bool = all and id!=c.worn.back
+		var secondary: bool = all and id!=c.worn.get("back","hands")
 		var columns := 4 if secondary else 7
 		var start_x := 448 if secondary else 17
 		var start_y := extra_y if secondary else 129
 		if all:
 			text(panel,bags[id],Rect2(start_x,start_y,columns*60,24),15,GOLD)
 			start_y += 26
-		for i in Cargo.BAGS[id][1]:
+		for i in Cargo.size_of(id):
 			var addr := id+":"+str(i)
 			var rect := Rect2(start_x+i%columns*61,start_y+(i/columns)*59,56,55)
 			var b := button(panel,"","cell/"+addr,rect,addr==from_slot)
@@ -82,7 +81,7 @@ func cargo_view(g: Journey, note: String="") -> void:
 			else:
 				b.add_theme_stylebox_override("normal",VDUI.box(Color("302b3ba0"),10))
 		if secondary:
-			extra_y = start_y+ceili(Cargo.BAGS[id][1]/4.0)*59+4
+			extra_y = start_y+ceili(Cargo.size_of(id)/4.0)*59+4
 	var info := ""
 	if from_slot in c.cells:
 		var row: Array = c.cells[from_slot]

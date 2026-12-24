@@ -114,7 +114,9 @@ func _show_availability() -> void:
 func set_race(id: StringName) -> void:
 	if not locked or id==StringName(locked):
 		if id==_race():
+			var layered: bool = details.get("layers",false)
 			details = Identity.DEFAULT_STYLE.duplicate()
+			if layered:details.layers = true
 			set_look(VDRaces.default_appearance(id))
 		else:
 			details.tail = 1.0

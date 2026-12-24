@@ -8,6 +8,7 @@ const BAGS := {
 	"bag.creel":["profession",8,320,["perch","mullet","trout","moonfish","bait","scale"]]
 }
 const ARMOR := {
+	"shirt":["outfit",390],
 	"armor.hood":["head",350],"armor.pauldrons_leather":["shoulders",800],
 	"armor.cuirass_leather":["chest",1800],"armor.bracers":["arms",400],
 	"armor.greaves_iron":["legs",2100],"armor.cloak":["cloak",700],"boots":["feet",550]
@@ -36,21 +37,32 @@ static func stack(id: String) -> int:
 	return 40 if id in ["bait","fiber","berry","feather","scale"] else 20
 
 static func label(id: String) -> String:
+	if id=="hands":return "При себе"
 	return Data.TOOLS.get(id,Data.ITEMS.get(id,id))
 
 static func properties(id: String, count: int) -> String:
 	var rare := id in ["moonfish","moonstone"]
 	return "%s ×%d  ·  %.2f кг\n%s  ·  %s  ·  Цена неизвестна"%[label(id),count,grams(id)*count/1000.0,"Отборное" if rare else "Обычное качество","Редкое" if rare else "Обычное"]
 
+func active_bags() -> Array[String]:
+	var bags: Array[String] = []
+	if not worn.has("back"):bags.append("hands")
+	for bag: String in worn.values():
+		if bag in BAGS:bags.append(bag)
+	return bags
+
+static func size_of(bag: String) -> int:
+	return 4 if bag=="hands" else BAGS[bag][1]
+
 func slots() -> Array[String]:
 	var result: Array[String] = []
-	for bag: String in worn.values():
-		if bag in BAGS:
-			for i in BAGS[bag][1]:
-				result.append(bag+":"+str(i))
+	for bag: String in active_bags():
+		for i in size_of(bag):
+			result.append(bag+":"+str(i))
 	return result
 
 func accepts(address: String, id: String) -> bool:
+	if address.begins_with("hands:"):return true
 	var allowed: Array = BAGS[address.get_slice(":",0)][3]
 	return not allowed or id in allowed
 
@@ -192,11 +204,9 @@ func restore(value: Variant, items: Dictionary, tools: Dictionary) -> bool:
 	if not value is Dictionary or not value.get("worn") is Dictionary or not value.get("cells") is Dictionary or not value.get("excess") is Dictionary:
 		return false
 	worn = value.worn.duplicate()
-	if not worn.has("back"):
-		return false
 	for slot: String in worn:
 		var id: Variant = worn[slot]
-		if not id is String or (id not in BAGS and id not in ARMOR) or items.get(id,0)!=1:
+		if not id is String or (id not in BAGS and id not in ARMOR) or items.get(id,0)<1:
 			return false
 		if slot!=(BAGS[id][0] if id in BAGS else ARMOR[id][0]):
 			return false

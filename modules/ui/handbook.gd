@@ -248,7 +248,10 @@ func inventory_page(game: Journey) -> void:
 		describe(Journey.ITEMS[selected],info)
 		act("Снять" if worn else "Надеть","dress/"+selected,0,0)
 		act("Ячейки","cargo",0,1)
-		act("Изготовить сумку" if selected=="bag.field" else "К рецепту","recipe/"+("bag.pouch" if selected=="bag.field" else selected),1)
+		if selected=="shirt":
+			act("Обзор героя","break/open",1)
+		else:
+			act("Изготовить сумку" if selected=="bag.field" else "К рецепту","recipe/"+("bag.pouch" if selected=="bag.field" else selected),1)
 	elif selected in Journey.Data.Arsenal.WEAPONS:
 		var w: Dictionary = Journey.Data.Arsenal.WEAPONS[selected]
 		var life := " · %d/%d"%[game.encounter.remaining(selected),Journey.Data.Arsenal.LIFE[selected]]

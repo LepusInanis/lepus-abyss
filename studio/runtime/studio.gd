@@ -132,6 +132,9 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 		if not d.get("worn") is Dictionary:return null
 		for slot in d.worn:
 			var item: String=d.worn[slot]
+			if slot=="outfit" and item=="shirt":
+				nodes.append("Shirt")
+				continue
 			if item not in SLOTS.get(slot,[]):return null
 			nodes.append(GEAR[item])
 	var id:=str(d.get("active","fists"))

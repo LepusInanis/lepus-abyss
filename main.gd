@@ -617,6 +617,7 @@ func advance_work(id: String) -> void:
 	if not note:
 		var recipe: Array = game.workshop.recipes[key]
 		learn(recipe[2])
+		if recipe[2]=="axe":learn("first_craft")
 		match recipe[1]:
 			"hand": learn("recipe")
 			"forge": learn("forged")
@@ -991,6 +992,9 @@ func execute(action: String) -> void:
 	if action.begins_with("fire/") and screen=="fire":
 		hearth(action.get_slice("/",1))
 		return
+	if screen=="new" and action.begins_with("origin/"):
+		ui.cycle_story(1 if action=="origin/next" else -1)
+		return
 	if action.begins_with("rule/") and screen=="new":
 		ui.change_rule(action.get_slice("/",1))
 		return
@@ -1091,10 +1095,13 @@ func execute(action: String) -> void:
 			var key := ui.field.text.strip_edges()
 			if key.is_empty():
 				key = str(randi())
-			var state := Journey.new(key,Journey.Island.VERSION,ui.lessons)
+			var state := Journey.new(key,Journey.Island.VERSION,ui.lessons and ui.story=="wayfarer")
 			state.vitals.mode = ui.needs
 			state.encounter.mode = ui.hunting
 			state.guide.configure(ui.lessons)
+			if not state.origin.begin(state,ui.story):
+				ui.story_hint.text = "Место недоступно. Выберите другую историю."
+				return
 			open_creator(state)
 		"load":
 			open_slot(slot)
@@ -1354,6 +1361,7 @@ func open_creator(state: Journey) -> void:
 	ui.frame.hide()
 	creator = preload("res://modules/ui/creator.gd").new()
 	creator.equipped = state.cargo.worn.duplicate()
+	creator.show_gear = state.identity.style.get("layers",false)
 	creator.details = state.identity.style.duplicate()
 	creator.nickname.text = state.identity.hero_name
 	creator.locked = state.identity.race if game else ""
@@ -1764,6 +1772,7 @@ func interact(action: String, contact: bool=false, mark: Vector2=Vector2.INF) ->
 			if game.warning:
 				toast(game.warning)
 			return
+		if small and tree:learn("find_wood")
 		learn(("pickup" if tree else "gravel") if small else ("chop" if tree else "mine"))
 		if small:
 			scene.remove_model(id)
