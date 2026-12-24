@@ -101,9 +101,6 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			omit(arrays,tags,3)
 		if hair==3:
 			omit(arrays,tags,7)
-	var shin_guard := "Greaves" in worn
-	var foot_guard := "Boots" in worn
-	var ankle := sk.get_bone_global_rest(sk.find_bone("foot_l")).origin.abs()
 	var knee := sk.get_bone_global_rest(sk.find_bone("lower_leg_l")).origin.abs()
 	if race=="draconid" and look.get("crest",0)==2:omit(arrays,tags,6)
 	for i in pos.size():
@@ -138,34 +135,9 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			if tag==11 and dye!=7:
 				p.z *= .93
 				p.x *= .968
-		# The top binding and the foot share their leather with the shaft.
-		# Continue the lining up the calf so there is no stripe of bare leg
-		# between the folded collar and the ankle when no trousers are worn.
-		if foot_guard and tag==8 and dye==2 and p.y<knee.y*.935:
-			colors[i] = Color("51352d")
-			dst = 56
-		if foot_guard and tag==0 and p.y<knee.y and dye in [3,4]:
-			colors[i] = Color("654337") if dye==3 else Color("c88c54")
-		if layered and foot_guard and tag==0 and p.y<knee.y and tile==8:
-			p.x = lerpf(signf(p.x)*ankle.x,p.x,.90)
-			if p.z>0:p.z *= .94
-		if layered and not foot_guard and tag==0 and p.y<knee.y and dye in [3,4]:
-			colors[i] = dyes[7] if bare or p.y<ankle.y*1.5 else dyes[2]
-			dst = skin_tile if bare or p.y<ankle.y*1.5 else 56
-			var center := signf(p.x)*ankle.x
-			p.x = lerpf(center,p.x,.91)
-			if p.y>ankle.y*1.4:p.z*=.84
 		if tag==11 and dye!=7:
 			var span := smoothstep(.16,.31,absf(p.x)/waist)
 			p.x *= 1+span*(-.028 if female else .025)
-		# Keep the outer metal caps clear of the leather uppers and cuff.
-		if tag==0 and dye in [3,4] and p.y<knee.y:
-			var center := signf(p.x)*ankle.x
-			if shin_guard and p.y>ankle.y*1.28:
-				p.x = lerpf(center,p.x,0.84)
-				p.z *= 0.78
-			elif foot_guard and p.y<ankle.y*1.28 and p.z>0.0:
-				p.x = lerpf(center,p.x,0.91)
 		if tag in [1,2,3,7,9,13,14,15]:
 			var jaw := 1.0-smoothstep(.04,.145,y)
 			p.x *= 1+(.045 if not female else -.05)*jaw
@@ -229,6 +201,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	if female and race=="human":
 		preload("res://studio/runtime/portrait.gd").new().fit(arrays,body.skin,base,look,dyes,brow,lod)
 	var surface:=original.surface_get_material(0)
+	preload("res://studio/runtime/paws.gd").new().fit(arrays,sk,body.skin,race,dyes,bare,worn,lod,female,cloth)
 	if surface is BaseMaterial3D:
 		surface=surface.duplicate()
 		surface.vertex_color_use_as_albedo=true

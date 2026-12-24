@@ -19,15 +19,13 @@ static func remove_mittens(a: Array, skin: Skin) -> void:
 	var stride: int = joints.size()/a[Mesh.ARRAY_VERTEX].size()
 	var old: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 	var keep := PackedInt32Array()
-	var left := -1
-	var right := -1
+	var replaced := {}
 	for i in skin.get_bind_count():
-		match skin.get_bind_name(i):
-			&"hand_l": left = i
-			&"hand_r": right = i
+		if skin.get_bind_name(i) in [&"hand_l",&"hand_r",&"lower_leg_l",&"lower_leg_r",&"foot_l",&"foot_r"]:
+			replaced[i]=true
 	for i in range(0,old.size(),3):
 		var bone := joints[old[i]*stride]
-		if bone!=left and bone!=right:
+		if not replaced.has(bone):
 			keep.append(old[i])
 			keep.append(old[i+1])
 			keep.append(old[i+2])

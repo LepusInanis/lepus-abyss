@@ -150,7 +150,7 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	if not model:return null
 	model.set_meta("pack","Field" in nodes or "Frame" in nodes or "Daypack" in nodes)
 	for ob in model.find_children("*","MeshInstance3D",true,false):
-		ob.visible=ob.name=="Body" or str(ob.name) in nodes
+		ob.visible=ob.name=="Body" or (str(ob.name) in nodes and ob.name!="Boots")
 	model.set_meta("worn_meshes",nodes.duplicate())
 	Look.apply(model,look,visual)
 	Wardrobe.combine(model, race)
