@@ -226,6 +226,9 @@ func run() -> void:
 	raw.erase("visit")
 	assert(not app.slot.decode_text(JSON.stringify(raw)))
 	raw.version = 7
+	# Synthesize a full-health population using the historical HP scale.
+	for animal in g.ecology.animals:
+		raw.wildlife.rows[animal.id][12]=animal.old_cap()
 	var old := app.slot.decode_text(JSON.stringify(raw))
 	assert(old and not old.visit and old.cargo.worn==g.cargo.worn)
 	var final := g.position

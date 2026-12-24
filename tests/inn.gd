@@ -34,6 +34,10 @@ func run() -> void:
 	g.visit=g.District.new(false)
 	var legacy:Dictionary=JSON.parse_string(app.slot.serialize(g))
 	legacy.version=9
+	# Populate the synthetic v9 world with v9 health limits, just like the
+	# real legacy fixtures. Current full health can exceed the old limit.
+	for animal in g.ecology.animals:
+		legacy.wildlife.rows[animal.id][12]=animal.old_cap()
 	g=app.slot.decode_text(JSON.stringify(legacy))
 	assert(g and g.island.Land.PORT.has_point(g.position))
 	app.start(g)
@@ -68,5 +72,8 @@ func run() -> void:
 		DirAccess.remove_absolute(app.slot.path+ext)
 	app.queue_free()
 	await process_frame
+	# Keep the audio driver running while the last cooking sounds retire.
+	# Immediate quit can report three WAVs and three playbacks at shutdown.
+	await create_timer(.35).timeout
 	print("C02 · walk through doorway, climb and descend, cook, unload, return OK")
 	quit()

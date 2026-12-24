@@ -44,11 +44,19 @@ func _initialize() -> void:
 	var r := g.skills.rpg
 	var before := g.swing_cost("oak")
 	assert(before<high and not r.spent)
+	var capacity := r.capacity(40000)
 	assert(r.assign({"strength":1,"vitality":2,"endurance":2,"aim":1}))
 	g.apply_stats()
-	assert(g.vitals.max_health>100 and g.vitals.max_stamina>100 and g.swing_cost("oak")<before)
+	# Swing costs round to tenths. The new curve grants more practice at
+	# hero level 9, so a single point can land on the same rounded cost.
+	var first := g.swing_cost("oak")
+	assert(g.vitals.max_health>100 and g.vitals.max_stamina>100)
+	assert(first<=before and r.capacity(40000)>capacity)
+	assert(r.assign({"strength":2}))
+	g.apply_stats()
+	assert(g.swing_cost("oak")<before and g.swing_cost("oak")<=first)
 	g.vitals.recover(true)
 	var saved := Save.new().decode_text(Save.serialize(g))
 	assert(saved and saved.skills.rpg.spent==r.spent and saved.vitals.stamina==g.vitals.stamina)
-	print("Labor20 OK · oak I ",base," → III ",high," → trained ",before," → +1 strength ",g.swing_cost("oak")," · kg ",g.cargo.limit*0.001," · health ",g.vitals.max_health," · energy ",g.vitals.max_stamina)
+	print("Labor20 OK · oak I ",base," → III ",high," → trained ",before," → +1 strength ",first," → +3 strength ",g.swing_cost("oak")," · kg ",g.cargo.limit*0.001," · health ",g.vitals.max_health," · energy ",g.vitals.max_stamina)
 	quit()

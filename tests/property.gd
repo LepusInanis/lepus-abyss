@@ -26,6 +26,9 @@ func run() -> void:
 	raw.cargo.cells["bag.field:0"][1] += 1
 	assert(not Save.new().decode_text(JSON.stringify(raw)))
 	raw.version = 6
+	# Synthesize a full-health population using the historical HP scale.
+	for animal in g.ecology.animals:
+		raw.wildlife.rows[animal.id][12]=animal.old_cap()
 	raw.items.wood = 100000
 	raw.items.erase("bag.field")
 	var old := Save.new().decode_text(JSON.stringify(raw))

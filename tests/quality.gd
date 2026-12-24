@@ -36,6 +36,9 @@ func run() -> void:
 	g.encounter.mode = 1
 	var old: Dictionary = JSON.parse_string(Save.serialize(g))
 	old.version = 3
+	# Synthesize a full-health population using the historical HP scale.
+	for animal in g.ecology.animals:
+		old.wildlife.rows[animal.id][12]=animal.old_cap()
 	for key in ["guide","work","weapon"]:
 		old.erase(key)
 	var migrated := save.decode_text(JSON.stringify(old))

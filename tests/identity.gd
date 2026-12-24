@@ -13,6 +13,9 @@ func run() -> void:
 		assert(copy and copy.identity.race==String(race) and copy.identity.appearance==profile)
 		var raw: Dictionary = JSON.parse_string(Main.SaveSlot.serialize(g))
 		raw.version = 8
+		# Synthesize a full-health population using the historical HP scale.
+		for animal in g.ecology.animals:
+			raw.wildlife.rows[animal.id][12]=animal.old_cap()
 		raw.identity.erase("style")
 		var prior := Main.SaveSlot.new().decode_text(JSON.stringify(raw))
 		assert(prior and prior.identity.appearance==profile and prior.identity.style.sex=="m")
