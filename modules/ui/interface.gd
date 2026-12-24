@@ -398,19 +398,25 @@ func options(settings: Settings, note: String="") -> void:
 	panel.size.x = 836
 	panel.get_child(0).position.x += 186
 	var weather := preload("res://modules/art/climate.gd").NAMES
+	var retry := settings.safe_target and settings.staged_quality<0
+	var model_label := "Модели   ·   "+("Детальные" if settings.preview_models() else "Простые")
+	if retry:
+		model_label = "Вернуть профиль   ·   "+settings.LEVELS[settings.selected_quality()]
 	var labels := [
 		"Графика   ·   "+settings.quality_label(),
 		"Кадры/с   ·   "+str(settings.cap),
-		"Модели   ·   "+("Детальные" if settings.detailed else "Простые"),
-		"Погода   ·   "+(weather[settings.weather] if settings.detailed else "выкл"),
+		model_label,
+		"Погода   ·   "+(weather[settings.preview_weather()] if settings.preview_models() else "выкл"),
 		"Звук и музыка   ·   %d%%"%(settings.volume*25),
 		"Джойстик   ·   "+["плавный","обычный","чуткий"][settings.sensitivity],
 		"Контраст   ·   "+("выше" if settings.contrast else "обычный"),
 		"Лицензии Godot"]
 	for i in labels.size():
 		var op: String = ["quality","fps","models","weather","volume","stick","contrast","licenses"][i]
+		if op=="models" and retry:
+			op = "restore_profile"
 		var b := button(panel,labels[i],op,Rect2(26+400*(i%2),86+76*(i/2),384,64))
-		b.disabled = (op=="weather" and not settings.detailed) or (op=="models" and settings.safe_target)
+		b.disabled = op=="weather" and not settings.preview_models()
 	button(panel,"Диагностика","diagnose",Rect2(26,395,183,61)).add_theme_font_size_override("font_size",17)
 	var style_button := button(panel,"Стиль · "+["B","C","C ночью"][0 if settings.safe_target else settings.style_mode],"style_mode",Rect2(218,395,192,61))
 	style_button.disabled = settings.safe_target

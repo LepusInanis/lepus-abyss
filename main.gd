@@ -218,6 +218,49 @@ func death() -> void:
 	var note := "Снаряжение и вещи сохранены" if write_game()==OK else "Ошибка записи мира"
 	ui.death_screen(note)
 
+# A scene rebuild is a transaction on the main thread. Keep the Journey,
+# UI and audio alive, but never resize the mobile 3D target under the old
+# cameras, shadow maps or an active shader preheater.
+func apply_graphics() -> bool:
+	graphics_dirty = false
+	settings.commit_profile()
+	if not guard.begin(settings) or settings.write()!=OK:
+		settings.read()
+		ui.options(settings,"Ошибка записи защиты или настроек. Графика не изменена.")
+		return false
+	screen = "applying"
+	guard.rebuilding = true
+	var view := get_viewport()
+	var previous_disable := view.disable_3d
+	var mobile := Settings.mobile_target()
+	if mobile and scene:
+		ui.dialog("Применяем графику",105)
+		for node in scene.get_children():
+			if node is VDShaderWarmup:
+				node.cancelled = true
+		guard.trace("drain_scene",VDRenderTarget.snapshot(view))
+		await get_tree().process_frame
+		view.disable_3d = true
+		scene.queue_free()
+		scene = null
+		await get_tree().process_frame
+		# Let the empty viewport draw once before changing target size.
+		await get_tree().process_frame
+		while guard.tracking and not guard.foreground_active:
+			await get_tree().process_frame
+		guard.trace("scene_retired",VDRenderTarget.snapshot(view))
+	apply_settings()
+	view.disable_3d = previous_disable
+	if game:
+		show_world(game)
+		scene.update_view(0,false)
+	else:
+		show_home()
+	guard.rebuilding = false
+	guard.trace("profile_ready",VDRenderTarget.snapshot(view),{"detailed":scene.terrain.detailed,
+		"quality":scene.detail_tier,"budget":scene.preset,"safe":scene.safe_day})
+	return true
+
 func back() -> void:
 	cancel_strike()
 	if screen=="death":
@@ -316,25 +359,7 @@ func back() -> void:
 		"licenses": command("settings")
 		"settings":
 			if graphics_dirty:
-				graphics_dirty = false
-				if not guard.begin(settings):
-					settings.read()
-					ui.options(settings,"Не удалось записать защиту. Настройки не применены.")
-					return
-				if OS.has_feature("android") and scene:
-					screen = "applying"
-					ui.dialog("Применяем графику",105)
-					scene.queue_free()
-					scene = null
-					await get_tree().process_frame
-					await get_tree().process_frame
-				apply_settings()
-				settings.write()
-				if game:
-					show_world(game)
-					scene.update_view(0,false)
-				else:
-					show_home()
+				if not await apply_graphics() or not game:
 					return
 			if game:
 				pause_game()
@@ -1061,11 +1086,11 @@ func execute(action: String) -> void:
 		"licenses":
 			screen = action
 			ui.licenses()
-		"style_mode","hud_size","layout","quality", "fps", "models", "weather", "stick", "contrast":
-			if settings.safe_target and action in ["models","weather","style_mode"]:
+		"style_mode","hud_size","layout","quality", "fps", "models", "weather", "stick", "contrast","restore_profile":
+			if settings.safe_target and (action=="style_mode" or (settings.staged_quality<0 and action in ["models","weather"])):
 				ui.options(settings)
 				return
-			if action in ["models","weather"] or (action=="quality" and not Settings.mobile_target()):
+			if action in ["models","weather","quality","restore_profile"]:
 				graphics_dirty = true
 			if action=="style_mode":
 				settings.style_mode = (settings.style_mode+1)%3
@@ -1080,11 +1105,11 @@ func execute(action: String) -> void:
 			elif action=="contrast":
 				settings.contrast = not settings.contrast
 			elif action == "models":
-				settings.detailed = not settings.detailed
+				settings.staged_models = int(not settings.preview_models())
 			elif action == "weather":
-				settings.weather = (settings.weather + 1) % Expedition.Climate.NAMES.size()
-			elif action == "quality":
-				settings.choose_quality()
+				settings.staged_weather = (settings.preview_weather() + 1) % Expedition.Climate.NAMES.size()
+			elif action in ["quality","restore_profile"]:
+				settings.stage_profile(action=="restore_profile")
 			else:
 				settings.cap = Settings.CAPS[(Settings.CAPS.find(settings.cap) + 1) % Settings.CAPS.size()]
 			if not graphics_dirty:
