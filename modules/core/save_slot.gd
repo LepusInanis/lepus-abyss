@@ -135,6 +135,8 @@ func decode_text(data: String) -> Journey:
 		if not game.origin.restore(d.get("origin")):return null
 		if not game.contracts.restore(d.get("contracts")):return null
 		game.inventory.clear()
+	else:
+		game.origin.settled = true
 	if d.version >= 4:
 		if not game.guide.restore(d.get("guide")):
 			return null

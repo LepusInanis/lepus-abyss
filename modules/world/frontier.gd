@@ -106,6 +106,12 @@ static func deposits(w: RefCounted,cell: Vector2i) -> Array:
 		elif biome==3 and vein>0.5:
 			item="ash"
 		entries.append([p,item,0.31+w.sample(cell.x,cell.y,640+i)*0.68])
+	# Keep three pieces of windfall on the sheltered verge, not on the
+	# walkable centreline. Append last so IDs of mines stay stable.
+	if w.version>=4 and cell.x in [-6,-7] and cell.y in [-1,0]:
+		for x:float in [-68.,-75.,-82.]:
+			var verge:=Vector2(x,1.25*sin((x+96)*.16)+1.42)
+			if w.chunk_at(verge)==cell: entries.append([verge,"wood",.08])
 	return entries
 
 static func valid_cell(cell: Vector2i) -> bool:

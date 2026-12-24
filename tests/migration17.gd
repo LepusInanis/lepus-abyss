@@ -71,6 +71,7 @@ func check(slot: RefCounted, needs: int, wildlife: int) -> void:
 	var original: Dictionary = JSON.parse_string(source)
 	var game: Variant = slot.read_game()
 	assert(game and not slot.recovered and not slot.unsupported and original.version==10)
+	assert(game.origin.id=="legacy" and not game.origin.begin(game,"haven"))
 	assert(game.vitals.mode==needs and game.encounter.mode==wildlife)
 	assert(game.market.purse==81 and game.market.stock.wood==9 and game.skills.rpg.standing.harbour==8)
 	assert(game.hand==("dagger" if wildlife else "fists") and game.encounter.remaining("dagger")==29)

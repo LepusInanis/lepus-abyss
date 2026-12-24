@@ -9,6 +9,7 @@ const CARDS := {
 }
 const PORT := preload("res://modules/world/frontier.gd").CITY
 var id := "legacy"
+var settled := false
 var spawn := Vector2.ZERO
 
 func title() -> String:
@@ -31,7 +32,7 @@ func road(g: RefCounted) -> Vector2:
 	return Vector2(-57,0)
 
 func begin(g: RefCounted, choice: String) -> bool:
-	if choice not in CARDS or id!="legacy":return false
+	if settled or choice not in CARDS or id!="legacy":return false
 	spawn = g.position
 	match choice:
 		"haven": spawn = PORT+Vector2(0,5)
@@ -40,6 +41,7 @@ func begin(g: RefCounted, choice: String) -> bool:
 	g.island.stream_around(spawn)
 	if not g.island.clear_at(spawn,g.RADIUS):return false
 	id = choice
+	settled = true
 	g.position = spawn
 	g.town.align(spawn)
 	g.identity.style.layers = true
@@ -70,5 +72,6 @@ func restore(row: Variant) -> bool:
 	for n:Variant in row.at:
 		if not n is float or not is_finite(n) or absf(n)>1100:return false
 	id = row.id
+	settled = true
 	spawn = Vector2(row.at[0],row.at[1])
 	return true
