@@ -6,7 +6,7 @@ static func combine(model: Node3D, race: String="") -> void:
 		var ob:=child as MeshInstance3D
 		if ob.name=="Body":continue
 		if ob.visible:
-			if ob.name in ["Boots","Cuirass"]:
+			if ob.name=="Cuirass" or (race=="draconid" and ob.name in ["Hood","Plate","Pauldrons","Greaves","Cloak"]):
 				refit(ob,race)
 			visible_parts.append(ob)
 		else:
@@ -23,38 +23,61 @@ static func combine(model: Node3D, race: String="") -> void:
 	first.name="Worn"
 	for i in range(1,visible_parts.size()):visible_parts[i].free()
 
-# C03 caps use identical leather on the entire foot. Taper the toe, form
-# a low welt and continue it behind the heel. The breastplate has a dropped
-# point, a narrower waist and a contrasting lapped edge on the centre panel.
+# A dropped point on the leather breastplate. Boots are now part of the
+# continuous leg surface. Drake equipment clears the keel, horns and tail.
 static func refit(ob: MeshInstance3D, race: String) -> void:
 	var arrays := ob.mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var bounds:=ob.mesh.get_aabb()
-	var length:float={"human":1.,"lepus":1.31,"draconid":1.16}[race]
-	var sk := ob.get_node(ob.skeleton) as Skeleton3D
-	var axis := absf(sk.get_bone_global_rest(sk.find_bone("foot_l")).origin.x)
 	for i in points.size():
 		var p:=points[i]
 		var t := (p.y-bounds.position.y)/bounds.size.y
 		var tile := floori(uv[i].x*8)+8*(7-floori(uv[i].y*8))
-		if ob.name=="Boots":
-			var toe:=smoothstep(.34,1.,p.z/bounds.end.z)
-			var x:=signf(p.x)*axis
-			var side:=smoothstep(.035,.104,absf(p.x-x))
-			p.x=lerpf(x,p.x,1.-.15*toe-.05*t+.025*(1.-t))
-			p.z-=.03*toe*side
-			p.z*=length if p.z>0 else 2.4
-			uv[i]+=Vector2(-5.,2.)/8.
-			p.y+=.026*t*(1.-toe)-.024*(1.-t)+.012*toe*toe-.01*side*t
-		else:
-			var center:=1.-smoothstep(.0,.16,absf(p.x))
-			var facing:=smoothstep(.0,.08,p.z)
+		var cell:=tile
+		var center:=1.-smoothstep(.0,.16,absf(p.x))
+		var facing:=smoothstep(.0,.08,p.z)
+		if ob.name=="Cuirass":
 			p.y-=.032*center*facing*(1.-smoothstep(.0,.37,t))
 			p.x*=1.-.056*(1.-smoothstep(0.,.5,t))
 			p.z+=.014*center*facing*smoothstep(.0,.38,t)
-			if tile==6:
-				uv[i]+=Vector2(-6.,-1.)/8.
+			if tile==6:cell=7
+		if race=="draconid":
+			match String(ob.name):
+				"Plate","Cuirass":
+					# Flared rib cage, turned-back neck lip and a pointed
+					# ventral rib. Apply to the trim and its seat together.
+					var breast:=smoothstep(1.17,1.42,p.y)
+					var low:=1.-smoothstep(1.12,1.35,p.y)
+					var vent:=smoothstep(.06,.14,-p.z)
+					p.x*=1.+.056*breast-.035*low
+					p.y+=.064*low*vent+.019*breast*(1.-center)
+					p.z+=.023*center*facing*breast+.034*low*vent
+					if tile==28:cell=30
+					if tile==29:cell=31
+				"Pauldrons":
+					# Swept rear peak, shallow articulated lower flange.
+					var edge:=smoothstep(.23,.43,absf(p.x))
+					var ridge:=smoothstep(.25,.95,t)*edge
+					p.y+=.088*ridge+.028*edge-.025*center
+					p.z-=.065*ridge
+					p.x+=signf(p.x)*.048*ridge
+					if tile==30:cell=31
+				"Hood":
+					# Fold the hood into a cowl at the base of the skull.
+					# Neither lateral fins nor the horn arc pass through it.
+					p.y=1.531+.123*t
+					p.x*=.88
+					p.z=p.z*.82-.008
+				"Cloak":
+					# A swallow-tail hem instead of draping across the tail.
+					var cut:=1.-smoothstep(.095,.262,absf(p.x))
+					p.y+=pow(1.-t,1.24)*(.21+cut*.29)
+					p.z+=.052*(1.-t)
+				"Greaves":
+					p.z-=.025*(1.-t)
+					if tile==28:cell=31
+		uv[i]+=Vector2(cell%8-tile%8,floorf(tile/8.)-floorf(cell/8.))/8.
 		points[i]=p
 	arrays[Mesh.ARRAY_VERTEX]=points
 	arrays[Mesh.ARRAY_TEX_UV]=uv

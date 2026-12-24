@@ -153,7 +153,9 @@ func gaze(s:float)->void:
 		grid(start,step,2,s<0)
 	region=14
 	var z:=face_z(68.,135.)+10.
-	pin(s*68,135,z,9.,opening*.9,slope,c.darkened(.34))
+	dye_slot=5
+	pin(s*68,135,z,9.,opening*.9,slope,c)
+	dye_slot=0
 	pin(s*68,135,z+1.,5.,opening*.94,slope,ink)
 	pin(s*68-3.,140.,z+6.,2.89,3.2,slope,Color.WHITE)
 	region=2
@@ -350,7 +352,9 @@ func fit(a:Array,skin:Skin,base:float,look:Dictionary,dyes:Array,brow:float,lod:
 	crest_form=look.get("crest",0)
 	markings=look.get("markings",0)
 	brows=brow
+	dye_slot=7
 	skull()
+	dye_slot=0
 	crown()
 	for s:float in [-1.,1.]:
 		gaze(s)

@@ -66,7 +66,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	if female and race=="human":
 		omit_zones(arrays,arrays[Mesh.ARRAY_TEX_UV2],[1,2,13,14])
 	elif race=="draconid":
-		omit_zones(arrays,arrays[Mesh.ARRAY_TEX_UV2],[1,2,5,6,13,14,15])
+		omit_zones(arrays,arrays[Mesh.ARRAY_TEX_UV2],[1,2,5,6,10,13,14,15])
 	Contours.refine(arrays,portrait)
 	# A second pass on the tunic alone rounds the profile at portrait distance.
 	if female and portrait and not under_plate:
@@ -118,6 +118,12 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		var y:=p.y-base
 		if tag in [8,10]:
 			torso_ids.append(i)
+		# Boot geometry no longer carries the leather swatch. Bind it to
+		# the actual waist belt, leaving the metal buckle on the fourth dye.
+		if not bare and tag==8 and dye==0 and tile in [8,11]:
+			tags[i].y=3./16.
+			colors[i]=dyes[3]
+			dst=57
 		if tag==8 and dye==2:
 			# Reinforced riding panels and a narrow contrasting outside welt.
 			var across := absf((uv[i].x*8.-.06)/.88-.375)
@@ -142,6 +148,23 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		if tag==11 and dye!=7:
 			var span := smoothstep(.16,.31,absf(p.x)/waist)
 			p.x *= 1+span*(-.028 if female else .025)
+		if race=="draconid":
+			if dst==61:
+				# Graduated scale beds instead of the repeated triangular dots
+				# stretched across the torso and forearms on the old atlas.
+				dst=62
+				var facing:=smoothstep(.04,.16,p.z)
+				var neck:=smoothstep(1.22,1.36,p.y/waist)
+				var dark:=smoothstep(.115,.245,absf(p.x))
+				colors[i]=colors[i].lerp(dyes[8],facing*(1.-dark)*(.31+.33*neck)).darkened(.13*dark)
+			if tag==8 and dye==1:
+				var panel:=smoothstep(1.05,1.21,p.y/waist)*(1.-smoothstep(1.26,1.37,p.y/waist))
+				p.x*=1.+(.031 if female else .062)*panel
+				if not bare:
+					var line:=absf(p.y/waist-1.13)
+					var base_dye:=Color("193047").lerp(dyes[1],.28)
+					colors[i]=base_dye.lerp(Color("398184"),.75*panel).lerp(dyes[4],.22*(1.-smoothstep(.005,.023,line)))
+			if tag==11 and dye==1 and not bare:colors[i]=dyes[1]
 		if tag in [1,2,3,7,9,13,14,15]:
 			var jaw := 1.0-smoothstep(.04,.145,y)
 			p.x *= 1+(.045 if not female else -.05)*jaw
@@ -192,6 +215,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			tail_ids.append(i)
 		pos[i]=p
 		uv[i]+=Vector2(dst%8-cell.x,7-floori(dst/8.0)-cell.y)/8.0
+	arrays[Mesh.ARRAY_TEX_UV2]=tags
 	arrays[Mesh.ARRAY_COLOR]=colors
 	arrays[Mesh.ARRAY_VERTEX]=pos
 	arrays[Mesh.ARRAY_TEX_UV]=uv
@@ -199,6 +223,10 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		preload("res://studio/runtime/portrait.gd").new().fit(arrays,body.skin,base,look,dyes,brow,lod)
 	elif race=="draconid":
 		tail_ids=preload("res://studio/runtime/drake.gd").new().fit(arrays,body.skin,base,look,dyes,brow,lod,female)
+	var hip:=sk.get_bone_global_rest(sk.find_bone("hips")).origin.y
+	if race=="draconid" or bare:
+		var wrap:=preload("res://studio/runtime/wrap.gd").new()
+		torso_ids.append_array(wrap.cut(arrays,body.skin,race,bare,worn,lod,female,dyes,hip,waist))
 	var surface:=original.surface_get_material(0)
 	preload("res://studio/runtime/paws.gd").new().fit(arrays,sk,body.skin,race,dyes,bare,worn,lod,female,cloth)
 	if surface is BaseMaterial3D:
@@ -208,7 +236,14 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		surface.roughness = .91
 		surface.metallic_specular = .22
 	var anchor := sk.get_bone_global_rest(sk.find_bone("tail")).origin if race=="lepus" else Vector3.ZERO
-	var morph := {"bare":bare,"hip":sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,"fabric":Color("454058").lerp(dyes[1],.22),"cloth":cloth,"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
+	var lining:=PackedInt32Array()
+	var start:int=arrays[Mesh.ARRAY_VERTEX].size()
+	if bare:
+		# Cut once in the rest pose. The liner keeps the same weights and
+		# responds to sliders without reallocating every UV and bone stream.
+		lining=Layers.seams(arrays,hip,waist,female,Color("454058").lerp(dyes[1],.22),race=="draconid")
+		torso_ids.append_array(PackedInt32Array(range(start,start+lining.size())))
+	var morph := {"lining":lining,"first":start,"cloth":cloth,"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
 		"anchor":anchor,"lepus":race=="lepus","material":surface,"under_plate":under_plate,
 		"sternum":sternum}
 	if visual.get("editing",false):
@@ -219,14 +254,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 # same path without another skeleton, material or full recolour per frame.
 static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, width: float, bust: float) -> void:
 	var arrays: Array = base.arrays.duplicate()
-	# Packed arrays are shared by Array.duplicate(). Each refit of
-	# the base garment splits the hem and resizes the skin streams. Never
-	# publish those indices back to the next slider event's rest mesh.
-	if base.bare:
-		for ch in [Mesh.ARRAY_INDEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TANGENT,Mesh.ARRAY_COLOR,Mesh.ARRAY_TEX_UV,Mesh.ARRAY_TEX_UV2,Mesh.ARRAY_BONES,Mesh.ARRAY_WEIGHTS]:
-			if arrays[ch]!=null:arrays[ch]=arrays[ch].duplicate()
-	else:
-		arrays[Mesh.ARRAY_NORMAL]=arrays[Mesh.ARRAY_NORMAL].duplicate()
+	arrays[Mesh.ARRAY_NORMAL]=arrays[Mesh.ARRAY_NORMAL].duplicate()
 	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 	for i: int in base.torso:
 		pos[i] = Contours.silhouette(pos[i],base.waist,fullness,base.female,bust,base.sternum,base.under_plate)
@@ -241,7 +269,10 @@ static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, wid
 		pos[i] = p
 	arrays[Mesh.ARRAY_VERTEX] = pos
 	Contours.stitch_normals(arrays,base.cloth)
-	if base.bare:Layers.seams(arrays,base.hip,base.waist,base.female,base.fabric)
+	if base.lining:
+		var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+		for i in base.lining.size():normals[base.first+i]=normals[base.lining[i]]
+		arrays[Mesh.ARRAY_NORMAL]=normals
 	var edited := ArrayMesh.new()
 	edited.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	edited.surface_set_material(0,base.material)

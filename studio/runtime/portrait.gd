@@ -111,6 +111,7 @@ func eye(s:float)->void:
 	# Sclera, lower waterline, swept upper lid, lid fold and brow.
 	for stage in 5:
 		if stage==3:region=2
+		if stage==4:region=13
 		var start:=points.size()
 		for upper in 2:
 			for i in steps:
@@ -135,7 +136,9 @@ func eye(s:float)->void:
 	var r:=half_h*(.84+.073*softness)
 	var x:=42.7*s
 	disc(x,iris_y,11.75,r,4.0,lash)
+	dye_slot=5
 	disc(x,iris_y-.38,10.,r*.9,4.8,iris)
+	dye_slot=0
 	disc(x,iris_y-3.,8.2,r*.57,5.4,iris.lightened(.15))
 	disc(x,iris_y+.65,6.26,r*.68,6.,Color("21172c"))
 	disc(x-3.8,iris_y+4.,2.86,2.86,6.9,Color.WHITE)

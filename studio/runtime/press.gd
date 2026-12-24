@@ -17,6 +17,7 @@ var joint := 0
 var other := 0
 var blend := 0.
 var region := 2
+var dye_slot := 0
 var level := 0
 
 func begin(a:Array, skin:Skin, base:float, lod:int) -> void:
@@ -50,7 +51,7 @@ func push(p:Vector3,n:Vector3,c:Color,tile:=62)->void:
 	points.append(origin+p*.001)
 	normals.append(n.normalized())
 	colors.append(c)
-	tags.append(Vector2(region,0)/16.)
+	tags.append(Vector2(region,dye_slot)/16.)
 	tex.append(Vector2(tile%8+.44,7-floorf(tile/8.)+.46)/8.)
 	bones.append(joint)
 	bones.append(other)
