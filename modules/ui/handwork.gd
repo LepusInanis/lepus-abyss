@@ -58,7 +58,7 @@ func active() -> bool:
 	return op in HELP
 
 func purity(board: Control) -> float:
-	var score := 0.36
+	var score := 0.67 if board.recipe=="flux_iron" else 0.36
 	for i in 3:
 		if slag & (1<<i):
 			score += 0.22

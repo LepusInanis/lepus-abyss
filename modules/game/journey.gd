@@ -195,6 +195,8 @@ func power(id: String) -> int:
 	var grade := workshop.grade("axe" if tree else "pick")
 	var skill := skills.effect("logging" if tree else "mining")
 	var bonus := skills.rpg.rank("splitter") if tree else 0
+	var form: Dictionary = workshop.tools.get("axe" if tree else "pick",{}).get("form",{})
+	if form and form.quality>=95 and form.trim<=55:bonus+=1
 	if island.objects[id].get("resource","") in ["ore","copper_ore"]:
 		bonus += skills.rpg.rank("streak")
 	return Balance.POWER[grade+1] + floori(skill*3)+bonus
@@ -775,6 +777,7 @@ func output_problem(key: String, pending: bool) -> String:
 	else:
 		var n: int = jobs[key].amount if pending else recipe[3]+int(recipe[1]=="fire" and skills.rpg.rank("simmer")>0)
 		plan[result] = plan.get(result,0)+n+extra_product(key)
+		if pending and jobs[key].salvage_fiber():plan.fiber=plan.get("fiber",0)+1
 	return cargo.problem(plan,tools)
 
 func craft_problem(key: String) -> String:
@@ -807,6 +810,7 @@ func craft(key: String) -> String:
 	workshop.apply_recipe(key,inventory,workpiece.bonus+extra_product(key))
 	var quality := workpiece.finish()
 	contracts.made(r[2],quality,mini(r[3],workpiece.amount-workpiece.loss()))
+	if workpiece.salvage_fiber():inventory.fiber=inventory.get("fiber",0)+1
 	finish_label = " · %d%%"%roundi(quality*100)
 	if r.size()==5:
 		var tool: Dictionary = workshop.tools[r[2]]
@@ -829,6 +833,7 @@ func craft(key: String) -> String:
 	elif r[1]=="fire":
 		finish_label += " · порций %d"%(workpiece.amount-workpiece.loss())
 	if workpiece.loss():finish_label += " · потеря 1"
+	if workpiece.salvage_fiber():finish_label+=" · шнур +1"
 	jobs.erase(key)
 	offer_slot(r[2])
 	finish_label += " · +%d опыта"%skills.completed(key,r[1],quality,workpiece.steps.size(),workshop.label(key))
@@ -987,7 +992,7 @@ func tool_use(tool: String) -> int:
 	if not left:
 		hand = "fists"
 		warning = "Сломан инструмент · ремонт в рюкзаке"
-	elif left <= Data.GRADES[grade].uses * Balance.CRITICAL:
+	elif left <= Crafting.capacity(workshop.tools[tool]) * Balance.CRITICAL:
 		warning = "Малая прочность · осталось %d"%left
 	return bonus
 

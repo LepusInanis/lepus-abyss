@@ -123,6 +123,7 @@ func _init(key: String, r: Array, practice: float, mind: float, grade: int, tale
 	bonus = int(cooking and station=="fire")
 	amount = int(r[3])+bonus
 	paid = r[0].duplicate()
+	if key=="handle":form.state.grain=0
 	steps = plan(key,r,skilled)
 	craft_type = category(key,r)
 	if station=="furnace":
@@ -201,11 +202,15 @@ func effort(id: String) -> float:
 	var cost := 0.75
 	if id.begins_with("shape/"):
 		cost = 2.4 if form.state.mode==2 else 1.3*form.state.force
-	elif id=="strike":cost = 0
+	elif id=="strike":cost = 0.0 if form.state.blows[int(turned())] else 1.3
+	elif id=="fixture":cost = 3.4
 	elif id=="correct":cost = 2
 	elif id in ["saw","split","haft"]:cost = 1.7 if form.state.cut else 1.2
 	elif id=="reheat":cost = 1.5
 	return snappedf(cost*(1-.32*skill),.1)
+
+func salvage_fiber() -> bool:
+	return not current() and "cut" in steps and paid.get("fiber",0)>=3 and form.state.prep==1 and finish()>=.91
 
 func loss() -> int:
 	if amount<2 or finish()>=.72:return 0
@@ -219,6 +224,19 @@ func reason() -> String:
 	return "В работе №%d"%serial if serial else "Списание при первом действии"
 
 func act(id: String) -> bool:
+	if id=="fixture":
+		if current()!="strike" or not ready() or skill<.15 or form.die.is_empty():return false
+		var count:=0
+		for i in form.die.size():
+			if form.die[i]!=form.state.zones[i] or form.state.stress>0:
+				form.state.mode=2
+				form.blow(4-i if turned() else i,turned(),heat/ideal,skill)
+				count+=1
+				if count==2:break
+		if not count:return false
+		heating=false
+		heat=maxf(25.0,heat-26)
+		return true
 	if id.begins_with("shape/"):
 		var slot := id.get_slice("/",1)
 		if slot not in ["0","1","2","3","4"] or current()!="strike" or not ready() or form.die.is_empty():return false
@@ -236,6 +254,14 @@ func act(id: String) -> bool:
 		return true
 	if not id or id!=current() or not ready():
 		return false
+	# Older step drivers send a strike rather than a zone. Charge the same
+	# effort and work the nearest mismatched section once with a light planisher.
+	if id=="strike" and not form.state.blows[int(turned())]:
+		for i in form.die.size():
+			if form.die[i]!=form.state.zones[i]:
+				form.state.mode=2
+				form.blow(4-i if turned() else i,turned(),heat/ideal,skill)
+				break
 	heating = id=="heat"
 	var score := cut_score
 	cut_score = 1
@@ -245,6 +271,14 @@ func act(id: String) -> bool:
 		var follows: bool = bool(form.state.grain)==("ash" not in paid)
 		if not follows:score*=.49+.4*skill
 		if form.state.cut and "ash" in paid:score*=.69+.3*skill
+	if id=="pot" and "wheat" in paid and not form.state.grain:
+		score*=.42+.3*skill
+	if id=="cut" and form.state.prep:
+		# A nested pattern salvages twine, but an inaccurate placement risks
+		# cutting across both panels. Ordinary single cuts are more forgiving.
+		score=clampf(1-(1-score)*1.35,0,1)
+	if id=="stitch" and form.state.joint!=int("hide" in paid):
+		score*=.65+.38*skill
 	if id in ["mix","simmer"] and form.state.prep!=int("meat" in paid or "berry" in paid):
 		score*=.72+.25*skill
 	marks.append(score)

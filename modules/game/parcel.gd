@@ -25,6 +25,7 @@ static func decode(v: Variant) -> Dictionary:
 			return {}
 		p.left = int(v.left)
 		if not preload("res://modules/game/profile.gd").valid_finish(v):return {}
+		if p.left>preload("res://modules/game/crafting.gd").capacity(v):return {}
 		if v.has("form"):p.form={"quality":int(v.form.quality),"trim":int(v.form.trim)}
 	elif id in Data.Arsenal.LIFE:
 		if not valid_integer(v.get("left"),1,Data.Arsenal.LIFE[id]):

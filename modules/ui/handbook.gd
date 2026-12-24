@@ -196,7 +196,7 @@ func inventory_page(game: Journey) -> void:
 		for item: String in game.workshop.tools:
 			var t: Dictionary = game.workshop.tools[item]
 			icons[item] = item+":"+str(t.grade)
-			names[item] = "%s  %s\n%d / %d"%[Journey.Data.TOOLS[item],["I","II","III"][t.grade],t.left,Journey.Data.GRADES[t.grade].uses]
+			names[item] = "%s  %s\n%d / %d"%[Journey.Data.TOOLS[item],["I","II","III"][t.grade],t.left,Journey.Crafting.capacity(t)]
 	if sorting:
 		var keys := names.keys()
 		keys.sort_custom(func(a: String,b: String) -> bool:
@@ -286,9 +286,9 @@ func inventory_page(game: Journey) -> void:
 		var tool: Dictionary = game.workshop.tools[selected]
 		var grade: Dictionary = Journey.Data.GRADES[tool.grade]
 		var repair := costs(game.inventory,Journey.Balance.REPAIR[tool.grade])
-		describe(Journey.Data.TOOLS[selected], "%s · III уровень максимум\nПрочность %d/%d\nРемонт · %s"%[grade.name,tool.left,grade.uses,repair])
+		describe(Journey.Data.TOOLS[selected], "%s · III уровень максимум\nПрочность %d/%d\nРемонт · %s"%[grade.name,tool.left,Journey.Crafting.capacity(tool),repair])
 		act("Убрать из рук" if game.hand==selected else "Экипировать","equip/"+("fists" if game.hand==selected else selected),0,0,tool.left>0)
-		act("Починить","repair/"+selected,0,1,tool.left<grade.uses)
+		act("Починить","repair/"+selected,0,1,tool.left<Journey.Crafting.capacity(tool))
 		act("К рецепту","recipe/"+selected+str(mini(2,tool.grade+1)),1,0)
 		act("На панель","pin",1,1)
 	elif selected == "storage":
@@ -395,7 +395,7 @@ func craft_page(game: Journey) -> void:
 		offset += 42
 	if recipe.size()==5:
 		var grade: Dictionary = Journey.Data.GRADES[recipe[4]]
-		info += "\n%s  ·  Прочность %d" % [grade.name,grade.uses]
+		info += "\n%s  ·  Прочность до %d" % [grade.name,grade.uses]
 		if shop.tools.has(result) and shop.tools[result].grade<recipe[4]:
 			info += "  ·  прежний в запас"
 	elif result in Journey.Data.Arsenal.LIFE:

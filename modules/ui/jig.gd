@@ -19,7 +19,7 @@ func paint(b: Control) -> void:
 	var d: Dictionary = w.form.state
 	match b.current:
 		"strike":
-			chip(b,"mode",["Раздать ↕","Вытянуть ↔","Править"][d.mode],Rect2(14,19,148,56))
+			chip(b,"mode",["Раздать +","Вытянуть −","Править"][d.mode],Rect2(14,19,148,56))
 			chip(b,"force","Сила ×%d"%d.force if d.mode!=2 else "Точно ×1",Rect2(171,19,142,56))
 			chip(b,"face","Далее →",Rect2(502,19,140,56),GOLD)
 			if w.skill>=.15:chip(b,"jig","Оправка",Rect2(322,19,156,56))
@@ -43,6 +43,12 @@ func paint(b: Control) -> void:
 					for side in [-1,1]:b.draw_line(Vector2(end,y),Vector2(lerpf(end,x,.17),y+side*5),GOLD,2)
 		"join","bind":
 			if w.station!="hand":chip(b,"joint","Вязка · легче" if d.joint else "Клин · крепче",Rect2(13,21,177,55))
+		"pot":
+			if "wheat" in w.paid:chip(b,"grain","Сперва корни" if d.grain else "Сперва крупа",Rect2(36,263,174,56))
+		"cut":
+			chip(b,"prep","Двойной крой" if d.prep else "В один слой",Rect2(33,266,198,57))
+		"stitch":
+			chip(b,"joint","Крест" if d.joint else "Строчка",Rect2(33,266,177,57))
 		"slice","mix","simmer":
 			chip(b,"prep","Размять" if d.prep else "Ломтики",Rect2(23,260,165,57))
 	if w.assisted and b.current not in ["strike","wash"]:
@@ -67,12 +73,8 @@ func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 		"air":d.air=(int(d.air)+1)%3
 		"force":d.force=3-d.force
 		"jig":
-			d.mode=2
-			for i in 5:
-				if d.zones[i]!=w.form.die[i]:
-					b.ui.command.emit("work/shape"+str(4-i if w.turned() else i))
-					return true
-			b.tip.text="Профиль готов. Правка снимет заломы."
+			b.stamp=""
+			b.ui.command.emit("work/fixture")
 			return true
 		"face":
 			if not d.blows[int(w.turned())]:
@@ -104,6 +106,12 @@ func instructions(b: Control) -> void:
 		"mark","haft","saw","split":
 			if w.station=="bench":
 				b.tip.text="Следуйте стрелкам волокон. Для твёрдого ясеня нужен рубанок. Скол утомляет и оставляет щепки."
+		"cut":
+			b.tip.text="Сложите выкройку вдвое. При качестве от 91% сохраните один шнур из трёх или более."
+		"stitch":
+			b.tip.text="Для кожи выберите крест, для ткани — строчку. Совместите край иглы и выкройку."
+		"pot":
+			if "wheat" in w.paid:b.tip.text="Корни требуют больше времени. Опустите их в воду раньше крупы."
 		"slice","mix","simmer":
 			b.tip.text="Разомните мясо или ягоды, остальное режьте ломтиками. При низком качестве теряется порция."
 		"join","bind":
@@ -113,6 +121,7 @@ func instructions(b: Control) -> void:
 	if w.amount>=2 and (w.station in ["fire","furnace"] or w.recipe in ["ash_haft","board","handle","glue"]):
 		b.advice.text="Выход %d из %d · ниже 72%% одна часть уходит в отходы."%[w.amount-w.loss(),w.amount]
 	if b.current=="strike":
+		if w.skill>=.15:b.tip.text="Оправка выправит до двух участков за 3,4 силы. Для снятия заломов выберите «Править»."
 		b.fixes.text="Отметок %d · заломов %d · Δ %d"%[d.blows[int(w.turned())],d.stress,w.form.error()]
 
 # Render an actual piecewise linear profile and its target, then its bevel.

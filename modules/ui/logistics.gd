@@ -85,7 +85,7 @@ func cargo_view(g: Journey, note: String="") -> void:
 				info += " · №%d"%row[2]
 			if tool.has("form"):
 				info = "%s  ·  %.2f кг\nКачество %d%%"%[Cargo.label(row[0]),Cargo.tool_grams(row[0],tool)/1000.0,tool.form.quality]
-			info += "\nУровень %d · прочность %d/%d"%[tool.grade+1,tool.left,Journey.Data.GRADES[tool.grade].uses]
+			info += "\nУровень %d · прочность %d/%d"%[tool.grade+1,tool.left,Journey.Crafting.capacity(tool)]
 		if row[0] in Journey.Data.Arsenal.LIFE:
 			info += "\nПрочность %d/%d"%[Parcel.packet(g,from_slot).left,Journey.Data.Arsenal.LIFE[row[0]]]
 		var large := Emblem.new(row[0])
@@ -200,7 +200,7 @@ func cargo_tip(g: Journey, step: String) -> String:
 			if step in ["pin_item","find_gear"]:
 				matches = item in g.equipment()
 			if step=="repair":
-				matches = item in g.workshop.tools and g.workshop.tools[item].left<g.Data.GRADES[g.workshop.tools[item].grade].uses
+				matches = item in g.workshop.tools and g.workshop.tools[item].left<Journey.Crafting.capacity(g.workshop.tools[item])
 			if not matches:
 				continue
 			if addr==from_slot:
@@ -357,7 +357,7 @@ func loot_view(g: Journey, note: String="") -> void:
 		elif "grade" in chosen.meta:
 			if chosen.meta.has("form"):
 				details="%.2f кг · качество %d%%"%[Cargo.tool_grams(chosen.id,chosen.meta)/1000.0,chosen.meta.form.quality]
-			details += " · Прочность %d/%d"%[chosen.meta.left,Journey.Data.GRADES[chosen.meta.grade].uses]
+			details += " · Прочность %d/%d"%[chosen.meta.left,Journey.Crafting.capacity(chosen.meta)]
 		var time_left := INF
 		for uid: String in chosen.ids:
 			time_left = minf(time_left,loot.sources[uid].ttl)

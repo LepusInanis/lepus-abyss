@@ -178,9 +178,14 @@ func timber() -> void:
 		plank(41,235,158,42,tint)
 	elif "cut" in piece.steps:
 		poly([Vector2(212,125),Vector2(390,117),Vector2(448,145),Vector2(402,229),Vector2(212,210)],Color("ab7242"))
+		if piece.form.state.prep:
+			poly([Vector2(222,138),Vector2(390,128),Vector2(435,151),Vector2(393,217),Vector2(222,199)],Color("b98254"))
+			line(227,143,396,212,HONEY,2)
+			line(228,151,384,213,HONEY,2)
 		if done("cut"):
 			for i in 11:
 				line(226+16*i,162,230+16*i,179,HONEY)
+				if piece.form.state.joint:line(230+16*i,162,226+16*i,179,HONEY)
 	else:
 		var slim := done("haft") or done("staff") or done("seat")
 		if not "seat" in piece.steps or done("seat"):

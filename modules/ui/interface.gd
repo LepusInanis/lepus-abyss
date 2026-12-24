@@ -509,7 +509,7 @@ func mixer(settings: Settings, notice: String="") -> void:
 func wear_bar(cell: Button, tool: Dictionary, box: Rect2) -> void:
 	var bar := ProgressBar.new()
 	bar.mouse_filter = MOUSE_FILTER_IGNORE
-	bar.max_value = tool.limit if tool.has("limit") else Journey.Data.GRADES[tool.grade].uses
+	bar.max_value = tool.limit if tool.has("limit") else Journey.Crafting.capacity(tool)
 	bar.value = tool.left
 	bar.show_percentage = false
 	bar.add_theme_stylebox_override("background",style(Color("612f36"),3))
@@ -548,7 +548,7 @@ func quick_refresh(game: Journey) -> void:
 			var data := {"id":key}
 			if game.workshop.tools.has(key):
 				data.durability = game.workshop.tools[key].left
-				data.max_durability = Journey.Data.GRADES[game.workshop.tools[key].grade].uses
+				data.max_durability = Journey.Crafting.capacity(game.workshop.tools[key])
 			elif key in Journey.Data.Arsenal.LIFE:
 				data.durability = game.encounter.remaining(key)
 				data.max_durability = Journey.Data.Arsenal.LIFE[key]
