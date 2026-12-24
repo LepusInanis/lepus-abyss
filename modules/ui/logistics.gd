@@ -461,7 +461,9 @@ func bazaar(g:Journey, note:String="")->void:
 	var m:=g.market
 	var shop:=g.contracts.neighbor(g)
 	var card:=dialog(str(g.contracts.PEOPLE[shop][1]) if shop else "Лавка Прилива",632)
-	text(card,"Монеты %d   ·   касса %d   ·   поставка %d с"%[m.purse,m.budget,ceili(m.until)],Rect2(8,72,448,36),18,GOLD)
+	var id:=m.counter(g)
+	var goods:Dictionary=m.stalls[id].items
+	text(card,"Кошелёк  %d   ·   Касса лавки  %d"%[m.purse,m.funds(id)],Rect2(8,72,448,36),18,GOLD)
 	text(card,capacity(g),Rect2(8,106,448,30),16,CREAM)
 	button(card,"−","batch/minus",Rect2(24,142,68,56))
 	text(card,"Партия  × %d"%trade_amount,Rect2(98,144,268,48),20)
@@ -478,15 +480,19 @@ func bazaar(g:Journey, note:String="")->void:
 		stack.add_child(row)
 		place(row,Emblem.new(key),Vector2.ZERO,Rect2(0,19,38,38))
 		var held:=int(key in g.workshop.tools) if key in Journey.Data.TOOLS else int(g.inventory.get(key,0))
-		text(row,Cargo.label(key)+"\nлавка %d · у вас %d"%[m.stock[key],held],Rect2(40,0,146,80),15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text(row,Cargo.label(key)+"\nлавка %d · у вас %d"%[goods[key],held],Rect2(40,0,146,80),15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		for buy in [true,false]:
 			if not buy and m.price(g,key,false)==0:continue
 			var label:=("Купить" if buy else "Продать")+"\n%d мон."%(trade_amount*m.price(g,key,buy))
 			var b:=button(row,label,("trade/buy/" if buy else "trade/sell/")+key,Rect2(188 if buy else 302,4,109,72))
 			b.add_theme_font_size_override("font_size",16)
+			if buy and goods[key]==0:
+				b.text="Нет в\nлавке"
+				b.disabled=true
+			elif not buy and not held:b.disabled=true
 	area.set_deferred("scroll_vertical",trade_scroll)
 	area.get_v_scroll_bar().value_changed.connect(func(v:float)->void:trade_scroll=int(v))
-	text(card,note if note else "Все лавки Прилива делят запасы и кассу",Rect2(14,488,436,60),16,GOLD)
+	text(card,note if note else "В каждой лавке свои запасы и касса",Rect2(14,488,436,60),16,GOLD)
 	button(card,"Закрыть","back",Rect2(22,554,420,60))
 
 var atlas_view: Chart

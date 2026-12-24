@@ -1,5 +1,5 @@
 extends SceneTree
-## Run as an external script with a dev.6–10 APK resource pack, then with the candidate.
+## Run as an external script with a dev.6–11 APK resource pack, then with the candidate.
 ## -- generate <empty-directory> / -- read <same-directory>. Never edit a source slot.
 const Save := preload("res://modules/core/save_slot.gd")
 const RACES := [&"lepus",&"human",&"draconid"]
@@ -15,7 +15,7 @@ func run() -> void:
 		return
 	var version: String = ProjectSettings.get_setting("application/config/version")
 	var generate := args[0]=="generate"
-	if generate and (version not in ["0.5.0-dev.6","0.5.0-dev.7","0.5.0-dev.8","0.5.0-dev.9","0.5.0-dev.10"] or DirAccess.make_dir_recursive_absolute(args[1])!=OK):
+	if generate and (version not in ["0.5.0-dev.6","0.5.0-dev.7","0.5.0-dev.8","0.5.0-dev.9","0.5.0-dev.10","0.5.0-dev.11"] or DirAccess.make_dir_recursive_absolute(args[1])!=OK):
 		quit(2)
 		return
 	for needs in 3:
@@ -70,7 +70,7 @@ func check(slot: RefCounted, needs: int, wildlife: int) -> void:
 	var source := FileAccess.get_file_as_string(slot.path)
 	var original: Dictionary = JSON.parse_string(source)
 	var game: Variant = slot.read_game()
-	assert(game and not slot.recovered and not slot.unsupported and int(original.version) in [10,11])
+	assert(game and not slot.recovered and not slot.unsupported and int(original.version) in [10,11,12])
 	assert(game.origin.id=="legacy" and not game.origin.begin(game,"haven"))
 	assert(game.vitals.mode==needs and game.encounter.mode==wildlife)
 	assert(game.market.purse==81 and game.market.stock.wood==9 and game.skills.rpg.standing.harbour==8)
@@ -96,11 +96,14 @@ func check(slot: RefCounted, needs: int, wildlife: int) -> void:
 			assert(game.skills.rpg.level()==1+floori(sqrt(original.skills.rpg.xp/20.0)))
 			for k in original.skills.xp:assert(game.skills.level(k)==1+floori(sqrt(original.skills.xp[k]/10.0)))
 			continue
-		if key=="wildlife":
+		if key=="wildlife" and original.version<12:
 			var old:Dictionary=original.wildlife.duplicate(true)
 			for a in game.ecology.animals:
 				old.rows[a.id][12]=float(maxi(1,roundi(old.rows[a.id][12]*a.max_health()/a.old_cap())))
 			assert(old==current.wildlife)
+			continue
+		if key=="contracts":
+			for k in original.contracts:assert(original.contracts[k]==current.contracts[k],"Changed saved contract "+k)
 			continue
 		if key=="market":
 			var prev:Dictionary=original.market
@@ -118,7 +121,7 @@ func check(slot: RefCounted, needs: int, wildlife: int) -> void:
 	var replica := Save.new("user://test17-%d-%d.json"%[needs,wildlife])
 	assert(DirAccess.copy_absolute(slot.path,replica.path)==OK)
 	var err := replica.write(game)
-	assert(FileAccess.get_file_as_string(replica.path+(".pre11" if original.version==10 else ".pre12"))==source)
+	assert(FileAccess.get_file_as_string(replica.path+(".pre%d"%(int(original.version)+1)))==source)
 	var copy := replica.read_game()
 	assert(err==OK and copy and copy.identity.encode()==game.identity.encode() and not replica.recovered)
 	assert(FileAccess.get_file_as_string(slot.path)==source)

@@ -91,6 +91,7 @@ var camps: Array[Vector2] = []
 
 func _init(world_key: String, version: int = Island.VERSION, clearing: bool=false) -> void:
 	island = Island.new(world_key, version, clearing)
+	market.setup(world_key)
 	island.town=town
 	island.populate()
 	regions.zones.append({"bounds":Island.Land.PATROL,"denied":["gather","attack","build"]})

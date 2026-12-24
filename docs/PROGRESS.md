@@ -1,5 +1,10 @@
 # Прогресс разработки
 
+## TASK-022 · Прилив
+
+- У площади и семи лавок отдельные запасы и деньги. Расписание зависит от мира и сохраняется без показанного игроку таймера. При переходе на схему 13 остатки старой лавки сохраняются на площади. Для версии 12 создаётся копия .pre13.
+- Проверены supplies22, port21, world16, orders20 и чтение 18 миров из APK dev.10–11. Физическая приёмка открыта.
+
 ## TASK-021 · кандидат dev.11 · код Android 19
 
 [Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51641521991/artifacts/17790249828) · [Сборка и проверка](https://github.com/LepusInanis/lepus-abyss/actions/runs/51641521991) · [Игра 6194ef3](https://github.com/LepusInanis/lepus-abyss/commit/6194ef3b0ed81f34f9c8f9861c1c43db9076a1ff) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
