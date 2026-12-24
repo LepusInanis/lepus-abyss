@@ -17,7 +17,7 @@ func shoot(path:String, race:StringName, kit:Dictionary, angles:Array, size:floa
 	for i in angles.size():
 		var r:=Rig.new()
 		var shape:=VDRaces.default_appearance(race)
-		var sex:="f" if race==&"human" or i%2 else "m"
+		var sex:="f" if (race==&"human" and face) or i%2 else "m"
 		var mood:String=MOODS[i%5] if race==&"human" else "neutral"
 		if diverse:
 			shape.hair=i%4
@@ -44,6 +44,10 @@ func run() -> void:
 	root.add_child(holder)
 	folder=OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(folder)
+	if "--creator" in OS.get_cmdline_user_args():
+		cam.free()
+		await creator()
+		return
 	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
 	root.add_child(cam)
 	cam.position=Vector3(0,0,6.)
@@ -67,6 +71,36 @@ func run() -> void:
 	await shoot("vest",&"draconid",{"outfit":"shirt"},[0,-21,88,152],2.30)
 	await shoot("kit",&"draconid",{"chest":"armor.cuirass_iron","shoulders":"armor.pauldrons_leather","feet":"boots"},[0,-21,88,152],2.30)
 	await shoot("cloth",&"lepus",{},[0,-21,88,152],2.30)
+	await shoot("cloak",&"draconid",{"chest":"armor.cuirass_leather","head":"armor.hood","cloak":"armor.cloak"},[0,-21,88,152],2.30)
 	await shoot("liner",&"human",{},[0,-21,88,152],2.30)
 	print("FACES22 OK")
+	quit()
+
+# The game's creation widget, with its own lighting, SubViewport and UI.
+func creator()->void:
+	var c:=preload("res://modules/ui/creator.gd").new()
+	c.nickname.text="Лира"
+	root.add_child(c)
+	await process_frame
+	for i in 4:
+		var shape:=VDRaces.default_appearance(&"human" if i<2 else &"draconid")
+		shape.hair_color=0
+		if i==1:
+			shape.hair=3
+			shape.covering=3
+		c.details={"sex":"m" if i==2 else "f","layers":true,"bust":.5,"tail":1.,"mood":"cute" if not i else "neutral"}
+		c.set_look(shape)
+		await process_frame
+		c.close_up=i!=3
+		c._face_button.button_pressed=c.close_up
+		c._yaw_target=-18. if i%2==0 else 25.
+		c.portrait.player.pause()
+		c.portrait.player.seek(0,true)
+		c._process(1.)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_jpg(folder.path_join("ui%d.jpg"%i),.96)==OK)
+	print("CREATOR22 OK")
+	c.free()
+	await process_frame
 	quit()

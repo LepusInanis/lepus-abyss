@@ -285,6 +285,52 @@ func throat()->void:
 			push(p,Vector3(sin(a),.08,cos(a)),color.darkened(.13*float(j%2)*lit))
 	grid(start,w,h,false,true)
 
+# The naked arm generator uses longitudinal UVs. Seat each row of
+# imbricated scales on the bent arm itself and copy its four influences.
+# Distant models retain the graded pigmentation without tiny triangles.
+func shoulders()->void:
+	if level>1:return
+	origin=Vector3.ZERO
+	region=11
+	dye_slot=7
+	var sides:=16 if level==0 else 12
+	var count:=points.size()
+	for i in count:
+		if roundi(tags[i].x*16.)!=11 or roundi(tags[i].y*16.)!=7:continue
+		var texture:=tex[i]*8.
+		var t:=(texture.y-floorf(texture.y)-.085)/.39
+		if t<-.08 or t>.70:continue
+		var col:=roundi((texture.x-floorf(texture.x)-.05)*sides/.9)
+		if col<0 or col>=sides:continue
+		var k:=i*4
+		if bones[k] not in [bind.upper_arm_l,bind.upper_arm_r]:continue
+		var side:=1. if bones[k]==bind.upper_arm_l else -1.
+		var n:=normals[i].normalized()
+		if n.x*side<-.16:continue
+		if col%2==int((t>.02 and t<.17) or (t>.4 and t<.6)):continue
+		var p:=points[i]*1000.
+		if i+sides+1>=count:continue
+		var prev:=maxi(0,i-sides-1)
+		var along:=(points[i+sides+1]-points[prev]).slide(n).normalized()
+		var edge:=n.cross(along).normalized()
+		var r:=lerpf(23.,13.,smoothstep(.24,.74,t))
+		var color:=hide.lerp(keel,.12+.42*(1.-smoothstep(.0,.68,t)))
+		var first:=points.size()
+		for j in 3:
+			for dx in [-1.,0.,1.]:
+				var peak:float=1.-absf(dx)
+				var forward:float=[-.82,-.08,.69][j]+.61*peak*float(j==2)
+				var height:float=[-3.,1.,-3.][j]+peak*[0.,5.6,3.9][j]
+				var a:Vector3=p+along*forward*r+edge*r*dx+n*height
+				var shade:Color=color.lerp(enamel,.16*float(j==2)).darkened(.12*(1.-peak))
+				push(a,(n+edge*dx*.41+along*(j-1)*.29).normalized(),shade)
+				var start:=bones.size()-4
+				for h in 4:
+					bones[start+h]=bones[k+h]
+					weights[start+h]=weights[k+h]
+		grid(first,3,3,true)
+	dye_slot=0
+
 func rail_weights(u:float)->void:
 	if u<3.7:
 		joint=bind.tail
@@ -324,6 +370,14 @@ func trail()->void:
 			var flare:=smoothstep(9.,11.,u)
 			var p:=center+n*r+up*ridge*(9.+13.*sin(u*PI*.5)+40.*flare)*smoothstep(1.,4.,u)*(1.-smoothstep(11.2,12.,u))
 			var tone:=hide.lerp(keel,ridge*.92).lerp(enamel,.75*smoothstep(.23,.88,-cos_t))
+			# The laced root surround follows all tail-width settings.
+			if u<1.75:
+				tone=Color("283649") if u<1.49 else Color("b28154")
+				p+=n*6.
+			elif level<2:
+				var chevron:=.5+.5*cos(theta*6.+PI*(j%2))
+				tone=tone.lerp(keel,.29*chevron*(1.-ridge))
+				p+=n*(3.8*chevron*r/100.)
 			if j%2==0:tone=tone.darkened(.075)
 			push(p,n,tone)
 	grid(start,w,h,false,true)
@@ -361,6 +415,7 @@ func fit(a:Array,skin:Skin,base:float,look:Dictionary,dyes:Array,brow:float,lod:
 		horns(s)
 		fin(s)
 	throat()
+	shoulders()
 	var last:=points.size()
 	trail()
 	end(a)

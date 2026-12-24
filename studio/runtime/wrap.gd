@@ -9,6 +9,7 @@ var drake:=false
 var female:=false
 var waist:=1.
 var hips:=1.
+var hare:=false
 
 func sash()->void:
 	# Bind to the two bones controlling the trouser seam and the tunic.
@@ -19,8 +20,8 @@ func sash()->void:
 	var rows:=[[-.05,-.011,slate],[-.046,.001,slate],[-.040,.003,brass],[-.035,.0035,slate],
 		[-.01,.001,silk],[-.005,.006,silk.lightened(.18)],[.015,.002,slate],[.023,.004,brass],[.026,-.008,slate]]
 	var belt:=1.+.70*(waist/hips-1.)
-	var z_radius:=.151 if drake else .146
-	var x_radius:=.209 if drake else .203
+	var z_radius:=.171 if hare else .153
+	var x_radius:=.220 if hare else .208
 	joint=bind.hips
 	other=bind.spine
 	for row:Array in rows:
@@ -28,7 +29,7 @@ func sash()->void:
 			var a:=TAU*i/n
 			var forward:=cos(a)
 			var flap:=.016*sin(a)*smoothstep(.04,.9,forward)
-			var notch:=.046*smoothstep(.49,.9,-forward) if drake else .0
+			var notch:=.046*smoothstep(.49,.9,-forward) if drake else .012*smoothstep(.46,.95,-forward)
 			var y:float=belt+row[0]+flap+notch
 			var breadth:float=x_radius-.37*(y-belt)+row[1]
 			var depth:float=z_radius-.074*(y-belt)+row[1]
@@ -58,12 +59,12 @@ func collar(dressed:bool,armored:bool)->void:
 			var x:=sin(a)
 			var panel:=pow(maxf(z,0.),3.)*(1.-absf(x)*.74)
 			var band:=1.-smoothstep(1.,6.,j)
-			var factor:=1. if dressed else .68
+			var factor:=.90 if dressed else .76
 			if armored:factor=.16
 			var y:float=row_y[j]+(1.-factor)*.053*band-panel*band*.14*factor
 			var wide:float=lerpf(.121,radius_x[j],factor)
 			var deep:float=lerpf(.119,radius_z[j],factor)
-			var p:=Vector3(x*wide*(.92 if female else 1.),y,z*(deep+band*panel*.028*factor))
+			var p:=Vector3(x*wide*(.92 if female else 1.),y,z*(deep+band*panel*(.012 if dressed else .044)*factor))
 			blend=.43*smoothstep(1.53,1.61,p.y)
 			var c:Color=trim[j]
 			var stitch:=pow(absf(cos(a*7.)),10.)*band
@@ -75,6 +76,7 @@ func collar(dressed:bool,armored:bool)->void:
 func cut(a:Array,skin:Skin,race:String,under:bool,worn:Array,lod:int,is_female:bool,dyes:Array,hip:float,mid:float)->PackedInt32Array:
 	begin(a,skin,0.,lod)
 	drake=race=="draconid"
+	hare=race=="lepus"
 	female=is_female
 	hips=hip
 	waist=mid
