@@ -4,7 +4,7 @@ const Arsenal := preload("res://modules/game/arsenal.gd")
 const ITEMS := {
 	"white_hide":"Белая шкура","heart_shard":"Осколок сердца",
 	"copper_ore":"Медная руда","copper":"Слиток меди","moonstone":"Лунный камень",
-	"ash":"Ясень","handle":"Рукоять","copper_ring":"Медная втулка",
+	"ash_haft":"Ясеневое топорище","ash":"Ясень","handle":"Рукоять","copper_ring":"Медная втулка",
 	"bag.field":"Полевой рюкзак","bag.frame":"Рамный рюкзак","bag.pouch":"Поясная сумка",
 	"bag.satchel":"Наплечная сумка","bag.creel":"Рыбацкая корзина",
 	"armor.hood":"Капюшон","armor.pauldrons_leather":"Наплечники","armor.cuirass_leather":"Нагрудник",

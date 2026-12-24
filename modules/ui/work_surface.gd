@@ -157,22 +157,7 @@ func anvil() -> void:
 	disc(Vector2(549,70),29,IRON)
 	disc(Vector2(549,70),6,DARK)
 	if done("move"):
-		var length := 55 if not done("strike") else 70
-		var side := -1 if done("flip") else 1
-		if piece.steps.count("strike")==piece.steps.slice(0,piece.index).count("strike"):
-			if board.recipe in ["sword","dagger","spear","haft_sword"]:
-				poly([Vector2(337,172),Vector2(456,163),Vector2(502,180),Vector2(453,191),Vector2(337,187)],metal)
-				line(360,176,494,180,metal.lightened(0.3),3)
-				if done("grind"):
-					line(362,187,454,189,Color.WHITE,3)
-			else:
-				ingot(Vector2(410,180),70,metal)
-				rect(427,151,45,55,metal)
-		else:
-			ingot(Vector2(409,180),length,metal)
-		if done("strike"):
-			for i in 4:
-				line(364+i*9,180,372+i*9,180+side*7,metal.darkened(0.22),2)
+		board.jig.billet(board,metal)
 		if op=="join" and "armor." not in board.recipe:
 			plank(266,167,99,21,OAK)
 	if board.flash and done("strike"):

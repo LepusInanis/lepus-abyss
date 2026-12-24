@@ -83,6 +83,8 @@ func cargo_view(g: Journey, note: String="") -> void:
 			var tool := g.workshop.instance(row)
 			if row.size()==3:
 				info += " · №%d"%row[2]
+			if tool.has("form"):
+				info = "%s  ·  %.2f кг\nКачество %d%%"%[Cargo.label(row[0]),Cargo.tool_grams(row[0],tool)/1000.0,tool.form.quality]
 			info += "\nУровень %d · прочность %d/%d"%[tool.grade+1,tool.left,Journey.Data.GRADES[tool.grade].uses]
 		if row[0] in Journey.Data.Arsenal.LIFE:
 			info += "\nПрочность %d/%d"%[Parcel.packet(g,from_slot).left,Journey.Data.Arsenal.LIFE[row[0]]]

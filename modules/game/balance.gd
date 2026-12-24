@@ -43,6 +43,10 @@ const PIECES := {
 	"fire": ["Костёр", {"wood": 1, "stone": 1}]
 }
 const RECIPES := {
+	"socket_axe":[{"handle":1,"ingot":1,"wood":1},"forge","axe",1,2],
+	"ash_axe":[{"ash_haft":1,"ingot":1,"wood":1},"forge","axe",1,2],
+	"ash_haft":[{"ash":1},"bench","ash_haft",2],
+	"batch_iron":[{"ore":2,"wood":1},"furnace","ingot",2],
 	"copper":[{"copper_ore":1,"wood":1},"furnace","copper",1],
 	"spinner":[{"copper_ring":1,"fiber":1},"bench","spinner",1],
 	"copper_ring":[{"copper":1,"wood":1},"furnace","copper_ring",2],

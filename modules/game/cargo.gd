@@ -13,7 +13,7 @@ const ARMOR := {
 	"armor.cuirass_leather":["chest",1800],"armor.bracers":["arms",400],
 	"armor.greaves_iron":["legs",2100],"armor.cloak":["cloak",700],"boots":["feet",550]
 }
-const MASS := {"flask":190,"spring":840,"wrap":100,"seal_mine":110,"seal_crypt":125,"white_hide":650,"heart_shard":130,"copper_ore":680,"copper":510,"moonstone":180,"ash":385,"handle":155,"copper_ring":185,
+const MASS := {"ash_haft":185,"flask":190,"spring":840,"wrap":100,"seal_mine":110,"seal_crypt":125,"white_hide":650,"heart_shard":130,"copper_ore":680,"copper":510,"moonstone":180,"ash":385,"handle":155,"copper_ring":185,
 	"ore":740,"ingot":600,"wood":350,"stone":550,"board":250,"fiber":40,"quartz":160,"resin":70,
 	"shell":65,"spinner":35,"bait":10,"meat":450,"hide":650,"bone":220,"fat":120,"horn":380,
 	"fang":50,"sinew":30,"feather":5,"scale":8,"perch":350,"mullet":520,"trout":630,
@@ -39,6 +39,9 @@ static func stack(id: String) -> int:
 static func label(id: String) -> String:
 	if id=="hands":return "При себе"
 	return Data.TOOLS.get(id,Data.ITEMS.get(id,id))
+
+static func tool_grams(id: String, t: Dictionary) -> int:
+	return grams(id)-int(t.get("form",{}).get("trim",0))
 
 static func properties(id: String, count: int) -> String:
 	var rare := id in ["moonfish","moonstone"]
@@ -86,7 +89,11 @@ func mass(items: Dictionary, tools: Dictionary) -> int:
 	for id: String in items:
 		total += grams(id)*int(items[id])
 	for id: String in tools:
-		total += grams(id)*copies(tools[id])
+		if tools[id] is Dictionary:
+			for t: Dictionary in [tools[id]]+tools[id].get("spares",[]):
+				total += tool_grams(id,t)
+		else:
+			total += grams(id)*copies(tools[id])
 	return total
 
 func free_items(items: Dictionary, tools: Dictionary) -> Dictionary:

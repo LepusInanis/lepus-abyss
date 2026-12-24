@@ -24,6 +24,8 @@ static func decode(v: Variant) -> Dictionary:
 		if not valid_integer(v.get("left"),0,Data.GRADES[p.grade].uses):
 			return {}
 		p.left = int(v.left)
+		if not preload("res://modules/game/profile.gd").valid_finish(v):return {}
+		if v.has("form"):p.form={"quality":int(v.form.quality),"trim":int(v.form.trim)}
 	elif id in Data.Arsenal.LIFE:
 		if not valid_integer(v.get("left"),1,Data.Arsenal.LIFE[id]):
 			return {}
@@ -99,6 +101,7 @@ static func packet(g: RefCounted, addr: String) -> Dictionary:
 		var piece: Dictionary = g.workshop.instance(row)
 		if not piece:
 			return {}
+		if piece.has("form"):p.form=piece.form
 		p.merge({"grade":piece.grade,"left":piece.left,"serial":piece.get("serial",1)})
 	elif key in Data.Arsenal.LIFE:
 		p.left = Data.Arsenal.LIFE[key]
@@ -172,6 +175,7 @@ func receive(p: Dictionary, addr: String="") -> String:
 	var key: String = p.id
 	if key in Data.TOOLS:
 		var t := {"grade":p.grade,"left":p.left,"serial":p.serial}
+		if p.has("form"):t.form=p.form
 		if key not in tools:
 			tools[key] = t
 		else:

@@ -403,7 +403,8 @@ func cut(id: String, part: String="skin") -> String:
 # Tool mass is in kg. Large deposits take longer and demand a heavier swing.
 func labor(skill: String, tool: String, effort: float) -> float:
 	var grade := maxi(0,workshop.grade(tool))
-	var mass := Cargo.grams(tool)*0.001 if tool else 0.0
+	var active: Dictionary = workshop.tools.get(tool,{})
+	var mass := Cargo.tool_grams(tool,active)*0.001 if tool else 0.0
 	var shape := 1.0/vitals.efficiency()
 	var economy := 1.0-0.25*skills.rpg.stat("strength")
 	if skill in ["logging","mining"]:
@@ -412,6 +413,8 @@ func labor(skill: String, tool: String, effort: float) -> float:
 		economy *= 2.0/3
 	elif skill=="farm" and skills.rpg.rank("furrow"):
 		economy *= 0.5
+	if active.has("form"):
+		economy *= 1.04-.08*active.form.quality/100.0-active.form.trim*.0007
 	var demand := (effort+mass)*shape*economy*(1-0.12*grade)*(1-0.3*skills.effect(skill))
 	return snappedf(demand*(1.0 if vitals.mode else 0.45),0.1)
 
@@ -711,8 +714,14 @@ func step_order(seconds: float, action: String="") -> String:
 	if not action:
 		return "В работе"
 	if workpiece.current():
+		var cost := workpiece.effort(action)
+		if vitals.has_method("efficiency"):cost/=maxf(.5,vitals.call("efficiency"))
+		if breath(cost):return breath(cost)
 		if not workpiece.act(action):
 			return "Нужен нагрев" if not workpiece.ready() else "Проверьте действие"
+		if cost:
+			vitals.exert(cost)
+			workpiece.form.state.effort+=cost
 		if not workpiece.serial:
 			job_serial += 1
 			workpiece.serial = job_serial
@@ -728,6 +737,7 @@ func step_order(seconds: float, action: String="") -> String:
 	return result
 
 func extra_product(key: String) -> int:
+	if key in jobs and not jobs[key].current() and jobs[key].loss():return -jobs[key].loss()
 	if key=="fiber":
 		return skills.rpg.rank("fiberwork")
 	if key=="board" and key in jobs and not jobs[key].current() and jobs[key].finish()>=0.9:
@@ -756,6 +766,8 @@ func craft_problem(key: String) -> String:
 	if recipe[2] in Data.Arsenal.LIFE and not encounter.mode:
 		return "В этом мире охота отключена"
 	var pending := key in jobs
+	if not pending and jobs.size()>=4:
+		return "В мастерских занято 4 места · завершите заготовку"
 	var problem := workshop.problem(key,inventory,recipe[1] if station_ready(recipe[1]) else "",pending)
 	if problem:
 		return problem
@@ -776,13 +788,17 @@ func craft(key: String) -> String:
 	var r: Array = workshop.recipes[key]
 	workshop.apply_recipe(key,inventory,workpiece.bonus+extra_product(key))
 	var quality := workpiece.finish()
-	contracts.made(r[2],quality,r[3])
+	contracts.made(r[2],quality,mini(r[3],workpiece.amount-workpiece.loss()))
 	finish_label = " · %d%%"%roundi(quality*100)
 	if r.size()==5:
 		var tool: Dictionary = workshop.tools[r[2]]
 		var extra := 3 if workpiece.skilled and ("handle" in r[0] or "ash" in r[0]) else 0
 		if r[1]=="hand": extra += 5*skills.rpg.rank("axle")
 		tool.left = mini(tool.left,roundi(tool.left*(0.8+quality*0.2))+extra)
+		if r[1]!="hand":
+			var trim := workpiece.form.trim("ash_haft" in r[0] or "ash" in r[0])
+			tool.form={"quality":roundi(quality*100),"trim":trim}
+			tool.left=maxi(1,tool.left-roundi(trim*.00065*tool.left))
 		finish_label += " · прочность %d"%tool.left
 	elif r[2] in Data.Arsenal.LIFE and inventory[r[2]]==1:
 		encounter.temper[r[2]]=roundi(quality*100)
@@ -793,7 +809,8 @@ func craft(key: String) -> String:
 			encounter.durability[r[2]] = left
 		finish_label += " · прочность %d"%left
 	elif r[1]=="fire":
-		finish_label += " · порций %d"%workpiece.amount
+		finish_label += " · порций %d"%(workpiece.amount-workpiece.loss())
+	if workpiece.loss():finish_label += " · потеря 1"
 	jobs.erase(key)
 	offer_slot(r[2])
 	finish_label += " · +%d опыта"%skills.completed(key,r[1],quality,workpiece.steps.size(),workshop.label(key))

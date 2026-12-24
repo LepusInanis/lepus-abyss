@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Profile := preload("res://modules/game/profile.gd")
 const Data := preload("res://modules/game/catalog.gd")
 var recipes := Data.recipes()
 var tools: Dictionary = {}
@@ -33,7 +34,7 @@ func repair(tool: String, bag: Dictionary) -> String:
 
 func label(key: String) -> String:
 	var r: Array = recipes[key]
-	var alternate := {"haft_sword":"Меч · с рукоятью","haft_axe":"Топор II · на шнуре","bronze_pick":"Кирка III · медь","moon_rod":"Удочка III · лунная"}
+	var alternate := {"socket_axe":"Топор III · лёгкий","ash_axe":"Топор III · ясень","batch_iron":"Двойная плавка ×2","haft_sword":"Меч · с рукоятью","haft_axe":"Топор II · на шнуре","bronze_pick":"Кирка III · медь","moon_rod":"Удочка III · лунная"}
 	if key in alternate:
 		return alternate[key]
 	if r.size() == 5:
@@ -127,6 +128,8 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 				return false
 			left = ceili(float(left)*Data.GRADES[grade_id].uses/previous)
 		tools[key] = {"grade":grade_id,"left":left}
+		if not Profile.valid_finish(t):return false
+		if t.has("form"):tools[key].form={"quality":int(t.form.quality),"trim":int(t.form.trim)}
 		if t.has("serial"):
 			if not t.serial is float or floorf(t.serial)!=t.serial or t.serial<1 or t.serial>1_000_000_000:
 				return false
@@ -147,5 +150,7 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 			tools[key].serial = int(t.serial)
 			tools[key].spares = []
 			for spare: Dictionary in t.spares:
+				if not Profile.valid_finish(spare):return false
 				tools[key].spares.append({"serial":int(spare.serial),"grade":int(spare.grade),"left":int(spare.left)})
+				if spare.has("form"):tools[key].spares.back().form={"quality":int(spare.form.quality),"trim":int(spare.form.trim)}
 	return true

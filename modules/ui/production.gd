@@ -48,6 +48,14 @@ var ui: Control
 var surface := Surface.new()
 var detail := preload("res://modules/ui/handwork.gd").new()
 var help := false
+var jig := preload("res://modules/ui/jig.gd").new()
+var assist: Button
+
+func toggle_assist() -> void:
+	plan.assisted = not plan.assisted
+	ui.set_meta("jig_assist",plan.assisted)
+	stamp=""
+	refresh()
 var success_at: Vector2
 
 func open(menu: Control, game: Journey) -> void:
@@ -62,7 +70,9 @@ func open(menu: Control, game: Journey) -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 	clip_contents = true
 	focus_mode = FOCUS_ALL
-	ui.text(card,plan.craft_type,Rect2(22,12,316,60),26,Color("d1b1ff")).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	plan.assisted=ui.get_meta("jig_assist",false)
+	assist=ui.button(card,"","work/assist",Rect2(214,13,103,58))
+	ui.text(card,plan.craft_type,Rect2(22,12,190,60),18,Color("d1b1ff")).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	step = ui.text(card,"",Rect2(311,10,366,60),20)
 	ui.button(card,"?","work/help",Rect2(698,13,64,58))
 	ui.button(card,"Отложить","back",Rect2(773,13,239,58))
@@ -123,12 +133,14 @@ func refresh() -> void:
 		if id=="load" and "ore" not in plan.paid and "copper_ore" not in plan.paid:
 			goal = Vector2(130,116)
 		detail.setup(self)
+		jig.finger=-9
 	var state := str([id,plan.heating,plan.ready(),plan.corrected,plan.second_fix,help,chosen])
 	if state!=stamp:
 		stamp = state
+		assist.text="Точно ✓" if plan.assisted else "Точно"
 		var result := roundi(plan.finish()*100)
 		quality.text = "Качество · %d%%"%result if plan.index else "Материалы в сумке"
-		fixes.text = ("След правки" if plan.corrected else "Косой срез или перегрев") if result<92 else ("Заготовка №%d"%plan.serial if plan.serial else "Списание при первом действии")
+		fixes.text=plan.reason()
 		warm.visible = plan.hot_step()
 		advice.visible = not warm.visible
 		correct.visible = plan.can_correct()
@@ -140,12 +152,14 @@ func refresh() -> void:
 		if detail.active():
 			hint.text = detail.HELP[id][0]
 			tip.text = detail.HELP[id][1]
+		jig.instructions(self)
 		if not plan.ready():
 			hint.text = "Дождитесь нагрева и действуйте в светлой зоне." if plan.heating else "Слишком холодно. Подогрейте заготовку."
 		if help:
-			hint.text = "Первый перенос вкладывает сырьё. Выберите этот же рецепт, чтобы продолжить в другой мастерской. Вне окна нагрев остановлен."
-			tip.text = "При угрозе работа прервётся. Время мира идёт. Кнопка «?» вернёт подсказку."
+			hint.text = "«Точно» удерживает жар и даёт замену сложному жесту. Сырьё списывается один раз. Выберите тот же рецепт для продолжения."
+			tip.text = "При угрозе работа прервётся. Время мира идёт. Четыре места в мастерских. «?» вернёт подсказку."
 	metric.text = "%d °C    /    цель %d °C"%[int(plan.heat),int(plan.ideal)] if plan.hot_step() else ("Практика и талант  +%d%%"%roundi(plan.skill*100) if plan.station=="forge" else "Прогресс сохранится при выходе")
+	if not plan.hot_step():metric.text = "%.1f c · %.1f сил"%[plan.form.state.elapsed,plan.form.state.effort]
 	queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
@@ -167,6 +181,7 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		return
 	accept_event()
+	if jig.consume(self,at,idx,down,move):return
 	if detail.active():
 		detail.input(self,at,idx,down,move)
 		return
@@ -206,3 +221,4 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	surface.paint()
+	jig.paint(self)

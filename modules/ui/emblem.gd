@@ -195,11 +195,11 @@ func symbol() -> void:
 				line(p+Vector2(0,-3),p+Vector2(18,-12),SAND,2)
 				disk(p,4.5,SAND)
 				disk(p,2,OAK)
-		"handle","ash":
+		"handle","ash_haft","ash":
 			line(Vector2(-9,13),Vector2(9,-13),Color("562f22"),13 if key=="ash" else 8)
 			line(Vector2(-9,12),Vector2(8,-14),Color("dbad6c"),10 if key=="ash" else 6)
 			line(Vector2(-6,6),Vector2(7,-14),WHITE,1.5)
-			if key=="handle":
+			if key in ["handle","ash_haft"]:
 				for i in 3:
 					line(Vector2(-14+i*2,8-i*3),Vector2(-6+i*2,14-i*3),OAK,2)
 			else:

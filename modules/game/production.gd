@@ -40,6 +40,9 @@ const STEPS := {
 	"grind":["Заточить", "Проведите кромкой по точильному камню."],
 }
 const METAL := ["sword","dagger","battleaxe","maul","spear","armor.greaves_iron"]
+const Profile := preload("res://modules/game/profile.gd")
+var form: Profile
+var assisted := false
 var steps: Array
 var index := 0
 var heat := 25.0
@@ -78,7 +81,7 @@ static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 			if not long_handle:
 				seq.append("grind")
 		if key!="armor.greaves_iron":
-			seq.append("seat" if "handle" in r[0] else handle)
+			seq.append("seat" if "handle" in r[0] or "ash_haft" in r[0] else handle)
 		return seq+["join"]
 	if key=="spinner":
 		return ["bind","join"]
@@ -91,7 +94,7 @@ static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 	var bench := ["clamp"] if joinery else ["clamp","mark"]
 	match key:
 		"board": return bench+["split","saw"]
-		"handle","wood_handle": return bench+["haft","fit"]
+		"handle","wood_handle","ash_haft": return bench+["haft","fit"]
 		"glue": return bench+["split","saw","join"]
 		"fiber": return ["strip","twist"]
 		"club": return ["haft","carve"]
@@ -106,13 +109,14 @@ static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 static func category(key: String, r: Array) -> String:
 	if r[1]=="furnace": return "Литьё" if key=="copper_ring" else "Плавка"
 	if r[1]=="forge": return "Ковка"
-	if key in ["board","handle","wood_handle","glue","club"]: return "Деревообработка"
+	if key in ["board","handle","wood_handle","ash_haft","glue","club"]: return "Деревообработка"
 	if key in ["fiber","bag.pouch","boots"] or key.begins_with("armor."): return "Шитьё"
 	if r[1]=="fire": return "Кулинария"
 	if r[2]=="bait": return "Наживка"
 	return "Сборка"
 
 func _init(key: String, r: Array, practice: float, mind: float, grade: int, talent: int, joinery: bool=false, cooking: bool=false) -> void:
+	form = Profile.new(r[2])
 	recipe = key
 	station = r[1]
 	skilled = joinery
@@ -128,7 +132,7 @@ func _init(key: String, r: Array, practice: float, mind: float, grade: int, tale
 	precision = 18+mind*12+skill*14
 
 func encode() -> Dictionary:
-	return {"id":serial,"materials":paid,"amount":amount,"station":station,"steps":steps.slice(0,index),"marks":marks,"heat":heat,"corrected":corrected,"second_fix":second_fix,"joinery":skilled}
+	return {"profile":form.state,"id":serial,"materials":paid,"amount":amount,"station":station,"steps":steps.slice(0,index),"marks":marks,"heat":heat,"corrected":corrected,"second_fix":second_fix,"joinery":skilled}
 
 func restore(d: Variant) -> bool:
 	if not d is Dictionary or not d.has_all(["id","materials","amount","station","steps","marks","heat","corrected","joinery"]):
@@ -159,7 +163,7 @@ func restore(d: Variant) -> bool:
 		return false
 	second_fix = d.get("second_fix",false)
 	heat = d.heat
-	return true
+	return not d.has("profile") or form.restore(d.profile)
 
 func can_correct() -> bool:
 	var bonus_fix := (station in ["forge","furnace"] and perks.has("salvage")) or (station=="bench" and perks.has("truing"))
@@ -179,14 +183,49 @@ func pump() -> void:
 		heat = minf(ideal*1.2,heat+ideal*0.10*(1.4 if perks.has("draft") else 1.0))
 
 func tick(seconds: float) -> void:
-	if seconds<=0 or not is_finite(seconds) or not hot_step():
-		return
+	if seconds<=0 or not is_finite(seconds):return
+	form.state.elapsed+=seconds
+	if not hot_step():return
 	if heating:
-		heat = minf(ideal*1.2,heat+seconds*ideal*0.46*(1+boost))
-	else:
-		heat = maxf(25,heat-seconds*ideal*0.039*(1-skill))
+		var flow: float = [.53,1.0,1.65][form.state.air]
+		form.state.fuel+=seconds*flow
+		var ceiling := ideal if assisted else ideal*1.2
+		heat = minf(ceiling,heat+seconds*ideal*0.46*(1+boost)*flow)
+	elif not assisted:
+		heat = maxf(25,heat-seconds*ideal*0.031*(1-skill))
+
+func turned() -> bool:
+	return "flip" in steps.slice(0,index)
+
+func effort(id: String) -> float:
+	var cost := 0.75
+	if id.begins_with("shape/"):
+		cost = 2.4 if form.state.mode==2 else 1.3*form.state.force
+	elif id=="strike":cost = 0
+	elif id=="correct":cost = 2
+	elif id in ["saw","split","haft"]:cost = 1.7 if form.state.cut else 1.2
+	elif id=="reheat":cost = 1.5
+	return snappedf(cost*(1-.32*skill),.1)
+
+func loss() -> int:
+	if amount<2 or finish()>=.72:return 0
+	return int(station in ["furnace","fire"] or recipe in ["board","handle","ash_haft","glue"])
+
+func reason() -> String:
+	if station=="forge" and index>=3:
+		return "Контур −%d%% · заломы %d"%[roundi(100*form.penalty(skill)),form.state.stress]
+	if marks and marks.min()<.92:
+		return "Правка · "+STEPS[steps[marks.find(marks.min())]][0]
+	return "В работе №%d"%serial if serial else "Списание при первом действии"
 
 func act(id: String) -> bool:
+	if id.begins_with("shape/"):
+		var slot := id.get_slice("/",1)
+		if slot not in ["0","1","2","3","4"] or current()!="strike" or not ready() or form.die.is_empty():return false
+		heating = false
+		form.blow(slot.to_int(),turned(),heat/ideal,skill)
+		heat = maxf(25,heat-(8 if perks.has("hammer") else 16)*form.state.force)
+		return true
 	if id=="correct" and can_correct():
 		marks[marks.find(marks.min())] = 1.0
 		second_fix = corrected
@@ -202,6 +241,12 @@ func act(id: String) -> bool:
 	cut_score = 1
 	if id in ["strike","quench","pour"]:
 		score *= clampf(1.0-maxf(0.0,absf(heat/ideal-1.0)-0.08)*5.0+skill,0.0,1.0)
+	if id in ["saw","haft","split"] and station=="bench":
+		var follows: bool = bool(form.state.grain)==("ash" not in paid)
+		if not follows:score*=.49+.4*skill
+		if form.state.cut and "ash" in paid:score*=.69+.3*skill
+	if id in ["mix","simmer"] and form.state.prep!=int("meat" in paid or "berry" in paid):
+		score*=.72+.25*skill
 	marks.append(score)
 	if id=="strike": heat = maxf(25,heat-(10.0 if perks.has("hammer") else 28.0))
 	if id in ["quench","cool","mold"]: heat = 25
@@ -212,4 +257,6 @@ func finish() -> float:
 	var total := 0.0
 	for mark in marks:
 		total += mark
-	return 0.55*total/marks.size()+0.45*float(marks.min()) if marks else 1.0
+	var result := 0.55*total/marks.size()+0.45*float(marks.min()) if marks else 1.0
+	if station=="forge" and index>=3:result-=form.penalty(skill)
+	return maxf(.12,result)

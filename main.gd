@@ -547,6 +547,9 @@ func command(action: String) -> void:
 		match action:
 			"back": back()
 			"work/help": production.explain()
+			"work/assist": production.toggle_assist()
+			"work/shape0","work/shape1","work/shape2","work/shape3","work/shape4":
+				advance_work("shape/"+action.right(1))
 			"work/act": advance_work(game.workpiece.current() if game.workpiece.current() else "claim")
 			"work/correct": advance_work("correct")
 			"work/warm":
@@ -620,7 +623,7 @@ func advance_work(id: String) -> void:
 	if note and note!="В работе":
 		sound.cue("error",.6,1,"ui")
 	else:
-		sound.craft(id)
+		sound.craft("strike" if id.begins_with("shape/") else id)
 	if not game.order and write_game()!=OK:
 		note = "Не удалось записать мир"
 	if game.order:
@@ -630,6 +633,7 @@ func advance_work(id: String) -> void:
 			if game.workpiece.station=="furnace":
 				learn("loaded")
 		production.refresh()
+		if note and note!="В работе":production.hint.text=note
 		return
 	work_recipe = ""
 	var intro_tool := game.guide.protected_intro() and key==game.guide.step+"0"

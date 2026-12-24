@@ -39,7 +39,7 @@ var pump_wait := 0.0
 func setup(board: Control) -> void:
 	op = board.current
 	source = board.origin
-	slag = 0
+	slag = board.plan.form.state.slag
 	gauge = 0
 	angle = 0
 	target = 0
@@ -117,6 +117,7 @@ func input(board: Control, at: Vector2, idx: int, down: bool, move: bool) -> voi
 				for i in 3:
 					if at.distance_to(SLAG[i])<=44:
 						slag |= 1<<i
+						board.plan.form.state.slag=slag
 				board.tip.text = "Чистота %d%% · уберите серые вкрапления или продолжайте."%roundi(purity(board)*100)
 				return
 			score = purity(board)
@@ -129,7 +130,14 @@ func input(board: Control, at: Vector2, idx: int, down: bool, move: bool) -> voi
 				gauge = 0
 				return
 			error = 120*absf(1-gauge)
-		"strike","flip":
+		"strike":
+			if Rect2(243,104,330,163).has_point(at):
+				board.success_at=at
+				board.flash=1
+				board.stamp=""
+				board.ui.command.emit("work/shape"+str(floori((at.x-243)/66.0)))
+			return
+		"flip":
 			var point := Vector2(361,178) if op=="flip" else Vector2(board.goal.x,178)
 			if absf(at.y-point.y)>51 or absf(at.x-point.x)>82:
 				board.tip.text = "Цель — светлая часть металла, на наковальне."
@@ -191,7 +199,7 @@ func paint(b: Control) -> void:
 			label(b,Vector2(348,57),"Форма %d%%"%roundi(gauge*100),201)
 			if gauge>0:
 				part.rect(417,213-20*minf(1,gauge),120,20*minf(1,gauge),Color("ffa967"))
-		"strike","flip":
+		"flip":
 			var x := 361.0 if op=="flip" else float(b.goal.x)
 			part.rect(x-15,156,30,42,Color("ffc95d"))
 			for i in 3: part.line(x-13,158+i*11,x+11,167+i*11,Color("fff2ca"),3)
