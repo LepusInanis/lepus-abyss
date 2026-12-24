@@ -92,7 +92,9 @@ func run() -> void:
 	rejected(g,"glue")
 	assert(g.site.place(g.island,g.position,g.inventory,"bench",Vector2(0,-1),0)=="")
 	assert(Steps.craft(g,"shield")=="")
-	app.command("pack")
+	# The compact backpack no longer owns the gear tab. Use the bench where
+	# the shield was made and follow its real touch link into equipment.
+	app.open_station("bench")
 	tap("tab/gear")
 	tap("gear/shields")
 	assert(app.ui.selected=="shield" and app.ui.list.get_child_count()==1)
