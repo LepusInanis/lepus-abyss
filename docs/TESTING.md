@@ -1,5 +1,28 @@
 # Проверка прототипа
 
+## TASK-022 · dev.12 · Godot 4.7.2
+
+[Матрица и маршрут](TASK022.md). Работайте в отдельном каталоге данных для каждого теста. Требуются включённые отладочные проверки. Следите за строками SCRIPT ERROR, кодом возврата и финальным сообщением. Истечение таймера или выход по лимиту кадров не считаются успехом.
+
+```bash
+godot --headless --import
+for suite in supplies22 orders22 port21 creator portrait22 limbs22 layers20 body17 mobile layout field_ui adventure22 wharf22; do
+  XDG_DATA_HOME="$(mktemp -d)" godot --headless --script "tests/$suite.gd" || break
+done
+XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 576x324 --script tests/soak17.gd -- 1800 west ultra
+XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 864x486 --script tests/wharf22.gd
+```
+
+Съёмка использует Godot в режиме Compatibility с дисплеем. Укажите отдельный каталог вывода и подставьте нужный сценарий. morning22 и orders22_movie пишут p%04d.jpg, adventure22 пишет mine%04d.jpg и отдельно 12 контрольных кадров stage. У work18_film частота 24 кадра/с, имена f%04d.jpg. Для quay22 нужны только одиночные кадры. Перед повторением запустите чистый клиент, не меняйте пользовательский каталог миров.
+
+```bash
+out="$(mktemp -d)"
+XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 800x450 --fixed-fps 10 --script tests/morning22.gd -- "$out"
+ffmpeg -framerate 10 -i "$out/p%04d.jpg" -an -c:v libx264 -crf 19 -pix_fmt yuv420p -movflags +faststart "$out/morning.mp4"
+```
+
+Проверки из APK запускаются на Linux с Godot 4.7.2. Скопируйте содержимое assets/ в новый ZIP без самого префикса assets/. Передавайте его через --main-pack и используйте внешний файл теста. Ссылки на res://tests/ в тестовых сценариях направьте во временный каталог с помощниками. В APK нет папки tests. Для migration16 и migration17 передайте -- read и путь к копии ранее подготовленных профилей. Исключите любые исходные данные владельца.
+
 ## TASK-021 · dev.11 · Godot 4.7.2
 
 [Матрица, методика, видео, доставка и физическая проверка](TASK021.md). Используйте чистый профиль на каждый запуск, без данных владельца. В тестах нужны обычные диагностические утверждения отладочного исполняемого файла Godot. Проверяйте код возврата, отсутствие ошибок скриптов и финальную строку успешного завершения.

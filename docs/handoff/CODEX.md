@@ -1,3 +1,23 @@
+# TASK-022 · codex/rpg-foundation-0.5.0 · PR №15
+
+[ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51658839862/artifacts/17798086069) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51658839862) · [Игра a33473a](https://github.com/LepusInanis/lepus-abyss/commit/a33473abd806ca2b1b9ff05dcab4062ec7e8a2e0) · [Доставка c0ed017](https://github.com/LepusInanis/lepus-abyss/commit/c0ed01728bf9c80d38b19172f75f3988338344b0) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
+
+Версия 0.5.0-dev.12 (20). Игра из a33473a, исходная dev.11 из 6194ef3 с последующим отчётом в 72e25a1. Доставка c0ed017 в codex/android-artifacts. Отчёт, изображения и вспомогательные сценарии проверки добавлены после сборки. Сначала сравните текущую ветку с источником APK. Сохраните изменения после этой точки.
+
+```bash
+git fetch origin codex/rpg-foundation-0.5.0
+git status -sb
+git log --oneline a33473a..origin/codex/rpg-foundation-0.5.0
+git diff a33473a..HEAD -- main.gd modules studio architecture project.godot export_presets.cfg scripts
+```
+
+1. [Приёмка](../TASK022.md) и [повторение](../TESTING.md). Проверить на устройстве обновление без удаления, новый городской старт, текущий и пиковый RSS за полчаса, первую загрузку домов, ночной ULTRA, безопасный режим и горячую смену качества. При сбое нужен приватный ZIP из диагностики. Не публиковать журнал.
+2. Схема 13. Существующий остаток торговца относится к площади, у каждого работника есть отдельные товары и касса. Не удалять .pre13 или старшие копии. У заказов фиксируется редакция и результат, маркер ведёт к цели или сдаче. Не переиспользовать состояние наград при ротации.
+3. [Геометрия и примерка](../FORM22.md), [руки и опора](../LIMBS22.md), [цели](../JOBS22.md). Проверять непрерывные движения, материал и цвет, кисть с обеих сторон, крайние пропорции, капюшон, хвост и оружие. Сохранить распределение боевых окон, выживание и медленный темп опыта.
+4. Для следующего обновления потребуются новый код Android, контролируемый экспорт из фиксированного SHA, новый открытый блок подписи и проверка скачанного результата. Не делать повторный выпуск dev.12. Ключи не хранить в репозитории. Не закрывать приёмку по результатам Linux.
+
+---
+
 # TASK-021 · codex/rpg-foundation-0.5.0 · PR №15
 
 [Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51641521991/artifacts/17790249828) · [Сборка и проверка](https://github.com/LepusInanis/lepus-abyss/actions/runs/51641521991) · [Игра 6194ef3](https://github.com/LepusInanis/lepus-abyss/commit/6194ef3b0ed81f34f9c8f9861c1c43db9076a1ff) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
