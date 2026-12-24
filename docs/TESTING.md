@@ -1,5 +1,27 @@
 # Проверка прототипа
 
+## TASK-020 · dev.10
+
+[Результаты, клипы и порядок проверки на телефоне](TASK020.md). Из корня импортируйте Godot 4.7.2 один раз. Для каждого теста используйте новый временный профиль XDG_DATA_HOME. Не запускайте тесты в профиле со своими мирами.
+
+```bash
+export XDG_DATA_HOME="$(mktemp -d)"
+godot --headless --import
+for scene in run coast20 chart20 tools20 parcel20 bags20 cut20 orders20 origins20 talents20 labor20 surfaces20 line20 layers20; do
+    XDG_DATA_HOME="$(mktemp -d)" godot --headless --script "tests/$scene.gd" || exit 1
+done
+```
+
+Проверяйте итоговые маркеры каждого сценария и отсутствие SCRIPT ERROR. Для сравнения кадров нужен настоящий графический viewport. На одном и том же дисплее запускайте версии по очереди. Длительные серии и съёмка требуют собственного профиля и записываемого каталога.
+
+```bash
+godot --audio-driver Dummy --resolution 768x432 --script tests/soak17.gd -- 1810 west ultra
+godot --audio-driver Dummy --resolution 768x432 --script tests/frames20.gd
+godot --audio-driver Dummy --resolution 960x480 --fixed-fps 10 --script tests/field20.gd -- "$(mktemp -d)"
+```
+
+Для видео замените field20 на start20_movie, port20_movie, cargo20_movie, hero20_movie или work20_movie. Для port20_movie используйте 896x504. Время этих роликов задано параметром fixed-fps. В длительной серии и замере интервалов его не применять. Старые контрольные миры генерируются только из соответствующих архивов в отдельных пустых каталогах. См. [миграцию до dev.5](../tests/migration16.gd) и [проверку dev.6–9](../tests/migration17.gd).
+
 ## dev.9 · нативная авария и графика
 
 [Android ZIP · 17](https://github.com/LepusInanis/lepus-abyss/actions/runs/51475487510/artifacts/17723301541) · [Actions · проверка скачанного файла](https://github.com/LepusInanis/lepus-abyss/actions/runs/51475487510) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)

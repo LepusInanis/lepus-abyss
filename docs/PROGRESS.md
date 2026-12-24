@@ -1,5 +1,13 @@
 # Прогресс разработки
 
+## TASK-020 · dev.10 · физическая и художественная приёмка открыта
+
+[Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51606931836/artifacts/17777017383) · [Сборка и проверка](https://github.com/LepusInanis/lepus-abyss/actions/runs/51606931836) · [Игра df96050](https://github.com/LepusInanis/lepus-abyss/commit/df96050432f006ad3120ac20cb6d1446266694d9) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
+
+Один порт с материком и островом, переход старых слотов на схему 11, четыре истории, шесть жителей, семь заказов. Предметы в сундуках, возврат выброшенных экземпляров, карты, работа, расход сил, рыбалка, разделка и деревья проверены по [матрице F01–F16 и A01–A16](TASK020.md). Правила прежних миров и алгоритм их генерации оставлены. Для оценки плотности и нулевых стартов нужен новый слот. Выдавать награды повторно при загрузке нельзя.
+
+Проверка на PowerVR, оценка моделей и устойчивость по результатам длительных поездок ещё открыты. Статус TASK-015–020 остаётся предварительным.
+
 ## TASK-019 · dev.9 · повторная физическая проверка нужна
 
 [Android ZIP · 17](https://github.com/LepusInanis/lepus-abyss/actions/runs/51475487510/artifacts/17723301541) · [Actions · проверка скачанного файла](https://github.com/LepusInanis/lepus-abyss/actions/runs/51475487510) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
