@@ -60,6 +60,8 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var female: bool = visual.get("sex","m")=="f"
 	var worn: Array = actor.get_meta("worn_meshes",[])
 	var under_plate := "Plate" in worn or "Cuirass" in worn
+	if female and race=="human":
+		for zone in [1,2,13,14]:omit(arrays,arrays[Mesh.ARRAY_TEX_UV2],zone)
 	Contours.refine(arrays,portrait)
 	# A second pass on the tunic alone rounds the profile at portrait distance.
 	if female and portrait and not under_plate:
@@ -224,6 +226,8 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	arrays[Mesh.ARRAY_COLOR]=colors
 	arrays[Mesh.ARRAY_VERTEX]=pos
 	arrays[Mesh.ARRAY_TEX_UV]=uv
+	if female and race=="human":
+		preload("res://studio/runtime/portrait.gd").new().fit(arrays,body.skin,base,look,dyes,brow,lod)
 	var surface:=original.surface_get_material(0)
 	if surface is BaseMaterial3D:
 		surface=surface.duplicate()
