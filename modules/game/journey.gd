@@ -329,7 +329,7 @@ func pickup(id: String, key: String="", amount: int=0) -> String:
 
 func cut_problem(id: String) -> String:
 	var loot := encounter.loot
-	if visit or not encounter.mode or not loot.can_cut(id) or not site.reachable(position,loot.sources[id].at) or loot.sources[id].at.distance_to(position)>REACH:
+	if visit or town.walk.room or town.walk.climbing or not encounter.mode or not loot.can_cut(id) or not loot_reachable(position,loot.sources[id].at) or loot.sources[id].at.distance_to(position)>REACH:
 		return "Разделка недоступна"
 	if hand!="dagger" or encounter.target>=0 or encounter.guard>0:
 		return "Нужен нож для шкуры в руке"
