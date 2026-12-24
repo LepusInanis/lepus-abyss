@@ -80,10 +80,10 @@ func crafting() -> void:
 	check(Steps.craft(g,"axe2") != "" and g.inventory.board==2,"forge required even beside bench")
 	g.inventory.ingot = 2
 	g.site.add("forge", Vector2(1,1), 0)
-	check(Steps.craft(g,"axe2")=="" and Steps.craft(g,"axe1") != "", "upgrade only")
+	check(Steps.craft(g,"axe2")=="" and Steps.craft(g,"axe1") == "", "independent tiers")
 	var start: int = g.inventory.wood
 	g.gather()
-	check(g.inventory.wood == start + 2 and g.workshop.tools.axe.left == 144, "pickup saves wear")
+	check(g.inventory.wood == start + 2 and g.workshop.tools.axe.left == 84 and g.workshop.tools.axe.spares[-1].left == 144, "pickup saves wear")
 	for tool: String in ["rod", "hoe", "pick", "spade"]:
 		check(Steps.craft(g,tool + "0") == "", tool)
 	var loaded := roundtrip(g)

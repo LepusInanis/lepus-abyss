@@ -80,7 +80,7 @@ func run() -> void:
 	tap("work/warm")
 	assert(g.workpiece.heating)
 	Steps.drive(app)
-	assert(g.inventory.sword==1 and g.inventory.ingot==0 and g.workshop.tools.axe.left==39)
+	assert(g.inventory.sword==1 and g.inventory.ingot==0 and g.workshop.tools.axe.left==40)
 	assert(g.step_order(1,"join")!="" and g.inventory.sword==1)
 	assert(app.slot.read_game().inventory==g.inventory)
 	assert(Steps.craft(g,"ingot")=="")

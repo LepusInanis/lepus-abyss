@@ -483,7 +483,7 @@ func restore_jobs(data: Variant) -> bool:
 func make_order(key: String, joinery: bool, simmer: bool) -> Production:
 	var r: Array = workshop.recipes[key]
 	return Production.new(key,r,skills.effect("craft"),skills.rpg.stat("mind"),
-		workshop.grade("axe") if r[1]=="forge" else -1,
+		-1, # The station supplies its own hammer.
 		skills.rpg.rank("temper") if r[1] in ["forge","furnace"] else 0,joinery,simmer)
 
 func work_label(key: String) -> String:
@@ -491,7 +491,7 @@ func work_label(key: String) -> String:
 	if key in jobs:
 		var p: Production = jobs[key]
 		return "Забрать изделие" if not p.current() else "Продолжить · шаг %d/%d"%[p.index+1,p.steps.size()]
-	var extra := " · топор и 6 опыта" if r[1]=="forge" else ""
+	var extra := " · 6 опыта ремесла" if r[1]=="forge" else ""
 	return "%s · %d действ.%s"%[Production.category(key,r),Production.plan(key,r,skills.rpg.rank("joinery")>0).size(),extra]
 
 func begin_order(key: String) -> bool:
@@ -572,8 +572,6 @@ func craft_problem(key: String) -> String:
 	if recipe[1]=="forge":
 		if skills.xp.craft<6:
 			return "Нужно 6 опыта ремесла"
-		if workshop.grade("axe")<0:
-			return "Нужен исправный топор"
 	var result: String = recipe[2]
 	if (result in Cargo.BAGS or result in Cargo.ARMOR) and inventory.get(result,0)>0:
 		return "Уже есть"
@@ -586,10 +584,6 @@ func craft(key: String) -> String:
 	if order!=key or not workpiece or workpiece.current() or not key in jobs:
 		return "Завершите все операции"
 	var r: Array = workshop.recipes[key]
-	if r[1]=="forge":
-		workshop.wear("axe")
-		if hand=="axe" and workshop.grade("axe")<0 and r[2]!="axe":
-			hand = "fists"
 	workshop.apply_recipe(key,inventory,workpiece.bonus)
 	var quality := workpiece.finish()
 	finish_label = " · %d%%"%roundi(quality*100)

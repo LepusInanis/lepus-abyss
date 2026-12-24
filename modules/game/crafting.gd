@@ -48,8 +48,6 @@ func problem(key: String, bag: Dictionary, station: String, paid: bool=false) ->
 	if r[1]!=station:
 		return Data.STATIONS[r[1]].missing
 	if r.size()==5 and tools.has(r[2]):
-		if not paid and tools[r[2]].grade>r[4]:
-			return "Уже есть лучше"
 		if tools[r[2]].get("spares",[]).size()>=40:
 			return "Нет места для ещё одной копии"
 	if paid:
