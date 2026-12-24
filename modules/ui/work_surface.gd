@@ -312,7 +312,8 @@ func paint() -> void:
 		line(369,174,382,172,DARK,3)
 		line(382,172,378,180,DARK,3)
 		line(378,180,393,189,DARK,3)
-	tool(board.cursor if board.held and board.from_tool else board.origin)
+	if not board.detail.active() or op=="heat":
+		tool(board.cursor if board.held and board.from_tool else board.origin)
 	if piece.hot_step():
 		rect(192,317,276,18,DARK)
 		rect(198,322,264,8,Color("9a6146"))
@@ -320,6 +321,15 @@ func paint() -> void:
 		rect(400,322,34,8,HONEY)
 		var x : float = 198+220.0*float(piece.heat)/piece.ideal
 		line(x,316,x,336,Color.WHITE,4)
+		if board.detail.active():
+			disc(Vector2(93,273),36,Color("694943"))
+			board.detail.label(board,Vector2(37,279),"Мехи",112)
+	for i in piece.steps.size():
+		var width : float = 658.0/piece.steps.size()
+		rect(i*width,0,width-2,6,MINT if i<piece.index else LILAC if i==piece.index else Color("393542"))
+	if board.detail.active():
+		board.detail.paint(board)
+		return
 	var start: Vector2 = board.cursor if board.held else board.origin
 	var finish: Vector2 = board.goal
 	var axis := start.direction_to(finish)
@@ -339,6 +349,3 @@ func paint() -> void:
 		board.draw_arc(pt,40,0,TAU,48,ink,3,true)
 	board.draw_arc(finish,piece.precision,0,TAU,32,MINT,1.5,true)
 	disc(finish,4,MINT)
-	for i in piece.steps.size():
-		var width : float = 658.0/piece.steps.size()
-		rect(i*width,0,width-2,6,MINT if i<piece.index else LILAC if i==piece.index else Color("393542"))

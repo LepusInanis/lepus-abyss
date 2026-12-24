@@ -46,6 +46,7 @@ var cursor := Vector2.ZERO
 var chosen := false
 var ui: Control
 var surface := Surface.new()
+var detail := preload("res://modules/ui/handwork.gd").new()
 var help := false
 var success_at: Vector2
 
@@ -121,7 +122,8 @@ func refresh() -> void:
 				goal = Vector2(388,181)
 		if id=="load" and "ore" not in plan.paid and "copper_ore" not in plan.paid:
 			goal = Vector2(130,116)
-	var state := str([id,plan.heating,plan.ready(),plan.corrected,help,chosen])
+		detail.setup(self)
+	var state := str([id,plan.heating,plan.ready(),plan.corrected,plan.second_fix,help,chosen])
 	if state!=stamp:
 		stamp = state
 		var result := roundi(plan.finish()*100)
@@ -135,12 +137,15 @@ func refresh() -> void:
 		advice.text = "Точное действие бережёт кромку. Чем ближе к центру, тем лучше." if plan.station!="fire" else "Котелок готовит на углях. Подготовьте продукты перед нагревом."
 		hint.text = plan.STEPS[id][1]
 		tip.text = "Коснитесь центра мишени" if chosen else "Перетащите предмет от лилового кольца к мятному или коснитесь обоих по очереди."
+		if detail.active():
+			hint.text = detail.HELP[id][0]
+			tip.text = detail.HELP[id][1]
 		if not plan.ready():
 			hint.text = "Дождитесь нагрева и действуйте в светлой зоне." if plan.heating else "Слишком холодно. Подогрейте заготовку."
 		if help:
 			hint.text = "Первый перенос вкладывает сырьё. Выберите этот же рецепт, чтобы продолжить в другой мастерской. Вне окна нагрев остановлен."
 			tip.text = "При угрозе работа прервётся. Время мира идёт. Кнопка «?» вернёт подсказку."
-	metric.text = "%d °C    /    цель %d °C"%[int(plan.heat),int(plan.ideal)] if plan.hot_step() else ("Практика и инструмент  +%d%%"%roundi(plan.skill*100) if plan.station=="forge" else "Прогресс сохранится при выходе")
+	metric.text = "%d °C    /    цель %d °C"%[int(plan.heat),int(plan.ideal)] if plan.hot_step() else ("Практика и талант  +%d%%"%roundi(plan.skill*100) if plan.station=="forge" else "Прогресс сохранится при выходе")
 	queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
@@ -162,6 +167,9 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		return
 	accept_event()
+	if detail.active():
+		detail.input(self,at,idx,down,move)
+		return
 	if move:
 		if finger==idx:
 			cursor = at
@@ -191,6 +199,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	beat += dt
+	detail.tick(self,dt)
 	flash = maxf(0,flash-dt*3.6)
 	if flash>0 or plan.hot_step() or held or plan.station in ["fire","forge","furnace"]:
 		queue_redraw()

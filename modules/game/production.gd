@@ -174,6 +174,10 @@ func hot_step() -> bool:
 func ready() -> bool:
 	return not hot_step() or heat>=ideal*(0.7 if perks.has("tongs") else 0.78)
 
+func pump() -> void:
+	if hot_step():
+		heat = minf(ideal*1.2,heat+ideal*0.10*(1.4 if perks.has("draft") else 1.0))
+
 func tick(seconds: float) -> void:
 	if seconds<=0 or not is_finite(seconds) or not hot_step():
 		return

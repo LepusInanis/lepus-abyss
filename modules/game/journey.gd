@@ -787,6 +787,8 @@ func craft(key: String) -> String:
 		skills.award("craft",1,"smith")
 		finish_label += " · +1 опыт"
 	elif r[1]=="fire":
+		if quality>=0.9:
+			skills.award("craft",1,"cook")
 		finish_label += " · порций %d"%workpiece.amount
 	jobs.erase(key)
 	offer_slot(r[2])
