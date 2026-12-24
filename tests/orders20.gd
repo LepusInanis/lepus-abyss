@@ -8,9 +8,9 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func meet(g:RefCounted,id:String) -> void:
-	g.position=Jobs.location(id)+Vector2(.2,.36)
+	g.position=Jobs.location(id)+(Vector2(1.2,0) if id=="notice" else Vector2.ZERO)
 	g.town.align(g.position)
-	assert(g.island.clear_at(g.position,g.RADIUS),id)
+	assert(not g.town.blocks(g.position),id+" at "+str(g.position))
 	assert(g.contracts.neighbor(g)==id,id)
 	assert(g.contracts.talk(g,id))
 
@@ -20,6 +20,7 @@ func run() -> void:
 	var g:=App.Journey.new("Солёный берег")
 	g.guide.configure(true)
 	assert(g.origin.begin(g,"haven"))
+	meet(g,"pilot")
 	app.start(g)
 	assert(app.ui.focus_key=="speak/pilot",app.ui.focus_key)
 	app.command("nearby")
@@ -103,6 +104,6 @@ func run() -> void:
 	assert(again.contracts.rows==board.rows and again.market.stock==g.market.stock)
 	assert(again.skills.rpg.standing.harbour==8 and again.market.purse==36)
 	assert(again.contracts.act(again,"accept","letter","pilot"))
-	print("Orders20 OK · 6 contacts • 4 paid • 63 earned • 36 remaining • 2 reloads • duplicate & supply checks")
+	print("Orders20 OK · 8 contacts + board • 4 paid • 63 earned • 36 remaining • 2 reloads • duplicate & supply checks")
 	app.free()
 	quit()

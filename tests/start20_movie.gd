@@ -27,8 +27,30 @@ func act(key:String,t:int=10)->void:
 
 func approach(who:String)->void:
 	var g:=app.game
-	var target:=Jobs.location(who)+Vector2(1,0)
-	for p in Paths.route(g,target):
+	var route:=PackedVector2Array()
+	if g.town.walk.room:
+		var out:String=g.town.walk.room
+		route.append(local(g,out,Vector3(0,0,g.town.walk.plans[out].depth*.5-.62)))
+		route.append(local(g,out,g.town.views[out].portals[0].exit))
+		await travel(route)
+	var id:String=Jobs.ROOMS[who]
+	var target:=local(g,id,g.town.views[id].portals[0].exit)
+	route=Paths.route(g,target)
+	route.append(target)
+	route.append(local(g,id,Vector3(0,0,g.town.walk.plans[id].depth*.5-.62)))
+	if who=="seller":route.append(local(g,id,Vector3(0,0,1.96)))
+	await travel(route)
+	assert(g.contracts.neighbor(g)==who,who)
+	await frames(7)
+	await act("nearby",9)
+
+func local(g:Main.Journey,id:String,p:Vector3)->Vector2:
+	var t:Vector3=g.town.transforms[id]*p
+	return Jobs.Land.CITY+Vector2(t.x,t.z)
+
+func travel(route:PackedVector2Array)->void:
+	var g:=app.game
+	for p in route:
 		for i in 160:
 			if g.position.distance_to(p)<.055:break
 			for j in 2:
@@ -44,9 +66,6 @@ func approach(who:String)->void:
 				assert(root.get_texture().get_image().save_jpg(folder.path_join("s%04d.jpg"%n),.91)==OK)
 			n+=1
 		assert(g.position.distance_to(p)<.1,str(g.position))
-	assert(g.contracts.neighbor(g)==who,who)
-	await frames(7)
-	await act("nearby",9)
 
 func run()->void:
 	if DisplayServer.get_name()!="headless":folder=OS.get_cmdline_user_args()[0]
@@ -63,7 +82,7 @@ func run()->void:
 	app.finish_creator(app.creator.look)
 	await frames(13)
 	assert(app.game.origin.id=="haven" and app.game.cargo.mass(app.game.inventory,{})==0)
-	await act("nearby",12)
+	await approach("pilot")
 	await act("contract/accept/letter",9)
 	await act("back",5)
 	await approach("host")

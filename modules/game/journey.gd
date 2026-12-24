@@ -596,7 +596,7 @@ var visit: District # Legacy isolated preview fixtures
 var town := District.new(true,true)
 
 func at_market() -> bool:
-	if not visit and contracts.neighbor(self)=="seller":return true
+	if not visit and contracts.neighbor(self) in market.STORES:return true
 	return visit.at_stall() if visit else Island.Land.PORT.has_point(position) and town.at_stall() and position.distance_to(Island.Land.CITY+town.stall())<=2.65
 
 func coastal_step(step: Vector2) -> void:

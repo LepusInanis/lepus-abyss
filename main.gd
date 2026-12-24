@@ -2604,7 +2604,7 @@ func handle_orders(action:String) -> void:
 	if action=="back":
 		back()
 		return
-	if action=="counter" and ui.client=="seller" and game.at_market():
+	if action=="counter" and ui.client in game.market.STORES and game.at_market():
 		screen="shop"
 		ui.trade_amount=1
 		ui.trade_scroll=0

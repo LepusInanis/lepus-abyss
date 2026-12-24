@@ -843,7 +843,11 @@ func paint_prompt(b: Button, key: String, title: String) -> void:
 func context(g: Journey) -> Dictionary:
 	var person:=g.contracts.neighbor(g)
 	if person:
-		return {"id":person,"kind":"speak","key":"speak/"+person,"title":g.contracts.PEOPLE[person][0]+" · Диалог","at":g.island.point(g.contracts.location(person))+Vector3.UP*2.25}
+		var board:=person=="notice"
+		var title:String="Доска контрактов" if board else g.contracts.PEOPLE[person][0]+" · Диалог"
+		var height:=1.48 if board else 2.44
+		return {"id":person,"kind":"speak","key":"speak/"+person,"title":title,
+			"at":g.island.point(g.contracts.location(person))+Vector3.UP*height}
 	var station:=g.town.nearest_station()
 	if station:
 		var point:Vector2 = station.at+g.island.Land.CITY

@@ -37,7 +37,8 @@ func cargo_view(g: Journey, note: String="") -> void:
 	panel = Panel.new()
 	panel.add_theme_stylebox_override("panel",VDUI.box(VDUI.PANEL,18))
 	place(frame,panel,Vector2(1,0.5),Rect2(-total-32,-height/2,total,height))
-	text(panel,capacity(g),Rect2(12,12,width-146,48),17,GOLD)
+	text(panel,capacity(g),Rect2(12,6,width-146,27),16,CREAM)
+	text(panel,"Кошелёк  ·  %d мон."%g.market.purse,Rect2(12,32,width-146,28),18,GOLD)
 	button(panel,"?","help",Rect2(width-124,10,50,48))
 	button(panel,"×","back",Rect2(width-66,10,50,48))
 	var x := 16
@@ -446,7 +447,8 @@ var trade_scroll:=0
 
 func bazaar(g:Journey, note:String="")->void:
 	var m:=g.market
-	var card:=dialog("Лавка Прилива",632)
+	var shop:=g.contracts.neighbor(g)
+	var card:=dialog(str(g.contracts.PEOPLE[shop][1]) if shop else "Лавка Прилива",632)
 	text(card,"Монеты %d   ·   касса %d   ·   поставка %d с"%[m.purse,m.budget,ceili(m.until)],Rect2(8,72,448,36),18,GOLD)
 	text(card,capacity(g),Rect2(8,106,448,30),16,CREAM)
 	button(card,"−","batch/minus",Rect2(24,142,68,56))
@@ -458,20 +460,22 @@ func bazaar(g:Journey, note:String="")->void:
 	var stack:=VBoxContainer.new()
 	area.add_child(stack)
 	area.add_child(Swipe.new())
-	for key:String in m.NEW_STOCK.keys()+m.GOODS.keys():
+	for key:String in m.shelves(g):
 		var row:=Control.new()
 		row.custom_minimum_size=Vector2(414,84)
 		stack.add_child(row)
 		place(row,Emblem.new(key),Vector2.ZERO,Rect2(0,19,38,38))
-		text(row,Journey.ITEMS[key]+"\nлавка %d · у вас %d"%[m.stock[key],g.inventory.get(key,0)],Rect2(40,0,146,80),15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var held:=int(key in g.workshop.tools) if key in Journey.Data.TOOLS else int(g.inventory.get(key,0))
+		text(row,Cargo.label(key)+"\nлавка %d · у вас %d"%[m.stock[key],held],Rect2(40,0,146,80),15).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		for buy in [true,false]:
+			if not buy and m.price(g,key,false)==0:continue
 			var label:=("Купить" if buy else "Продать")+"\n%d мон."%(trade_amount*m.price(g,key,buy))
 			var b:=button(row,label,("trade/buy/" if buy else "trade/sell/")+key,Rect2(188 if buy else 302,4,109,72))
 			b.add_theme_font_size_override("font_size",16)
 	area.set_deferred("scroll_vertical",trade_scroll)
 	area.get_v_scroll_bar().value_changed.connect(func(v:float)->void:trade_scroll=int(v))
-	text(card,note if note else "Продайте улов или материалы, чтобы купить металл",Rect2(14,488,436,60),16,GOLD)
-	button(card,"На площадь","back",Rect2(22,554,420,60))
+	text(card,note if note else "Все лавки Прилива делят запасы и кассу",Rect2(14,488,436,60),16,GOLD)
+	button(card,"Закрыть","back",Rect2(22,554,420,60))
 
 var atlas_view: Chart
 var map_hint: Label
@@ -617,8 +621,9 @@ var highlighted_order:=""
 func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	client=who
 	var board:=g.contracts
+	board.refresh(g)
 	var choices:=board.visible_orders(who)
-	var merchant:=who=="seller" and g.at_market()
+	var merchant:=who in g.market.STORES and g.at_market()
 	var card:=dialog("",556)
 	card.position.x-=225
 	card.size.x=914
@@ -626,12 +631,19 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	text(card,title,Rect2(24,14,568,50),25,GOLD).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	if merchant:button(card,"Торговать","counter",Rect2(622,12,184,54),true)
 	button(card,"×","back",Rect2(830,12,60,54))
+	text(card,"%d мон."%g.market.purse,Rect2(474,12,144,54),16,JADE)
 	var greeting:String=board.PEOPLE[who][6] if who else "Выберите договор. Частичные поставки засчитываются даже после отказа. Для возобновления поговорите с заказчиком."
 	var lead:=text(card,greeting,Rect2(26,68,862,66),18)
 	lead.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	lead.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	if not choices:
-		text(card,"Спросите о работе у жителей площади.\nРыбак Рен ищет посыльного.",Rect2(28,176,848,201),23,JADE)
+		var info:="В гильдии к северу от фонтана есть заказы.\nДоска слева, смотритель справа от стойки."
+		if merchant:
+			var offers:=PackedStringArray()
+			for key:String in g.market.shelves(g):
+				offers.append(Cargo.label(key))
+			info="В торговле\n"+" · ".join(offers)
+		text(card,info,Rect2(28,176,848,201),23,JADE).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		return
 	highlighted_order=focus if focus in choices else choices[0]
 	var scroll:=ScrollContainer.new()
@@ -641,7 +653,7 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	scroll.add_child(rows)
 	scroll.add_child(Swipe.new())
 	for id:String in choices:
-		var name_label:=str(board.OFFERS[id][2])
+		var name_label:=str(board.OFFERS[id][2])+"\n"+board.category(id)
 		var b:=button(rows,["","◆  ","✓  "][board.state(id)]+name_label,"contract/view/"+id,Rect2(0,0,290,68),id==highlighted_order)
 		b.add_theme_font_size_override("font_size",17)
 		b.custom_minimum_size=Vector2(290,68)
@@ -650,26 +662,40 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	var details:Dictionary=board.rows.get(highlighted_order,{})
 	var body:=tile(card,Rect2(354,145,535,378))
 	var item:String=job[3]
-	var goal:String=Journey.ITEMS[item]+"   × "+str(job[4]) if item else "Передать письмо"
+	var run:=board.report(g,highlighted_order)
+	var ready:=board.ready(g,highlighted_order)
+	var why:=board.available(g,highlighted_order)
+	var goal:String=Cargo.label(item)+"   × "+str(job[4]) if item else "Передать письмо"
+	if highlighted_order in board.GOALS and not item:goal=job[2]
+	var risk:="мирный"
+	if highlighted_order in board.GOALS:
+		risk="высокая опасность" if highlighted_order.begins_with("crypt") else "опасно"
+	var stage:String="К сдаче" if ready else ["Предложение","В работе","Выплачено"][status]
 	place(body,Emblem.new(item if item else "letter"),Vector2.ZERO,Rect2(19,19,59,59))
 	text(body,goal,Rect2(87,10,424,44),20,GOLD)
-	text(body,"%s    ·    %d мон.    ·    без срока"%[["Предложение","В работе","Выплачено"][status],job[5]],Rect2(87,51,424,35),16,JADE)
+	text(body,"%s   ·   %d мон.   ·   %s"%[stage,job[5],risk],Rect2(87,51,424,35),16,JADE)
 	text(body,"От кого    %s       →       Кому    %s"%[board.PEOPLE[job[0]][0],board.PEOPLE[job[1]][0]],Rect2(8,91,518,35),17)
 	var explain:=text(body,job[7],Rect2(21,126,493,67),17)
 	explain.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var remaining:int=job[4]-details.get("given",0)
 	var evidence:="    ·    Проверено %d"%details.get("proof",0) if job[6] else ""
 	var counts:="Осталось %d    ·    С собой %d%s"%[remaining,g.inventory.get(item,0),evidence] if item else "Письмо занимает место только в журнале"
-	text(body,counts,Rect2(8,198,518,39),17)
+	if run:
+		var result:="цель достигнута" if run[board.GOALS[highlighted_order]] else "цель впереди"
+		if item:result+=" · печать ×%d"%g.inventory.get(item,0)
+		counts="№%d · %s"%[run.cycle,result]
+		if run.remaining:counts+=" · до сброса %d с"%run.remaining
+	text(body,counts,Rect2(8,198,518,39),16)
 	var controls_note:=note
-	if status==board.AVAILABLE and who==job[0]:
+	if why and not controls_note:controls_note=why
+	if status==board.AVAILABLE and who==job[0] and not why:
 		button(body,"Принять","contract/accept/"+highlighted_order,Rect2(24,292,487,60),true)
 	elif status==board.ACCEPTED:
 		small_button(body,"Отказаться","contract/cancel/"+highlighted_order,Rect2(24,292,152,60))
-		if who==job[1]:
-			if not controls_note:controls_note="Передача окончательна. Оплата после всей поставки."
+		if who==job[1] and not why:
+			if not controls_note:controls_note="Отчёт за текущую вылазку" if run else "Передача окончательна. Оплата после всей поставки."
 			if item and remaining>1:small_button(body,"По одному","contract/one/"+highlighted_order,Rect2(186,292,143,60))
-			small_button(body,"Передать","contract/deliver/"+highlighted_order,Rect2(338,292,173,60),true)
+			small_button(body,"Сдать" if run else "Передать","contract/deliver/"+highlighted_order,Rect2(338,292,173,60),true)
 		elif not controls_note:controls_note="Найдите получателя на карте ◆"
 	elif not controls_note:
 		controls_note="Договор оплачен" if status==board.DONE else "Для возобновления вернитесь к заказчику"
