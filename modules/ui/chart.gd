@@ -10,6 +10,7 @@ const INK := Color("111722")
 const MINT := Color("98f7dd")
 const SKY := Color("8ca0c9")
 const FOG := Color("242638")
+const JOB := Color("e5b9ff")
 const MARK := Color("ffc468")
 const ROUTE := Color("d8ad80")
 const ANCHORS := [Land.JUNCTION,Land.TURN,Land.GATE,Land.WEST,Land.RUIN]
@@ -30,6 +31,7 @@ var pan_mouse := false
 var visited := -1
 var last_axis := Vector2.ZERO
 var last_hero := Vector2.INF
+var objective := {}
 
 func bind(g: Journey, small: bool=false) -> void:
 	if game!=g:
@@ -41,6 +43,10 @@ func bind(g: Journey, small: bool=false) -> void:
 		zoom=2.72 if small else 5.0
 		center=game.position
 		resized.connect(invalidate)
+	var current:=game.contracts.target(game)
+	if current!=objective:
+		objective=current
+		queue_redraw()
 	if mini:
 		var at:=g.position.snapped(Vector2(6,6))
 		if previous!=at:
@@ -84,6 +90,12 @@ func project(p:Vector2)->Vector2:
 func recenter()->void:
 	center=game.position
 	zoom=5.0
+	invalidate()
+
+func focus_target() -> void:
+	if not objective or game.depths.active:return
+	center=objective.at
+	zoom=4.25 if objective.radius else (10.0 if Land.PORT.has_point(center) else 5.0)
 	invalidate()
 
 func zoom_at(factor:float, origin:Vector2)->void:
@@ -225,9 +237,36 @@ func habitats()->void:
 			if int(data.fact)&bit:draw_rect(Rect2(at,span),Color(GOLD,.34))
 			elif int(data.story)&bit:draw_rect(Rect2(at,span),Color(SKY,.35))
 
+# The minimap shares the same world-space hints. Far objectives use a bearing,
+# even before the trail is surveyed. No map samples are unmasked for the hint.
+func route_marker(at:Vector2,radius:float,title:String) -> void:
+	var mid:=size*.5
+	var arm:=at-mid
+	var safe:=mid-Vector2.ONE*15.0
+	var cap:=maxf(absf(arm.x)/maxf(1,safe.x),absf(arm.y)/maxf(1,safe.y))
+	if radius>0:
+		draw_circle(at,radius,Color(JOB,.16))
+		draw_arc(at,radius,0,TAU,80,INK,4,true)
+		draw_arc(at,radius,0,TAU,80,JOB,2,true)
+		if not mini:label(at+Vector2.UP*radius*.63,"Поиск · "+title,JOB)
+	if cap>1.0:
+		if radius>0 and arm.length()<radius:return
+		var dir:=arm.normalized()
+		var tip:=mid+arm/cap
+		var arrow:=PackedVector2Array([tip+dir*9,tip-dir*7+dir.orthogonal()*8,tip-dir*4,tip-dir*7-dir.orthogonal()*8,tip+dir*9])
+		draw_polyline(arrow,INK,4,true)
+		draw_colored_polygon(arrow.slice(0,4),JOB)
+		return
+	if radius>0:return
+	var diamond:=PackedVector2Array([at+Vector2.UP*12,at+Vector2.RIGHT*10,at+Vector2.DOWN*12,at+Vector2.LEFT*10,at+Vector2.UP*12])
+	draw_polyline(diamond,INK,6,true)
+	draw_polyline(diamond,JOB,3,true)
+	if not mini:label(at+Vector2.UP*22,title,JOB)
+
 func _draw()->void:
 	if not game or size.x<1 or size.y<1:return
 	var d:=game.depths
+	text_boxes.clear()
 	if d.active:
 		var scale_cell:=minf(size.x,size.y)/37
 		draw_rect(Rect2(Vector2.ZERO,size),INK)
@@ -235,13 +274,18 @@ func _draw()->void:
 		for point:Vector2i in d.floor_cells[d.active]:
 			draw_rect(Rect2(offset+Vector2(point)*scale_cell,Vector2.ONE*(scale_cell+.4)),FOG.lightened(.24))
 		draw_circle(offset,4,GOLD)
+		if objective:
+			if objective.get("dungeon","")==d.active:
+				# Search envelope covers the expedition, never an actor or a chest.
+				route_marker(size*.5,scale_cell*15,"Район поиска")
+			else:
+				route_marker(offset,0.0,"К выходу")
 		draw_circle(offset+(game.position-d.BASE[d.active])*scale_cell,4,MINT)
 		if not mini:
 			draw_string(get_theme_default_font(),Vector2(18,28),d.TITLE[d.active]+" · "+d.status(d.active),HORIZONTAL_ALIGNMENT_LEFT,-1,17,GOLD)
 			draw_string(get_theme_default_font(),Vector2(18,size.y-18),"Золото — выход · мята — герой",HORIZONTAL_ALIGNMENT_LEFT,-1,16,MINT)
 		return
 	if pending or not raster:map_sheet()
-	text_boxes.clear()
 	text_boxes.append(Rect2(size*.5-Vector2.ONE*13,Vector2.ONE*26))
 	text_boxes.append(Rect2(project(game.position)-Vector2.ONE*11,Vector2.ONE*22))
 	draw_texture_rect(raster,Rect2(Vector2.ZERO,size),false)
@@ -278,6 +322,7 @@ func _draw()->void:
 		var scale_bar:=Vector2(18,size.y-30)
 		draw_line(scale_bar,scale_bar+Vector2.RIGHT*scale_m*zoom,Color.WHITE,3)
 		draw_string(ThemeDB.fallback_font,scale_bar+Vector2.UP*6,str(scale_m)+" м",0,-1,16)
+	if objective:route_marker(project(objective.at),objective.radius*zoom,objective.label)
 	var here:=project(game.position)
 	draw_circle(here,8,INK)
 	draw_circle(here,5,MINT)

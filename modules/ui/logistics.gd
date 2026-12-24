@@ -542,6 +542,15 @@ func chart_key()->void:
 			place(map_side,dot,Vector2.ZERO,Rect2(19,110+37*i,14,14))
 			var caption:=text(map_side,keys[i][0],Rect2(45,96+37*i,262,40),17)
 			caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		var objective:=atlas_view.objective
+		if objective:
+			text(map_side,g.contracts.offer(g.contracts.tracking)[2],Rect2(12,327,292,38),19,Chart.JOB)
+			var hint_label:=("Область · " if objective.radius else "◆  ")+str(objective.label)
+			if g.depths.active and objective.get("dungeon","")!=g.depths.active:hint_label="◆  Сначала к выходу"
+			text(map_side,hint_label,Rect2(12,363,292,43),17)
+			if not g.depths.active:
+				small_button(map_side,"Показать цель","atlas/route",Rect2(16,416,284,58),true)
+			return
 		var hint:=text(map_side,"Совместите прицел с целью и нажмите «Флажок». Повторите для удаления. Двигайте карту пальцем, масштаб меняйте щипком или колесом.",Rect2(15,333,286,144),17)
 		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		return
@@ -595,6 +604,7 @@ func map_action(op:String,id:String="")->bool:
 	match op:
 		"out","in":atlas_view.zoom_at(1.35 if op=="in" else 1.0/1.35,atlas_view.size*.5)
 		"center":atlas_view.recenter()
+		"route":atlas_view.focus_target()
 		"pin":
 			var pins:=atlas_view.game.island.flags
 			var target:=atlas_view.center.round()
@@ -640,7 +650,7 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	client=who
 	var board:=g.contracts
 	board.refresh(g)
-	var choices:=board.visible_orders(who)
+	var choices:=board.visible_orders(who,g)
 	var merchant:=who in g.market.STORES and g.at_market()
 	var card:=dialog("",556)
 	card.position.x-=225
@@ -650,7 +660,7 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	if merchant:button(card,"Торговать","counter",Rect2(622,12,184,54),true)
 	button(card,"×","back",Rect2(830,12,60,54))
 	text(card,"%d мон."%g.market.purse,Rect2(474,12,144,54),16,JADE)
-	var greeting:String=board.PEOPLE[who][6] if who else "Выберите договор. Частичные поставки засчитываются даже после отказа. Для возобновления поговорите с заказчиком."
+	var greeting:String=board.PEOPLE[who][6] if who else "◆ Текущая цель. «Следить» сменит её на обеих картах. При отказе часть поставки остаётся в зачёте. Возобновить договор можно у заказчика."
 	var lead:=text(card,greeting,Rect2(26,68,862,66),18)
 	lead.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	lead.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -671,11 +681,12 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	scroll.add_child(rows)
 	scroll.add_child(Swipe.new())
 	for id:String in choices:
-		var name_label:=str(board.OFFERS[id][2])+"\n"+board.category(id)
-		var b:=button(rows,["","◆  ","✓  "][board.state(id)]+name_label,"contract/view/"+id,Rect2(0,0,290,68),id==highlighted_order)
+		var name_label:=str(board.offer(id)[2])+"\n"+board.category(id)
+		var b:=button(rows,["","◆  " if id==board.tracking else "·  ","✓  "][board.state(id)]+name_label,"contract/view/"+id,Rect2(0,0,290,68),id==highlighted_order)
 		b.add_theme_font_size_override("font_size",17)
 		b.custom_minimum_size=Vector2(290,68)
-	var job:Array=board.OFFERS[highlighted_order]
+		if id==highlighted_order:scroll.call_deferred("ensure_control_visible",b)
+	var job:=board.offer(highlighted_order)
 	var status:=board.state(highlighted_order)
 	var details:Dictionary=board.rows.get(highlighted_order,{})
 	var body:=tile(card,Rect2(354,145,535,378))
@@ -684,12 +695,20 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	var ready:=board.ready(g,highlighted_order)
 	var why:=board.available(g,highlighted_order)
 	var goal:String=Cargo.label(item)+"   × "+str(job[4]) if item else "Передать письмо"
-	if highlighted_order in board.GOALS and not item:goal=job[2]
+	var hunt:=highlighted_order=="trail"
+	if (hunt or run) and not item:goal=job[2]
 	var risk:="мирный"
+	if hunt:risk="опасно" if board.edition("trail")>1 else "охота"
 	if highlighted_order in board.GOALS:
 		risk="высокая опасность" if highlighted_order.begins_with("crypt") else "опасно"
 	var stage:String="К сдаче" if ready else ["Предложение","В работе","Выплачено"][status]
-	place(body,Emblem.new(item if item else "letter"),Vector2.ZERO,Rect2(19,19,59,59))
+	if hunt:
+		var animal:=FieldBadge.new()
+		animal.kind=board.QUARRY[board.edition("trail")]
+		place(body,animal,Vector2.ZERO,Rect2(19,19,59,59))
+	else:
+		var emblem:="pick" if highlighted_order=="scout" else "sword"
+		place(body,Emblem.new(item if item else (emblem if run else "letter")),Vector2.ZERO,Rect2(19,19,59,59))
 	text(body,goal,Rect2(87,10,424,44),20,GOLD)
 	text(body,"%s   ·   %d мон.   ·   %s"%[stage,job[5],risk],Rect2(87,51,424,35),16,JADE)
 	text(body,"От кого    %s       →       Кому    %s"%[board.PEOPLE[job[0]][0],board.PEOPLE[job[1]][0]],Rect2(8,91,518,35),17)
@@ -698,25 +717,36 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	var remaining:int=job[4]-details.get("given",0)
 	var evidence:="    ·    Проверено %d"%details.get("proof",0) if job[6] else ""
 	var counts:="Осталось %d    ·    С собой %d%s"%[remaining,g.inventory.get(item,0),evidence] if item else "Письмо занимает место только в журнале"
+	if hunt:counts="Охота завершена" if ready or status==board.DONE else "Поиск · "+Encyclopedia.NAMES[board.QUARRY[board.edition("trail")]]
 	if run:
 		var result:="цель достигнута" if run[board.GOALS[highlighted_order]] else "цель впереди"
 		if item:result+=" · печать ×%d"%g.inventory.get(item,0)
 		counts="№%d · %s"%[run.cycle,result]
 		if details.get("confirmed",false) and details.cycle!=run.cycle:
 			counts="№%d · цель сохранена"%details.cycle+(" · нужна печать" if item and not ready else "")
-		elif run.remaining:counts+=" · до сброса %d с"%run.remaining
-	text(body,counts,Rect2(8,198,518,39),16)
+	var progress:=text(body,counts,Rect2(8,198,518,39),16)
+	progress.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var controls_note:=note
 	if why and not controls_note:controls_note=why
 	if status==board.AVAILABLE and who==job[0] and not why:
 		button(body,"Принять","contract/accept/"+highlighted_order,Rect2(24,292,487,60),true)
 	elif status==board.ACCEPTED:
-		small_button(body,"Отказаться","contract/cancel/"+highlighted_order,Rect2(24,292,152,60))
-		if who==job[1] and not why:
-			if not controls_note:controls_note="Отчёт за текущую вылазку" if run else "Передача окончательна. Оплата после всей поставки."
-			if item and remaining>1:small_button(body,"По одному","contract/one/"+highlighted_order,Rect2(186,292,143,60))
-			small_button(body,"Сдать" if run else "Передать","contract/deliver/"+highlighted_order,Rect2(338,292,173,60),true)
-		elif not controls_note:controls_note="Найдите получателя на карте ◆"
+		var key:="/"+highlighted_order
+		var following:=board.tracking==highlighted_order
+		small_button(body,"Карта","contract/map"+key,Rect2(16,304,122,56),true)
+		small_button(body,"Не следить" if following else "Следить","contract/track"+key,Rect2(146,304,176,56),following)
+		small_button(body,"Отказаться","contract/cancel"+key,Rect2(330,304,189,56))
+		if who==job[1] and not why and (ready or (item and not run)):
+			var split:=item!="" and remaining>1
+			if split:small_button(body,"По одному","contract/one"+key,Rect2(16,243,153,52))
+			small_button(body,"Сдать" if run or hunt else "Передать","contract/deliver"+key,Rect2(180 if split else 16,243,339 if split else 503,52),true)
+			if controls_note:
+				# Reuse the progress row for transactional feedback.
+				progress.text=controls_note
+			return
+		if not controls_note:
+			var objective:=board.target(g,highlighted_order)
+			if objective:controls_note=("Область поиска · " if objective.radius else "◆  ")+str(objective.label)
 	elif not controls_note:
 		controls_note="Договор оплачен" if status==board.DONE else "Для возобновления вернитесь к заказчику"
-	text(body,controls_note,Rect2(13,238,509,47),16,GOLD).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	text(body,controls_note,Rect2(13,238,509,55),16,GOLD).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART

@@ -1102,6 +1102,7 @@ func advance_time(delta: float, moving: bool) -> void:
 			regen += 8.0
 		vitals.stamina = minf(vitals.max_stamina,vitals.stamina+delta*regen*vitals.regen())
 	depths.advance(delta,position)
+	contracts.advance(self,delta)
 	market.advance(delta)
 	encounter.loot.advance(delta)
 	for part in site.parts:

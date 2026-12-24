@@ -276,6 +276,7 @@ func apply_graphics() -> bool:
 	return true
 
 var chart_paused:=false
+var chart_order:=""
 
 func back() -> void:
 	cancel_strike()
@@ -304,7 +305,11 @@ func back() -> void:
 			screen = "settings" if game else "new"
 			ui.frame.show()
 		"chart":
-			if chart_paused:pause_game()
+			if chart_order:
+				screen="orders"
+				ui.commissions(game,ui.client,"",chart_order)
+				chart_order=""
+			elif chart_paused:pause_game()
 			else:resume()
 		"shop","kitchen":
 			if not game.visit:
@@ -1086,6 +1091,7 @@ func execute(action: String) -> void:
 		ui.show_help(game,previous_screen,build_kind)
 		return
 	if action=="chart" and screen in ["pause","play"]:
+		chart_order=""
 		chart_paused=screen=="pause"
 		controls.reset()
 		screen="chart"
@@ -2370,6 +2376,7 @@ func _physics_process(delta: float) -> void:
 			game.discover(combat.last_species,"combat",combat.last_spot)
 			if combat.killed:
 				game.skills.rpg.earn("hunt",6)
+				if game.contracts.hunt(game,combat.last_species):result+=" · Отчёт для Сай"
 			learn("strike")
 		toast(result)
 		if write_game()!=OK:
@@ -2661,11 +2668,24 @@ func handle_orders(action:String) -> void:
 	var op:=action.get_slice("/",1)
 	var id:=action.get_slice("/",2)
 	var board:=game.contracts
-	if id not in board.visible_orders(ui.client):return
+	if id not in board.visible_orders(ui.client,game):return
 	if op=="view":
 		ui.commissions(game,ui.client,"",id)
 		return
 	if ui.highlighted_order!=id:return
+	if op in ["track","map"] and board.state(id)==board.ACCEPTED:
+		board.tracking="" if op=="track" and board.tracking==id else id
+		var ok:=write_game("order")==OK
+		if op=="map":
+			chart_order=id
+			screen="chart"
+			ui.chart(game)
+			ui.atlas_view.focus_target()
+			if not ok:ui.map_hint.text="Цель ещё не записана на диск"
+			learn("atlas")
+		else:
+			ui.commissions(game,ui.client,"" if ok else "Цель ещё не записана на диск",id)
+		return
 	var why:=board.act(game,op,id,ui.client)
 	if not why:
 		if op=="accept":
@@ -2674,7 +2694,7 @@ func handle_orders(action:String) -> void:
 		elif op=="cancel":why="Отказ записан. Зачтённые поставки останутся в журнале."
 		elif board.state(id)==board.DONE:
 			learn("finish_order")
-			why="Получено %d мон.   ·   Прилив +2"%board.OFFERS[id][5]
+			why="Получено %d мон.   ·   Прилив +2"%board.offer(id)[5]
 			sound.cue("pickup")
 		else:why="Часть заказа передана"
 		if write_game("order")!=OK:why="Не записано на диск. Сохраните мир ещё раз."
