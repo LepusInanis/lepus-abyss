@@ -358,6 +358,7 @@ func train() -> void:
 	app.command("hero/tracks")
 	step("talents")
 	app.command("hero/talents")
+	app.command("tree_for/smith")
 	step("node")
 	await process_frame
 	var graph := app.ui.graph

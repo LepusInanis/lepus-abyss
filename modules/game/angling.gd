@@ -10,6 +10,7 @@ const SPECIES := {
 }
 const HABITS := {"perch":"плывёт ровно","trout":"резко рвётся","mullet":"ищет укрытие","moonfish":"резко меняет курс"}
 const LENGTH := {"perch":24,"mullet":32,"trout":34,"moonfish":38}
+var perks := {}
 var spot := Vector2.ZERO
 var origin := Vector2.ZERO
 var fish := ""

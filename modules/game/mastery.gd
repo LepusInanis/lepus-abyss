@@ -39,7 +39,7 @@ func explore(p: Vector2) -> void:
 	var id := "%d,%d" % [cell.x, cell.y]
 	if not visited.has(id):
 		visited[id] = true
-		award("explore", 4)
+		award("explore", 4+2*rpg.rank("scout"))
 
 func structure(count: int) -> void:
 	if count > record:

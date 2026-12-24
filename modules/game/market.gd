@@ -27,9 +27,20 @@ func advance(dt:float)->void:
 
 func price(g:RefCounted,key:String,buy:bool)->int:
 	var row:Array=GOODS[key]
-	if not buy:return row[2]
-	if not g.skills.rpg.rank("bargain"):return row[1]
-	return maxi(row[2]+1,floori(row[1]*0.8))
+	var r: RefCounted = g.skills.rpg
+	var bid := int(row[2])
+	var ask := floori(row[1]*0.8) if r.rank("bargain") else int(row[1])
+	if key in ["mullet","perch","trout","moonfish"]: bid += int(r.rank("fresh"))
+	if key in ["ingot","copper"]: ask -= 2*int(r.rank("foundry"))
+	if key in ["ore","copper_ore"]: ask -= int(r.rank("ore_trade"))
+	if key in ["wheat","radish","berry"]: bid += int(r.rank("harvest_fair"))
+	if key in ["hide","white_hide"]: bid += 2*int(r.rank("furrier"))
+	if key in ["moonstone","heart_shard","moonfish"]: bid += 3*int(r.rank("auction"))
+	# Always keep the spread positive even across free talent refunds.
+	# Conservative min ask for each product also bounds bids with no perks.
+	var ceiling := maxi(row[2]+1,floori(row[1]*0.8))
+	bid = mini(bid,ceiling-1)
+	return maxi(bid+1,ask) if buy else bid
 
 func trade(g:RefCounted,key:String,buy:bool,n:int)->String:
 	if not g.at_market():return "Подойдите к торговцу"
@@ -49,7 +60,7 @@ func trade(g:RefCounted,key:String,buy:bool,n:int)->String:
 	stock[key]-=signum*n
 	purse-=signum*total
 	budget+=signum*total
-	var xp:=mini(credit,mini(n,total))
+	var xp:=mini(credit,mini(n,total)+g.skills.rpg.rank("account"))
 	credit-=xp
 	g.skills.rpg.earn("merchant",xp)
 	return ""

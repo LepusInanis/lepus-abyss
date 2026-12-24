@@ -339,7 +339,7 @@ func construction_page(game: Journey) -> void:
 	elif selected=="post":
 		extra = "Поставьте на пол или фундамент."
 	var purpose: String = Journey.Data.STATIONS[selected].purpose if selected in Journey.Data.STATIONS else PURPOSE[selected]
-	describe(names[selected], costs(game.inventory, Site.PIECES[selected][1]) + "\n"+purpose+"\n"+extra+"\nРазбор вернёт половину вниз, сначала дерево.")
+	describe(names[selected], costs(game.inventory, game.build_cost(selected)) + "\n"+purpose+"\n"+extra+"\nРазбор вернёт половину вниз, сначала дерево.")
 	act("Выбрать место", "preview")
 	var index := game.site.closest(game.position, [selected])
 	act("Разобрать ближайший модуль" if index >= 0 else "Нет рядом", "salvage", 1, -1, index >= 0)

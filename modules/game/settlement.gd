@@ -166,13 +166,13 @@ func add(kind: String, p: Vector2, turn: int) -> void:
 	parts.append({"kind":kind, "at":p, "turn":turn, "open":false, "stock":{}, "fuel":0.0, "lit":false})
 	revision += 1
 
-func place(island: Island, hero: Vector2, bag: Dictionary, kind: String, p: Vector2, turn: int, reach: float = 4.5) -> String:
+func place(island: Island, hero: Vector2, bag: Dictionary, kind: String, p: Vector2, turn: int, reach: float = 4.5, quote: Dictionary={}) -> String:
 	if not PIECES.has(kind) or turn < 0 or turn > 3 or p != align(kind, p, turn, true):
 		return "Неверная привязка"
 	var reason := problem(island, hero, kind, p, turn, false, reach)
 	if reason != "":
 		return reason
-	var cost: Dictionary = PIECES[kind][1]
+	var cost: Dictionary = quote if quote else PIECES[kind][1]
 	for key: String in cost:
 		if bag.get(key, 0) < cost[key]:
 			return "Не хватает материалов"

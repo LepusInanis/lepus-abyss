@@ -12,7 +12,9 @@ func discover(kind: String, source: String, at: Vector2) -> void:
 		return
 	if kind not in observed:
 		observed.append(kind)
-		skills.rpg.earn("nature",5)
+		skills.rpg.earn("nature",5+5*skills.rpg.rank("study"))
+	elif source=="seen" and not (regions.sightings.get(kind,{}).get("seen",0) & (1<<regions.sector(at))):
+		skills.rpg.earn("nature",10)
 	regions.discover(kind,source,at)
 
 var skills := Mastery.new()
@@ -24,6 +26,10 @@ func apply_stats() -> void:
 	var r := skills.rpg
 	r.sync(cargo.worn,meals)
 	cargo.limit = r.capacity(Cargo.BASE_LIMIT)
+	encounter.perks = r.ranks
+	ecology.perks = r.ranks
+	garden.perks = r.ranks
+	line.perks = r.ranks
 	vitals.max_health = r.max_hp()
 	vitals.max_stamina = r.max_energy()
 	vitals.health = minf(vitals.health,vitals.max_health)
@@ -33,8 +39,8 @@ func second_wind() -> bool:
 	var r := skills.rpg
 	if not r.rank("wind") or r.cooldown>0 or vitals.stamina>=vitals.max_stamina or vitals.health<=0:
 		return false
-	vitals.stamina = minf(vitals.max_stamina,vitals.stamina+30)
-	r.cooldown = 90
+	vitals.stamina = minf(vitals.max_stamina,vitals.stamina+30+15*r.rank("spring"))
+	r.cooldown = 90-30*r.rank("olympus")
 	return true
 
 const Angling := preload("res://modules/game/angling.gd")
@@ -179,7 +185,10 @@ func power(id: String) -> int:
 	var tree: bool = island.objects[id].kind=="tree"
 	var grade := workshop.grade("axe" if tree else "pick")
 	var skill := skills.effect("logging" if tree else "mining")
-	return Balance.POWER[grade+1] + floori(skill*3)
+	var bonus := skills.rpg.rank("splitter") if tree else 0
+	if island.objects[id].get("resource","") in ["ore","copper_ore"]:
+		bonus += skills.rpg.rank("streak")
+	return Balance.POWER[grade+1] + floori(skill*3)+bonus
 
 func required(id: String) -> String:
 	if not id or size_of(id)==0:
@@ -291,6 +300,12 @@ func labor(skill: String, tool: String, effort: float) -> float:
 	var mass := Cargo.grams(tool)*0.001 if tool else 0.0
 	var shape := 1.0+0.15*float(vitals.fatigue>80 or vitals.water<12)
 	var economy := 1.0-0.25*skills.rpg.stat("strength")
+	if skill in ["logging","mining"]:
+		economy *= 1.0-0.2*skills.rpg.rank("stroke")
+	elif skill=="building" and skills.rpg.rank("scaffold"):
+		economy *= 2.0/3
+	elif skill=="farm" and skills.rpg.rank("furrow"):
+		economy *= 0.5
 	var demand := (effort+mass)*shape*economy*(1-0.12*grade)*(1-0.3*skills.effect(skill))
 	return snappedf(demand*(1.0 if vitals.mode else 0.45),0.1)
 
@@ -352,6 +367,12 @@ func gather() -> String:
 		var items := {item:amount}
 		if loot:
 			items[loot] = 1
+		if tree and size==2:
+			items[item] += skills.rpg.rank("timber")
+		if tree and (item=="ash" or loot=="resin") and skills.rpg.rank("bark"):
+			items.fiber = 1
+		if item=="stone" and size==2 and skills.rpg.rank("geode"):
+			items.quartz = items.get("quartz",0)+1
 		encounter.loot.drop(island.objects[id].at,items)
 	else:
 		inventory[item] = inventory.get(item,0)+amount
@@ -406,7 +427,7 @@ func tend(action: String) -> String:
 			if inventory.wood<1:
 				return "Нужна древесина"
 			inventory.wood -= 1
-			fire.fuel += Balance.FUEL_SECONDS
+			fire.fuel = minf(Balance.FUEL_MAX,fire.fuel+Balance.FUEL_SECONDS+30*skills.rpg.rank("hearth"))
 		"light":
 			if fire.fuel<=0 or fire.lit:
 				return "Сначала добавьте дрова"
@@ -532,7 +553,12 @@ func make_order(key: String, joinery: bool, simmer: bool) -> Production:
 	var r: Array = workshop.recipes[key]
 	var piece := Production.new(key,r,skills.effect("craft"),skills.rpg.stat("mind"),-1,
 		skills.rpg.rank("temper") if r[1] in ["forge","furnace"] else 0,joinery,simmer)
+	piece.perks = skills.rpg.ranks
 	piece.precision += skills.rpg.stat("aim")*16
+	if piece.station=="forge":
+		piece.precision += 12*skills.rpg.rank("jig")
+	if piece.station=="bench":
+		piece.precision += 10*skills.rpg.rank("fixture")
 	return piece
 
 func work_label(key: String) -> String:
@@ -556,6 +582,7 @@ func begin_order(key: String) -> bool:
 		workpiece.boost = refreshed.boost
 		workpiece.precision = refreshed.precision
 		workpiece.skill = refreshed.skill
+		workpiece.perks = refreshed.perks
 	else:
 		workpiece = make_order(key,skills.rpg.rank("joinery")>0,skills.rpg.rank("simmer")>0)
 	return true
@@ -593,6 +620,13 @@ func step_order(seconds: float, action: String="") -> String:
 	cancel_order()
 	return result
 
+func extra_product(key: String) -> int:
+	if key=="fiber":
+		return skills.rpg.rank("fiberwork")
+	if key=="board" and key in jobs and not jobs[key].current() and jobs[key].finish()>=0.9:
+		return skills.rpg.rank("sawyer")
+	return 0
+
 func output_problem(key: String, pending: bool) -> String:
 	var recipe: Array = workshop.recipes[key]
 	var result: String = recipe[2]
@@ -605,7 +639,7 @@ func output_problem(key: String, pending: bool) -> String:
 		Crafting.make_tool(tools,recipe)
 	else:
 		var n: int = jobs[key].amount if pending else recipe[3]+int(recipe[1]=="fire" and skills.rpg.rank("simmer")>0)
-		plan[result] = plan.get(result,0)+n
+		plan[result] = plan.get(result,0)+n+extra_product(key)
 	return cargo.problem(plan,tools)
 
 func craft_problem(key: String) -> String:
@@ -633,17 +667,19 @@ func craft(key: String) -> String:
 	if order!=key or not workpiece or workpiece.current() or not key in jobs:
 		return "Завершите все операции"
 	var r: Array = workshop.recipes[key]
-	workshop.apply_recipe(key,inventory,workpiece.bonus)
+	workshop.apply_recipe(key,inventory,workpiece.bonus+extra_product(key))
 	var quality := workpiece.finish()
 	finish_label = " · %d%%"%roundi(quality*100)
 	if r.size()==5:
 		var tool: Dictionary = workshop.tools[r[2]]
 		var extra := 3 if workpiece.skilled and ("handle" in r[0] or "ash" in r[0]) else 0
+		if r[1]=="hand": extra += 5*skills.rpg.rank("axle")
 		tool.left = mini(tool.left,roundi(tool.left*(0.8+quality*0.2))+extra)
 		finish_label += " · прочность %d"%tool.left
 	elif r[2] in Data.Arsenal.LIFE and inventory[r[2]]==1:
 		var cap: int = Data.Arsenal.LIFE[r[2]]
 		var left := roundi(cap*(0.8+quality*0.2))
+		if r[1]=="forge": left = mini(cap,left+3*skills.rpg.rank("harden"))
 		if left<cap:
 			encounter.durability[r[2]] = left
 		finish_label += " · прочность %d"%left
@@ -692,7 +728,7 @@ func farm(action: String, crop: String) -> String:
 		"harvest":
 			if i>=0 and garden.plots[i].growth>=1:
 				var plot := garden.plots[i]
-				var problem := room(plot.crop,2+int(plot.traits.vigor>=3))
+				var problem := room(plot.crop,garden.yield_size(plot))
 				if problem:
 					return problem
 			if not garden.harvest(i,inventory):
@@ -794,7 +830,10 @@ func tool_use(tool: String) -> int:
 		return 0
 	warning = ""
 	uses += 1
-	if island.sample(uses,1,153) < skills.effect("craft") * 0.25:
+	var preserve := skills.effect("craft")*0.25+0.1*skills.rpg.rank("brace")
+	if tool=="pick":
+		preserve += 0.25*skills.rpg.rank("wedge")
+	if island.sample(uses,1,153)<preserve:
 		return Data.GRADES[grade].bonus
 	var bonus := workshop.wear(tool)
 	var left: int = workshop.tools[tool].left
@@ -808,13 +847,23 @@ func tool_use(tool: String) -> int:
 func build_range() -> float:
 	return 4.5 + skills.effect("building") * 1.8 + skills.rpg.rank("survey")
 
+func build_cost(kind: String) -> Dictionary:
+	var price: Dictionary = Settlement.PIECES[kind][1].duplicate()
+	var skill: String = {"base":"mason","forge":"yard","post":"beam","window":"stud","wall":"stud"}.get(kind,"")
+	if skill and skills.rpg.rank(skill):
+		var key := "stone" if kind in ["base","forge"] else "wood"
+		price[key] -= 1
+	return price
+
 func construct(kind: String, p: Vector2, turn: int) -> String:
 	if garden.conflict(kind,p,turn):
 		return "Здесь грядка"
 	var cost := labor("building","",6.0 if kind in ["base","forge","furnace"] else 3.0)
+	if kind=="roof" and skills.rpg.rank("crane"):
+		cost = 0
 	if breath(cost):
 		return breath(cost)
-	var reason := site.place(island, position, inventory, kind, p, turn, build_range())
+	var reason := site.place(island, position, inventory, kind, p, turn, build_range(), build_cost(kind))
 	if reason == "":
 		vitals.exert(cost)
 		skills.structure(site.parts.size() + camps.size())
@@ -830,9 +879,21 @@ func eat(item: String) -> bool:
 		return false
 	inventory[item] -= 1
 	if cooked:
-		meals += 3
+		meals += 3+skills.rpg.rank("ration")
 		apply_stats()
 	vitals.eat(cooked)
+	var r := skills.rpg
+	if cooked:
+		vitals.water = minf(100,vitals.water+12*r.rank("stock"))
+		vitals.stamina = minf(vitals.max_stamina,vitals.stamina+30*r.rank("carbs"))
+		if item=="supper":
+			vitals.health = minf(vitals.max_health,vitals.health+12*r.rank("fish_broth"))
+		else:
+			vitals.fatigue = maxf(0,vitals.fatigue-12*r.rank("stewpot"))
+	else:
+		vitals.food = minf(100,vitals.food+10*r.rank("snack"))
+		if item=="berry":
+			vitals.water = minf(100,vitals.water+12*r.rank("tea"))
 	vitals.health = minf(vitals.max_health,vitals.health+skills.rpg.bonus("vitality"))
 	return true
 
@@ -850,7 +911,7 @@ func advance_time(delta: float, moving: bool) -> void:
 	skills.rpg.cooldown = maxf(0,skills.rpg.cooldown-delta)
 	vitals.exertion = maxf(0,vitals.exertion-delta)
 	if not moving and not vitals.exertion and vitals.health>0:
-		var regen := skills.rpg.bonus("endurance")
+		var regen := skills.rpg.bonus("endurance")+2*skills.rpg.rank("stride")
 		if (not vitals.mode or guide.protected_intro()) and not encounter.mode:
 			regen += 9.0
 		elif guide.protected_intro() and vitals.mode:

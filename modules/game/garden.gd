@@ -11,6 +11,7 @@ const CROPS := {
 var seeds := {"radish":3,"wheat":3,"berry":3}
 var plots: Array[Dictionary] = []
 var revision := 0
+var perks := {}
 
 func index(p: Vector2) -> int:
 	for i in plots.size():
@@ -37,7 +38,7 @@ func soil(world: Island, site: Site, p: Vector2) -> bool:
 	return true
 
 func till(p: Vector2, vigor: int) -> void:
-	plots.append({"at":p, "crop":"", "water":0.4, "growth":0.0, "traits":{"vigor":vigor}})
+	plots.append({"at":p, "crop":"", "water":0.75 if perks.has("mulch") else 0.4, "growth":0.0, "traits":{"vigor":vigor}})
 	revision += 1
 
 func plant(i: int, crop: String) -> bool:
@@ -45,6 +46,7 @@ func plant(i: int, crop: String) -> bool:
 		return false
 	seeds[crop] -= 1
 	plots[i].crop = crop
+	plots[i].growth = 0.15 if perks.has("sprout") else 0.0
 	revision += 1
 	return true
 
@@ -68,7 +70,7 @@ func detail(plot: Dictionary, clock: float, skill: float) -> String:
 	var eta := "Полейте" if rate<=0 else "≈ %d с"%ceili((1-plot.growth)/rate)
 	if plot.growth>=1:
 		eta = "Созрело"
-	return "%s · %d/4 · влага %d%% · %s · урожай ×%d"%[preload("res://modules/game/catalog.gd").ITEMS[plot.crop],stage(plot),plot.water*100,eta,2+int(plot.traits.vigor>=3)]
+	return "%s · %d/4 · влага %d%% · %s · урожай ×%d"%[preload("res://modules/game/catalog.gd").ITEMS[plot.crop],stage(plot),plot.water*100,eta,yield_size(plot)]
 
 func advance(delta: float, clock: float, world: Island) -> void:
 	var sunlight := smoothstep(-0.1,0.6,sin((clock-0.25) * TAU))
@@ -84,12 +86,16 @@ func advance(delta: float, clock: float, world: Island) -> void:
 		if stage(plot) != old or wet != (plot.water > 0.2):
 			revision += 1
 
+func yield_size(plot: Dictionary) -> int:
+	var extra: bool = (plot.crop=="wheat" and perks.has("sickle")) or (plot.crop=="berry" and perks.has("berries"))
+	return 2+int(plot.traits.vigor>=3)+int(extra)
+
 func harvest(i: int, bag: Dictionary) -> bool:
 	if i < 0 or plots[i].growth < 1:
 		return false
 	var crop: String = plots[i].crop
-	bag[crop] = bag.get(crop,0) + 2 + int(plots[i].traits.vigor >= 3)
-	seeds[crop] += 2
+	bag[crop] = bag.get(crop,0) + yield_size(plots[i])
+	seeds[crop] += 2+int(perks.has("seeds"))
 	plots[i].crop = ""
 	plots[i].growth = 0.0
 	revision += 1

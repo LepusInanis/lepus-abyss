@@ -12,6 +12,7 @@ var durability := {}
 var aim := Vector2.ZERO
 var broken := ""
 var weapon := "fists"
+var perks := {}
 var guard := 0.0
 var guard_wait := 0.0
 var opening := 0.0
@@ -62,7 +63,9 @@ func block(v: Vitals) -> bool:
 	target = -1
 	v.stamina -= 9
 	guard = 0.8 if weapon=="shield" else (0.55 if weapon=="sword" else 0.38)
-	guard_wait = 1.28
+	guard_wait = 0.98 if weapon=="shield" and perks.has("shield") else 1.28
+	if weapon=="sword" and perks.has("riposte"):
+		guard += 0.15
 	return true
 
 func remaining(key: String) -> int:
@@ -109,7 +112,7 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	var w: Dictionary = Arsenal.WEAPONS[weapon]
 	if v.stamina<w.cost:
 		return "Нужно сил · %d"%w.cost
-	reach = w.reach
+	reach = w.reach+(2.0 if weapon=="bow" and perks.has("archery") else 0.0)
 	target = select(e,site,p,axis,reach)
 	if target<0:
 		for a in e.animals:
@@ -125,9 +128,15 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	damage = w.damage
 	if charged and weapon in ["club","dagger","battleaxe"]:
 		damage += 1
-	recovery = w.period
+	if charged and perks.has("opening"):
+		damage += 1
+	recovery = w.period-(0.25 if weapon=="bow" and perks.has("tracking") else 0.0)
 	delay = w.period * (0.44 if weapon=="bow" else 0.29)
 	v.stamina -= w.cost
+	if weapon=="spear" and perks.has("spearwork"):
+		v.stamina += 5
+	if weapon in ["battleaxe","maul"] and perks.has("heavy"):
+		v.stamina += 6
 	return ""
 
 func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
@@ -140,6 +149,7 @@ func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
 	cooldown = 1.05+weight*0.08
 	dash = axis.normalized() if not axis.is_zero_approx() else -facing.rotated(PI/4)
 	v.stamina -= 12+weight
+	if perks.has("breathe"): v.stamina += 4
 	return true
 
 func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:

@@ -81,10 +81,11 @@ func run() -> void:
 	g.skills.rpg.earn("farmer",10)
 	g.skills.rpg.earn("angler",10)
 	app.command("break/open")
-	app.command("hero/talents")
+	app.command("hero/tracks")
+	app.command("track/builder")
 	await process_frame
 	var chart := ui.graph
-	assert(chart.count==g.skills.rpg.TREE.size())
+	assert(chart.count==8 and not chart.indices.has("line"))
 	assert(not chart.can_learn(chart.indices.survey))
 	app.command("invest/soil")
 	assert(not ui.graph.can_learn(ui.graph.indices.survey))

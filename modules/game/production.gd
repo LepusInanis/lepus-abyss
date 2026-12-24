@@ -50,12 +50,14 @@ var boost := 0.0
 var marks: Array[float] = []
 var craft_type: String
 
+var perks := {}
 var serial := 0
 var precision := 18.0
 var cut_score := 1.0
 var bonus := 0
 var skilled := false
 var corrected := false
+var second_fix := false
 var station := ""
 var recipe := ""
 var paid := {}
@@ -124,7 +126,7 @@ func _init(key: String, r: Array, practice: float, mind: float, grade: int, tale
 	precision = 18+mind*12+skill*14
 
 func encode() -> Dictionary:
-	return {"id":serial,"materials":paid,"amount":amount,"station":station,"steps":steps.slice(0,index),"marks":marks,"heat":heat,"corrected":corrected,"joinery":skilled}
+	return {"id":serial,"materials":paid,"amount":amount,"station":station,"steps":steps.slice(0,index),"marks":marks,"heat":heat,"corrected":corrected,"second_fix":second_fix,"joinery":skilled}
 
 func restore(d: Variant) -> bool:
 	if not d is Dictionary or not d.has_all(["id","materials","amount","station","steps","marks","heat","corrected","joinery"]):
@@ -151,11 +153,15 @@ func restore(d: Variant) -> bool:
 	serial = int(d.id)
 	index = d.steps.size()
 	corrected = d.corrected
+	if not d.get("second_fix",false) is bool or (d.get("second_fix",false) and not corrected):
+		return false
+	second_fix = d.get("second_fix",false)
 	heat = d.heat
 	return true
 
 func can_correct() -> bool:
-	return not corrected and not marks.is_empty() and marks.min()<0.92 and current() in ["join","bind","mold","fit","grind"]
+	var bonus_fix := (station in ["forge","furnace"] and perks.has("salvage")) or (station=="bench" and perks.has("truing"))
+	return (not corrected or (bonus_fix and not second_fix)) and not marks.is_empty() and marks.min()<0.92 and current() in ["join","bind","mold","fit","grind"]
 
 func current() -> String:
 	return steps[index] if index<steps.size() else ""
@@ -164,7 +170,7 @@ func hot_step() -> bool:
 	return current() in ["pour","move","flip","strike","quench"]
 
 func ready() -> bool:
-	return not hot_step() or heat>=ideal*0.78
+	return not hot_step() or heat>=ideal*(0.7 if perks.has("tongs") else 0.78)
 
 func tick(seconds: float) -> void:
 	if seconds<=0 or not is_finite(seconds) or not hot_step():
@@ -177,6 +183,7 @@ func tick(seconds: float) -> void:
 func act(id: String) -> bool:
 	if id=="correct" and can_correct():
 		marks[marks.find(marks.min())] = 1.0
+		second_fix = corrected
 		corrected = true
 		return true
 	if id=="reheat" and hot_step() and not heating:
@@ -190,7 +197,7 @@ func act(id: String) -> bool:
 	if id in ["strike","quench","pour"]:
 		score *= clampf(1.0-maxf(0.0,absf(heat/ideal-1.0)-0.08)*5.0+skill,0.0,1.0)
 	marks.append(score)
-	if id=="strike": heat = maxf(25,heat-28.0)
+	if id=="strike": heat = maxf(25,heat-(10.0 if perks.has("hammer") else 28.0))
 	if id in ["quench","cool","mold"]: heat = 25
 	index += 1
 	return true

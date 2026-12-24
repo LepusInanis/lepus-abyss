@@ -254,7 +254,7 @@ func show_path(game: Journey, id: String) -> void:
 	text(path_panel,"ПРИЁМЫ    ·    ОЧКОВ %d"%r.available(id),Rect2(14,262,478,32),15,JADE)
 	y = 297
 	for key: String in r.TREE:
-		if r.TREE[key].track==id:
+		if r.TREE[key].track==id and y<380:
 			text(path_panel,"%s    %d / %d"%[r.TREE[key].name,r.rank(key),r.TREE[key].cap],Rect2(10,y,486,40),18)
 			y += 43
 	small_button(path_panel,"К улучшениям  →","tree_for/"+id,Rect2(20,388,466,55),true)
@@ -264,20 +264,8 @@ func focus_path(game: Journey, key: String) -> void:
 	talent_query = ""
 	filter_state = -1
 	filter_type = ""
-	filter_track = -1
 	talent_id = ""
-	if key:
-		var topics := []
-		for id: String in r.TREE:
-			var track: String = r.TREE[id].track
-			if not game.encounter.mode and track in ["hunt","process"]:
-				continue
-			if track not in topics:
-				topics.append(track)
-			if key==track:
-				talent_id = id
-				filter_track = topics.find(track)
-				break
+	path_id = key
 	progression(game,"tree")
 
 const TRACK_ICONS := {"gather":"pick","smith":"forge","nature":"berry","logistics":"bag.field","engineer":"bench",
@@ -288,7 +276,6 @@ var graph: TalentView
 var talent_id := ""
 var talent_pane: Panel
 var talent_query := ""
-var filter_track := -1
 var filter_state := -1
 var filter_type := ""
 
@@ -297,11 +284,10 @@ func talent_page(g: Journey, note: String) -> void:
 	var rows := []
 	var positions := {}
 	var topics := []
-	var layout := {"pack":[-205,-80],"soil":[-205,30],"line":[-205,140],
-		"survey":[0,30],"wind":[190,-80],"temper":[190,30],
-		"irrigate":[-385,30],"release":[-385,140],"joinery":[190,140],
-		"simmer":[0,-80],"bargain":[0,140],"watch":[-385,-80],
-		"parry":[380,-80],"carve":[380,30]}
+	# Each visit constructs only this path. Other professions contribute
+	# alternative requirements, never invisible vertices in the active graph.
+	if path_id not in r.SOURCES or (not g.encounter.mode and path_id in ["hunt","process"]):
+		path_id = "gather"
 	var icons_by_id := {"pack":"bag.field","soil":"radish","line":"bag.creel","survey":"board","wind":"potion_heal","temper":"ingot_iron"}
 	var themes := []
 	for id: String in r.TREE:
@@ -310,16 +296,21 @@ func talent_page(g: Journey, note: String) -> void:
 			continue
 		if t.track not in themes:
 			themes.append(t.track)
-			topics.append({"id":t.track,"color":"bda5ff","title":r.TRACKS[t.track]})
+			if t.track==path_id:
+				topics.append({"id":t.track,"color":"bda5ff","title":r.TRACKS[t.track]})
+		if t.track!=path_id:
+			continue
 		var links := []
 		for route in t.routes:
 			for parent in route:
-				links.append({"talent":parent})
+				if r.TREE[parent].track==path_id:
+					links.append({"talent":parent})
 		var ranks := []
 		for n in t.cap:
 			ranks.append({"cost":1,"requires":{"any":links}})
 		rows.append({"id":id,"title":t.name,"tags":["keystone" if t.type=="key" else t.type],"topic":t.track,"ranks":ranks,"icon_id":icons_by_id.get(id,TRACK_ICONS.get(t.track,""))})
-		positions[id] = layout.get(id,[(rows.size()%5)*190,260+(rows.size()/5)*110])
+		var n := rows.size()-1
+		positions[id] = [floori(n/2.0)*170,(n%2)*142]
 	graph = TalentView.new()
 	graph.rpg = r
 	place(panel,graph,Vector2.ZERO,Rect2(20,153,652,385))
@@ -329,11 +320,9 @@ func talent_page(g: Journey, note: String) -> void:
 	search.text = talent_query
 	place(panel,search,Vector2.ZERO,Rect2(20,93,204,49))
 	var jobs := OptionButton.new()
-	jobs.add_item("Все направления")
 	for track in themes:
 		jobs.add_item(r.TRACKS[track])
-	filter_track = clampi(filter_track,-1,themes.size()-1)
-	jobs.selected = filter_track+1
+	jobs.selected = themes.find(path_id)
 	place(panel,jobs,Vector2.ZERO,Rect2(234,93,232,49))
 	var filters := MenuButton.new()
 	filters.text = "Фильтры ▾"
@@ -351,14 +340,11 @@ func talent_page(g: Journey, note: String) -> void:
 			matches.text = "Коснитесь узла   ·   Масштаб двумя пальцами или колесом"
 			return
 		matches.text = "Найдено %d   ·   Перетаскивайте карту и меняйте масштаб"%count if count else "Совпадений нет. Измените запрос или фильтры.")
-	graph.set_filter("topic",filter_track)
 	graph.set_filter("type",filter_type)
 	graph.set_filter("state",filter_state)
 	graph.set_search(talent_query)
 	jobs.item_selected.connect(func(i: int) -> void:
-		filter_track = i-1
-		graph.set_filter("topic",filter_track)
-		graph.next_match())
+		focus_path(g,themes[i]))
 	search.text_changed.connect(func(s: String) -> void:
 		talent_query = s
 		graph.set_search(s)
@@ -369,21 +355,15 @@ func talent_page(g: Journey, note: String) -> void:
 		filter_type = ["","","","","active","passive","keystone"][i]
 		graph.set_filter("type",filter_type)
 		graph.set_filter("state",filter_state)
-		if not i:
-			jobs.selected = 0
-			filter_track = -1
-			graph.set_filter("topic",-1)
 		graph.next_match())
 	graph.node_selected.connect(func(i: int) -> void: talent_detail(g,i,""))
 	var selected_i := maxi(0,graph.ids.find(talent_id))
 	graph.select(selected_i)
-	if filter_track>=0:
-		graph.center_selected()
 	# Programmatic preselection must not complete the discovery lesson.
 	graph.node_selected.connect(func(_i: int) -> void: command.emit("talent_selected"))
 	if note:
 		talent_detail(g,selected_i,note)
-	button(panel,"Вернуть очки талантов","refund",Rect2(684,500,330,54)).disabled = r.ranks.is_empty()
+	button(panel,"Сбросить все деревья","refund",Rect2(684,500,330,54)).disabled = r.ranks.is_empty()
 
 func talent_detail(g: Journey, i: int, note: String) -> void:
 	if is_instance_valid(talent_pane):

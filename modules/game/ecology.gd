@@ -79,6 +79,8 @@ var aggression := 0
 var near_count := 0
 var far_count := 0
 
+var perks := {}
+
 func _init(source: Island) -> void:
 	world = source
 	var groups := GROUPS
@@ -257,7 +259,7 @@ func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
 		return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<radius*radius)
 	if not a.kind in ["boar","wolf"]:
 		return false
-	return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<25)
+	return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<(16 if perks.has("caution") else 25))
 
 func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 	a.alarm = maxf(0,a.alarm-STEP)
@@ -305,6 +307,10 @@ func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near
 	var night := clock<0.23 or clock>0.79
 	var predator := a.kind in PREDATORS
 	var flight_distance := 1.6 if a.fish else (2.7 if predator else 3.4)
+	if a.bird and perks.has("birdsong"):
+		flight_distance -= 1.5
+	elif not a.fish and not predator and not a.bird and perks.has("steps"):
+		flight_distance -= 1.2
 	var danger := hero
 	var flee := a.alarm>0 or a.pos.distance_to(hero)<flight_distance
 	var prey: Creature

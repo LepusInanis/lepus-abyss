@@ -172,7 +172,7 @@ func observable(id: int) -> bool:
 		return false
 	var actor := scene.wildlife.actors[id]
 	var a := game.ecology.animals[id]
-	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>4+game.skills.rpg.range_bonus():
+	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>4+game.skills.rpg.observation(a,game.clock):
 		return false
 	return scene.camera.is_position_in_frustum(actor.global_position+Vector3.UP*0.3) and game.encounter.clear_path(game.ecology,game.site,game.position,a.pos)
 
@@ -690,6 +690,7 @@ func loot_action(op: String, key: String) -> void:
 			if not game.cut_problem(id):
 				work_recipe = ""
 				work_duration = 3.0*(1.0-0.5*game.skills.effect("skinning")+game.skills.rpg.bonus("agility")/100.0)
+				work_duration = maxf(0.4,work_duration*(1.0-0.25*game.skills.rpg.rank("quickcut"))-0.25*game.skills.rpg.rank("paring"))
 				work_left = work_duration
 				screen = "working"
 				ui.working("Разделка")
@@ -804,10 +805,14 @@ func execute(action: String) -> void:
 				ui.show_stats(game)
 				ui.stat_note.text = "Очки распределены и сохранены"
 			return
-	if screen=="break" and ui.page=="tracks":
+	if screen=="break" and ui.page in ["tracks","talents"]:
 		if action.begins_with("track/"):
-			ui.show_path(game,action.get_slice("/",1))
+			var target := action.get_slice("/",1)
+			ui.show_path(game,target)
 			learn("skills")
+			if ui.path_id==target:
+				ui.focus_path(game,target)
+				learn("talents")
 			return
 		if action.begins_with("tree_for/"):
 			ui.focus_path(game,action.get_slice("/",1))
@@ -2104,6 +2109,9 @@ func _physics_process(delta: float) -> void:
 		if rest_left <= 0:
 			learn("rest")
 			game.vitals.recover(sleeping)
+			if not sleeping:
+				game.vitals.fatigue = maxf(0,game.vitals.fatigue-15*game.skills.rpg.rank("camping"))
+				game.vitals.health = minf(game.vitals.max_health,game.vitals.health+8*game.skills.rpg.rank("forage"))
 			game.vitals.health = minf(game.vitals.max_health,game.vitals.health+game.skills.rpg.bonus("vitality"))
 			scene.traveler.stop()
 			resume()
@@ -2365,7 +2373,7 @@ func refresh_ghost() -> void:
 	var reason := game.site.problem(game.island, game.position, build_kind, point, turn, false, game.build_range())
 	if game.garden.conflict(build_kind,point,turn):
 		reason = "Здесь грядка"
-	var data: Array = Journey.Settlement.PIECES[build_kind]
+	var data: Array = [Journey.Settlement.PIECES[build_kind][0],game.build_cost(build_kind)]
 	for item: String in data[1]:
 		if game.inventory[item] < data[1][item]:
 			reason = "Не хватает материалов"
