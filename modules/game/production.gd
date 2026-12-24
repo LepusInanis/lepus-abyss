@@ -96,6 +96,8 @@ static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 		"board": return bench+["split","saw"]
 		"handle","wood_handle","ash_haft": return bench+["haft","fit"]
 		"glue": return bench+["split","saw","join"]
+		"flask":return ["saw","carve","join"]
+		"wrap":return ["cut","bind"]
 		"fiber": return ["strip","twist"]
 		"club": return ["haft","carve"]
 		"bow": return ["staff","wind"]

@@ -938,7 +938,26 @@ func anchor_prompt(b: Button, camera: Camera3D, at: Vector3, avoid: Rect2=Rect2(
 	location = location.clamp(Vector2(6,84),limit)
 	if avoid.has_area() and avoid.grow(6).intersects(Rect2(location,b.size)):
 		location.y = avoid.end.y+8 if avoid.position.y<146 else avoid.position.y-b.size.y-8
-	b.position = location.clamp(Vector2(6,84),limit.max(Vector2(6,84)))
+	# Alerts, attack feedback and the other prompt can share a projected
+	# position. Pick the closest legal vertical slot before falling back.
+	var top:=Vector2(6,84)
+	location=location.clamp(top,limit.max(top))
+	var occupied:Array[Rect2]=[]
+	if avoid.has_area():occupied.append(avoid)
+	for banner:Label in [danger,message]:
+		if banner.visible:occupied.append(banner.get_rect())
+	for offset in [0,1,-1,2,-2,3,-3]:
+		var test:=Rect2(location+Vector2.DOWN*offset*(b.size.y+6),b.size)
+		if test.position.y<84 or test.position.y>limit.y:continue
+		var free:=true
+		for rect:Rect2 in occupied:
+			if test.intersects(rect.grow(3)):
+				free=false
+				break
+		if free:
+			location=test.position
+			break
+	b.position=location
 
 func project_actions(camera: Camera3D) -> void:
 	if is_instance_valid(lanes) and lanes.state:

@@ -15,7 +15,14 @@ func run() -> void:
 	app.set_physics_process(false)
 	var g := Main.Journey.new("Термометр",3)
 	g.vitals.mode = 1
-	g.inventory.flask = 1
+	g.inventory.wood=2
+	g.inventory.resin=1
+	g.inventory.fiber=4
+	g.inventory.berry=2
+	const Steps:=preload("res://tests/production_steps.gd")
+	for key:String in ["flask","wrap","wrap"]:
+		check(Steps.craft(g,key)=="","craft "+key)
+	check(g.inventory.get("wrap",0)==2,"wraps")
 	app.start(g)
 	for i in range(1,7):
 		var v := g.vitals
@@ -43,7 +50,7 @@ func run() -> void:
 	g.vitals.water=20
 	check(g.drink() and g.inventory.flask==1 and g.vitals.water==85,"portable")
 	g.vitals.health=21
-	g.inventory.wrap=2
+	check(g.inventory.wrap==2,"treatment supply")
 	check(g.bandage()=="" and g.bandage()!="" and g.inventory.wrap==1,"treatment")
 	var v:=g.vitals
 	v.climate(0,3,3,false,false)

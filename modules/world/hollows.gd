@@ -83,7 +83,7 @@ func setup(g:G)->void:
 	for id:Vector2i in cells:
 		var p:=Vector3(id.x+.5,0,id.y+.5)
 		var surface:=stone.lightened(seed_shape.randf_range(.04,.16))
-		box(p-Vector3.UP*.09,Vector3(.995,.18,.995),surface)
+		box(p-Vector3.UP*.09,Vector3(1,.18,1),surface)
 		if mine and id.y==-1 and id.x in range(1,11):
 			box(p+Vector3(.0,.02,.5),Vector3(.15,.05,1.35),timber)
 			for z in [.11,.89]:
