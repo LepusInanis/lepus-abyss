@@ -84,7 +84,7 @@ func cargo_view(g: Journey, note: String="") -> void:
 				info += " · №%d"%row[2]
 			info += "\nУровень %d · прочность %d/%d"%[tool.grade+1,tool.left,Journey.Data.GRADES[tool.grade].uses]
 		if row[0] in Journey.Data.Arsenal.LIFE:
-			info += "\nПрочность %d/%d"%[g.encounter.remaining(row[0]),Journey.Data.Arsenal.LIFE[row[0]]]
+			info += "\nПрочность %d/%d"%[Parcel.packet(g,from_slot).left,Journey.Data.Arsenal.LIFE[row[0]]]
 		var large := Emblem.new(row[0])
 		if row[0] in g.workshop.tools:
 			large.grade = g.workshop.instance(row).grade
@@ -224,7 +224,7 @@ func cargo_pointer(e: InputEvent) -> bool:
 		return true
 	if not e.pressed and finger_id==who:
 		finger_id = -2
-		if addr:
+		if addr and not e.canceled:
 			command.emit("cell/"+addr if pressed_slot==addr else "drag/"+pressed_slot+"/"+addr)
 		return true
 	return false
@@ -367,7 +367,9 @@ func loot_view(g: Journey, note: String="") -> void:
 			act(why if why else "Разделать ножом","skin",1,-1,not why)
 		else:
 			if not body.skin:
-				act("Снять шкуру · −1","skin",1,0)
+				var parts: Dictionary = loot.CUTS[loot.sources[loot_id].species]
+				var title_cut := "Собрать перья" if "feather" in parts else ("Снять чешую" if "scale" in parts else "Снять шкуру")
+				act(title_cut+" · −1","skin",1,0)
 			if not body.meat:
 				act("Отделить мясо · −1","butcher",1,1)
 	text(panel,note if note else "Остаток остаётся в источнике. Закройте окно крестиком.",Rect2(18,495,1000,65),18,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

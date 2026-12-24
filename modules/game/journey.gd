@@ -356,9 +356,12 @@ func cut(id: String, part: String="skin") -> String:
 			items.hide = hide+int(r.rank("carve")>0)
 		if body.get("variant")=="albino":
 			items.white_hide = 1+int(r.rank("pelt")>0)
+		for cover in ["feather","scale"]:
+			if cover in loot.CUTS[source.species]:
+				items[cover] = loot.CUTS[source.species][cover]
 	if legacy or part=="meat":
 		for key: String in loot.CUTS[source.species]:
-			if key!="hide":
+			if key not in ["hide","feather","scale"]:
 				items[key] = loot.CUTS[source.species][key]
 		if not legacy:
 			items.meat = 1+int(large and r.rank("anatomy")>0)

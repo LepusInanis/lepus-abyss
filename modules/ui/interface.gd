@@ -170,6 +170,8 @@ func drag_layout(cfg: Settings, e: InputEvent) -> bool:
 var source_id := ""
 var phase: Glyph
 var nearest_action := "pack"
+const DropIcon := preload("res://modules/ui/emblem.gd")
+var prompt_item: DropIcon
 var nearby: Button
 var stock: Button
 var progress: ProgressBar
@@ -694,6 +696,9 @@ func play(settings: Settings=Settings.new()) -> void:
 	for b: Button in menu.get_children()+status.find_children("*","Button",false,false)+zoom_controls.get_children():
 		b.focus_mode = FOCUS_NONE
 	nearby = world_button("nearby")
+	prompt_item = DropIcon.new("wood")
+	place(nearby,prompt_item,Vector2.ZERO,Rect2(5,7,40,40))
+	prompt_item.hide()
 	use = world_button("collect")
 	enemy = text(frame,"",Rect2(-182,96,364,49),19,CREAM,Vector2(0.5,0))
 	enemy.add_theme_stylebox_override("normal",style(GLASS,17))
@@ -787,7 +792,19 @@ func resolve_actions(game: Journey) -> void:
 	source_id = spec.id
 	focus_key = spec.key
 	target_at = spec.at
-	paint_prompt(nearby,"" if isolation==1 and spec.kind=="loot" else spec.key,spec.title)
+	var active_prompt: String = "" if isolation==1 and spec.kind=="loot" else spec.key
+	if nearby.get_meta("target","")!=active_prompt:
+		var obj: Dictionary = game.encounter.loot.sources.get(spec.id,{}) if spec.kind=="loot" else {}
+		var icon: String = obj.items.keys()[0] if obj.get("kind","")=="ground" and obj.items.size()==1 else ""
+		prompt_item.visible = not icon.is_empty()
+		if icon:
+			prompt_item.key = icon
+			prompt_item.grade = obj.get("parcel",{}).get("grade",-1)
+			prompt_item.queue_redraw()
+		for state in ["normal","hover","pressed"]:
+			nearby.get_theme_stylebox(state).content_margin_left = 45 if icon else 1
+		nearby.size.x = clampf(nearby.get_theme_font("font").get_string_size(spec.title,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+55,180,325) if icon else 180
+	paint_prompt(nearby,active_prompt,spec.title)
 	hint.hide()
 	seeds.hide()
 	progress.hide()

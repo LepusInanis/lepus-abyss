@@ -5,12 +5,13 @@ var app := Main.new()
 func _initialize() -> void:
 	run.call_deferred()
 
-func drag(src: String, dst: String, touch: bool) -> void:
+func drag(src: String, dst: String, touch: bool, cancel: bool=false) -> void:
 	for down in [true,false]:
 		var e: InputEvent = InputEventScreenTouch.new() if touch else InputEventMouseButton.new()
 		if not touch:
 			e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = down
+		e.canceled = cancel and not down
 		e.position = app.ui.boxes[src if down else dst].get_global_rect().get_center()
 		root.push_input(e,true)
 
@@ -39,6 +40,8 @@ func run() -> void:
 	app.command("discard")
 	assert(g.hand=="fists" and not "axe" in g.hotbar)
 	app.command("resume")
+	app.ui.resolve_actions(g)
+	assert(app.ui.prompt_item.visible and app.ui.prompt_item.key in ["axe","wood"])
 	g.encounter.loot.drop(g.position,{"wood":1})
 	app.open_loot("3")
 	assert(app.screen=="loot" and app.ui.list.get_child_count()==2)
@@ -50,6 +53,9 @@ func run() -> void:
 	assert(g.workshop.tools.axe.left==109 and g.inventory.wood==15)
 	app.open_loot("chest/0")
 	await process_frame
+	drag("bag.field:0","box:0",true,true)
+	drag("bag.field:0","box:0",false,true)
+	assert(not g.site.parts[0].box and g.inventory.wood==15)
 	drag("bag.field:0","box:0",true)
 	assert(g.site.parts[0].box["box:0"].n==15)
 	drag("box:0","bag.field:9",false)

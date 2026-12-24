@@ -16,7 +16,8 @@ func grip(r: Rig, expected: String) -> void:
 	assert(sockets.size()==1 and sockets[0]==r.mount)
 	assert(r.mount.bone_name==("grip_l" if expected in ["shield","bow"] else "grip_r"))
 	var prop := r.mount.get_child(0) as Node3D
-	assert(prop.scene_file_path.ends_with("/%s_%d.glb"%[expected,mini(2,r.lod)]))
+	var resource_id := "skinning_knife" if expected=="dagger" else expected
+	assert(prop.scene_file_path.ends_with("/%s_%d.glb"%[resource_id,mini(2,r.lod)]))
 	if expected in Studio.SHAFT:
 		var sk := Studio.skeleton(r.model)
 		for phase: float in [0.12,0.5,0.91]:

@@ -17,7 +17,22 @@ func where(g: Save.Journey, key: String, uid: int=0) -> String:
 			return addr
 	return ""
 
+func full_pack() -> void:
+	var g := Save.Journey.new("Свет",3,true)
+	g.guide.configure(false)
+	g.inventory.wood = 21
+	g.cargo.sync(g.inventory,g.workshop.tools)
+	const SRC := "bag.field:0"
+	for i in range(2,20):
+		assert(g.cargo.move(SRC,"bag.field:"+str(i),1)=="")
+	assert(g.cargo.cells.size()==20 and g.room("ore",1)!="")
+	assert(Parcel.new(g).discard(g,SRC,1)=="" and g.inventory.wood==20)
+	g = restored(g)
+	assert(g.pickup_near("1")=="" and g.inventory.wood==21)
+	assert(g.pickup_near("1")!="" and g.cargo.cells.size()==20)
+
 func _initialize() -> void:
+	full_pack()
 	var g := Save.Journey.new("Свет",3,true)
 	g.guide.configure(false)
 	g.encounter.mode = 1

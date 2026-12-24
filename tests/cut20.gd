@@ -36,6 +36,14 @@ func run() -> void:
 	copy = app.slot.read_game()
 	assert(copy and copy.inventory.meat==1 and copy.inventory.white_hide==1 and not copy.drop_near())
 	assert(copy.pickup("1")!="")
+	for kind: String in ["robin","gull","fish"]:
+		var loot := copy.encounter.loot
+		loot.carcass(copy.position,kind,"common",false)
+		var id := str(loot.serial)
+		var covering := "scale" if kind=="fish" else "feather"
+		assert(copy.cut(id)=="" and copy.stock(id).has(covering) and not copy.stock(id).has("meat"))
+		assert(copy.pickup(id)=="")
+		assert(copy.cut(id,"meat")=="" and copy.stock(id)=={"meat":1})
 	print("CUT20_OK · body, separate skin & meat, resume, no second claim, knife preserved")
 	app.free()
 	quit()
