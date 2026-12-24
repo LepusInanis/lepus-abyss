@@ -9,7 +9,7 @@ extends RefCounted
 const ELEMENTS := {
 	&"status": "Портрет и полосы", &"menu": "Кнопки меню", &"stick": "Джойстик", &"hotbar": "Быстрая панель",
 	&"use": "Главное действие", &"dodge": "Уклонение", &"block": "Блок", &"pickup": "Подобрать",
-	&"interact": "Взаимодействие",
+	&"interact": "Взаимодействие", &"chart": "Мини-карта",
 }
 const SCALE := Vector2(0.8, 1.4)        ## whole HUD
 const ITEM_SCALE := Vector2(0.7, 1.6)   ## one element, on top of it

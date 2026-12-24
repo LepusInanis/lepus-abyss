@@ -468,14 +468,131 @@ func bazaar(g:Journey, note:String="")->void:
 	text(card,note if note else "Продайте улов или материалы, чтобы купить металл",Rect2(14,488,436,60),16,GOLD)
 	button(card,"На площадь","back",Rect2(22,554,420,60))
 
+var atlas_view: Chart
+var map_hint: Label
+var map_side: Panel
+var field_notes:=false
+const FieldBadge:=preload("res://modules/ui/field_badge.gd")
+
 func chart(g:Journey)->void:
-	var card:=dialog("Путевой журнал",610)
-	var map:=preload("res://modules/ui/chart.gd").new()
-	map.game=g
-	place(card,map,Vector2.ZERO,Rect2(24,90,416,320))
-	text(card,"Север ↑   ·   "+Journey.Island.Land.NAMES[Journey.Island.Land.region(g.position)],Rect2(8,416,448,40),18,GOLD)
-	text(card,"Лиловая линия — ваши следы. От острова идите на запад через мост, затем по дороге к воротам.",Rect2(20,453,424,72),17)
-	button(card,"Назад","back",Rect2(24,534,416,56))
+	clear()
+	var canvas:=Panel.new()
+	canvas.add_theme_stylebox_override("panel",style(DARK,18))
+	place(frame,canvas,Vector2(.5,.5),Rect2(-508,-300,1016,600))
+	atlas_view=Chart.new()
+	place(canvas,atlas_view,Vector2.ZERO,Rect2(16,78,654,500))
+	atlas_view.bind(g)
+	text(canvas,"Карта побережья",Rect2(4,10,246,54),22,GOLD)
+	var actions:=["out","in","center","pin","book"]
+	for i in actions.size():
+		var label:String=["−","+","К герою","Флажок","Животные"][i]
+		var x:int=[252,314,378,510,646][i]
+		var width:int=[58,58,126,130,171][i]
+		button(canvas,label,"atlas/"+actions[i],Rect2(x,10,width,56))
+	button(canvas,"?","help",Rect2(830,10,60,56))
+	button(canvas,"×","back",Rect2(906,10,85,56))
+	map_side=Panel.new()
+	map_side.add_theme_stylebox_override("panel",style(Color("252331"),12))
+	place(canvas,map_side,Vector2.ZERO,Rect2(684,78,316,500))
+	field_notes=false
+	chart_key()
+
+func chart_key()->void:
+	for node in map_side.get_children():
+		map_side.remove_child(node)
+		node.queue_free()
+	var g:=atlas_view.game
+	var region:String=Journey.Island.Land.NAMES[Journey.Island.Land.region(g.position)]
+	text(map_side,region,Rect2(5,9,306,43),21,GOLD)
+	map_hint=text(map_side,"Север ↑  ·  "+("Наблюдения" if field_notes else "Ваше путешествие"),Rect2(4,55,308,38),16)
+	if not field_notes:
+		var keys:=[["Герой и знакомые места",Chart.MINT],["Открытые ориентиры",Chart.GOLD],
+			["Тропа или настил",Chart.ROUTE],["Луга и леса",Color("669c72")],
+			["Вода",Color("568fc5")],["Неизведанная земля",Chart.SKY]]
+		for i in keys.size():
+			var dot:=ColorRect.new()
+			dot.color=keys[i][1]
+			place(map_side,dot,Vector2.ZERO,Rect2(19,110+37*i,14,14))
+			var caption:=text(map_side,keys[i][0],Rect2(45,96+37*i,262,40),17)
+			caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		var hint:=text(map_side,"Совместите прицел с целью и нажмите «Флажок». Повторите для удаления. Двигайте карту пальцем, масштаб меняйте щипком или колесом.",Rect2(15,333,286,144),17)
+		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		return
+	if not g.observed:
+		var note:=text(map_side,"Подойдите к зверю на открытом месте. Сведения откроются при наблюдении. Охота не требуется.",Rect2(15,134,286,220),18)
+		note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		return
+	var area:=ScrollContainer.new()
+	area.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	place(map_side,area,Vector2.ZERO,Rect2(11,94,296,130))
+	var stack:=VBoxContainer.new()
+	area.add_child(stack)
+	for kind in g.observed:
+		var row:=button(stack,Encyclopedia.NAMES[kind],"atlas/species/"+kind,Rect2(),kind==atlas_view.species)
+		row.custom_minimum_size=Vector2(270,58)
+		row.add_theme_font_size_override("font_size",17)
+		var portrait:=FieldBadge.new()
+		portrait.kind=kind
+		place(row,portrait,Vector2.ZERO,Rect2(8,5,48,48))
+		if kind==atlas_view.species:area.call_deferred("ensure_control_visible",row)
+	area.add_child(Swipe.new())
+	text(map_side,"Золото — факт   ·   Синий — слух",Rect2(4,230,308,40),16,GOLD)
+	var facts:=RichTextLabel.new()
+	facts.add_theme_font_size_override("normal_font_size",17)
+	facts.add_theme_color_override("default_color",CREAM)
+	place(map_side,facts,Vector2.ZERO,Rect2(16,278,286,206))
+	facts.add_child(Swipe.new())
+	var id:=atlas_view.species
+	if id not in g.observed:
+		facts.text="Выберите животное, чтобы посмотреть известные области обитания."
+		return
+	var data:=atlas_view.knowledge(id)
+	var observed:Dictionary=g.regions.sightings.get(id,{})
+	var places:=PackedStringArray()
+	if int(data.fact)&511:places.append("Остров")
+	for i in range(1,Journey.Island.Land.NAMES.size()):
+		if int(data.fact)&(1<<(i+8)):places.append(Journey.Island.Land.NAMES[i])
+	var sources:=PackedStringArray()
+	for k:String in observed:sources.append(g.regions.SOURCES[k])
+	facts.text=Encyclopedia.NAMES[id]+" · "+", ".join(sources)
+	if places:facts.text+="\nОбласти · "+", ".join(places)
+	if observed.has("seen") or observed.has("combat"):
+		facts.text+="\n"+Journey.Ecology.Frontier.NOTES.get(id,FieldBadge.BEHAVIOR.get(id,""))
+	if observed.has("loot") and id in Journey.Ecology.Frontier.ROLES:
+		var names:=PackedStringArray()
+		for key:String in Journey.Ecology.Frontier.ROLES[id].loot:names.append(Journey.ITEMS[key])
+		facts.text+="\nДобыча · "+", ".join(names)
+	if observed.has("study") and id in g.line.HABITATS:facts.text+="\n"+g.line.HABITATS[id]
+
+func map_action(op:String,id:String="")->bool:
+	match op:
+		"out","in":atlas_view.zoom_at(1.35 if op=="in" else 1.0/1.35,atlas_view.size*.5)
+		"center":atlas_view.recenter()
+		"pin":
+			var pins:=atlas_view.game.island.flags
+			var target:=atlas_view.center.round()
+			for at in pins:
+				if at.distance_to(target)*atlas_view.zoom<14:
+					pins.erase(at)
+					map_hint.text="Флажок убран"
+					atlas_view.queue_redraw()
+					return true
+			if pins.size()>=32:
+				map_hint.text="Все 32 флажка заняты"
+				return false
+			pins.append(target)
+			map_hint.text="Поставлен флажок № "+str(pins.size())
+			atlas_view.queue_redraw()
+			return true
+		"book","species":
+			if op=="book":
+				field_notes=not field_notes
+				atlas_view.species=""
+			elif id in atlas_view.game.observed:
+				atlas_view.species=id
+			chart_key()
+			atlas_view.queue_redraw()
+	return false
 
 func district_markers(inn:Node3D,camera:Camera3D)->void:
 	var w:RefCounted=inn.walk

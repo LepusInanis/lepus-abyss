@@ -275,6 +275,8 @@ func apply_graphics() -> bool:
 		"quality":scene.detail_tier,"budget":scene.preset,"safe":scene.safe_day})
 	return true
 
+var chart_paused:=false
+
 func back() -> void:
 	cancel_strike()
 	if screen=="death":
@@ -302,7 +304,8 @@ func back() -> void:
 			screen = "settings" if game else "new"
 			ui.frame.show()
 		"chart":
-			pause_game()
+			if chart_paused:pause_game()
+			else:resume()
 		"shop","kitchen":
 			if not game.visit:
 				resume()
@@ -419,7 +422,7 @@ func prompt() -> void:
 func permitted(action: String) -> bool:
 	if not game or not game.guide.protected_intro() or screen in ["arrange","help","pause","settings","licenses","lesson","look"]:
 		return true
-	if action.begins_with("lesson/"):
+	if action.begins_with("lesson/") or action=="chart" or screen=="chart":
 		return true
 	var g := game.guide
 	if g.explaining:
@@ -1062,10 +1065,18 @@ func execute(action: String) -> void:
 		screen = "help"
 		ui.show_help(game,previous_screen,build_kind)
 		return
-	if action=="chart" and screen=="pause":
+	if action=="chart" and screen in ["pause","play"]:
+		chart_paused=screen=="pause"
+		controls.reset()
 		screen="chart"
 		ui.chart(game)
 		learn("atlas")
+		return
+	if screen=="chart" and action.begins_with("atlas/"):
+		var op:=action.get_slice("/",1)
+		if op=="species":learn("notes")
+		if ui.map_action(op,action.get_slice("/",2)):
+			if write_game("map")!=OK:ui.map_hint.text="Метка в памяти · ошибка записи"
 		return
 	if screen=="shop":
 		if action=="back":back()

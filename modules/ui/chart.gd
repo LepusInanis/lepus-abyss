@@ -1,29 +1,270 @@
 extends Control
-const Journey:=preload("res://modules/game/journey.gd")
-const Land:=Journey.Island.Land
-var game:Journey
+## North-up, journal-driven chart. No camera, viewport, world chunks or render
+## transaction. Panning cannot generate gameplay resources or award exploration.
+const Journey := preload("res://modules/game/journey.gd")
+const Land := Journey.Island.Land
+const Home := preload("res://modules/world/inn.gd")
+const Book := preload("res://modules/game/encyclopedia.gd")
+const GOLD := Color("edc98b")
+const INK := Color("111722")
+const MINT := Color("98f7dd")
+const SKY := Color("8ca0c9")
+const FOG := Color("242638")
+const MARK := Color("ffc468")
+const ROUTE := Color("d8ad80")
+const ANCHORS := [Land.JUNCTION,Land.TURN,Land.GATE,Land.WEST,Land.RUIN]
+const PLACES := ["Переправа","Северный настил","Западный пост","Ворота","Руины маяка"]
+var game: Journey
+var sample: Journey.Island
+var mini := false
+var center := Vector2.ZERO
+var zoom := 4.0
+var text_boxes:Array[Rect2]=[]
+var species := ""
+var memo := {}
+var raster: ImageTexture
+var previous := Vector2.INF
+var pending := false
+var fingers := {}
+var pan_mouse := false
+var visited := -1
+var last_axis := Vector2.ZERO
+var last_hero := Vector2.INF
+
+func bind(g: Journey, small: bool=false) -> void:
+	if game!=g:
+		game=g
+		sample=Journey.Island.new(g.island.key,g.island.version,g.island.prepared)
+		mini=small
+		clip_contents=true
+		mouse_filter=MOUSE_FILTER_IGNORE if small else MOUSE_FILTER_STOP
+		zoom=2.72 if small else 5.0
+		center=game.position
+		resized.connect(invalidate)
+	if mini:
+		var at:=g.position.snapped(Vector2(6,6))
+		if previous!=at:
+			previous=at
+			center=at
+			invalidate()
+		elif last_axis!=g.direction or last_hero.distance_squared_to(g.position)>.12:
+			queue_redraw()
+		last_axis=g.direction
+		last_hero=g.position
+	if visited!=g.skills.visited.size():
+		visited=g.skills.visited.size()
+		memo.clear()
+		invalidate()
+
+func known(p:Vector2)->bool:
+	# A discovered 6 m trace opens its visual neighbourhood. Derive from
+	# existing records rather than inventing visits or granting extra XP.
+	if game.position.distance_squared_to(p)<24*24:return true
+	var sector := Vector2i((p/12).round())
+	if not sector in memo:
+		if memo.size()>11000:memo.clear()
+		memo[sector]=game.skills.surveyed.has(sector)
+	return memo[sector]
+
+func found(p:Vector2)->bool:
+	if p.distance_squared_to(game.position)<100:return true
+	var tile := Vector2i((p/6).round())
+	for x in range(tile.x-1,tile.x+2):
+		for z in range(tile.y-1,tile.y+2):
+			if "%d,%d"%[x,z] in game.skills.visited:return true
+	return false
+
+func invalidate()->void:
+	pending=true
+	queue_redraw()
+
+func project(p:Vector2)->Vector2:
+	return size*.5+(p-center)*zoom
+
+func recenter()->void:
+	center=game.position
+	zoom=5.0
+	invalidate()
+
+func zoom_at(factor:float, origin:Vector2)->void:
+	var dist:=origin-size*.5
+	var old:=zoom
+	zoom=clampf(zoom*factor,.52,19)
+	move(dist*(zoom/old-1.0))
+
+func move(delta:Vector2)->void:
+	center=(center-delta/zoom).clamp(Vector2(-1068,-504),Vector2(48,504))
+	invalidate()
+
+func _gui_input(event: InputEvent)->void:
+	if mini:return
+	if event is InputEventScreenTouch:
+		if event.pressed:fingers[event.index]=event.position
+		else:fingers.erase(event.index)
+	elif event is InputEventScreenDrag:
+		if event.index not in fingers:return
+		var src:Vector2=fingers[event.index]
+		fingers[event.index]=event.position
+		if fingers.size()==1:
+			move(event.position-src)
+		elif fingers.size()==2:
+			for id:int in fingers:
+				if id==event.index:continue
+				var fixed:Vector2=fingers[id]
+				if fixed.distance_to(src)>10:zoom_at(fixed.distance_to(event.position)/fixed.distance_to(src),fixed)
+	elif event is InputEventMouse and event.device!=InputEvent.DEVICE_ID_EMULATION:
+		if event is InputEventMouseButton:
+			if event.button_index==MOUSE_BUTTON_LEFT:pan_mouse=event.pressed
+			elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				zoom_at(1.25 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .8,event.position)
+		elif event is InputEventMouseMotion and pan_mouse:
+			move(event.relative)
+	else:return
+	accept_event()
+
+func field(p:Vector2)->Color:
+	var edge:=Vector2(sin(p.y*.41)+sin(p.y*.23),cos(p.x*.34)+sin(p.x*.14))*1.5
+	if not known(p+edge):return FOG
+	if Land.PORT.has_point(p):return Color("807065")
+	if Land.bridge(p) or Land.road(p)<1.45:return ROUTE
+	# One height sample per texel, no rendered map or mutation of the
+	# gameplay height cache while zooming out over previously explored land.
+	var h:=sample.vertex(Vector2i(p.round()))
+	if h<.12:return Color("294f67") if h> -1 else Color("223951")
+	if h<.49:return Color("aca47c")
+	if h>2.6:return Color("9f9890")
+	if h>1.76:return Color("83826c")
+	return Color("315547") if Land.region(p)==3 or sample.noise(p/9,21)>.56 else Color("506e57")
+
+func map_sheet()->void:
+	var resolution:=Vector2i(58,46) if mini else Vector2i(180,124)
+	var img:=Image.create_empty(resolution.x,resolution.y,false,Image.FORMAT_RGBA8)
+	var step:=size/(Vector2(resolution)*zoom)
+	var start:=center-size/(2*zoom)+step*.5
+	for y in resolution.y:
+		for x in resolution.x:
+			var p:=start+Vector2(x,y)*step
+			img.set_pixel(x,y,field(p))
+	if raster:raster.update(img)
+	else:raster=ImageTexture.create_from_image(img)
+	if sample.heights.size()>20000:sample.heights.clear()
+	pending=false
+
+func label(at:Vector2,title:String,color:Color)->void:
+	var font:=ThemeDB.fallback_font
+	var width:=font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+	if not Rect2(Vector2.ZERO,size).has_point(at):return
+	for offset:int in [7,-30,32,-55]:
+		var box:=Rect2(at+Vector2(-width/2-5,offset),Vector2(width+10,22))
+		if not Rect2(Vector2.ZERO,size).encloses(box):continue
+		var busy:=false
+		for other in text_boxes:
+			if box.intersects(other):
+				busy=true
+				break
+		if busy:continue
+		text_boxes.append(box.grow(2))
+		draw_rect(box,Color("151823df"))
+		draw_string(font,box.position+Vector2(5,17),title,HORIZONTAL_ALIGNMENT_LEFT,-1,16,color)
+		return
+
+func road(start:Vector2,finish:Vector2)->void:
+	var steps:=ceili(start.distance_to(finish)/6.0)
+	for n in steps:
+		var p:=start.lerp(finish,(n+.5)/steps)
+		if not known(p):continue
+		var delta:=(finish-start)*.5/steps
+		draw_line(project(p-delta),project(p+delta),ROUTE,maxf(2,1.8*zoom))
+
+func town()->void:
+	if not known(Land.CITY) and not Land.PORT.grow(9).has_point(game.position):return
+	for id:String in game.town.views:
+		var view:Dictionary=game.town.views[id]
+		var origin:=Land.CITY+Vector2(view.origin.x,view.origin.z)
+		if not known(origin) or not found(origin):continue
+		var at:=project(origin)
+		var half:Vector2=view.floors[0].bounds.size*view.scale*zoom*.5
+		draw_set_transform(at,-view.yaw)
+		draw_rect(Rect2(-half,half*2),Color("b48768"))
+		draw_rect(Rect2(-half,half*2),Color("664639"),false,1.4)
+		draw_line(Vector2(-half.x,0),Vector2(half.x,0),GOLD,1.2)
+		draw_circle(Vector2(0,half.y),maxf(1.5,zoom*.5),MINT)
+		draw_set_transform(Vector2.ZERO)
+		if not mini and zoom>5.3 and found(origin):
+			label(at+Vector2(0,-22),Home.NAMES[id],Color.WHITE)
+	if found(Land.CITY):
+		var p:=project(Land.CITY)
+		draw_circle(p,maxf(3,zoom*2.2),Color("79c1d3"))
+		if not mini and zoom>2:label(p,"Площадь Прилива",Color.WHITE)
+
+func knowledge(kind:String)->Dictionary:
+	var result:={"fact":0,"story":0}
+	for source:String in game.regions.sightings.get(kind,{}):
+		result["story" if source=="rumour" else "fact"]|=int(game.regions.sightings[kind][source])
+	return result
+
+func habitats()->void:
+	if not species:return
+	var data:=knowledge(species)
+	# Historical records used nine overlapping observation sectors on the
+	# island. Display softly tinted habitat ranges, never active actors.
+	for i in 9:
+		var fact:=int(data.fact)&(1<<i)
+		if not fact and not (int(data.story)&(1<<i)):continue
+		var p:=project(Vector2((i%3-1)*28,(floori(float(i)/3)-1)*28))
+		var color:=GOLD if fact else SKY
+		draw_circle(p,22*zoom,Color(color,.22))
+		draw_arc(p,22*zoom,0,TAU,72,color,2,true)
+	var span:=Vector2(9,9)
+	for y in range(0,ceili(size.y),9):
+		for x in range(0,ceili(size.x),9):
+			var at:=Vector2(x,y)
+			var p:=center+(at-size*.5)/zoom
+			if p.x>= -48 or not known(p):continue
+			var bit:=1<<game.regions.sector(p)
+			if int(data.fact)&bit:draw_rect(Rect2(at,span),Color(GOLD,.34))
+			elif int(data.story)&bit:draw_rect(Rect2(at,span),Color(SKY,.35))
 
 func _draw()->void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("131b2a"))
-	var center:=game.position.snapped(Vector2(3,3))
-	for x in range(-26,26):
-		for z in range(-20,20):
-			var p:=center+Vector2(x,z)*3
-			var at:=size*0.5+Vector2(x,z)*8
-			if p.distance_to(center)>16 and cell(p) not in game.skills.visited:continue
-			var color:=Color("315979") if game.island.ground(p)<0.12 else Color("455b48")
-			if Land.bridge(p) or Land.road(p)<1.6:color=Color("917452")
-			draw_rect(Rect2(at,Vector2(8,8)),color)
-			if cell(p) in game.skills.visited:draw_circle(at+Vector2(4,4),1.9,Color("bc97dc"))
-	for p:Vector2 in [Land.GATE,Land.RUIN]:
-		var at:Vector2=size*0.5+(p-center)*(8.0/3)
-		if not Rect2(Vector2.ONE*10,size-Vector2.ONE*20).has_point(at):continue
-		for offset in [Vector2.ZERO,Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
-			if cell(p+offset*6) in game.skills.visited:
-				draw_circle(at,7,Color("f4be78"))
-				draw_string(ThemeDB.fallback_font,Vector2(clampf(at.x-28,2,351),maxf(at.y-10,18)),"Город" if p==Land.GATE else "Руины",0,64,15)
-				break
-	draw_circle(size*0.5,6,Color.WHITE)
-func cell(p:Vector2)->String:
-	var c:=Vector2i(((p+Vector2.ONE*3)/6).floor())
-	return "%d,%d"%[c.x,c.y]
+	if not game or size.x<1 or size.y<1:return
+	if pending or not raster:map_sheet()
+	text_boxes.clear()
+	text_boxes.append(Rect2(size*.5-Vector2.ONE*13,Vector2.ONE*26))
+	text_boxes.append(Rect2(project(game.position)-Vector2.ONE*11,Vector2.ONE*22))
+	draw_texture_rect(raster,Rect2(Vector2.ZERO,size),false)
+	road(Vector2(-39,0),Vector2(-62,0))
+	road(Land.JUNCTION,Land.TURN)
+	road(Vector2(-63,-83),Land.WEST)
+	town()
+	if not mini:habitats()
+	for i in ANCHORS.size():
+		var p:Vector2=ANCHORS[i]
+		if not found(p):continue
+		var at:=project(p)
+		draw_circle(at,3 if mini else 6,GOLD)
+		if not mini and zoom>2.0:label(at,PLACES[i],GOLD)
+	for record:Array in game.island.landmarks.values():
+		var at:=project(record[1])
+		draw_circle(at,4 if mini else 6,MINT)
+		if not mini and zoom>5.5:label(at,record[0],MINT)
+	for i in game.island.flags.size():
+		var point:=project(game.island.flags[i])
+		draw_line(point,point+Vector2.UP*14,MARK,2)
+		draw_colored_polygon(PackedVector2Array([point+Vector2.UP*15,point+Vector2(10,-12),point+Vector2.UP*8]),MARK)
+		if not mini:label(point,str(i+1),MARK)
+	if not mini:
+		var mid:=size*.5
+		draw_arc(mid,8,0,TAU,32,Color.WHITE,1.4,true)
+		draw_line(mid+Vector2.UP*13,mid+Vector2.DOWN*13,Color.WHITE,1.2)
+		draw_line(mid+Vector2.LEFT*13,mid+Vector2.RIGHT*13,Color.WHITE,1.2)
+		var scale_m:=maxi(1,roundi(66/zoom))
+		var scale_bar:=Vector2(18,size.y-30)
+		draw_line(scale_bar,scale_bar+Vector2.RIGHT*scale_m*zoom,Color.WHITE,3)
+		draw_string(ThemeDB.fallback_font,scale_bar+Vector2.UP*6,str(scale_m)+" м",0,-1,16)
+	var here:=project(game.position)
+	draw_circle(here,8,INK)
+	draw_circle(here,5,MINT)
+	draw_line(here,here+game.direction*14,MINT,3,true)
+	draw_rect(Rect2(Vector2.ZERO,size),Color("af99bc"),false,2)
+	draw_circle(Vector2(18,18),14,INK)
+	draw_string(ThemeDB.fallback_font,Vector2(12,24),"С",0,-1,17,Color.WHITE)

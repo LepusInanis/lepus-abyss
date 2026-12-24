@@ -14,6 +14,15 @@ var rpg := preload("res://modules/game/progression.gd").new()
 var xp := {}
 var visited := {}
 var record := 0
+# Cartography is derived from visits. It cannot pay out repeat exploration
+# experience, and loading an old area ID alone doesn't uncover hidden POIs.
+var surveyed := {}
+func chart_area(point: Vector2) -> void:
+	var center:=Vector2i((point/12).round())
+	if center.x< -90 or center.x>4 or abs(center.y)>43:return
+	for i in range(-2,3):
+		for j in range(-2,3):
+			if i*i+j*j<=5:surveyed[center+Vector2i(i,j)]=true
 
 func _init() -> void:
 	for key: String in SKILLS:
@@ -39,6 +48,7 @@ func explore(p: Vector2) -> void:
 	var id := "%d,%d" % [cell.x, cell.y]
 	if not visited.has(id):
 		visited[id] = true
+		chart_area(Vector2(cell)*6)
 		award("explore", 4+2*rpg.rank("scout"))
 
 func structure(count: int) -> void:
@@ -61,6 +71,8 @@ func restore(data: Variant) -> bool:
 		if not id is String or id.length() > 20:
 			return false
 		visited[id] = true
+		var tile:=Vector2i(id.get_slice(",",0).to_int(),id.get_slice(",",1).to_int())
+		if id=="%d,%d"%[tile.x,tile.y]:chart_area(Vector2(tile)*6)
 	for key: String in SKILLS:
 		var n: Variant = data.xp.get(key,0.0)
 		if not n is float or n < 0 or n > 1e15 or n != floorf(n):

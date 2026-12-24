@@ -35,6 +35,8 @@ var hud_parts := {}
 var hud_origins := {}
 var portrait_texture: Texture2D
 var zoom_controls: Control
+const Chart:=preload("res://modules/ui/chart.gd")
+var mini: Chart
 var moving := ""
 var moving_pointer := -2
 var drag_pivot := Vector2.ZERO
@@ -650,6 +652,13 @@ func play(settings: Settings=Settings.new()) -> void:
 	stock.tooltip_text = "Сумки"
 	button(menu,"","pause",Rect2(204,0,60,60),false,Vector2.ZERO,"pause")
 	group_at("menu",menu,Vector2.RIGHT,Vector2(-18,16))
+	var atlas:=button(frame,"","chart",Rect2(0,0,146,120))
+	atlas.tooltip_text="Карта и животные"
+	for state:String in ["normal","hover","pressed","focus"]:
+		(atlas.get_theme_stylebox(state) as StyleBoxFlat).set_corner_radius_all(7)
+	mini=Chart.new()
+	place(atlas,mini,Vector2.ZERO,Rect2(4,4,138,112))
+	group_at("chart",atlas,Vector2.RIGHT,Vector2(-96,92))
 	var status := Control.new()
 	place(frame,status,Vector2.ZERO,Rect2(0,0,287,68))
 	var profile := button(status,"","break/open",Rect2(0,0,68,68))
@@ -717,6 +726,7 @@ func play(settings: Settings=Settings.new()) -> void:
 		place(frame, meter, Vector2.ZERO, Rect2(24, 153, 300, 86))
 
 func refresh(game: Journey) -> void:
+	mini.bind(game,true)
 	var v := game.vitals
 	var fight := game.encounter
 	quick_refresh(game)

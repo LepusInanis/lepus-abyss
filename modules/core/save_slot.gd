@@ -22,6 +22,7 @@ static func serialize(game: Journey) -> String:
 		"market":game.market.encode(),
 		"tool_high":game.workshop.counter,
 		"areas":game.island.discoveries.keys(),
+		"pins":game.island.flags.map(func(point:Vector2)->Array:return [point.x,point.y]),
 		"benchwork":game.encode_jobs(),"angling":game.line.encode(),
 		"visit": game.visit.encode() if game.visit else (game.town.encode() if game.town.walk.room else null),
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
@@ -281,6 +282,13 @@ func decode_text(data: String) -> Journey:
 		for key:Variant in d.areas:
 			if not key is String or str(key.to_int())!=key or key.to_int()<0 or key.to_int()>=Journey.Island.Land.NAMES.size():return null
 			game.island.discoveries[key]=true
+	if d.has("pins"):
+		if not d.pins is Array or d.pins.size()>32:return null
+		for pin:Variant in d.pins:
+			if not coords(pin):return null
+			var point:=Vector2(pin[0],pin[1])
+			if point in game.island.flags:return null
+			game.island.flags.append(point)
 	if d.version>=10 and d.has("angling"):
 		if not game.line.restore(d.angling,game.island,game.position):
 			return null

@@ -6,6 +6,7 @@ const LIMITS := {"tree":155,"stone":49}
 const MIN_SPACE := 2.55
 var town: RefCounted
 var landmarks := {}
+var flags: Array[Vector2] = []
 var prepared := false
 var start_point := Vector2.ZERO
 var planned := false

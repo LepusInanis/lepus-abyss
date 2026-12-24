@@ -122,6 +122,13 @@ func sea_mesh(plane: PlaneMesh) -> ArrayMesh:
 	mesh.surface_set_material(0,VDMaterials.get_set(&"B").water)
 	return mesh
 
+func terrain_point(p:Vector2)->Vector3:
+	var point:=island.point(p)
+	# The port already has C02 paving. Recess only the terrain underneath
+	# to avoid coplanar flicker without changing the player's walk height.
+	if Land.PORT.grow(.01).has_point(p):point.y-=.15
+	return point
+
 func chunk(at: Vector2i) -> Node3D:
 	var node := Node3D.new()
 	var land := Facets.new()
@@ -129,10 +136,10 @@ func chunk(at: Vector2i) -> Node3D:
 	var start := at * Island.SIDE
 	for x in range(start.x, start.x + Island.SIDE):
 		for z in range(start.y, start.y + Island.SIDE):
-			var a := island.point(Vector2(x, z))
-			var b := island.point(Vector2(x + 1, z))
-			var c := island.point(Vector2(x + 1, z + 1))
-			var d := island.point(Vector2(x, z + 1))
+			var a := terrain_point(Vector2(x, z))
+			var b := terrain_point(Vector2(x + 1, z))
+			var c := terrain_point(Vector2(x + 1, z + 1))
+			var d := terrain_point(Vector2(x, z + 1))
 			var color := Color.WHITE if detailed else tint((a + c) / 2.0)
 			tile(land, water, a, b, c, color)
 			tile(land, water, a, c, d, color.darkened(0.018))
