@@ -15,7 +15,7 @@ func run() -> void:
 		return
 	var version: String = ProjectSettings.get_setting("application/config/version")
 	var generate := args[0]=="generate"
-	if generate and (version not in ["0.5.0-dev.6","0.5.0-dev.7","0.5.0-dev.8","0.5.0-dev.9"] or DirAccess.make_dir_recursive_absolute(args[1])!=OK):
+	if generate and (version not in ["0.5.0-dev.6","0.5.0-dev.7","0.5.0-dev.8","0.5.0-dev.9","0.5.0-dev.9"] or DirAccess.make_dir_recursive_absolute(args[1])!=OK):
 		quit(2)
 		return
 	for needs in 3:

@@ -7,7 +7,7 @@ const CARDS := {
 	"lost":["С нуля · неизвестность","Тракт • трудно","Без денег и вещей, в белье. Подберите ветку у тракта или идите к рынку на севере."],
 	"apprentice":["Ученик мастера","Мастерские • спокойно","Дорожный костюм, рюкзак, топор I, 2 дерева и 4 монеты. Уровни зарабатываете сами."]
 }
-const PORT := Vector2(-14,-83)
+const PORT := preload("res://modules/world/frontier.gd").CITY
 var id := "legacy"
 var spawn := Vector2.ZERO
 
@@ -41,6 +41,7 @@ func begin(g: RefCounted, choice: String) -> bool:
 	if not g.island.clear_at(spawn,g.RADIUS):return false
 	id = choice
 	g.position = spawn
+	g.town.align(spawn)
 	g.identity.style.layers = true
 	if choice=="haven" or choice=="lost":
 		g.inventory = {"wood":0,"stone":0}
