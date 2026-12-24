@@ -39,7 +39,7 @@ static func build(kind: StringName, style: StringName, variant: int, lod: int) -
 	var a := VDMesh.new(seed_value)
 	var b := VDMesh.new(seed_value + 1)
 	var sh := VDStyle.shape(style)
-	if kind in TREE_KINDS and style != &"A":
+	if (kind in TREE_KINDS or kind==&"ash") and style != &"A":
 		VDTrees.build(kind, style, variant, lod, a, b)
 		return _two(a, b, m.trunks, m.trees)
 	if style != &"A" and use_flora and VDFlora.build(kind, style, variant, lod, a, b):

@@ -5,8 +5,8 @@ const LIMIT := 10
 var scenes: Dictionary[String,PackedScene] = {}
 
 static func level(distance: float, previous: int, quality: int) -> int:
-	var near := 5.75 if previous==0 else 4.25
-	var far := 9.0 if previous==2 else 11.0
+	var near:float = [0.,4.25,6.5,8.][quality]+(1.5 if previous==0 else 0.)
+	var far:float = [9.,11.,13.,15.][quality]-(2. if previous==2 else 0.)
 	var lod := 0 if distance<near else (2 if distance>far else 1)
 	return maxi(lod,1 if quality==0 else 0)
 

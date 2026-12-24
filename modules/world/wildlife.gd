@@ -13,6 +13,7 @@ var levels := {}
 var last_tick := -1
 var last_focus := Vector2.INF
 var level := 1
+var detail := -1
 var surface := false
 var pin_lod := false
 
@@ -42,9 +43,11 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 	# Hysteresis avoids rebuilding rigs when two animals swap distance rank.
 	var distance := {}
 	var visible_ids: Array[int] = []
+	var quality:=level if detail<0 else detail
+	var range_m:float=[15.,16.,18.,19.][quality]
 	for a in e.animals:
 		var d := a.pos.distance_to(focus)
-		if a.absent<=0 and d < (17 if actors.has(a.id) else 15):
+		if not a.retired and a.absent<=0 and d < range_m+(2. if actors.has(a.id) else 0.):
 			distance[a.id] = d - (1.0 if actors.has(a.id) else 0.0)
 			visible_ids.append(a.id)
 	visible_ids.sort_custom(func(a: int,b: int) -> bool: return distance[a]<distance[b])
@@ -61,7 +64,7 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 	var replacements := 0 if pin_lod else 1
 	for id in visible_ids:
 		var a := e.animals[id]
-		var lod := Fauna.level(a.pos.distance_to(focus),levels.get(id,-1),level)
+		var lod := Fauna.level(a.pos.distance_to(focus),levels.get(id,-1),quality)
 		if (a.kind in Fauna.Studio.ANIMALS or a.kind in Ecology.Frontier.ROLES) and (not actors.has(id) or
 				(players.has(id) and replacements>0 and levels[id]!=lod)):
 			var replacing := actors.has(id)
@@ -131,7 +134,8 @@ func install(e: Ecology, a: Ecology.Creature, lod: int) -> bool:
 	if not model:
 		return false
 	if actors.has(id):
-		model.transform = actors[id].transform
+		model.position = actors[id].position
+		model.rotation = actors[id].rotation
 		actors[id].hide()
 		actors[id].queue_free()
 	else:
@@ -143,10 +147,11 @@ func install(e: Ecology, a: Ecology.Creature, lod: int) -> bool:
 	var player := model.find_child("AnimationPlayer",true,false) as AnimationPlayer
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	players[id] = player
-	if level==0 or lod==2:
+	if level==0 or (level==1 and lod==2):
 		for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(model)
+	player.advance(0.)
 	return true
 
 func animate(actor: CLAnimal, a: Ecology.Creature) -> void:

@@ -18,6 +18,14 @@ var detail_tier := 1
 var terrain: Landscape
 var chunks: Dictionary[Vector2i, Node3D] = {}
 var moving_anchor := Vector2.INF
+var drawn_axis := Vector3.ZERO
+var drawn_size := 0.
+var field_busy := false
+var loaded_cells := 0
+var retired_cells := 0
+var peak_queue := 0
+var stream_usec := 0
+var tree_changes := 0
 var light_anchor := Vector2.INF
 var local_lights: Array[OmniLight3D] = []
 var anchor := Vector2.INF
@@ -233,6 +241,7 @@ func _process(delta: float) -> void:
 func set_quality(level: int) -> void:
 	preset = level
 	wildlife.level = level
+	wildlife.detail = detail_tier
 	kit.matte.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	kit.matte.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX if level == 0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	for chunk in chunks.values():
@@ -252,12 +261,24 @@ var canopy: Dictionary = {}
 var blend_shaders := {}
 var masked: Dictionary[String, MeshInstance3D] = {}
 
+# Mesh LOD is independent of the mobile light budget. Both surfaces
+# switch together. Never replace the owner Node3D or a pending strike.
+static func tree_tier(quality:int,distance:float,prev:int=-1) -> int:
+	if quality==0:return 2
+	var close:float=[0.,0.,8.,11.][quality]
+	if quality>=2 and distance<close+(1.6 if prev==0 else 0.):return 0
+	var far:float=[0.,10.,13.,15.][quality]
+	return 1 if distance<far+(1.8 if prev==1 else 0.) else 2
+
 func field_resource(obj: Dictionary) -> Node3D:
 	var zone := terrain.zone(obj.at)
 	var tree: bool = obj.kind=="tree"
 	var kind := VDZone.pick_tree(zone,obj.style) if tree else &"boulder"
 	var mesh := MeshInstance3D.new()
 	var lod: int = climate.atmosphere.preset.lod
+	if tree:
+		if obj.get("resource","")=="ash":kind=&"ash"
+		lod=tree_tier(detail_tier,game.position.distance_to(obj.at))
 	if log_event.is_valid():
 		log_event.call("lod",("tree/" if tree else "stone/")+str(lod))
 	mesh.mesh = VDZone.mesh(zone,kind,int(obj.style*4)%4,lod) if tree else terrain.strata.boulder(zone,int(obj.style*12)%12,lod)
@@ -265,6 +286,7 @@ func field_resource(obj: Dictionary) -> Node3D:
 	# camera-to-player corridor. Only nearby occluders enter the alpha pass.
 	var holder := Node3D.new()
 	holder.add_child(mesh)
+	if tree:holder.set_meta("tree_render",[zone,kind,int(obj.style*4)%4,lod])
 	return holder
 
 func fade_tree(id: String) -> void:
@@ -282,6 +304,7 @@ func fade_tree(id: String) -> void:
 				shader.code = "#define FIELD_BLEND\n"+base.shader.code
 				blend_shaders[base.shader] = shader
 			copy.shader = blend_shaders[base.shader]
+			copy.render_priority = -1 if i==0 else 0
 			copy.set_shader_parameter("use_custom_fade",false)
 			canopy[base] = copy
 		mesh.set_surface_override_material(i,canopy[base])
@@ -391,7 +414,7 @@ func spawn(id: String) -> void:
 			node.add_child(twig)
 	if not loose and obj.kind == "stone" and game.island.find_at(obj.at) == "quartz":
 		node.add_child(visual("crystal",0))
-	if obj.has("resource"):terrain.mark_material(node,obj.resource)
+	if obj.has("resource") and not (climate and obj.resource=="ash"):terrain.mark_material(node,obj.resource)
 	node.position = game.island.point(obj.at)
 	if obj.kind != "camp":
 		node.rotation.y = obj.style * TAU
@@ -658,6 +681,7 @@ func update_view(delta: float, moving: bool) -> void:
 		hero.rotation.y = atan2(game.direction.x, game.direction.y)
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	follow(pos,delta,1 if port and port.loaded>=0 else -1)
+	if climate:refresh_field()
 	if probe!="crown":
 		cutaway(pos)
 	var old_lod: int = traveler.rig.lod if traveler.rig else -1
@@ -678,16 +702,21 @@ func update_view(delta: float, moving: bool) -> void:
 
 func stream() -> void:
 	if game.depths.active:return
+	var started:=Time.get_ticks_usec()
 	var rect := get_viewport().get_visible_rect().size
 	var view := Vector2(zoom * rect.x / maxf(1,rect.y),zoom)
-	var jump := anchor.distance_squared_to(game.position) > 36 or coverage != view
-	if jump or anchor.distance_squared_to(game.position) >= 1:
+	# Only discontinuous transfers require full coverage immediately.
+	# A continuous pinch changes the queue, never the per-frame budget.
+	var moved:=anchor.distance_squared_to(game.position)
+	var jump:=moved>36.
+	if jump or moved>=1. or coverage.distance_squared_to(view)>.16:
+		var lead:=Vector2.ZERO if jump else anchor.direction_to(game.position)*3.0
 		anchor = game.position
 		coverage = view
 		pending.clear()
 		var radius := view.x * 0.354 + view.y * 0.56 + 6.5
-		var origin := game.island.chunk_at(anchor - Vector2.ONE * radius)
-		var end := game.island.chunk_at(anchor + Vector2.ONE * radius)
+		var origin := game.island.chunk_at(anchor - Vector2.ONE * radius + lead.min(Vector2.ZERO))
+		var end := game.island.chunk_at(anchor + Vector2.ONE * radius + lead.max(Vector2.ZERO))
 		var bound := game.island.extent
 		if not terrain.detailed:
 			backdrop.position.x = roundf(anchor.x/12)*12
@@ -699,11 +728,16 @@ func stream() -> void:
 					if x>= -4 and not (x<0 and z in [-1,0]) and not (x<4 and z<= -4 and z>= -13):continue
 				if not chunks.has(cell):
 					pending.append(cell)
+		# Prioritise the next few metres of travel, not the NW corner.
+		var ahead:=(anchor+lead)/Island.SIDE-Vector2(.5,.5)
+		pending.sort_custom(func(a:Vector2i,b:Vector2i)->bool:
+			return Vector2(a).distance_squared_to(ahead)<Vector2(b).distance_squared_to(ahead))
+		peak_queue=maxi(peak_queue,pending.size())
 		for cell: Vector2i in chunks.keys():
 			# A small unload margin prevents churn at the boundary.
 			var center := (Vector2(cell) + Vector2.ONE * 0.5) * Island.SIDE
 			var d := (anchor - center).abs()
-			if maxf(d.x,d.y) > radius + Island.SIDE / 2.0 + 2:
+			if maxf(d.x,d.y) > radius + Island.SIDE / 2.0 + 3.5:
 				for id: String in game.island.regions.get(cell,{}):
 					models.erase(id)
 				var old := chunks[cell]
@@ -717,6 +751,7 @@ func stream() -> void:
 				remove_child(old)
 				old.queue_free()
 				chunks.erase(cell)
+				retired_cells+=1
 				seen_revision = -1
 				seen_garden = -1
 	while not pending.is_empty():
@@ -728,6 +763,7 @@ func stream() -> void:
 		chunk.set_meta("deposits",game.island.regions.get(cell,{}).keys())
 		terrain_shadows(chunk)
 		chunks[cell] = chunk
+		loaded_cells+=1
 		add_child(chunk)
 		for id: String in game.island.regions.get(cell,{}):
 			spawn(id)
@@ -736,12 +772,42 @@ func stream() -> void:
 		last_cell = Vector2.INF
 		if not jump:
 			break
-	if climate and (jump or last_cell == Vector2.INF or moving_anchor != anchor):
-		# Skip shadow submissions from off-screen trees. Leave a canopy and shadow margin.
-		moving_anchor = anchor
-		for model in models.values():
-			var xy := (Vector2(model.position.x,model.position.z) - anchor).rotated(PI/4)
-			model.visible = absf(xy.x) < view.x * 0.5 + 4 and absf(xy.y) < view.y * 0.8 + 7
+	stream_usec=Time.get_ticks_usec()-started
+
+func refresh_field() -> void:
+	# The old PI/4 ground test culled on-screen crowns after camera turns.
+	# Use the current orthographic axes and project a canopy/shadow margin.
+	if not field_busy and last_cell!=Vector2.INF and moving_anchor==anchor and drawn_axis.is_equal_approx(camera.basis.z) and is_equal_approx(drawn_size,camera.size):
+		return
+	drawn_axis=camera.basis.z
+	drawn_size=camera.size
+	moving_anchor=anchor
+	field_busy=false
+	var view:=get_viewport().get_visible_rect().size
+	var span:=camera.size*Vector2(view.x/maxf(1.,view.y),1.)*.5
+	var updates:=0
+	for id in models:
+		var model:=models[id]
+		var offset:=model.position-focus
+		var tree:=model.has_meta("tree_render")
+		var margin:=4. if tree else 3.
+		var vertical:=camera.basis.y.dot(offset)
+		model.visible=absf(camera.basis.x.dot(offset))<span.x+margin and vertical<span.y+margin and vertical> -span.y-(11. if tree else margin)
+		if not tree or not model.visible or probe=="lod":continue
+		var spec:Array=model.get_meta("tree_render")
+		var lod:=tree_tier(detail_tier,Vector2(offset.x,offset.z).length(),spec[3])
+		if lod==spec[3]:continue
+		if updates>=2:
+			field_busy=true
+			continue
+		var mesh:=model.get_child(0) as MeshInstance3D
+		mesh.mesh=VDZone.mesh(spec[0],spec[1],spec[2],lod)
+		if masked.has(id):masked[id].mesh=mesh.mesh
+		spec[3]=lod
+		updates+=1
+		tree_changes+=1
+		previous_hero=Vector3.INF
+		if log_event.is_valid():log_event.call("lod","tree/"+str(lod))
 
 func clear_plants() -> void:
 	# Regenerate only the batches whose footprints actually changed.
