@@ -682,13 +682,15 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	place(card,scroll,Vector2.ZERO,Rect2(24,145,318,379))
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var rows:=VBoxContainer.new()
+	# Five full touch targets in 379 px, without the next title peeking out.
+	rows.add_theme_constant_override("separation",6)
 	scroll.add_child(rows)
 	scroll.add_child(Swipe.new())
 	for id:String in choices:
 		var name_label:=str(board.offer(id)[2])+"\n"+board.category(id)
-		var b:=button(rows,["","◆  " if id==board.tracking else "·  ","✓  "][board.state(id)]+name_label,"contract/view/"+id,Rect2(0,0,290,68),id==highlighted_order)
+		var b:=button(rows,["","◆  " if id==board.tracking else "·  ","✓  "][board.state(id)]+name_label,"contract/view/"+id,Rect2(0,0,290,71),id==highlighted_order)
 		b.add_theme_font_size_override("font_size",17)
-		b.custom_minimum_size=Vector2(290,68)
+		b.custom_minimum_size=Vector2(290,71)
 		if id==highlighted_order:scroll.call_deferred("ensure_control_visible",b)
 	var job:=board.offer(highlighted_order)
 	var status:=board.state(highlighted_order)

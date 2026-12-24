@@ -268,7 +268,9 @@ func route_marker(at:Vector2,radius:float,title:String) -> void:
 	var diamond:=PackedVector2Array([at+Vector2.UP*12,at+Vector2.RIGHT*10,at+Vector2.DOWN*12,at+Vector2.LEFT*10,at+Vector2.UP*12])
 	draw_polyline(diamond,INK,6,true)
 	draw_polyline(diamond,JOB,3,true)
-	if not mini:label(at+Vector2.UP*22,title,JOB)
+	if not mini:
+		text_boxes.append(Rect2(at-Vector2.ONE*14,Vector2.ONE*28))
+		label(at,title,JOB)
 
 func _draw()->void:
 	if not game or size.x<1 or size.y<1:return

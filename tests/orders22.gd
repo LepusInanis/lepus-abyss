@@ -17,6 +17,8 @@ func run() -> void:
 	g.guide.configure(false)
 	g.encounter.mode=2
 	assert(g.origin.begin(g,"haven"))
+	g.guide.configure(true)
+	assert(g.guide.select("travel",0,2))
 	meet(g,"notice")
 	app.slot=Main.SaveSlot.new("user://jobs22.json")
 	root.add_child(app)
@@ -41,6 +43,11 @@ func run() -> void:
 		var both:=m.center
 		if key=="scout":
 			assert(target.at==g.depths.DOORS.mine and not target.radius)
+			assert(g.guide.step=="cross")
+			app.command("help")
+			assert(app.screen=="help" and app.ui.current=="chart")
+			app.command("back")
+			assert(app.screen=="chart")
 		else:
 			assert(target.radius>=24 and target.at==target.at.snapped(Vector2(16,16)))
 			assert(target.size()==3 and not b.hunt(g,"gull"))
