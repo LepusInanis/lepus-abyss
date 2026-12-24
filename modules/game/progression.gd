@@ -55,7 +55,7 @@ const TREE := {
 	"temper":{"track":"smith","name":"Чутьё горна","type":"passive","cap":2,"routes":[],"effect":"Нагрев быстрее на 8% базовой скорости, +8 п. п. к оценке и медленнее остывание за ранг"},
 	"jig":{"track":"smith","name":"Кондуктор","type":"passive","cap":1,"routes":[],"effect":"При ковке +12 пикселей к допуску позиционирования."},
 	"flux":{"track":"smith","name":"Флюс","type":"passive","cap":1,"routes":[["temper"]],"effect":"При плавке меньше потерь от примесей, +20 п.п. к чистоте."},
-	"hammer":{"track":"smith","name":"Боёк","type":"passive","cap":1,"routes":[["jig"]],"effect":"Удар ковочным молотом охлаждает металл на 10° вместо 28°."},
+	"hammer":{"track":"smith","name":"Боёк","type":"passive","cap":1,"routes":[["jig"]],"effect":"Металл остывает на 8° за единицу силы вместо 16°, конец стороны на 10° вместо 28°."},
 	"tongs":{"track":"smith","name":"Клещи","type":"passive","cap":1,"routes":[["flux"]],"effect":"Можно лить и ковать от 70% температуры вместо 78%."},
 	"harden":{"track":"smith","name":"Закалка","type":"passive","cap":1,"routes":[["hammer"]],"effect":"+3 прочности к кованому оружию, до предела."},
 	"draft":{"track":"smith","name":"Тяга","type":"key","cap":1,"routes":[["tongs"]],"effect":"Ручная подкачка мехов даёт на 40% больше тепла."},
@@ -172,7 +172,9 @@ func earn(id: String, points: int, result: String="", practice: String="") -> vo
 		var hero := level()
 		experience += points
 		tracks[id] += points
-		last[id] = "+%d · %s"%[points,result if result else TRACKS[id]]
+		if not result:
+			result = {"nature":"Полевые сведения","hunt":"Победа","merchant":"Сделка или заказ"}.get(id,TRACKS[id])
+		last[id] = "+%d · %s"%[points,result]
 		events.append({"hero":points,"track":id,"practice":practice,"result":result,"talent":level(id)-prior,"stat":level()-hero})
 		if events.size()>32:events.pop_front()
 

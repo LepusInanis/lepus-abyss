@@ -1,12 +1,17 @@
 extends RefCounted
 ## Units are completed ranks, not the 1-based display level. Old ranks retain
 ## their paid price. Only the *future* slope changes at a migration boundary.
-static func extra(n: int) -> int:
-	var m := maxi(n-2,0)
-	return m*m*(15+m)
-
 static func threshold(n: int, origin: int=0) -> int:
-	return 10*n*n+maxi(0,extra(n)-extra(origin))
+	# Keep ranks 1 and 2 attainable at 10 and 40 XP. The next four steps
+	# each carry a small flat cost. At higher ranks a softer cubic takes
+	# over. Factor the difference of cubes before multiplying, since saves
+	# can have very large historical XP where each cube alone exceeds int64.
+	var m := maxi(n-2,0)
+	var a := mini(m,maxi(origin-2,0))
+	var study := 50*(mini(m,4)-mini(a,4))
+	var practice := 15*(m-a)*(m+a)
+	var depth := (2.0/3.0)*(m-a)*(m*m+m*a+a*a)
+	return 10*n*n+study+practice+roundi(minf(depth,4e18))
 
 static func level(xp: int, origin: int=0) -> int:
 	if xp<40:return 1+int(xp>=10)
