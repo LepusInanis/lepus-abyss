@@ -100,6 +100,11 @@ func run() -> void:
 		assert(actor.yaw>original and r.spent.is_empty())
 		actor.yaw = original
 		actor.refresh()
+		for id: String in r.STATS:
+			tap(app.ui.stat_rows[id].name)
+			assert(app.ui.focused_stat==id and app.ui.stat_help.visible and r.spent.is_empty())
+			tap(app.ui.stat_rows[id].name)
+			assert(not app.ui.stat_help)
 		tap(app.ui.stat_rows.strength.plus)
 		assert(app.ui.draft_cost()==1 and g.cargo.limit==42000)
 		tap(app.ui.stat_rows.strength.minus)

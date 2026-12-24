@@ -60,6 +60,16 @@ var proposed := {}
 var focused_stat := "strength"
 var stat_rows := {}
 var stat_note: Label
+var stat_help: Panel
+const ABILITY := {
+	"strength":"Поднимайте больше груза. Тяжёлая работа, в том числе рубка, стройка и добыча, расходует меньше сил.",
+	"agility":"Разделка занимает меньше времени. После уклона можно быстрее уйти от следующего удара.",
+	"endurance":"Повышает запас сил и ускоряет их восстановление, когда стоите на месте после работы.",
+	"vitality":"Повышает запас здоровья. Еда и завершённый отдых восстанавливают больше здоровья.",
+	"mind":"Ускоряет нагрев в горне и печи. Допускает большее отклонение от рабочей метки в мастерской.",
+	"sense":"Замечайте зверей и доставайте природные ресурсы чуть дальше. Для сбора нужен свободный подход.",
+	"aim":"Снижает риск обрыва лески. Повышает допуск при точной работе, в том числе ударе и резе."
+}
 var stat_points: Label
 var commit_stats: Button
 var reset_stats: Button
@@ -101,6 +111,7 @@ func overview(game: Journey, note: String) -> void:
 	var v := game.vitals
 	proposed.clear()
 	stat_rows.clear()
+	stat_help = null
 	var who := "%s   ·   %s"%[game.identity.hero_name,VDRaces.get_def(StringName(game.identity.race)).name]
 	text(panel,who,Rect2(22,82,427,42),20,GOLD)
 	text(panel,"Ур. %d   ·   %d / %d опыта"%[r.level(),r.experience,20*r.level()*r.level()],Rect2(453,82,277,42),17)
@@ -154,6 +165,22 @@ func draft_stat(game: Journey, action: String) -> void:
 	if action=="reset_stats":
 		proposed.clear()
 	elif key in game.skills.rpg.STATS:
+		var toggle := action.begins_with("stat/")
+		var details := is_instance_valid(stat_help)
+		if details:
+			stat_help.hide()
+			stat_help.queue_free()
+			stat_help = null
+		if (details and not toggle) or (toggle and (not details or focused_stat!=key)):
+			var r := game.skills.rpg
+			stat_help = tile(panel,Rect2(22,128,428,254))
+			text(stat_help,r.STATS[key][0],Rect2(51,7,326,49),22,JADE)
+			small_button(stat_help,"×","stat/"+key,Rect2(369,6,52,51))
+			text(stat_help,ABILITY[key],Rect2(16,59,396,109),18).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			var paths := PackedStringArray()
+			for id: String in r.TRAINING[key]:
+				paths.append(r.TRACKS[id])
+			text(stat_help,"Практика\n"+"  ·  ".join(paths),Rect2(10,177,408,63),16,GOLD)
 		focused_stat = key
 		if action.begins_with("add/") and draft_cost()<game.skills.rpg.available():
 			proposed[key] = proposed.get(key,0)+1

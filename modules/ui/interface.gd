@@ -741,7 +741,10 @@ func refresh(game: Journey) -> void:
 	if fighting and game.hand not in Journey.Data.TOOLS:
 		var selected_id := fight.target
 		if selected_id<0:
-			selected_id = fight.select(game.ecology,game.site,game.position,game.direction,Journey.Data.Arsenal.WEAPONS[fight.weapon].reach)
+			var reach: float = Journey.Data.Arsenal.WEAPONS[fight.weapon].reach
+			if fight.weapon=="bow":
+				reach += 2.0*game.skills.rpg.rank("archery")
+			selected_id = fight.select(game.ecology,game.site,game.position,game.direction,reach)
 		if fight.warning>=0:
 			selected_id = fight.warning
 		if selected_id>=0:

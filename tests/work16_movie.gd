@@ -30,6 +30,10 @@ func drag() -> void:
 	var surface := app.production
 	var start := surface.global_position+surface.origin
 	var goal := surface.global_position+surface.goal
+	if surface.current=="bind":
+		var pivot := surface.global_position+surface.detail.CENTER
+		start = pivot+Vector2.from_angle(surface.detail.angle)*120
+		goal = pivot+Vector2.from_angle(surface.detail.target)*120
 	await frames(10)
 	touch(start,true)
 	for i in range(1,11):

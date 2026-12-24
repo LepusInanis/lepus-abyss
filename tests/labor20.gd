@@ -22,6 +22,21 @@ func _initialize() -> void:
 	assert(not g.hit and "сил" in g.reason and g.workshop.tools.axe.left==37)
 	g.advance_time(4,false)
 	assert(g.vitals.stamina>0)
+	g.position = Vector2(0.2,-3.49)
+	g.vitals.recover(true)
+	var top := g.vitals.stamina
+	g.gather()
+	assert(not g.hit and g.vitals.stamina==top)
+	g.workshop.tools.pick = {"grade":0,"left":40}
+	assert(g.equip("pick") and g.nearest()=="boulder")
+	var stone := g.swing_cost("boulder")
+	g.gather()
+	assert(g.hit and is_equal_approx(top-g.vitals.stamina,stone) and stone>base)
+	g.gather()
+	assert(not g.hit and is_equal_approx(top-g.vitals.stamina,stone))
+	print("Pick I ",stone," · wrong tool and repeat 0")
+	assert(g.equip("axe"))
+	g.position = Vector2(-3.38,1)
 	g.workshop.tools.axe.grade = 2
 	var high := g.swing_cost("oak")
 	assert(high<base)
