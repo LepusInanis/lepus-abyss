@@ -421,20 +421,21 @@ func catalogue(worlds: Worlds, index: int, note: String) -> void:
 	button(card,"Новый мир","new",Rect2(278,480,248,58))
 	button(card,"Импорт из файла","world/import",Rect2(542,480,310,58),count==0)
 
-func choose_file(saving: bool, callback: Callable, report: bool=false) -> Error:
+func choose_file(saving: bool, callback: Callable, report: bool=false, archive: bool=false) -> Error:
+	var extension := "zip" if archive else "json"
 	var title := "Экспорт мира" if saving else "Импорт мира"
 	var filename := "Lepus-%d.json" % int(Time.get_unix_time_from_system()) if saving else ""
 	if report:
 		title = "Сохранить диагностику"
-		filename = "lepus-diagnostics-%d.json"%Time.get_unix_time_from_system()
+		filename = "lepus-diagnostics-%d.%s"%[Time.get_unix_time_from_system(),extension]
 	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
 		var mode_id := DisplayServer.FILE_DIALOG_MODE_SAVE_FILE if saving else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE
-		return DisplayServer.file_dialog_show(title,"",filename,false,mode_id,PackedStringArray(["*.json"]),callback)
+		return DisplayServer.file_dialog_show(title,"",filename,false,mode_id,PackedStringArray(["*."+extension]),callback)
 	var picker := FileDialog.new()
 	picker.title = title
 	picker.access = FileDialog.ACCESS_FILESYSTEM
 	picker.file_mode = FileDialog.FILE_MODE_SAVE_FILE if saving else FileDialog.FILE_MODE_OPEN_FILE
-	picker.add_filter("*.json","Lepus")
+	picker.add_filter("*."+extension,"Lepus")
 	add_child(picker)
 	picker.current_file = filename
 	picker.file_selected.connect(func(path: String) -> void:

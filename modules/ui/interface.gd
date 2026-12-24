@@ -432,11 +432,9 @@ func diagnostic_menu(pending: int, failed: bool) -> void:
 	if failed:
 		note = "Ошибка записи журнала"
 	text(card,note,Rect2(12,80,440,46),20,GOLD)
-	text(card,"Сохраните JSON и приложите к отзыву.\nБез имени героя и ключа мира.",Rect2(8,130,448,78),18)
-	var android := OS.has_feature("android")
-	if android:
-		button(card,"Журнал + причины Android","log/android",Rect2(30,222,402,62),true)
-	button(card,"Только журнал" if android else "Сохранить журнал","log/export",Rect2(30,298 if android else 222,402,62),not android)
+	text(card,"ZIP может содержать память приложения.\nПередавайте отчёт только приватно.",Rect2(8,130,448,78),18)
+	button(card,"ZIP · журнал + стек Android" if OS.has_feature("android") else "ZIP · журнал","log/android",Rect2(30,222,402,62),true)
+	button(card,"Только журнал · JSON","log/export",Rect2(30,298,402,62))
 	button(card,"Проба добычи · "+PROBES[isolation],"log/isolate",Rect2(30,366,402,53))
 	button(card,"Назад","back",Rect2(30,426,402,60))
 

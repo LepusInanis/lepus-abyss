@@ -14,6 +14,7 @@ var cursor := Vector2.ZERO
 var graphics_dirty := false
 var settings := Settings.new()
 var guard := preload("res://modules/core/render_guard.gd").new()
+const NativeArchive := preload("res://modules/core/native_archive.gd")
 const AndroidExit := preload("res://modules/core/android_exit.gd")
 var history := preload("res://modules/core/session_log.gd").new()
 var measured := {}
@@ -52,6 +53,7 @@ var refresh_time := 0.0
 
 func _ready() -> void:
 	history.start()
+	NativeArchive.clear_partial()
 	sound.log_event = history.resource
 	worlds = Worlds.new(slot)
 	slot = worlds.current()
@@ -1174,16 +1176,35 @@ func diagnostic_report(include_android: bool) -> Dictionary:
 	return report
 
 func export_diagnostics(include_android: bool) -> void:
-	var report := diagnostic_report(include_android)
+	var report := diagnostic_report(false)
 	var keys: Array = []
 	for previous: Dictionary in report.sessions.interrupted:
 		keys.append(previous.id)
-	var doc := JSON.stringify(report)
+	var callback := archive_chosen.bind(report,keys) if include_android else report_chosen.bind(JSON.stringify(report),keys)
 	selecting_file = true
-	if ui.choose_file(true,report_chosen.bind(doc,keys),true)!=OK:
+	if ui.choose_file(true,callback,true,include_android)!=OK:
 		selecting_file = false
 		screen="settings"
 		ui.options(settings,"Диалог сохранения недоступен")
+
+func archive_chosen(ok: bool, paths: PackedStringArray, _filter: int, report: Dictionary, keys: Array) -> void:
+	var note := "Экспорт отменён · журнал остался в игре"
+	if ok and paths.size()==1:
+		ui.dialog("Сохраняем ZIP…",110)
+		await get_tree().process_frame
+		var archive := NativeArchive.new()
+		if await archive.save(paths[0],report):
+			history.exported(keys)
+			note = "ZIP сохранён · стек Android недоступен"
+			if archive.stored:
+				note = "ZIP сохранён · отчётов %d · стеков %d"%[archive.stored,archive.decoded]
+			if history.archived:
+				note+=" · ещё %d"%history.archived.size()
+		else:
+			note = "ZIP не проверен · журнал остался в игре"
+	selecting_file = false
+	screen="settings"
+	ui.options(settings,note)
 
 func report_chosen(ok: bool, paths: PackedStringArray, _filter: int, data: String, keys: Array=[]) -> void:
 	selecting_file = false
