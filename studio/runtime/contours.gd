@@ -82,12 +82,16 @@ static func silhouette(p: Vector3, waist: float, build: float, female: bool, bus
 			else:
 				# A fitted front, rounded into both side panels. The
 				# central fabric bridges the two sides without a deep cleft.
-				var centre := dy+.016*bust
-				var ribs := 1.0-smoothstep(.011,.128 if centre<0 else .17,absf(centre))
-				var lateral := 1.0-smoothstep(.017,.144,absf(x-.068))
-				var volume := lerpf(.031,.136,bust)
+				# Round each fitted side separately. Keep a shallow cloth bridge
+				# with zero slope at the centre, and ease into each armhole.
+				var centre := dy+.012+.013*bust
+				var ribs := 1.0-smoothstep(0.,.151 if centre<0 else .198,absf(centre))
+				var apex := .091+.008*bust
+				var bridge := lerpf(.59,.70,bust)
+				var lateral := lerpf(bridge,1.,smoothstep(0.,apex,x))*(1.-smoothstep(apex,.205,x))
+				var volume := lerpf(.034,.107,bust)
 				p.z += waist*volume*ribs*lateral*front*(.34 if under_plate else 1.0)
-				shape += (.065+.11*bust)*ribs*front
+				shape += (.054+.068*bust)*ribs*front
 		else:
 			var ribs := 1.0-smoothstep(.014,.15,absf(y-1.193))
 			var profile := 1.0-smoothstep(.025,.13,absf(x-.077))

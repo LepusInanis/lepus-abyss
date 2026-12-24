@@ -81,6 +81,11 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	if layered:Layers.trim(arrays,bare,"Boots" in worn,"Bracers" in worn,waist)
 	var cloth := Contours.tailor(arrays,body.skin,sk)
 	preload("res://studio/runtime/armature.gd").bind_skin(arrays,body.skin,sk)
+	if bare and "Bracers" not in worn:
+		preload("res://studio/runtime/armature.gd").exposed(arrays,body.skin,sk,female,lod)
+		uv=arrays[Mesh.ARRAY_TEX_UV]
+		tags=arrays[Mesh.ARRAY_TEX_UV2]
+		colors.resize(tags.size())
 	pos = arrays[Mesh.ARRAY_VERTEX]
 	var eyes:=base+(.108 if race=="human" else .132)
 	var hair:=clampi(int(look.get("hair",0)),0,3)
@@ -123,9 +128,12 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			var flank := smoothstep(.56,.93,absf(p.x)/maxf(.01,Vector2(p.x,p.z).length()))
 			colors[i] = dyes[1].darkened(.19*flank+.08*(1.-smoothstep(.02,.11,absf(p.y/waist-sternum+.1))))
 		if bare and ((tag==8 and dye in [1,2]) or tag==11 or (tag==0 and p.y>knee.y and not "Bracers" in worn)):
-			colors[i] = dyes[7]
+			# Preserve dark and mid tones. Compress the highlight shoulder
+			# of the lightest skin pigments in this material only.
+			var skin:Color=dyes[7]
+			colors[i] = skin.darkened(.058*smoothstep(.72,.97,skin.get_luminance()))
 			dst = skin_tile
-			if tag==11:
+			if tag==11 and dye!=7:
 				p.z *= .93
 				p.x *= .968
 		# The top binding and the foot share their leather with the shaft.
@@ -145,7 +153,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			var center := signf(p.x)*ankle.x
 			p.x = lerpf(center,p.x,.91)
 			if p.y>ankle.y*1.4:p.z*=.84
-		if tag==11:
+		if tag==11 and dye!=7:
 			var span := smoothstep(.16,.31,absf(p.x)/waist)
 			p.x *= 1+span*(-.028 if female else .025)
 		# Keep the outer metal caps clear of the leather uppers and cuff.
