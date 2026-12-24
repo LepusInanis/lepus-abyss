@@ -251,6 +251,7 @@ func hand(sk:Skeleton3D,sockets:Dictionary,id:String,use_grip:bool,axis:Vector3,
 			if closed:
 				if row<3:
 					p=w+fore*(t-.065)*.059*size+u*radius*x+d*radius*y*(1.-.40*t)
+					rims[points.size()]=(u*x+d*y+fore*.05).normalized()
 				else:
 					# Roll the dorsum into the knuckles around the shaft.
 					# Its cross section starts normal to the forearm, and
@@ -261,7 +262,11 @@ func hand(sk:Skeleton3D,sockets:Dictionary,id:String,use_grip:bool,axis:Vector3,
 					var sweep:float=[0.,0.,0.,.001,.006,.014][row]
 					var surface:=(inward*sin(angle)-direction*cos(angle))*side
 					p=h-inward*edge*size+direction*sweep*size+radial*a*x+surface*depth*y*size
-					p-=inward*.005*(1.-size)
+					var rim_offset:=(p-h).slide(radial)
+					if rim_offset.length()<.024:p+=rim_offset.normalized()*(.024-rim_offset.length())
+					# A local contour normal keeps the bind-pose twist from
+					# leaving a false crease on the moving cuff.
+					rims[points.size()]=(radial*x*(depth/a)+surface*y).normalized()
 			else:
 				p+=inward*.005*size*smoothstep(.28,.86,x)*sin(t*PI)
 			var tint:=coat.lerp(light,maxf(0.,side*y)*.15*t)
@@ -269,7 +274,7 @@ func hand(sk:Skeleton3D,sockets:Dictionary,id:String,use_grip:bool,axis:Vector3,
 			if closed and row<3:
 				var id_point:=point(p,tint,0.,0.)
 				bones[id_point*4]=sockets["palm"+suffix]
-				var twist:=.39 if row==1 else 1.
+				var twist:=.35 if row==1 else .95
 				weights[id_point*4]=twist
 				weights[id_point*4+1]=1.-twist
 				loop.append(id_point)
@@ -327,7 +332,7 @@ func build(sk: Skeleton3D, skin: Skin, params: Dictionary, grip: String) -> Arra
 		var hold := grip in ["shaft","punch"] or grip==("left" if left else "right")
 		# The rear palm rolls about 115° on a downswing. Bias the wrist
 		# seam towards the middle of this arc to avoid winding up the skin.
-		var roll:=1.08 if grip=="shaft" and not left else .67 if grip=="right" and not left else .0
+		var roll:=1.15 if grip=="shaft" and not left else .67 if grip=="right" and not left else .0
 		hand(sk,sockets,id,hold,axis,params.female,roll)
 	for k in range(0,indices.size(),3):
 		var a:=indices[k]

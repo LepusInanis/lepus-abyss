@@ -35,7 +35,7 @@ func bind(skeleton: Skeleton3D,prop: Node3D,mixer: AnimationPlayer,two: bool,pac
 			var wrist := sk.get_bone_parent(i)
 			var back := sk.get_bone_global_rest(wrist).origin-sk.get_bone_global_rest(i).origin
 			var bridge:=sk.find_bone("palm"+String(sk.get_bone_name(i)).right(2))
-			var bias:=1.08 if shaft and i==held else .67 if not shaft else 0.
+			var bias:=1.15 if shaft and i==held else .67 if not shaft else 0.
 			var fore:=(-back).normalized()
 			var spoke:=held_basis.y.slide(fore).normalized().rotated(fore,bias)
 			palms.append({"index":i,"wrist":wrist,"rest":palm(held_basis.y,back).transposed(),
