@@ -32,11 +32,14 @@ static func palette(look: Dictionary) -> Array:
 		Color(EYES[race][iris]),Color(hair),Color(COVER[race][cover]),Color(LIGHT[race][cover])]
 
 static func omit(arrays: Array,tags: PackedVector2Array,zone: int) -> void:
+	omit_zones(arrays,tags,[zone])
+
+static func omit_zones(arrays: Array,tags: PackedVector2Array,zones: Array) -> void:
 	# Zone seams have split vertices at every LOD. Keep skin indices intact.
 	var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
 	var keep:=PackedInt32Array()
 	for i in range(0,indices.size(),3):
-		if roundi(tags[indices[i]].x*16)!=zone:
+		if roundi(tags[indices[i]].x*16) not in zones:
 			keep.append(indices[i])
 			keep.append(indices[i+1])
 			keep.append(indices[i+2])
@@ -61,7 +64,9 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var worn: Array = actor.get_meta("worn_meshes",[])
 	var under_plate := "Plate" in worn or "Cuirass" in worn
 	if female and race=="human":
-		for zone in [1,2,13,14]:omit(arrays,arrays[Mesh.ARRAY_TEX_UV2],zone)
+		omit_zones(arrays,arrays[Mesh.ARRAY_TEX_UV2],[1,2,13,14])
+	elif race=="draconid":
+		omit_zones(arrays,arrays[Mesh.ARRAY_TEX_UV2],[1,2,5,6,13,14,15])
 	Contours.refine(arrays,portrait)
 	# A second pass on the tunic alone rounds the profile at portrait distance.
 	if female and portrait and not under_plate:
@@ -102,7 +107,6 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		if hair==3:
 			omit(arrays,tags,7)
 	var knee := sk.get_bone_global_rest(sk.find_bone("lower_leg_l")).origin.abs()
-	if race=="draconid" and look.get("crest",0)==2:omit(arrays,tags,6)
 	for i in pos.size():
 		var p:=pos[i]
 		var tag:=roundi(tags[i].x*16)
@@ -184,14 +188,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 				p.y=base+.204+sin(bend)/11.5-tip*.806-offset*sin(bend) if y>.204 else p.y
 				p.z-=length*.16
 			if ear==3:p.y-=length*.35
-		if tag==15 and y>.23 and absf(p.x)>.052:
-			match int(look.get("horns",0)):
-				1:p.z+=(y-.23)*.61
-				2:p.x+=signf(p.x)*(y-.23)*.47
-				3:
-					if p.x<0:p.y-=(y-.23)*.62
-		if tag==6 and look.get("crest",0)==1:p.z*=1.31
-		if tag==5:
+		if tag==5 and race=="lepus":
 			tail_ids.append(i)
 		pos[i]=p
 		uv[i]+=Vector2(dst%8-cell.x,7-floori(dst/8.0)-cell.y)/8.0
@@ -200,6 +197,8 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	arrays[Mesh.ARRAY_TEX_UV]=uv
 	if female and race=="human":
 		preload("res://studio/runtime/portrait.gd").new().fit(arrays,body.skin,base,look,dyes,brow,lod)
+	elif race=="draconid":
+		tail_ids=preload("res://studio/runtime/drake.gd").new().fit(arrays,body.skin,base,look,dyes,brow,lod,female)
 	var surface:=original.surface_get_material(0)
 	preload("res://studio/runtime/paws.gd").new().fit(arrays,sk,body.skin,race,dyes,bare,worn,lod,female,cloth)
 	if surface is BaseMaterial3D:

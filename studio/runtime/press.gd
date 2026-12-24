@@ -18,8 +18,6 @@ var other := 0
 var blend := 0.
 var region := 2
 var level := 0
-var old := 0
-var added := PackedInt32Array()
 
 func begin(a:Array, skin:Skin, base:float, lod:int) -> void:
 	points=a[Mesh.ARRAY_VERTEX]
@@ -36,7 +34,6 @@ func begin(a:Array, skin:Skin, base:float, lod:int) -> void:
 	joint=bind.head
 	origin=Vector3.UP*base
 	level=lod
-	old=points.size()
 
 func end(a:Array)->void:
 	a[Mesh.ARRAY_VERTEX]=points
