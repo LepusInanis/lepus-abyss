@@ -214,8 +214,13 @@ func roadside()->void:
 
 func outlaw()->void:
 	var bare:=await combat("Разбойник   ·   без оружия","bandit",1,"fists",false)
+	# Compare control of the encounter at the same 13.5 s horizon. A forced
+	# player death is not a requirement. Guard and withdrawal change timing.
+	var held:=enemies.size()==1 and enemies[0].absent==0
 	var sword:=await combat("Разбойник   ·   меч","bandit",1,"sword",false)
-	check(bare[0]==0 and sword[2]>0,"road encounters")
+	var won:=enemies.size()==1 and enemies[0].absent>0
+	check(held and won and bare[2]>0 and sword[2]>0 and bare[0]<sword[0]
+		and bare[1]<sword[1] and bare[3]>sword[3],"road encounters")
 
 func run()->void:
 	var args:=OS.get_cmdline_user_args()
