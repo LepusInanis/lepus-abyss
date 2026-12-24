@@ -183,6 +183,20 @@ func check_fixture(id: String) -> void:
 	for k: String in raw:
 		if k=="version" or (k in ["position","visit"] and raw.visit):
 			continue
+		if k=="skills":
+			for part in ["record","xp","visited"]:assert(raw.skills[part]==updated.skills[part])
+			for part in raw.skills.rpg:
+				if part!="schema":assert(raw.skills.rpg[part]==updated.skills.rpg[part])
+			assert(g.skills.rpg.level()==1+floori(sqrt(raw.skills.rpg.xp/20.0)))
+			for part in raw.skills.xp:
+				assert(g.skills.level(part)==1+floori(sqrt(raw.skills.xp[part]/10.0)))
+			continue
+		if k=="wildlife":
+			var normalized:Dictionary=raw.wildlife.duplicate(true)
+			for a in g.ecology.animals:
+				normalized.rows[a.id][12]=float(maxi(1,roundi(normalized.rows[a.id][12]*a.max_health()/a.old_cap())))
+			assert(normalized==updated.wildlife)
+			continue
 		if k=="items":
 			for item: String in raw.items:
 				assert(updated.items.get(item)==raw.items[item],id+" changed item "+item)

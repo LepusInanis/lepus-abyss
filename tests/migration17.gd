@@ -84,6 +84,11 @@ func check(slot: RefCounted, needs: int, wildlife: int) -> void:
 		assert(game.town.walk.climbing and game.town.walk.room=="tavern")
 	var current: Dictionary = JSON.parse_string(Save.serialize(game))
 	for key: String in original:
+		if key=="angling":
+			var expected:Dictionary=original.angling.duplicate(true)
+			expected.layer=0.0
+			assert(current.angling==expected,"Depth defaults to automatic, landed catch and records must match")
+			continue
 		if key=="skills":
 			for k in ["record","xp","visited"]:assert(original.skills[k]==current.skills[k])
 			for k in original.skills.rpg:
