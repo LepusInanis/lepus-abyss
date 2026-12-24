@@ -64,10 +64,10 @@ static func exposed(a: Array, skin: Skin, sk: Skeleton3D, female: bool, lod: int
 		if roundi(zone[j].x*16)==11 or bones[4*j] in [bind.lower_arm_l,bind.lower_arm_r]:
 			continue
 		for corner in 3:keep.append(ids[k+corner])
-	var sides:int = [16,12,8,6][lod]
+	var sides:int = [21,17,13,9][lod]
 	# Anatomical stations along upper arm [0,1] then forearm [1,2].
-	var stations := [-.23,-.18,-.07,.08,.27,.50,.68,.87,1.,1.15,1.32,1.53,1.79,1.96,2.07]
-	var radii := [.004,.046,.068,.074,.068,.062,.058,.05,.049,.055,.056,.049,.038,.033,.025]
+	var stations := [-.23,-.18,-.07,.08,.27,.50,.68,.87,1.,1.15,1.32,1.53,1.79,1.96]
+	var radii := [.004,.046,.068,.074,.068,.062,.058,.05,.049,.055,.056,.049,.038,.033]
 	for suffix:String in ["_r","_l"]:
 		var shoulder := sk.get_bone_global_rest(sk.find_bone("upper_arm"+suffix)).origin
 		var elbow := sk.get_bone_global_rest(sk.find_bone("lower_arm"+suffix)).origin

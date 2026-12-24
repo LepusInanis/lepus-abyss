@@ -157,7 +157,7 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	var body := model.find_child("Body",true,false) as MeshInstance3D
 	var hands := MeshInstance3D.new()
 	hands.name = "Hands"
-	hands.skin = body.skin
+	hands.skin = Hands.bind_palms(skeleton(model),body.skin)
 	hands.skeleton = body.skeleton
 	hands.transform = body.transform
 	var dyes := Look.palette(look)

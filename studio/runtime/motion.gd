@@ -243,7 +243,7 @@ static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,
 		for j in range(anim.track_get_key_count(i)-1,-1,-1):
 			anim.track_remove_key(i,j)
 	var length := stride(profile,run)
-	var samples := 40 if pace else 32
+	var samples := 72 if pace else 32
 	for k in samples+1:
 		var phase := float(k)/samples
 		var at := anim.length*phase
@@ -253,6 +253,18 @@ static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,
 			var a: Vector3 = profile.lower_leg_l
 			var b: Vector3 = profile.foot_l
 			offsets = [step_arc(phase,length,run),step_arc(phase+.5,length,run)]
+			if pace:
+				# The swept forefoot is longer than the joint-to-joint
+				# foot vector, especially on a hare and a clawed foot.
+				var toe:=.291 if profile.race=="human" else .384
+				var heel:=.119
+				var hips:=(-a.y-b.y)/.8811
+				for leg in 2:
+					var offset:Vector3=offsets[leg]
+					var pitch:=sin(offset.x)
+					var sole:=maxf(toe*pitch,-heel*pitch)*hips
+					offset.y=maxf(offset.y,sole)
+					offsets[leg]=offset
 			var reach := a.length()+b.length()-.003
 			bob = (.086 if run else .042)*(a.y+b.y)
 			bob += (.025 if run else .024)*cos(TAU*2.0*phase)
@@ -267,7 +279,7 @@ static func retarget_legs(anim: Animation,source: Animation,profile: Dictionary,
 				offsets = work[2]
 			for foot: Vector3 in offsets:
 				bob = minf(bob,sqrt(maxf(0.0,reach*reach-foot.z*foot.z))+a.y+b.y+foot.y)
-			anim.position_track_insert_key(tracks.root,at,Vector3(0,bob-.001,forward))
+			anim.position_track_insert_key(tracks.root,at,Vector3(0,bob if pace else bob-.001,forward))
 		for index in 2:
 			var side := "_l" if index==0 else "_r"
 			var a: Vector3 = profile["lower_leg"+side]

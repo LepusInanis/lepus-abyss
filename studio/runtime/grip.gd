@@ -34,7 +34,12 @@ func bind(skeleton: Skeleton3D,prop: Node3D,mixer: AnimationPlayer,two: bool,pac
 		for i in ([held,other] if shaft else [held]):
 			var wrist := sk.get_bone_parent(i)
 			var back := sk.get_bone_global_rest(wrist).origin-sk.get_bone_global_rest(i).origin
-			palms.append({"index":i,"wrist":wrist,"rest":palm(held_basis.y,back).transposed()})
+			var bridge:=sk.find_bone("palm"+String(sk.get_bone_name(i)).right(2))
+			var bias:=1.08 if shaft and i==held else .67 if not shaft else 0.
+			var fore:=(-back).normalized()
+			var spoke:=held_basis.y.slide(fore).normalized().rotated(fore,bias)
+			palms.append({"index":i,"wrist":wrist,"rest":palm(held_basis.y,back).transposed(),
+				"bridge":bridge,"fore":fore,"spoke":spoke})
 		player.mixer_applied.connect(fit_hands)
 	if bow:
 		var line:=MeshInstance3D.new()
@@ -70,6 +75,7 @@ func fit_hands() -> void:
 		var wrist := sk.get_bone_global_pose(p.wrist)
 		if axis.is_zero_approx():
 			sk.set_bone_pose_rotation(p.index,Quaternion.IDENTITY)
+			if p.bridge>=0:sk.set_bone_pose_rotation(p.bridge,Quaternion.IDENTITY)
 			continue
 		var sign_x := -1.0 if p.index==held else 1.0
 		var fore := (wrist.origin-sk.get_bone_global_pose(p.index).origin).normalized()
@@ -82,11 +88,16 @@ func fit_hands() -> void:
 		var target: Basis = palm(axis,normal)*p.rest
 		var local := wrist.basis.inverse()*target
 		sk.set_bone_pose_rotation(p.index,local.orthonormalized().get_rotation_quaternion())
+		if p.bridge>=0:
+			var edge:Vector3=axis.slide(wrist.basis*p.fore).normalized()
+			var deviation:float=p.spoke.signed_angle_to(wrist.basis.inverse()*edge,p.fore)
+			sk.set_bone_pose_rotation(p.bridge,Quaternion(p.fore,.64*deviation))
 
 func _exit_tree() -> void:
 	if is_instance_valid(sk):
 		for p in palms:
 			sk.set_bone_pose_rotation(p.index,Quaternion.IDENTITY)
+			if p.bridge>=0:sk.set_bone_pose_rotation(p.bridge,Quaternion.IDENTITY)
 
 func align_grip() -> void:
 	var name_now:=str(player.assigned_animation)

@@ -67,7 +67,7 @@ func fit(a: Array, sk: Skeleton3D, skin: Skin, species: String, dyes: Array, bar
 		foot=bind["foot"+suffix]
 		prev=cuffs[side]
 		var boots:bool="Boots" in worn
-		var skin_tile:=61 if drake else 60 if lepus else 62
+		var skin_tile:=60 if lepus else 62
 		tile=skin_tile if bare else 56
 		var tint:Color=coat if bare else dyes[2]
 		var ankle:=(.0 if not drake else -.056)
@@ -152,6 +152,8 @@ func vertex(p:Vector3,tint:Color,u:float,t:float)->void:
 	n.append(Vector3.ZERO)
 	uv.append((Vector2(tile%8,7-tile/8)+Vector2(.08+.84*u,.05+.90*t))/8.)
 	tags.append(Vector2.ZERO)
+	if drake and tile==62:
+		tint=tint.darkened(.13*(1.-smoothstep(.0,.22,absf(p.y-.17))))
 	c.append(tint)
 	j.append_array(PackedInt32Array([shin,foot,0,0]))
 	w.append_array(PackedFloat32Array([1.-ankle,ankle,0.,0.]))
@@ -163,9 +165,9 @@ func stitch(start:int,steps:int,toe:=false)->void:
 			var a:=prev+i
 			var b:=start+i
 			if (side>0)!=toe:
-				tris.append_array(PackedInt32Array([a,a+1,b,a+1,b+1,b]))
+				tris.append_array(PackedInt32Array([b,a,a+1,b+1,b,a+1]))
 			else:
-				tris.append_array(PackedInt32Array([a,b,a+1,a+1,b,b+1]))
+				tris.append_array(PackedInt32Array([b,a+1,a,b,b+1,a+1]))
 	prev=start
 
 func cap()->void:
