@@ -461,7 +461,7 @@ func fish_page(game: Journey) -> void:
 	var water := "Подойдите к воде"
 	if line.near_water(game.island, game.position):
 		water = line.place_name()
-	describe(water, "Пустой крючок привлекает редко. Наживка для окуня и форели, ягоды для кефали. Расход по одной за заброс. Блесна многоразовая · тяните по секунде с паузами. Подсеките при всплеске.")
+	describe(water, "Верх · кефаль и лунник. Толща · окунь. Глубокое дно · форель. Ягода для кефали, наживка для форели и окуня. Голый крючок клюёт редко. Для блесны чередуйте проводку и паузы до всплеска.")
 	act("Без наживки", "cast/plain", 0, 0)
 	act("С наживкой   ×%d" % game.inventory.get("bait",0), "cast/bait", 0, 1, game.inventory.get("bait",0)>0)
 	act("Ягода   ×%d"%game.inventory.get("berry",0),"cast/berry",1,0,game.inventory.get("berry",0)>0)
@@ -487,8 +487,9 @@ func fishing(line: Journey.Angling, aiming: bool=false) -> void:
 	details = text(bar,"",Rect2(10,4,670,51),19)
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if aiming:
-		button(bar,"Назад","back",Rect2(17,58,205,62))
-		cast_button = button(bar,"Забросить","send_line",Rect2(238,58,434,62),true)
+		button(bar,"Назад","back",Rect2(17,58,130,62))
+		button(bar,line.LAYERS[line.layer],"water_layer",Rect2(155,58,224,62))
+		cast_button = button(bar,"Забросить","send_line",Rect2(387,58,285,62),true)
 		return
 	rod_meter = Reel.Meter.new()
 	rod_meter.line = line

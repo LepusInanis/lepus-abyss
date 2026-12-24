@@ -345,7 +345,11 @@ func cut_problem(id: String) -> String:
 
 # New carcasses keep two independent, irreversible cuts. Old saves already
 # exposed meat and variant items, so their remaining cut never grants them twice.
-func cut(id: String, part: String="skin") -> String:
+func cut_cost(id: String) -> float:
+	var row: Dictionary = encounter.loot.sources.get(id,{})
+	return snappedf((6.0 if row.get("species","") in ["wolf","deer","boar"] else 4.0)*(1.0-.36*skills.effect("skinning")),.1)
+
+func cut(id: String, part: String="skin", careful: bool=false) -> String:
 	var reason := cut_problem(id)
 	if reason:
 		return reason
@@ -355,6 +359,10 @@ func cut(id: String, part: String="skin") -> String:
 	var body: Dictionary = source.get("body",{})
 	if part not in ["skin","meat"] or (legacy and part!="skin") or body.get(part,false):
 		return "Часть уже отделена"
+	# Only the first cut can preserve the untouched side of a fresh carcass.
+	# The two irreversible flags survive pickup, save and re-entry.
+	var preserve: bool = careful and not legacy and not body.skin and not body.meat
+	if preserve and breath(cut_cost(id)):return breath(cut_cost(id))
 	var items := {}
 	var large: bool = source.species in ["wolf","deer","boar"]
 	var r := skills.rpg
@@ -387,11 +395,17 @@ func cut(id: String, part: String="skin") -> String:
 			items.bone += 1
 		if r.rank("sinew") and "sinew" in items:
 			items.sinew += 1
+	if preserve:
+		for key: String in ["meat","hide","feather","scale"]:
+			if key in items:
+				items[key]+=1
+				break
 	for key: String in items:
 		if source.items.get(key,0)+items[key]>loot.LIMIT:
 			return "Заберите прежнюю добычу"
 	for key: String in items:
 		source.items[key] = source.items.get(key,0)+items[key]
+	if preserve:vitals.exert(cut_cost(id))
 	if not legacy:
 		body[part] = true
 	source.cut = legacy or body.meat and body.skin

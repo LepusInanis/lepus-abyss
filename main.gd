@@ -507,7 +507,12 @@ func command(action: String) -> void:
 			back()
 		return
 	if screen=="aiming":
-		if action=="send_line" and ui.gauge.valid:
+		if action=="water_layer":
+			var target:=ui.gauge.chosen
+			game.line.layer=(game.line.layer+1)%game.line.LAYERS.size()
+			ui.fishing(game.line,true)
+			aim_cast(target)
+		elif action=="send_line" and ui.gauge.valid:
 			send_line()
 		elif action=="back":
 			back()
@@ -753,6 +758,7 @@ func chest_action(action: String) -> void:
 	ui.loot_view(game,note)
 
 var cut_part := "skin"
+var precise_cut := false
 
 func loot_action(op: String, key: String) -> void:
 	var id := ui.loot_id
@@ -767,6 +773,8 @@ func loot_action(op: String, key: String) -> void:
 			ui.selected = key
 			ui.quantity = 1
 		"count": ui.quantity += 1 if key=="up" else -1
+		"precision_cut":
+			ui.preserve_first=not ui.preserve_first
 		"skin","butcher":
 			if not game.cut_problem(id):
 				cut_part = "skin" if op=="skin" else "meat"
@@ -775,6 +783,13 @@ func loot_action(op: String, key: String) -> void:
 				work_recipe = ""
 				work_duration = 3.0*(1.0-0.5*game.skills.effect("skinning")+game.skills.rpg.bonus("agility")/100.0)
 				work_duration = maxf(0.4,(work_duration*(1.0-0.25*game.skills.rpg.rank("quickcut"))-0.25*game.skills.rpg.rank("paring"))*.55)
+				var body: Dictionary=game.encounter.loot.sources[id].get("body",{})
+				precise_cut = ui.preserve_first and not body.is_empty() and not body.skin and not body.meat
+				if precise_cut:
+					if game.breath(game.cut_cost(id)):
+						ui.loot_view(game,game.breath(game.cut_cost(id)))
+						return
+					work_duration *= 1.4
 				work_left = work_duration
 				screen = "working"
 				ui.working("Снятие шкуры" if cut_part=="skin" else "Разделка")
@@ -2240,14 +2255,15 @@ func _physics_process(delta: float) -> void:
 				back()
 				toast("Опасность! Работа прервана. Выберите тот же рецепт, чтобы продолжить.")
 				return
-			if game.workpiece.hot_step():
-				game.workpiece.tick(delta)
+			var elapsed_before:=floori(game.workpiece.form.state.elapsed*5)
+			game.workpiece.tick(delta)
+			if game.workpiece.hot_step() or elapsed_before!=floori(game.workpiece.form.state.elapsed*5):
 				production.refresh()
 			return
 		work_left = maxf(0,work_left-delta)
 		ui.work_bar.value = 100*(1-work_left/work_duration)
 		if not work_left:
-			var reason := game.cut(ui.loot_id,cut_part)
+			var reason := game.cut(ui.loot_id,cut_part,precise_cut)
 			if not reason:
 				learn("cut")
 				reason = persist("Отделено · заберите добычу")

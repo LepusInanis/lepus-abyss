@@ -313,6 +313,8 @@ func chest_grid(g: Journey, note: String) -> void:
 		msg = "Остаток из старого мира перейдёт в освободившиеся ячейки"
 	text(panel,note if note else msg,Rect2(24,496,978,56),17,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
+var preserve_first := false
+
 func loot_view(g: Journey, note: String="") -> void:
 	page = "loot"
 	inset = 0
@@ -353,6 +355,8 @@ func loot_view(g: Journey, note: String="") -> void:
 			var life: int = Journey.Data.Arsenal.LIFE[chosen.id]
 			details += " · Прочность %d/%d"%[chosen.meta.get("left",life),life]
 		elif "grade" in chosen.meta:
+			if chosen.meta.has("form"):
+				details="%.2f кг · качество %d%%"%[Cargo.tool_grams(chosen.id,chosen.meta)/1000.0,chosen.meta.form.quality]
 			details += " · Прочность %d/%d"%[chosen.meta.left,Journey.Data.GRADES[chosen.meta.grade].uses]
 		var time_left := INF
 		for uid: String in chosen.ids:
@@ -372,6 +376,12 @@ func loot_view(g: Journey, note: String="") -> void:
 		if why or not body:
 			act(why if why else "Разделать ножом","skin",1,-1,not why)
 		else:
+			if not body.skin and not body.meat:
+				area.size.y=268
+				var price:=g.cut_cost(loot_id)
+				button(panel,"Бережно · %.1f сил %s"%[price,"✓" if preserve_first else "○"],"precision_cut",Rect2(22,420,362,63))
+				if not note:
+					note="Бережный первый надрез даст ещё один материал выбранной части. Вторую часть снимете обычным способом."
 			if not body.skin:
 				var parts: Dictionary = loot.CUTS[loot.sources[loot_id].species]
 				var title_cut := "Собрать перья" if "feather" in parts else ("Снять чешую" if "scale" in parts else "Снять шкуру")

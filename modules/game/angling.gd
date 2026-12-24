@@ -12,6 +12,10 @@ const HABITS := {"perch":"плывёт ровно","trout":"резко рвёт�
 const LENGTH := {"perch":24,"mullet":32,"trout":34,"moonfish":38}
 var perks := {}
 const RIGS := ["plain","bait","berry","spinner"]
+const LAYERS := ["По месту","У поверхности","В толще","У дна"]
+# The cast is made at a physical spot. Select the water column separately.
+# A shallow shelf cannot sustain a deep predator, even on bottom tackle.
+var layer := 0
 var rig := "plain"
 var threshold := 0.0
 var attraction := 0.0
@@ -85,10 +89,13 @@ func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, clima
 	var roll := world.sample(int(spot.x * 10),int(spot.y * 10),casts + 43)
 	var night := clock < 0.25 or clock > 0.75
 	rig = "bait" if bait else tackle
+	var trout_window := [0.0,-.07,.05,.16 if deep else -.04]
 	var rare := 0.02 + 0.02 * grade + (0.12+0.10*float(perks.has("night_line")) if rig=="bait" else 0.0)
+	if layer==1:rare+=.04
+	if layer==3:rare*=.7
 	if night and roll < rare:
 		fish = "moonfish"
-	elif roll < (0.35 if gulf or lake else 0.14)+(0.13 if deep else 0.0)+(0.1 if climate==2 else 0.0)+(0.25 if rig=="spinner" else 0.0):
+	elif roll < (0.35 if gulf or lake else 0.14)+(0.13 if deep else 0.0)+(0.1 if climate==2 else 0.0)+(0.25 if rig=="spinner" else 0.0)+trout_window[layer]:
 		fish = "trout"
 	else:
 		fish = "perch" if gulf or lake else "mullet"
@@ -116,6 +123,12 @@ func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, clima
 	attraction = base[rig][SPECIES.keys().find(fish)]
 	attraction += 0.025*grade+0.09*skill+0.04*float(pool() in released)
 	if fish=="trout" and climate==2: attraction += 0.05
+	if layer!=0:
+		var preferred: int = {"moonfish":1,"mullet":1,"perch":2,"trout":3 if deep else 2}[fish]
+		var aligned := preferred==layer
+		attraction = clampf(attraction+(.12 if aligned else -.09),.025,.94)
+		delay += .6*(layer-1)
+		if layer==3 and rig=="spinner":delay+=.8
 	fight = 0
 	escape = 0
 	slack = 0
@@ -168,6 +181,8 @@ func interest() -> float:
 	if fish=="mullet":
 		return attraction+travel*0.09
 	var chase := minf(1.0,travel*1.3)
+	# A weighted spoon at depth needs a long pause to sink into reach.
+	if layer==3 and deep and not pulses:chase*=.38
 	return attraction+0.38*chase+0.21*mini(2,pulses)+(0.12 if pulses and perks.has("twitch") else 0.0)
 
 func approach(dt: float, reel: bool) -> void:
@@ -178,7 +193,7 @@ func approach(dt: float, reel: bool) -> void:
 			travel = minf(1.0,travel+dt/3.0)
 		else:
 			pause += dt
-			if pause>=0.32:
+			if pause>=(.62 if layer==3 and deep else .32):
 				# Spamming and holding forever do not count as short pulls.
 				if streak>=0.36 and streak<=1.65: pulses += 1
 				streak = 0
@@ -248,7 +263,7 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 
 func encode() -> Dictionary:
 	var landed := [fish,length_cm,spot.x,spot.y] if phase=="landed" else []
-	return {"released":released,"record":record,"landed":landed}
+	return {"layer":layer,"released":released,"record":record,"landed":landed}
 
 func valid_size(id: String, n: Variant) -> bool:
 	return id in SPECIES and n is float and is_finite(n) and n==floorf(n) and absi(int(n)-LENGTH[id])<=4
@@ -256,6 +271,9 @@ func valid_size(id: String, n: Variant) -> bool:
 func restore(d: Variant, world: Island, p: Vector2) -> bool:
 	if not d is Dictionary or not d.get("released") is Dictionary or not d.get("record") is Dictionary or not d.get("landed") is Array or d.released.size()>4096:
 		return false
+	var value: Variant=d.get("layer",0.0)
+	if not value is float or not is_finite(value) or value<0 or value>=LAYERS.size() or value!=floorf(value):return false
+	layer=int(value)
 	for key: String in d.released:
 		var parts := key.split("/")
 		if parts.size()!=3 or not parts[1].is_valid_int() or not parts[2].is_valid_int() or not valid_size(parts[0],d.released[key]):
