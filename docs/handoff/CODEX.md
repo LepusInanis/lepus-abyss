@@ -1,3 +1,18 @@
+# TASK-021 · codex/rpg-foundation-0.5.0 · PR №15
+
+[Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51641521991/artifacts/17790249828) · [Сборка и проверка](https://github.com/LepusInanis/lepus-abyss/actions/runs/51641521991) · [Игра 6194ef3](https://github.com/LepusInanis/lepus-abyss/commit/6194ef3b0ed81f34f9c8f9861c1c43db9076a1ff) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
+
+Версия 0.5.0-dev.11 (19). Исходный игровой коммит `6194ef3`, доставка `00a5248` только в codex/android-artifacts. После этого игрового SHA в PR добавлены тесты, медиа и отчёт. [Матрица и маршрут проверки Pixel](../TASK021.md). [Повторение тестов](../TESTING.md). Сравнивайте HEAD с веткой PR перед любой следующей правкой. Выполните `git diff 6194ef3..HEAD -- main.gd modules studio project.godot export_presets.cfg`. Сохраните последующие изменения других участников.
+
+1. Отправная точка на телефоне — новый мир. Старые контрольные слоты проверены автоматически. Схема 12, для старых миров оставлены предыдущие генераторы. Подробности в `save_slot.gd`, `pace.gd`, `tests/migration16.gd` и `tests/migration17.gd`. Не удалять резервные копии.
+2. В первую очередь получить наблюдения за новым городом и ночным ULTRA при смене качества. В случае аварии запросить приватный ZIP без публикации. Сохранить проверки `loop19`, `entry19`, `graphics19`, `archive19`. Сравнить память после стабилизации кэшей по `tests/route21.gd` и `tests/crossing21.gd`. Программный Linux не решает вопрос PowerVR.
+3. При замечаниях к подземельям воспроизвести `tests/depths21.gd`, `tests/deep21_movie.gd`. Данные этажей и цикла в `modules/game/depths.gd`, оформление в `modules/world/hollows.gd`, поздняя сдача в `modules/game/commissions.gd`. Не сбрасывать оплаченные или подтверждённые заказы при входе. Держать раздельными доказательство победы и предмет.
+4. Выживание и сражения находятся в `vitals.gd`, `encounter.gd`, `ecology.gd` и `ui/telegraph.gd`. Сверять выживаемость, темп расхода сил, реакцию на отступление, совместное действие двух противников. Подбор коэффициентов после [контрольных боёв](../FIELD_TRIALS21.md) и наблюдений владельца.
+5. Для профессий и кривой см. [MASTERY21](../MASTERY21.md). Прежде чем менять коэффициенты, сравнить 5/15/30/60 минут в `tests/session21.gd` и `tests/pace21.gd`. Важны контроль на экране телефона и доступность станций без боя.
+6. Переходить к следующей сборке после фидбека владельца. Для нового игрового содержимого нужны новый код версии и новая проверка подписанного файла. В репозитории доставки только данные открытой подписи, ключ туда не переносить. В main ничего не сливалось.
+
+---
+
 # TASK-020 · codex/rpg-foundation-0.5.0 · PR №15
 
 [Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51606931836/artifacts/17777017383) · [Сборка и проверка](https://github.com/LepusInanis/lepus-abyss/actions/runs/51606931836) · [Игра df96050](https://github.com/LepusInanis/lepus-abyss/commit/df96050432f006ad3120ac20cb6d1446266694d9) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
