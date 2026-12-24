@@ -738,7 +738,7 @@ func chest_action(action: String) -> void:
 					var occupied: Array = c.cells.get(dest,[])
 					if occupied and (occupied[0]!=p.id or occupied[1]>=game.Cargo.stack(p.id)):
 						continue
-					var n := mini(p.n,maxi(0,(c.limit-c.mass(game.inventory,game.workshop.tools))/game.Cargo.grams(p.id)))
+					var n := mini(p.n,maxi(0,(c.limit-c.mass(game.inventory,game.workshop.tools))/game.Cargo.tool_grams(p.id,p)))
 					if not n:
 						note = "Не хватает грузоподъёмности"
 						break
@@ -1532,7 +1532,9 @@ func break_action(key: String) -> void:
 			note = "Нет еды. Соберите урожай или приготовьте уху у огня."
 		"rest","sleep":
 			sleeping = key=="sleep"
-			if sleeping and not game.sheltered():
+			if game.encounter.warning>=0 or game.encounter.target>=0:
+				note="Сначала выйдите из боя"
+			elif sleeping and not game.sheltered():
 				note = "Для сна нужен лагерь или костёр рядом"
 			else:
 				game.encounter.cancel()
@@ -2274,7 +2276,15 @@ func _physics_process(delta: float) -> void:
 		return
 	if screen == "rest":
 		rest_left -= delta
+		game.update_temperature(settings.weather)
 		game.advance_time(delta*(12 if sleeping else 2),false)
+		if game.vitals.health>0 and not game.guide.protected_intro():
+			for a in game.ecology.animals:
+				if not a.absent and game.position.distance_to(a.pos)<a.reach()+1.5 and game.ecology.hostile(a,game.position,game.encounter.mode):
+					scene.traveler.stop()
+					resume()
+					toast("Рядом опасность · отдых прерван")
+					return
 		if game.vitals.health<=0:
 			death()
 			return

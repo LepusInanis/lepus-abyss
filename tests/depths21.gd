@@ -23,6 +23,7 @@ func run(id:String)->void:
 	assert(g.depths.known.is_empty() and not g.depths.interact_now(g,id))
 	guild("notice")
 	assert(not g.contracts.act(g,"accept",job,"notice"))
+	assert(not g.contracts.act(g,"accept",id+"_boss","notice"))
 	var spot:Vector2=g.depths.DOORS[id]+Vector2(.9,.0)
 	g.position=spot
 	g.town.align(spot)
@@ -86,6 +87,9 @@ func run(id:String)->void:
 	guild("notice")
 	assert(not g.contracts.act(g,"accept",job,"notice"))
 	guild("warden")
+	reload()
+	assert(not g.contracts.act(g,"deliver",id+"_boss","warden"))
+	assert(g.contracts.act(g,"deliver",id+"_boss","warden"))
 	assert(g.contracts.act(g,"deliver",job,"warden"))
 	print("Depths21 ",id," · partial, death, sealed trophy, cache, re-entry, receipt, next cycle")
 func _initialize()->void:

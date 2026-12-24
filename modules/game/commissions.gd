@@ -93,9 +93,18 @@ func available(g:RefCounted,id:String)->String:
 		if g.encounter.mode==0 and id!="scout":return "В этом мире охота выключена"
 	return ""
 
+# Only accepted, achieved objectives cross the boundary. A receipt is not
+# the trophy: inventory is still checked and consumed by the same transaction.
+func confirm_run(g:RefCounted)->void:
+	for id:String in GOALS:
+		if state(id)!=ACCEPTED:continue
+		var r:=report(g,id)
+		if r and rows[id].cycle==r.cycle and r.get(GOALS[id],false):
+			rows[id].confirmed=true
+
 func ready(g:RefCounted,id:String)->bool:
 	if state(id)!=ACCEPTED:return false
-	if id in GOALS and not report(g,id).get(GOALS[id],false):return false
+	if id in GOALS and not rows[id].get("confirmed",false) and not report(g,id).get(GOALS[id],false):return false
 	var job:Array=OFFERS[id]
 	var left:int=job[4]-rows[id].given
 	return not job[3] or (g.inventory.get(job[3],0)>=left and (not job[6] or rows[id].proof>=left))
@@ -107,6 +116,7 @@ func refresh(g:RefCounted)->void:
 		if id not in rows:continue
 		var run:=report(g,id)
 		if run and run.cycle>rows[id].cycle:
+			if state(id)==ACCEPTED and rows[id].get("confirmed",false):continue
 			rows[id].cycle=run.cycle
 			if state(id)==DONE:
 				rows[id].state=AVAILABLE
@@ -152,13 +162,14 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 	if not id in OFFERS or state(id)==DONE:return "Этот заказ закрыт"
 	var run:=report(g,id)
 	if id in GOALS and op!="cancel":
-		if not run or (id in rows and rows[id].cycle!=run.cycle):return "Обновите договор на доске"
+		if not run or (id in rows and rows[id].cycle!=run.cycle and not rows[id].get("confirmed",false)):return "Обновите договор на доске"
 		var why:=available(g,id)
 		if why:return why
 	var job:Array=OFFERS[id]
 	if op=="cancel":
 		if state(id)!=ACCEPTED:return "Заказ не принят"
 		rows[id].state=AVAILABLE
+		rows[id].erase("confirmed")
 		mark(g)
 		return ""
 	if not person or not person in met or neighbor(g)!=person:return "Подойдите к заказчику"
@@ -166,12 +177,13 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 		if not rows.has(id):rows[id]={"state":AVAILABLE,"given":0,"proof":0}
 		if run:rows[id].cycle=run.cycle
 		rows[id].state=ACCEPTED
+		if run and run.get(GOALS[id],false):rows[id].confirmed=true
 		# A sealed letter names the recipient. It reveals no other points.
 		met[job[1]]=true
 		mark(g)
 		return ""
 	if op not in ["deliver","one"] or state(id)!=ACCEPTED or person!=job[1]:return "Проверьте место сдачи"
-	if run and not run.get(GOALS[id],false):return "Цель вылазки ещё не выполнена"
+	if run and not rows[id].get("confirmed",false) and not run.get(GOALS[id],false):return "Цель вылазки ещё не выполнена"
 	var row:Dictionary=rows[id]
 	var item:String=job[3]
 	var n:=mini(1 if op=="one" else job[4],job[4]-row.given)
@@ -189,6 +201,7 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 	row.given+=n
 	if row.given==job[4]:
 		row.state=DONE
+		row.erase("confirmed")
 		g.market.purse+=job[5]
 		g.skills.rpg.reputation("harbour",2)
 		g.skills.rpg.reputation("npc/"+person,1)
@@ -221,5 +234,8 @@ func restore(v: Variant) -> bool:
 			var cycle:Variant=row.get("cycle")
 			if not cycle is float or not is_finite(cycle) or cycle!=floorf(cycle) or cycle<1 or cycle>2147483647:return false
 			clean.cycle=int(cycle)
+			if row.has("confirmed"):
+				if clean.state!=ACCEPTED or not row.confirmed is bool or not row.confirmed:return false
+				clean.confirmed=true
 		rows[id]=clean
 	return true

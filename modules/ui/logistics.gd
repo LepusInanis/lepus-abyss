@@ -696,7 +696,9 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 		var result:="цель достигнута" if run[board.GOALS[highlighted_order]] else "цель впереди"
 		if item:result+=" · печать ×%d"%g.inventory.get(item,0)
 		counts="№%d · %s"%[run.cycle,result]
-		if run.remaining:counts+=" · до сброса %d с"%run.remaining
+		if details.get("confirmed",false) and details.cycle!=run.cycle:
+			counts="№%d · цель сохранена"%details.cycle+(" · нужна печать" if item and not ready else "")
+		elif run.remaining:counts+=" · до сброса %d с"%run.remaining
 	text(body,counts,Rect2(8,198,518,39),16)
 	var controls_note:=note
 	if why and not controls_note:controls_note=why

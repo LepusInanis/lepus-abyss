@@ -4,6 +4,7 @@ const Journey := preload("res://modules/game/journey.gd")
 const VERSION := 12
 var path: String
 var recovered: bool = false
+var checked_path := ""
 var unsupported: bool = false
 
 func _init(filename: String = "user://island.json") -> void:
@@ -56,7 +57,7 @@ func write(game: Journey) -> Error:
 		return ERR_FILE_CANT_WRITE
 	var source:=path+".bak" if recovered else path
 	var backup:=path+".pre12"
-	if FileAccess.file_exists(source) and not FileAccess.file_exists(backup):
+	if (checked_path!=path or recovered) and FileAccess.file_exists(source) and not FileAccess.file_exists(backup):
 		var previous:=read_text(source)
 		var prev:Variant=JSON.parse_string(previous)
 		if prev is Dictionary and number(prev.get("version")) and prev.version<11:backup=path+(".pre10" if prev.version<10 else ".pre11")
@@ -69,10 +70,12 @@ func write(game: Journey) -> Error:
 			return error
 	error = DirAccess.rename_absolute(tmp, path)
 	if error == OK:
+		checked_path=path
 		recovered = false
 	return error
 
 func read_game() -> Journey:
+	checked_path=""
 	unsupported = false
 	recovered = false
 	var game := decode(path)

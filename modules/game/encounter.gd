@@ -117,9 +117,6 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	var discount := 5 if weapon=="spear" and perks.has("spearwork") else 0
 	if weapon in ["battleaxe","maul"] and perks.has("heavy"):discount+=6
 	var demand := cost(w.cost-discount,v)
-	if opening>0:demand*=.72
-	if v.stamina<demand:
-		return "Нужно сил · %.1f"%demand
 	reach = w.reach+(2.0 if weapon=="bow" and perks.has("archery") else 0.0)
 	target = select(e,site,p,axis,reach)
 	if target<0:
@@ -131,6 +128,10 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 		return "Подойдите ближе · дальность %.1f м"%reach
 	aim = p.direction_to(e.animals[target].pos)
 	charged = opening>0 and counter_target==target
+	if charged:demand*=.72
+	if v.stamina<demand:
+		target=-1
+		return "Нужно сил · %.1f"%demand
 	if charged:
 		opening = 0
 	var force := rpg.stat("aim" if weapon=="bow" else "strength") if rpg else 0.0

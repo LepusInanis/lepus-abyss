@@ -34,6 +34,7 @@ func at_station(kind: String, position: Vector2, floor_id: int=0, building: Stri
 
 # Coarse sectors are sufficient for the island. No actor position reaches the journal.
 static func sector(at: Vector2) -> int:
+	if at.x>400:at=Vector2(-68,0) if at.x<575 else Vector2(-127,-1)
 	if at.x< -48:return 8+preload("res://modules/world/frontier.gd").region(at)
 	return clampi(floori((at.x+48)/32),0,2)+3*clampi(floori((at.y+48)/32),0,2)
 

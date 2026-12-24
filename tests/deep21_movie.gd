@@ -9,7 +9,7 @@ var folder:=""
 var frame:=0
 var id:="mine"
 var base:=Vector2.ZERO
-var stamps:={}
+
 func _initialize()->void:run.call_deferred()
 
 func tick(count:int,axis:=Vector2.ZERO)->void:
@@ -58,13 +58,27 @@ func skirmish(index:int)->void:
 		if g.vitals.health<64 and not g.vitals.treatment and g.inventory.wrap:
 			app.command("break/open")
 			app.command("break/wrap")
-		if c.warning>=0 and c.countdown<.32 and c.guard<=0 and c.can_cancel() and not c.guard_wait:
+		if a.boss=="crypt":
+			# Respect the core of a wave. Step outside the seal instead of
+			# spending all stamina blocking telegraphs that will miss.
+			var zone:Dictionary=c.pending.get(a.id,{})
+			if i%20==0:print("Guardian ",a.health," ",delta.length()," ",zone.get("name","")," ",c.recovery)
+			if zone and zone.name.begins_with("Печать") and c.countdown<.87 and c.target<0:
+				await tick(1,-dir if delta.length()<2.95 else Vector2.ZERO)
+				continue
+			if zone and zone.inside and delta.length()>1.28:
+				await tick(1,dir)
+				continue
+			if c.target<0 and g.vitals.stamina<28 and not c.opening and delta.length()<1.25:
+				await tick(1)
+				continue
+		if (id!="crypt" or a.boss=="" or g.vitals.stamina>24) and c.warning>=0 and (id=="mine" or c.contacts(c.pending[c.warning],g.position)) and c.countdown<.32 and c.guard<=0 and c.can_cancel() and not c.guard_wait:
 			app.command("block")
 		if delta.length()>1.82 or dir.dot(g.direction)<.8:
 			await tick(1,dir)
 		else:
 			app.controls.reset()
-			if c.recovery<=0 and not c.guard and g.vitals.stamina>=16:
+			if c.recovery<=0 and not c.guard and g.vitals.stamina>=((19 if c.opening else 27) if id=="crypt" else 16):
 				app.command("strike")
 			await tick(1)
 	print("Defeat ",a.kind," ",frame," HP ",g.vitals.health," attack count ",a.sequence)
@@ -72,7 +86,7 @@ func skirmish(index:int)->void:
 	await travel(a.pos-base,1.18)
 	await collect()
 	if index<3:
-		while g.vitals.stamina<85 and not g.encounter.pending:await tick(4)
+		while g.vitals.stamina<(101 if id=="crypt" else 85) and not g.encounter.pending:await tick(4)
 
 func run()->void:
 	var args:=OS.get_cmdline_user_args()
@@ -88,6 +102,8 @@ func run()->void:
 	g.encounter.practice.sword=55
 	g.vitals.mode=1
 	g.inventory.sword=1
+	g.inventory.maul=1
+	g.encounter.practice.maul=55
 	g.inventory.wrap=6
 	g.inventory.supper=4
 	for item:String in g.Cargo.ARMOR:
@@ -95,7 +111,7 @@ func run()->void:
 		g.inventory[item]=1
 		g.cargo.dress(item,g.inventory,g.workshop.tools)
 	g.apply_stats()
-	g.equip("sword")
+	g.equip("maul" if id=="crypt" else "sword")
 	base=g.depths.DOORS[id]
 	g.position=base+Vector2.RIGHT*3.6
 	g.island.stream_around(g.position)

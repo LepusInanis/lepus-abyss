@@ -159,6 +159,7 @@ func attach(g:RefCounted,key:String,p:Vector2) -> void:
 func leave(g:RefCounted) -> void:
 	if not active:return
 	snapshot()
+	g.contracts.confirm_run(g)
 	g.encounter.cancel()
 	g.encounter.rests.clear()
 	g.ecology=surface
