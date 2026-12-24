@@ -32,7 +32,7 @@ func price(g:RefCounted,key:String,buy:bool)->int:
 	return maxi(row[2]+1,floori(row[1]*0.8))
 
 func trade(g:RefCounted,key:String,buy:bool,n:int)->String:
-	if not g.visit or not g.visit.at_stall():return "Подойдите к торговцу"
+	if not g.at_market():return "Подойдите к торговцу"
 	if key not in GOODS or n<1 or n>99:return "Уточните количество"
 	var total:=price(g,key,buy)*n
 	var signum:=1 if buy else -1

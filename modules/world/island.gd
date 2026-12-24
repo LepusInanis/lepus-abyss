@@ -4,6 +4,8 @@ extends RefCounted
 const VERSION := 3
 const LIMITS := {"tree":155,"stone":49}
 const MIN_SPACE := 2.55
+var town: RefCounted
+var landmarks := {}
 var prepared := false
 var start_point := Vector2.ZERO
 var planned := false
@@ -48,6 +50,12 @@ func vertex(cell: Vector2i) -> float:
 	if heights.has(cell):
 		return heights[cell]
 	var p := Vector2(cell)
+	if p.y<= -48 and p.x>= -50:
+		var local := (p-Land.CITY).abs()
+		var edge := maxf(local.x,local.y)
+		if edge<=35:
+			heights[cell] = Land.QUAY if edge<=34 else -.78
+			return heights[cell]
 	if p.x < -48:
 		heights[cell] = snappedf(Land.height(self,p),0.001)
 		return heights[cell]
@@ -177,6 +185,8 @@ func populate() -> void:
 			generate_chunk(Vector2i(x, z))
 
 func clear_at(p: Vector2, radius: float) -> bool:
+	if town and Land.PORT.has_point(p) and town.blocks(p):
+		return false
 	if Land.obstruction(p,radius) or deck(p)<SHORE:
 		return false
 	for id in nearby(p, radius + 0.7):

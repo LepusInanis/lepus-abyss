@@ -192,6 +192,16 @@ func refresh_hud() -> void:
 	ui.project_actions(scene.camera)
 	ui.refresh_guide(game)
 	mark_destination()
+	if game.town.walk.room:
+		var w:=game.town.walk
+		if w.current.plan.has("stairs"):
+			learn("inside")
+			if w.level==1 and not w.climbing:learn("upstairs")
+		if scene.port:
+			ui.district_markers(scene.port,scene.camera)
+	elif is_instance_valid(ui.door_marker):
+		ui.door_marker.hide()
+		ui.stair_marker.hide()
 	if ui.diagnostics:
 		ui.meter.active = scene.models.size() + scene.wildlife.actors.size() + scene.crops.get_child_count() + scene.structures.get_child_count() + 1
 		ui.meter.chunks = scene.chunks.size()
@@ -291,6 +301,9 @@ func back() -> void:
 		"chart":
 			pause_game()
 		"shop","kitchen":
+			if not game.visit:
+				resume()
+				return
 			screen = "visit"
 			ui.visit_hud(settings)
 			visit_step(0)
@@ -953,12 +966,6 @@ func execute(action: String) -> void:
 			ui.trade_amount=clampi(ui.trade_amount+(1 if action=="batch/plus" else -1),1,20)
 			ui.bazaar(game)
 		return
-	if action=="nearby" and screen=="play" and game.at_gate():
-		learn("city")
-		game.visit = Journey.District.new(true)
-		enter_visit()
-		save_visit()
-		return
 	if screen in ["visit","kitchen"]:
 		if action=="back":
 			back()
@@ -1168,6 +1175,14 @@ func execute(action: String) -> void:
 			if screen!="play" or ui.focus_key!=ui.context(game).key:
 				return
 			match ui.nearest_action:
+				"public": open_station(game.town.selected_workplace())
+				"market":
+					controls.reset()
+					screen="shop"
+					ui.trade_amount=1
+					ui.trade_scroll=0
+					learn("stall")
+					ui.bazaar(game)
 				"loot": open_loot(ui.source_id)
 				"door":
 					var door := game.site.closest(game.position,["door"])
@@ -1519,7 +1534,13 @@ func mark_destination() -> void:
 	if not game.guide.active:
 		return
 	var step := game.guide.step
-	if step=="cross" and game.position.x<= -62:
+	if step=="city" and Journey.Island.Land.PORT.has_point(game.position):
+		learn("city")
+		return
+	if step=="home" and game.position.x< -48 and not Journey.Island.Land.PORT.has_point(game.position):
+		learn("home")
+		return
+	if step=="cross" and game.position.x<= -53:
 		learn("cross")
 		return
 	var point := Vector2.INF
@@ -1550,11 +1571,21 @@ func mark_destination() -> void:
 			if d<best:
 				best = d
 				point = obj.at
-	elif step in ["cross","city","ore"]:
-		if game.position.x> -59:
-			point=Vector2(-maxf(39,5-game.position.x),0)
+	elif step in ["cross","city","ore","home","stall","inside"]:
+		const coast:=Journey.Island.Land
+		if coast.PORT.has_point(game.position):
+			point=coast.TURN if step=="home" else coast.CITY+game.town.stall()
+			if step=="inside":
+				var entry:Vector3=game.town.transforms.tavern * Vector3(0,0,3)
+				point=coast.CITY+Vector2(entry.x,entry.z)
+		elif step=="ore" and game.position.x<= -53:
+			point=Vector2(-65,-3)
+		elif game.position.y< -80 and game.position.distance_to(coast.TURN)<8:
+			point=coast.WEST+Vector2.RIGHT*3
+		elif absf(game.position.x+54)<1.5 and game.position.y<1:
+			point=coast.TURN
 		else:
-			point=Vector2(-65,-3) if step=="ore" else Journey.Island.Land.GATE
+			point=coast.JUNCTION
 	elif step in ["fuel","light","at_fire","at_bench","at_furnace","at_forge","board","ingot","forged","cooked"]:
 		var kind: String = {"board":"bench","ingot":"furnace","forged":"forge","cooked":"fire"}.get(step,step.trim_prefix("at_") if step.begins_with("at_") else "fire")
 		var index := game.site.closest(game.position,[kind],100)

@@ -7,15 +7,16 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func go(x: float, z: float) -> void:
-	var inn := app.inn
+	var inn := app.scene.port
 	var goal := inn.house.transform*Vector3(x,0,z)
-	for i in 100:
+	for i in 140:
 		var d := goal-inn.walk.position
 		if d.length()<0.07:
 			break
-		inn.step(Vector2(d.x,d.z).normalized(),minf(0.05,d.length()/3.35))
+		app.game.walk(Vector2(d.x,d.z).normalized().rotated(PI/4),minf(0.05,d.length()/3.7))
 	assert((goal-inn.walk.position).length()<0.09,"Blocked en route to "+str(goal)+" at "+str(inn.walk.position))
-	app.visit_step(0)
+	app.scene.update_view(0,true)
+	app.refresh_hud()
 
 func run() -> void:
 	app.slot = Main.SaveSlot.new("user://inn-%d.json"%randi())
@@ -34,35 +35,35 @@ func run() -> void:
 	var legacy:Dictionary=JSON.parse_string(app.slot.serialize(g))
 	legacy.version=9
 	g=app.slot.decode_text(JSON.stringify(legacy))
-	assert(g and g.position.distance_to(g.island.Land.GATE)<1)
+	assert(g and g.island.Land.PORT.has_point(g.position))
 	app.start(g)
-	assert(app.screen=="visit" and app.inn.api.protected_at(app.inn.walk.position))
+	assert(app.screen=="play" and app.scene.port.api.protected_at(app.scene.port.walk.position))
 	assert(not g.gather() and not g.station_ready("fire"))
 	go(0,2.5)
-	assert(app.inn.loaded==0 and app.scene.indoor)
+	assert(app.scene.port.loaded==0 and app.scene.indoor)
 	go(2.99,2.5)
 	go(2.99,-2.43)
-	assert(app.inn.loaded==1 and app.inn.walk.elevation>3 and not g.station_ready("fire"))
+	assert(app.scene.port.loaded==1 and app.scene.port.walk.elevation>3 and not g.station_ready("fire"))
 	app._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	g = app.slot.read_game()
-	assert(g and g.visit and not g.visit.city and g.visit.walk.level==1)
+	assert(g and not g.visit and g.town.city and g.town.walk.level==1)
 	app.start(g)
-	assert(app.screen=="visit" and app.inn.loaded==1 and not app.ui.door_marker.visible)
+	assert(app.screen=="play" and app.scene.port.loaded==1 and not app.ui.door_marker.visible)
 	go(2.99,2.5)
 	go(1.6,2.5)
 	go(1.6,-0.93)
-	assert(app.ui.oven.visible and g.station_ready("fire"))
-	app.command("oven")
-	app.command("cook/game_stew")
+	assert(app.ui.nearby.visible and g.station_ready("fire"))
+	app.command("nearby")
+	assert(app.screen=="pack" and app.ui.station=="fire")
+	app.start_work("game_stew")
 	Steps.drive(app)
 	assert(g.inventory.stew==1 and g.inventory.meat==0)
 	app.back()
 	go(1.6,2.5)
 	go(0,2.5)
-	go(0,4.69)
-	assert(app.inn.loaded==-1 and not app.scene.indoor)
-	app.back()
-	assert(app.screen=="play" and not g.station_ready("fire") and not app.inn and g.position.distance_to(g.island.Land.GATE)<1)
+	go(0,5.18)
+	assert(app.scene.port.loaded==-1 and not app.scene.indoor)
+	assert(app.screen=="play" and not g.station_ready("fire") and app.scene.port and g.island.Land.PORT.has_point(g.position))
 	for ext in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+ext)
 	app.queue_free()

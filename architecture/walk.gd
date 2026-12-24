@@ -1,5 +1,6 @@
 extends RefCounted
 ## Local floor plans, X/Z in metres. The door faces local +Z.
+var open_world := false
 var plans: Dictionary
 var level := 0
 var elevation := 0.
@@ -37,7 +38,7 @@ func register(id: String, root: Node3D):
 
 
 func blocked(p: Vector3) -> bool:
-	if absf(p.x) > 23 or absf(p.z) > 22 or p.length_squared() < 6.71:
+	if (not open_world and (absf(p.x) > 23 or absf(p.z) > 22)) or p.length_squared() < 6.71:
 		return true
 	for point in posts:
 		if point.distance_squared_to(p) < .49:

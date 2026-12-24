@@ -170,9 +170,9 @@ func check_fixture(id: String) -> void:
 			assert(g.sheltered() and not g.visit and g.guide.active and not g.guide.explaining)
 			assert(g.station_ready("bench"))
 		else:
-			assert(g.visit.walk.room=="tavern" and not g.guide.active and g.visit.walk.level==raw.visit.floor)
-			assert(g.visit.walk.climbing==(id=="stairs") and is_equal_approx(g.visit.walk.progress,raw.visit.progress))
-			assert(not g.visit.walk.blocked(g.visit.walk.position) and g.visit.walk.elevation>0)
+			assert(g.town.walk.room=="tavern" and not g.guide.active and g.town.walk.level==raw.visit.floor)
+			assert(g.town.walk.climbing==(id=="stairs") and is_equal_approx(g.town.walk.progress,raw.visit.progress))
+			assert(not g.town.walk.blocked(g.town.walk.position) and g.town.walk.elevation>0)
 			assert(g.stock("1").is_empty())
 	var err := slot.write(g)
 	assert(err==OK and FileAccess.get_file_as_string(slot.path+".bak")==original)
@@ -181,7 +181,7 @@ func check_fixture(id: String) -> void:
 	var updated: Dictionary = JSON.parse_string(data)
 	assert(updated.version==Save.VERSION)
 	for k: String in raw:
-		if k=="version" or (k=="position" and raw.visit):
+		if k=="version" or (k in ["position","visit"] and raw.visit):
 			continue
 		if k=="items":
 			for item: String in raw.items:
@@ -193,10 +193,9 @@ func check_fixture(id: String) -> void:
 	assert(restored and not copy.recovered and g.guide.journal()==restored.guide.journal())
 	assert(restored.inventory==g.inventory and restored.cargo.cells==g.cargo.cells)
 	if id in ["city","stairs"]:
-		assert(restored.visit.walk.climbing==g.visit.walk.climbing and restored.visit.walk.level==g.visit.walk.level)
-		assert(is_equal_approx(restored.visit.walk.elevation,g.visit.walk.elevation))
-		restored.visit = null
-		assert(restored.at_gate())
+		assert(restored.town.walk.climbing==g.town.walk.climbing and restored.town.walk.level==g.town.walk.level)
+		assert(is_equal_approx(restored.town.walk.elevation,g.town.walk.elevation))
+		assert(not restored.visit and restored.position.is_equal_approx(restored.town.Land.CITY+restored.town.point()))
 	if id=="intro":
 		var ok: bool = restored.guide.event("gravel")
 		assert(ok and restored.guide.step=="axe")
@@ -213,7 +212,7 @@ func check_fixture(id: String) -> void:
 					restored.walk(delta.normalized().rotated(PI/4),minf(.05,delta.length()/3.7))
 				assert(restored.position.distance_to(p)<0.08,"Blocked on route to "+str(p))
 		assert(restored.at_gate())
-		print("Old farm reached city on foot through bridge · ",restored.position)
+		print("Old farm reached western arch on foot through bridge · ",restored.position)
 	restored.clock = fposmod(restored.clock+0.01,1.0)
 	err = copy.write(restored)
 	assert(err==OK and FileAccess.get_file_as_string(copy.path+".bak")==data)
@@ -238,7 +237,7 @@ func check_recovery() -> void:
 	interrupted.store_string(original.left(100))
 	interrupted.close()
 	var g := slot.read_game()
-	assert(g and slot.recovered and g.visit.walk.climbing)
+	assert(g and slot.recovered and g.town.walk.climbing)
 	err = slot.write(g)
 	assert(err==OK and not slot.recovered)
 	assert(FileAccess.get_file_as_string(slot.path+".bak")==original)
@@ -249,7 +248,7 @@ func check_recovery() -> void:
 	assert(err==OK and FileAccess.get_file_as_string(slot.path+".bak")==migrated)
 	assert(FileAccess.get_file_as_string(slot.path+".pre10")==original)
 	var again := slot.read_game()
-	assert(again and again.visit.walk.climbing and not slot.recovered)
+	assert(again and again.town.walk.climbing and not slot.recovered)
 	for ext: String in ["",".bak",".pre10"]:
 		DirAccess.remove_absolute(slot.path+ext)
 	recovered_ok = true

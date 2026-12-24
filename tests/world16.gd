@@ -43,11 +43,13 @@ func _initialize()->void:
 		assert(g and g.at_gate() and not g.island.resolve_resource(id))
 		print(seed," · round trip ",roundi(travelled)," m · ",g.island.distant.size()," resident")
 		travelled=0
-	g.visit=Journey.District.new(true)
+	walk(Land.JUNCTION)
 	var m:=g.market
 	assert(m.trade(g,"ore",true,1))
-	g.visit.walk.move(Vector3(-5.1,0,0))
-	assert(g.visit.at_stall(),str(g.visit.walk.position))
+	walk(Land.TURN)
+	walk(Land.WEST)
+	walk(Land.CITY+Vector2(-8,5))
+	assert(g.at_market(),str(g.position))
 	assert(m.trade(g,"ingot",true,1).contains("монет"))
 	g.inventory.trout=3
 	assert(not m.trade(g,"trout",false,3))
@@ -76,7 +78,7 @@ func _initialize()->void:
 	assert(m.price(g,"ingot",true)==11)
 	assert(save.write(g)==OK)
 	var r:=save.read_game()
-	assert(r and not save.recovered and r.visit.at_stall() and r.market.purse==m.purse and r.market.stock==m.stock)
+	assert(r and not save.recovered and r.at_market() and r.market.purse==m.purse and r.market.stock==m.stock)
 	r.market.advance(480)
 	assert(r.market.stock.trout==1 and r.market.purse==m.purse)
 	for x in range(-65,-1060,-12):

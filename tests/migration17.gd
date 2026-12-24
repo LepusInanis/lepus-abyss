@@ -1,5 +1,5 @@
 extends SceneTree
-## Run as an external script with a dev.6–8 APK resource pack, then with the candidate.
+## Run as an external script with a dev.6–9 APK resource pack, then with the candidate.
 ## -- generate <empty-directory> / -- read <same-directory>. Never edit a source slot.
 const Save := preload("res://modules/core/save_slot.gd")
 const RACES := [&"lepus",&"human",&"draconid"]
@@ -15,7 +15,7 @@ func run() -> void:
 		return
 	var version: String = ProjectSettings.get_setting("application/config/version")
 	var generate := args[0]=="generate"
-	if generate and (version not in ["0.5.0-dev.6","0.5.0-dev.7","0.5.0-dev.8"] or DirAccess.make_dir_recursive_absolute(args[1])!=OK):
+	if generate and (version not in ["0.5.0-dev.6","0.5.0-dev.7","0.5.0-dev.8","0.5.0-dev.9"] or DirAccess.make_dir_recursive_absolute(args[1])!=OK):
 		quit(2)
 		return
 	for needs in 3:
@@ -80,10 +80,15 @@ func check(slot: RefCounted, needs: int, wildlife: int) -> void:
 	if needs==1:
 		assert(game.position==Vector2(-95,0))
 	elif needs==2:
-		assert(game.visit.walk.climbing and game.visit.walk.room=="tavern")
+		assert(game.town.walk.climbing and game.town.walk.room=="tavern")
 	var current: Dictionary = JSON.parse_string(Save.serialize(game))
 	for key: String in original:
+		if key in ["version","areas"] or (key in ["position","visit"] and original.visit):continue
 		assert(original[key]==current[key],"Changed "+key)
+	for area in original.areas:assert(area in current.areas)
+	if original.visit:
+		assert(not game.visit and game.position.is_equal_approx(game.town.Land.CITY+game.town.point()))
+		assert(is_equal_approx(original.visit.progress,game.town.walk.progress) and original.visit.floor==game.town.walk.level)
 	if game.identity.style.sex=="f":
 		game.identity.style.bust = float(needs)/2
 	var replica := Save.new("user://test17-%d-%d.json"%[needs,wildlife])

@@ -23,7 +23,7 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 	state = visit
 	api = state.api
 	walk = state.walk
-	position = ORIGIN
+	position = Vector3(District.Land.CITY.x,District.Land.QUAY,District.Land.CITY.y) if walk.open_world else ORIGIN
 	detail = quality>0
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://modules/art/c01/paint.gdshader")
@@ -31,7 +31,9 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 	paint.set_shader_parameter("dusk",smoothstep(0.22,0.31,absf(clock-0.5)))
 	paint.set_shader_parameter("abyss",1.0 if abyss else 0.0)
 	api.shared_material = paint
-	add_child(api.create_visual("arch.plaza.far",0))
+	var plaza := api.create_visual("arch.plaza.far",0)
+	if walk.open_world:plaza.scale=Vector3(.645,1,.645)
+	add_child(plaza)
 	exterior.shader = preload("res://modules/world/facade.gdshader")
 	for key: String in ["grain","dusk","abyss"]:
 		exterior.set_shader_parameter(key,paint.get_shader_parameter(key))
@@ -72,7 +74,7 @@ func step(axis: Vector2, dt: float) -> void:
 			api.sync(kits[active],loaded,detail,api.shared_material)
 			kits[active].outside.hide()
 	var lift: float = walk.elevation+walk.current.plan.base*walk.current.scale if walk.room else 0.04
-	spot = ORIGIN+walk.position+Vector3.UP*lift
+	spot = position+walk.position+Vector3.UP*lift
 	exterior.set_shader_parameter("observer",spot+Vector3.UP*0.92)
 
 func hint() -> String:

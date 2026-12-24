@@ -489,10 +489,33 @@ func preheat(trace: Callable) -> void:
 	await warm.run(self,sun,sky,VDShaderWarmup.play_states(policy))
 	warm.queue_free()
 
+const Inn:=preload("res://modules/world/inn.gd")
+var port: Inn
+
+func coastal_view(pos: Vector3) -> Vector3:
+	var d:Vector2=(game.position-Island.Land.CITY).abs()
+	var near:=maxf(d.x,d.y)
+	if near>67 and port:
+		port.hide()
+		port.queue_free()
+		port=null
+	if near<61 and not port:
+		port=Inn.new()
+		add_child(port)
+		port.setup(detail_tier,active_style()=="C",.5 if safe_day else game.clock,game.town)
+	if port and near<=34:
+		port.step(Vector2.ZERO,0)
+		return port.spot
+	return pos
+
 func lighting() -> void:
 	var clock := 0.5 if safe_day else game.clock
 	var dusk := smoothstep(0.20,0.31,absf(clock-0.5))
 	var abyss := 1.0 if active_style()=="C" else 0.0
+	if port:
+		for paint:ShaderMaterial in [port.api.shared_material,port.exterior]:
+			paint.set_shader_parameter("dusk",dusk)
+			paint.set_shader_parameter("abyss",abyss)
 	if pigments:
 		pigments.set_shader_parameter("dusk",dusk)
 		pigments.set_shader_parameter("abyss",abyss)
@@ -582,6 +605,8 @@ func update_view(delta: float, moving: bool) -> void:
 		next_light = 0.2
 	var pos := game.island.point(game.position)
 	pos.y=game.island.deck(game.position)
+	game.town.align(game.position)
+	pos=coastal_view(pos)
 	if hero is CLHeroRoot or traveler.rig:
 		traveler.move(pos,game.direction,delta,moving)
 		traveler.hold(game.hand,game.workshop.grade(game.hand))
@@ -591,7 +616,7 @@ func update_view(delta: float, moving: bool) -> void:
 		hero.position = pos + Vector3.UP * (absf(sin(stride)) * 0.125 if moving else 0.0)
 		hero.rotation.y = atan2(game.direction.x, game.direction.y)
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
-	follow(pos,delta)
+	follow(pos,delta,1 if port and port.loaded>=0 else -1)
 	if probe!="crown":
 		cutaway(pos)
 	var old_lod: int = traveler.rig.lod if traveler.rig else -1
@@ -629,7 +654,7 @@ func stream() -> void:
 			for z in range(origin.y,end.y+1):
 				var cell := Vector2i(x,z)
 				if x< -bound or x>=bound or z< -bound or z>=bound:
-					if x>= -4 and not (x<0 and z in [-1,0]):continue
+					if x>= -4 and not (x<0 and z in [-1,0]) and not (x<4 and z<= -4 and z>= -13):continue
 				if not chunks.has(cell):
 					pending.append(cell)
 		for cell: Vector2i in chunks.keys():

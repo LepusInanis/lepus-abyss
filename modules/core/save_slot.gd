@@ -21,7 +21,7 @@ static func serialize(game: Journey) -> String:
 		"market":game.market.encode(),
 		"areas":game.island.discoveries.keys(),
 		"benchwork":game.encode_jobs(),"angling":game.line.encode(),
-		"visit": game.visit.encode() if game.visit else null,
+		"visit": game.visit.encode() if game.visit else (game.town.encode() if game.town.walk.room else null),
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
 		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "lessons":game.guide.journal(), "look": game.look, "wildlife": game.ecology.encode(),
 		"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
@@ -255,14 +255,20 @@ func decode_text(data: String) -> Journey:
 		if not d.has("visit"):
 			return null
 		if d.visit!=null:
-			game.visit = Journey.District.restore(d.visit)
-			if not game.visit or game.guide.protected_intro() or game.vitals.health<=0:
-				return null
-			if d.version<10:
-				# Preserve the district, stairs and exact floor. Relocate only the old camp exit.
-				game.position=Journey.Island.Land.GATE+Vector2(0,0.7)
-			elif game.position.distance_to(Journey.Island.Land.GATE)>2.6:
-				return null
+			var origin:=Journey.District.restore(d.visit)
+			if not origin:return null
+			if origin.walk.open_world:
+				if not origin.city or not origin.walk.room or game.position.distance_to(Journey.Island.Land.CITY+origin.point())>.0001:return null
+				game.town=origin
+				game.island.town=origin
+				game.direction=origin.facing
+			else:
+				if game.guide.protected_intro() or game.vitals.health<=0:return null
+				if d.version>=10 and game.position.distance_to(Journey.Island.Land.GATE)>2.6:return null
+				if not game.town.migrate(origin):return null
+				game.position=Journey.Island.Land.CITY+game.town.point()
+				game.direction=game.town.facing
+	game.town.align(game.position)
 	if d.version>=10:
 		if not game.market.restore(d.get("market")):return null
 		if not d.get("areas") is Array or d.areas.size()>Journey.Island.Land.NAMES.size():return null

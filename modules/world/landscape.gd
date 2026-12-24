@@ -109,6 +109,7 @@ func sea_mesh(plane: PlaneMesh) -> ArrayMesh:
 	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	for i in vertices.size():
 		vertices[i].x=maxf(vertices[i].x,-48)
+		vertices[i].z=maxf(vertices[i].z,-72)
 	arrays[Mesh.ARRAY_VERTEX]=vertices
 	for v: Vector3 in vertices:
 		var p := Vector2(v.x,v.z)
@@ -141,7 +142,7 @@ func chunk(at: Vector2i) -> Node3D:
 	node.add_child(ground)
 	if detailed:
 		ground.material_override = VDMaterials.get_set(&"B").terrain
-		if at.x< -4:western_water(node,land)
+		if at.x< -4 or at.y< -6:western_water(node,land)
 		vegetation(node,at,Vector2(start))
 		if island.version>=2:
 			var shelves := Strata.escarpment(island,start,VDQuality.get_preset(VLQuality.level).lod)
@@ -155,7 +156,7 @@ func chunk(at: Vector2i) -> Node3D:
 		surface.material_override = sea
 		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(surface)
-	if at.x<0:landmarks(node,at)
+	if at.x<0 or at.y<= -4:landmarks(node,at)
 	return node
 
 # Same shader and shore depth convention as the island. Use absolute XZ and
@@ -198,7 +199,7 @@ func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
 		return source.ground(origin + Vector2(x,z))
 	batch.mask_fn = func(x: float, z: float, species: StringName) -> float:
 		var p := origin + Vector2(x,z)
-		if Island.Land.road(p)<1.6 or Island.Land.bridge(p):return 0.0
+		if Island.Land.road(p)<1.6 or Island.Land.bridge(p) or Island.Land.PORT.has_point(p):return 0.0
 		for rect in clearings:
 			if rect.has_point(p):
 				return 0.0
@@ -256,12 +257,41 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 			if island.ground(Vector2(x,0))>0.39:continue
 			m.box(Vector3(x,0.22,0),Vector3(0.487,0.20,2.66),wood.lightened(0.12+0.16*island.sample(i,1,779)))
 			for k in [-1,1]:
+				if k==-1 and absf(x+54)<1.6:continue
 				m.box(Vector3(x,0.77,1.32*k),Vector3(0.5,0.083,0.085),wood)
 				if i%4==0:
 					m.box(Vector3(x,-0.12,1.32*k),Vector3(0.19,2.34,0.19),wood)
 					m.box(Vector3(x,1.02,1.32*k),Vector3(0.22,0.12,0.22),Color("d4a450"))
-	if island.chunk_at(Land.GATE)==cell:
-		var foot:=island.point(Land.GATE)
+	if cell.x==-5 and cell.y<0 and cell.y>= -8:
+		for i in range(maxi(cell.y*24,-168),cell.y*24+24):
+			var z:=i*.5+.25
+			if z> -1.31:continue
+			m.box(Vector3(-54,.21,z),Vector3(2.72,.22,.486),wood.lightened(.12+.16*island.sample(i,1,779)))
+			if i%5==0:
+				for side in [-1,1]:
+					if z< -81.5:continue
+					var post:=Vector3(-54+1.35*side,.28,z)
+					m.box(post,Vector3(.23,1.85,.23),wood)
+					m.box(post+Vector3.UP*.93,Vector3(.27,.1,.27),Color("d4a450"))
+		if cell.y==-7:
+			for i in range(-21,10):
+				if i in [-5,-4,-3,-2,-1] or island.ground(Vector2(-52.54+i*.5,-83))>.38:continue
+				m.box(Vector3(-52.54+i*.5,.21,-83),Vector3(.487,.22,2.7),wood.lightened(.13))
+	# Chunk-owned stone embankments with regularly spaced capstones.
+	if cell.y>= -10 and cell.y<= -4 and cell.x>= -4 and cell.x<=1:
+		for i in range(-33,34,2):
+			for side:int in [-1,1]:
+				for east in [false,true]:
+					if east and side<0 and absi(i)<3:continue
+					var q:=Land.CITY+Vector2(33.5*side,i) if east else Land.CITY+Vector2(i,33.5*side)
+					if island.chunk_at(q)!=cell:continue
+					var foot:=Vector3(q.x,0,q.y)
+					var size:=Vector3(.85,2.22,1.99) if east else Vector3(1.99,2.22,.85)
+					m.box(foot,size,stone.lerp(Color("aca09f"),island.sample(i,side,931)))
+					m.box(foot+Vector3.UP*1.16,size*Vector3(1.05,.09,1.05),stone.lightened(.28))
+					if (i+33)%6==0:m.box(foot+Vector3.UP*1.33,Vector3(.94,.6,.95),stone.darkened(.14))
+	if island.chunk_at(Land.GATE)==cell or island.chunk_at(Land.WEST)==cell:
+		var foot:=island.point(Land.GATE if island.chunk_at(Land.GATE)==cell else Land.WEST)
 		for k in [-1,1]:
 			var base:=foot+Vector3(0,0,2*k)
 			for i in 8:

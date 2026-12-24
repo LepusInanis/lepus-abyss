@@ -1,5 +1,7 @@
 extends RefCounted
-## District XZ is independent of the island return point. Never load geometry from a save.
+## Convert building-local stairs without altering the floor plan, stair
+## scale or doorway. The game stores the resulting position in world metres.
+const Land := preload("res://modules/world/frontier.gd")
 const District := preload("res://modules/game/district.gd")
 const WORK := ["fire","forge","bench","furnace"]
 var api := preload("res://architecture/foundation.gd").new()
@@ -10,7 +12,8 @@ var transforms := {}
 var facing := Vector2.UP
 var city: bool
 
-func _init(full: bool=false) -> void:
+func _init(full: bool=false, coast: bool=false) -> void:
+	walk.open_world = coast
 	city = full
 	walk.plans = api.catalog.homes
 	walk.radius = 0.425
@@ -18,12 +21,13 @@ func _init(full: bool=false) -> void:
 	rules.zones = api.region_zones()
 	var houses: Array = api.district_views() if city else [api.building_view("tavern",Vector3(0,0,-10),0,1.12)]
 	for view: Dictionary in houses:
+		if coast:view.origin *= 1.52
 		views[view.id] = view
 		register(view.id,view.origin,view.yaw,view.scale)
 		rules.stations.append_array(api.region_stations(view))
 	if city:
 		for stall: Dictionary in api.zones.market:
-			register(stall.id,Vector3(stall.position_xz[0],0,stall.position_xz[1]),deg_to_rad(stall.yaw_deg),1)
+			register(stall.id,Vector3(stall.position_xz[0],0,stall.position_xz[1])*(1.42 if coast else 1.0),deg_to_rad(stall.yaw_deg),1)
 	else:
 		walk.position = Vector3(0,0,-4.75)
 	walk.locate()
@@ -85,7 +89,7 @@ func workplaces() -> Array[String]:
 	return result
 
 func encode() -> Dictionary:
-	return {"schema":1,"region":api.zones.id if city else "camp_inn","building":walk.room,
+	return {"schema":2 if walk.open_world else 1,"region":api.zones.id if city else "camp_inn","building":walk.room,
 		"floor":walk.level if walk.room else -1,"progress":walk.progress,
 		"at":[walk.position.x,walk.position.z],"facing":[facing.x,facing.y]}
 
@@ -93,14 +97,14 @@ static func pair(value: Variant) -> bool:
 	if not value is Array or value.size()!=2:
 		return false
 	for n: Variant in value:
-		if not (n is float or n is int) or not is_finite(n) or absf(n)>32:
+		if not (n is float or n is int) or not is_finite(n) or absf(n)>34:
 			return false
 	return true
 
 static func restore(data: Variant) -> District:
 	if not data is Dictionary or not data.has_all(["schema","region","building","floor","progress","at","facing"]):
 		return null
-	if not (data.schema is float or data.schema is int) or data.schema!=1 or data.region not in ["camp_inn","tide_square"] or not data.building is String:
+	if not (data.schema is float or data.schema is int) or (data.schema!=1 and data.schema!=2) or data.region not in ["camp_inn","tide_square"] or not data.building is String:
 		return null
 	if not (data.floor is float or data.floor is int) or not pair(data.at) or not pair(data.facing):
 		return null
@@ -108,7 +112,7 @@ static func restore(data: Variant) -> District:
 		return null
 	if not (data.progress is float or data.progress is int) or not is_finite(data.progress):
 		return null
-	var state := District.new(data.region=="tide_square")
+	var state := District.new(data.region=="tide_square",data.schema==2)
 	state.facing = Vector2(data.facing[0],data.facing[1])
 	if not state.facing.is_normalized():
 		return null
@@ -128,3 +132,54 @@ static func restore(data: Variant) -> District:
 	if (w.level if w.room else -1)!=data.floor or not is_equal_approx(w.progress,data.progress) or w.blocked(w.position):
 		return null
 	return state
+
+func align(p: Vector2) -> void:
+	var local := p-Land.CITY
+	if local.length_squared()>54*54 and not walk.approach:
+		return
+	var at := Vector3(local.x,0,local.y)
+	if walk.position!=at:
+		walk.position=at
+		walk.locate()
+
+func blocks(p: Vector2) -> bool:
+	var local := p-Land.CITY
+	return walk.blocked(Vector3(local.x,0,local.y))
+
+func migrate(source: District) -> bool:
+	if source.walk.open_world:
+		return source.city and source.walk.room!=""
+	var next := source.encode()
+	next.schema=2
+	next.region=api.zones.id
+	var at := source.walk.position
+	if source.walk.room:
+		var id := source.walk.room
+		at = transforms[id]*(source.transforms[id].affine_inverse()*at)
+		# Keep the facing relative to the doorway of very early camp inns.
+		var axis: Vector3 = transforms[id].basis * (source.transforms[id].basis.inverse()*Vector3(source.facing.x,0,source.facing.y))
+		next.facing=[axis.x,axis.z]
+	elif source.city:
+		# Translate streets relative to the square, except the two counters.
+		if source.at_stall():
+			at += transforms.produce.origin-source.transforms.produce.origin
+		else:
+			at *= 1.42
+	else:
+		at = transforms.tavern*Vector3(0,0,6.8)
+	var w := Vector2(at.x,at.z)
+	if not source.walk.room and (blocks(w+Land.CITY) or not Land.PORT.grow(-1).has_point(w+Land.CITY)):
+		# Find the nearest free street, never the inside of a house.
+		for i in 3000:
+			var p := w+Vector2.RIGHT.rotated(i*2.39996)*sqrt(i)*.21
+			if not Land.PORT.grow(-1.1).has_point(p+Land.CITY) or blocks(p+Land.CITY):continue
+			align(p+Land.CITY)
+			if not walk.room:
+				w=p
+				break
+	next.at=[w.x,w.y]
+	var mapped := restore(next)
+	if not mapped:return false
+	walk=mapped.walk
+	facing=mapped.facing
+	return true

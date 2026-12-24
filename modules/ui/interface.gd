@@ -802,8 +802,14 @@ func paint_prompt(b: Button, key: String, title: String) -> void:
 		fade.tween_callback(b.hide)
 
 func context(g: Journey) -> Dictionary:
-	if g.at_gate():
-		return {"id":"","kind":"gate","key":"gate","title":"Пройти ворота","at":g.island.point(g.island.Land.GATE)+Vector3.UP*2.6}
+	var station:=g.town.nearest_station()
+	if station:
+		var point:Vector2 = station.at+g.island.Land.CITY
+		return {"id":"","kind":"public","key":"public/"+station.kind,"title":ACTIONS[station.kind],
+			"at":Vector3(point.x,g.island.Land.QUAY+g.town.walk.elevation+1.5,point.y)}
+	if g.at_market():
+		var at:=g.island.Land.CITY+g.town.stall()
+		return {"id":"","kind":"market","key":"market","title":"Торговать","at":g.island.point(at)+Vector3.UP*2.4}
 	var i := g.site.closest(g.position,["door","chest","bench","fire","forge","furnace"])
 	var id := g.drop_near()
 	var loot := g.encounter.loot

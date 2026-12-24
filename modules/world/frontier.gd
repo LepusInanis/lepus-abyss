@@ -1,5 +1,14 @@
 extends RefCounted
 ## World metres. Region zero keeps its original seed, resources and shoreline.
+# A sheltered port built out into formerly unwalkable water. The old arch
+# remains on the west road, so no legacy foundations or veins are displaced.
+const CITY := Vector2(-14,-83)
+const PORT := Rect2(-48,-117,68,68)
+const PATROL := Rect2(-57,-120,80,73)
+const WEST := Vector2(-48,-83)
+const JUNCTION := Vector2(-54,0)
+const TURN := Vector2(-54,-83)
+const QUAY := .32
 const GATE := Vector2(-96,0)
 const RUIN := Vector2(-161,-26)
 const LAKE := Vector2(-102,14)
@@ -13,6 +22,7 @@ const MINES := {Vector2(-65,-3):"ore",Vector2(-68,-4):"ore",Vector2(-65,3):"copp
 const NAMES := ["Остров","Переправа","Долина Прилива","Ясеневый бор","Медные кряжи","Седые высоты","Озёрный край","Руины маяка"]
 const BOUNDS := Rect2(-1068,-504,1008,1008)
 static func region(p: Vector2) -> int:
+	if PATROL.has_point(p): return 2
 	if p.x> -48: return 0
 	if p.x> -60: return 1
 	if RUIN.distance_to(p)<11: return 7
@@ -23,15 +33,23 @@ static func region(p: Vector2) -> int:
 	return 2
 
 static func bridge(p: Vector2) -> bool:
+	if absf(p.x+54)<1.32 and p.y>= -84.32 and p.y<=0:return true
+	if p.x>= -63 and p.x<= -46 and absf(p.y+83)<1.32:return true
 	return p.x<= -16 and p.x>= -64 and absf(p.y)<1.28
 
 static func road(p: Vector2) -> float:
 	return absf(p.y-1.25*sin((p.x+96)*0.16)) if p.x< -64 and p.x> -130 else INF
 
 static func protected(p: Vector2) -> bool:
-	return GUARD.has_point(p)
+	return GUARD.has_point(p) or PATROL.has_point(p)
 
 static func obstruction(p: Vector2, radius: float) -> bool:
+	if PATROL.has_point(p):
+		var local := (p-CITY).abs()
+		if absf(local.y-33.5)<.45+radius and local.x<34:return true
+		if absf(local.x-33.5)<.45+radius and local.y<34:
+			return p.x>CITY.x or local.y>1.19-radius
+		return absf(p.x-WEST.x)<.84+radius and absf(local.y-2)<.88+radius
 	if p.distance_squared_to(RUIN)<170:
 		for wall: Rect2 in WALLS:
 			if wall.grow(radius).has_point(p): return true

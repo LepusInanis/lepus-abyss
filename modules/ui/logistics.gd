@@ -380,3 +380,15 @@ func chart(g:Journey)->void:
 	text(card,"Север ↑   ·   "+Journey.Island.Land.NAMES[Journey.Island.Land.region(g.position)],Rect2(8,416,448,40),18,GOLD)
 	text(card,"Лиловая линия — ваши следы. От острова идите на запад через мост, затем по дороге к воротам.",Rect2(20,453,424,72),17)
 	button(card,"Назад","back",Rect2(24,534,416,56))
+
+func district_markers(inn:Node3D,camera:Camera3D)->void:
+	var w:RefCounted=inn.walk
+	if not is_instance_valid(door_marker) or door_marker.get_parent()!=frame:
+		door_marker=visit_tag("Выход")
+		stair_marker=visit_tag("")
+	door_marker.visible=w.level==0
+	stair_marker.visible=w.current.plan.has("stairs")
+	if door_marker.visible:project_marker(door_marker,camera,inn.to_global(w.doorway(0)))
+	if stair_marker.visible:
+		stair_marker.text="↑ 2 этаж" if w.level==0 else "↓ 1 этаж"
+		project_marker(stair_marker,camera,inn.to_global(w.stair_target()))

@@ -81,7 +81,9 @@ var camps: Array[Vector2] = []
 
 func _init(world_key: String, version: int = Island.VERSION, clearing: bool=false) -> void:
 	island = Island.new(world_key, version, clearing)
+	island.town=town
 	island.populate()
+	regions.zones.append({"bounds":Island.Land.PATROL,"denied":["gather","attack","build"]})
 	position = island.start_point
 	ecology = Ecology.new(island)
 	regions.zones.append({"bounds":Island.Land.GUARD,"denied":["gather","attack","build"]})
@@ -103,6 +105,7 @@ func respawn() -> bool:
 		if not safe:
 			continue
 		position = point
+		town.align(position)
 		var rules := encounter.mode
 		var wear := encounter.durability
 		var loot := encounter.loot
@@ -126,9 +129,13 @@ func walk(axis: Vector2, delta: float) -> void:
 	var v := axis.limit_length().rotated(-PI / 4)
 	direction = v.normalized()
 	var step := v * minf(delta, 0.05) * 3.7 * vitals.pace()
-	for offset: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
-		if island.clear_at(position + offset, RADIUS) and not site.blocked(position + offset, RADIUS):
-			position += offset
+	if Island.Land.PORT.has_point(position) and Island.Land.PORT.has_point(position+step):
+		coastal_step(step)
+	else:
+		for offset: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
+			if island.clear_at(position + offset, RADIUS) and not site.blocked(position + offset, RADIUS):
+				position += offset
+		town.align(position)
 	island.stream_around(position)
 	skills.explore(position)
 
@@ -414,7 +421,7 @@ func tend(action: String) -> String:
 	return ""
 
 func sheltered() -> bool:
-	if by_fire() or site.closest(position, ["camp"]) >= 0:
+	if town.walk.room or by_fire() or site.closest(position, ["camp"]) >= 0:
 		return true
 	for p in camps:
 		if position.distance_to(p) < 2.5:
@@ -458,12 +465,25 @@ func equip(key: String) -> bool:
 	return true
 
 const District := preload("res://modules/game/district.gd")
-var visit: District
+var visit: District # Legacy isolated preview fixtures
+var town := District.new(true,true)
+
+func at_market() -> bool:
+	return visit.at_stall() if visit else Island.Land.PORT.has_point(position) and town.at_stall() and position.distance_to(Island.Land.CITY+town.stall())<=2.65
+
+func coastal_step(step: Vector2) -> void:
+	town.align(position)
+	var w:=town.walk
+	if not site.blocked(position+step,RADIUS) and not Island.Land.obstruction(position+step,RADIUS):
+		w.move(Vector3(step.x,0,step.y))
+		position=Island.Land.CITY+town.point()
+		town.facing=direction
+
 
 func station_ready(id: String) -> bool:
 	if visit:
 		return visit.station(id)
-	if id=="hand":
+	if id=="hand" or town.station(id):
 		return true
 	if id=="fire":
 		return by_fire()
@@ -802,7 +822,7 @@ func construct(kind: String, p: Vector2, turn: int) -> String:
 
 func update_temperature(weather: int) -> void:
 	var covered := site.closest(position,["roof"],1.4)>=0
-	vitals.climate(clock,island.ground(position),island.forecast(position,clock,weather),by_fire(),covered)
+	vitals.climate(clock,island.ground(position),island.forecast(position,clock,weather),by_fire(),covered or not town.walk.room.is_empty())
 
 func eat(item: String) -> bool:
 	var cooked := item in ["supper","stew"]
