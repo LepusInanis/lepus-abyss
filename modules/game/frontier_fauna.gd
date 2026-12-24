@@ -30,6 +30,21 @@ const TRAILS := [
 	["boar",Vector2(-517,-76)],["wolf",Vector2(-603,-115)],
 	["borer",Vector2(-773,96)],["deer",Vector2(-655,198)],
 	["elder",Vector2(-690,304)],["ooze",Vector2(-401,254)]]
+# Wet meadow, inlet, orchard just outside the patrol, dark forest and
+# highland ravines. Leave the ferry, main path and dungeon doors clear.
+const HAVENS := [
+	["rabbit",Vector2(-72,5)],["deer",Vector2(-83,-6)],
+	["rabbit",Vector2(-89,15)],["deer",Vector2(-95,19)],
+	["deer",Vector2(-94,21)],["fox",Vector2(-112,11)],
+	["boar",Vector2(-119,17)],["rabbit",Vector2(-116,-5)],
+	["deer",Vector2(-129,-11)],["fox",Vector2(-139,4)],
+	["wolf",Vector2(-148,-12)],["revenant",Vector2(-158,-11)],
+	["deer",Vector2(-67,-82)],["rabbit",Vector2(-66,-76)],
+	["boar",Vector2(-79,-92)],["deer",Vector2(-120,-47)],
+	["borer",Vector2(-131,-76)],["rabbit",Vector2(-138,-65)],
+	["deer",Vector2(-146,-53)],["fox",Vector2(-150,-33)],
+	["revenant",Vector2(-171,-43)],["ooze",Vector2(-183,28)],
+	["wolf",Vector2(-223,78)],["rabbit",Vector2(-236,93)]]
 const BANDIT_CHANCE := .135
 const ALBINO_CHANCE := .025
 const REGIONAL_CHANCE := .26
@@ -53,6 +68,8 @@ const NOTES := {
 static func sites(world: RefCounted) -> Array:
 	var result := []
 	var sites := TERRITORIES+TRAILS if world.version>=4 else TERRITORIES
+	if world.version>=5:
+		sites=sites+HAVENS
 	for id in sites.size():
 		var kind: String = sites[id][0]
 		if kind=="bandit" and world.sample(id,1,811)>=BANDIT_CHANCE:
@@ -63,6 +80,16 @@ static func sites(world: RefCounted) -> Array:
 			# Home selection cannot depend on which resource chunks are loaded.
 			if Land.protected(p) or Land.obstruction(p,.45) or world.ground(p)<.34 or Land.region(p)!=Land.region(anchor):
 				continue
+			# For the new habitats only, test the deterministic resource
+			# positions without forcing or pinning a streaming chunk.
+			if id>=TERRITORIES.size()+TRAILS.size():
+				if Land.road(p)<2.6:continue
+				var blocked := false
+				for row:Array in Land.deposits(world,world.chunk_at(p)):
+					if p.distance_squared_to(row[0])<1.3:blocked=true
+				for other:Array in result:
+					if p.distance_squared_to(other[1])<2.25:blocked=true
+				if blocked:continue
 			var variant := "common"
 			var elite := false
 			if id<TERRITORIES.size() and kind=="deer":

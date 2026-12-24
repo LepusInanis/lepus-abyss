@@ -9,7 +9,7 @@ const ROUTE:=[Vector2(-62,0),Vector2(-95,0),Vector2(-127,-1),Vector2(-161,-16),V
 const Trail:=preload("res://tests/path16.gd")
 
 func _initialize()->void:
-	for version in [3,4]:
+	for version in ([4,5] if "field21" in OS.get_cmdline_user_args() else [3,4]):
 		var data:={}
 		var proximity:=0
 		var hostile:=0

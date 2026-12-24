@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Retain generator 1 for existing islands. Samples depend only on global coordinates, seed and stream.
-const VERSION := 4
+const VERSION := 5
 const LIMITS := {"tree":155,"stone":49}
 const MIN_SPACE := 2.55
 var town: RefCounted

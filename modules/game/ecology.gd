@@ -105,6 +105,11 @@ func _init(source: Island) -> void:
 			[predator,1,Vector2(0,27)]]
 		if world.start_point.distance_to(groups.back()[2])<20:
 			groups.back()[2] = Vector2(-18,-20)
+	if world.version>=5:
+		# Use the same habitat search and tutorial exclusion as the founder
+		# groups. Older worlds keep their exact population and row offsets.
+		groups.append_array([["rabbit",2,Vector2(-23,4)],["robin",2,Vector2(5,12)],
+			["deer",2,Vector2(-13,19)],["fox",1,Vector2(6,-19)]])
 	for group in groups:
 		var first := animals.size()
 		var center: Vector2 = group[2]

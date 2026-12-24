@@ -86,6 +86,10 @@ static func deposits(w: RefCounted,cell: Vector2i) -> Array:
 		cluster=w.noise(origin/28,668)
 		if biome in [4,5]:cluster=w.noise(origin/21,669)
 		places=ceili(places*lerpf(.21,1.0,smoothstep(.32,.8,cluster)))
+		# Natural clearings between productive belts. Keep starter windfall
+		# and the guaranteed veins outside this distribution entirely.
+		if w.version>=5 and cluster<.29 and biome in [3,4,5]:
+			places=0
 	for i in places:
 		var p := origin+Vector2(1.55,1.55)+8.9*Vector2(w.sample(cell.x,cell.y,610+i),w.sample(cell.x,cell.y,620+i))
 		if road(p)<2.1 or bridge(p) or protected(p) or p.distance_to(RUIN)<12 or p.x> -63 or w.ground(p)<0.34:continue
