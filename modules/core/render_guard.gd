@@ -11,6 +11,7 @@ var previous_targets: Array = []
 var last_crash: Array = []
 var tracking := false
 var foreground_active := true
+var rebuilding := false
 var transition := 0
 var frames := 0
 
@@ -28,7 +29,7 @@ func trace(phase: String, current: Dictionary, target: Dictionary={}) -> void:
 	save_note(path+".targets",changes)
 
 func frame(view: Viewport, world: Node) -> void:
-	if frames>=120 or not world:
+	if rebuilding or frames>=120 or not world:
 		return
 	frames += 1
 	if frames not in [1,2,30,120]:
@@ -80,7 +81,11 @@ func snapshot(settings: Settings, phase: String, world: Node=null) -> Dictionary
 		"preset":settings.LEVELS[settings.quality],"budget":settings.LEVELS[settings.budget()],
 		"selected_preset":settings.LEVELS[settings.selected_quality()],
 		"applied_preset":"unloaded","safe_reason":settings.safe_reason,
-		"pending_restart":settings.restart_quality>=0,"trial":pending,
+		"pending_restart":settings.restart_quality>=0,"pending_apply":settings.staged(),"rebuilding":rebuilding,
+		"selected_scale":settings.profile_scale(settings.selected_quality()),
+		"target_scale":settings.target_scale(),"scale_mode":"recovery_native" if settings.safe_target else "preset",
+		"selected_models":settings.preview_models() if settings.staged() else (settings.restore_detail if settings.safe_target else settings.detailed),
+		"trial":pending,
 		"models":settings.detailed,"weather":settings.weather,"fps":Engine.get_frames_per_second(),
 		"godot_bytes":OS.get_static_memory_usage(),"peak_bytes":OS.get_static_memory_peak_usage(),
 		"vram_bytes":Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED),
@@ -96,6 +101,10 @@ func snapshot(settings: Settings, phase: String, world: Node=null) -> Dictionary
 		info.applied_preset = settings.LEVELS[world.detail_tier]
 		info.budget = settings.LEVELS[world.preset]
 		info.actual_models = world.terrain.detailed
+		info.models_mode = "detailed" if info.actual_models else ("recovery" if world.safe_day else "simple")
+		info.scale_matches = is_equal_approx(info.target.scale,info.target_scale)
+		info.budget_capped = world.detail_tier>world.preset
+		info.plant_instances = 0
 		info.shadow_distance = world.sun.directional_shadow_max_distance
 		info.camera_far = world.camera.far
 		info.faded_trees = world.masked.size()
@@ -107,6 +116,11 @@ func snapshot(settings: Settings, phase: String, world: Node=null) -> Dictionary
 			info.water_detail = policy.water
 			info.terrain_detail = world.climate.texture_strength
 			info.grass_density = world.terrain.TUFTS[world.detail_tier]
+			for cell: Node in world.chunks.values():
+				if cell.has_meta("plants"):
+					var plants := cell.get_meta("plants") as VLScatter
+					if is_instance_valid(plants):
+						info.plant_instances += plants.instance_count()
 			info.fog_enabled = world.sky.fog_enabled
 		info.merge({"style":world.active_style(),"light_budget":world.light_budget(),"indoor":world.indoor,
 			"active_lights":world.local_lights.filter(func(lamp: Variant) -> bool: return is_instance_valid(lamp) and lamp.visible).size(),
@@ -141,6 +155,8 @@ func boot(settings: Settings, config: String=Settings.PATH) -> void:
 			# Consume exactly once, even if the process dies before the first frame.
 			if settings.write(config)==OK:
 				settings.activate(level)
+				# Consume an explicit preset selection queued by dev.8.
+				settings.detailed = true
 				if begin(settings) and settings.write(config)==OK:
 					return
 				settings.read(config)

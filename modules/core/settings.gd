@@ -15,7 +15,12 @@ var contrast := false
 var detailed := true
 var weather := 0
 var quality: int = 1
+# Legacy cold-start request, consumed once by RenderGuard. UI edits below
+# stay in memory until Apply, including when a mixer or HUD edit is saved.
 var restart_quality := -1
+var staged_quality := -1
+var staged_models := -1
+var staged_weather := -1
 var safe_target := false
 var safe_reason := ""
 var cap: int = 30
@@ -31,6 +36,8 @@ static func mobile_target() -> bool:
 	return OS.has_feature("android") or VDQuality.simulate_mobile
 
 func selected_quality() -> int:
+	if staged_quality>=0:
+		return staged_quality
 	if restart_quality>=0:
 		return restart_quality
 	return preferred_quality if safe_target and preferred_quality>=0 else quality
@@ -69,9 +76,51 @@ func choose_quality(mobile: bool = mobile_target()) -> void:
 	if restart_quality==quality and not safe_target:
 		restart_quality = -1
 
+func staged() -> bool:
+	return staged_quality>=0 or staged_models>=0 or staged_weather>=0
+
+func stage_profile(restore: bool=false) -> void:
+	# A named profile includes its full scene. Old protected profiles could
+	# retain library=false even after selecting Ultra. Simple models remain
+	# available as an explicit override after choosing a preset.
+	if restore:
+		staged_quality = maxi(0,preferred_quality)
+	else:
+		staged_quality = ((quality if staged_quality<0 else staged_quality)+1)%LEVELS.size()
+	staged_models = 1
+
+func preview_models() -> bool:
+	return bool(staged_models) if staged_models>=0 else detailed
+
+func preview_weather() -> int:
+	if staged_weather>=0:
+		return staged_weather
+	return restore_weather if safe_target and staged_quality>=0 else weather
+
+func commit_profile() -> void:
+	if staged_quality>=0:
+		activate(staged_quality)
+	if staged_models>=0:
+		detailed = bool(staged_models)
+	if staged_weather>=0:
+		weather = staged_weather
+	clear_stage()
+
+func clear_stage() -> void:
+	staged_quality = -1
+	staged_models = -1
+	staged_weather = -1
+
+func profile_scale(level: int, mobile: bool=mobile_target()) -> float:
+	return SCALES[level] if mobile else DESKTOP_SCALES[level]
+
+func target_scale(mobile: bool=mobile_target()) -> float:
+	# Native pixels in recovery deliberately avoid the GLES intermediate target.
+	return 1.0 if safe_target else profile_scale(quality,mobile)
+
 func quality_label() -> String:
-	if restart_quality>=0:
-		return LEVELS[quality]+" → "+LEVELS[restart_quality]
+	if staged_quality>=0 or restart_quality>=0:
+		return LEVELS[quality]+" → "+LEVELS[selected_quality()]
 	return LEVELS[quality]
 
 func safe_label() -> String:
@@ -81,20 +130,23 @@ func safe_label() -> String:
 		_: return "Безопасный Low · прошлый сеанс прерван"
 
 func graphics_note() -> String:
+	if staged():
+		var level := staged_quality if staged_quality>=0 else quality
+		var prefix := safe_label() if safe_target else "Применить без перезапуска · короткая пауза"
+		return "%s\nПосле применения · %s · %d%% · %s модели"%[prefix,LEVELS[level],
+			roundi(profile_scale(level)*100),"детальные" if preview_models() else "простые"]
 	if safe_target:
-		var next := "Выберите качество и перезапустите игру."
-		if restart_quality>=0:
-			next = "После перезапуска · "+LEVELS[restart_quality]
-		return safe_label()+"\n"+next
+		return safe_label()+"\n100% без масштабирования · выберите графику и нажмите «Применить»"
 	if restart_quality>=0:
-		return "Сейчас "+LEVELS[quality]+". Полностью закройте игру и откройте снова для "+LEVELS[restart_quality]+"."
+		return "Сейчас "+LEVELS[quality]+". Отложенный профиль · "+LEVELS[restart_quality]
 	if not detailed:
-		return "Включены простые модели. Для детального мира измените «Модели»."
+		return "Включены простые модели. Выбор пресета вернёт детальные модели."
 	if quality==3 and mobile_target():
 		return "Ultra · детальная растительность, масштаб 100%. Свет и эффекты ограничены High."
-	return "После смены графики игра проверит стабильность запуска."
+	return "Профиль %s · масштаб 3D %d%% · изменения без перезапуска"%[LEVELS[quality],roundi(target_scale()*100)]
 
 func read(path: String = PATH) -> void:
+	clear_stage()
 	var file := ConfigFile.new()
 	if file.load(path) == OK:
 		var art: Variant = file.get_value("video","style",0)
@@ -156,10 +208,10 @@ func apply_audio() -> void:
 func apply(view: Viewport, trace: Callable=Callable(), mobile: bool=mobile_target()) -> void:
 	apply_audio()
 	Engine.max_fps = cap
-	var scale: float = SCALES[quality] if mobile else DESKTOP_SCALES[quality]
+	var scale := target_scale(mobile)
 	var samples: int = 0 if mobile or safe_target else [0,0,2,4][quality]
 	# The camera and its environment may not exist yet. Assume a post pass.
-	VDRenderTarget.apply(view,1.0 if safe_target else scale,samples,true,VDRenderTarget.guarded(mobile),trace)
+	VDRenderTarget.apply(view,scale,samples,true,VDRenderTarget.guarded(mobile),trace)
 
 func write(path: String = PATH) -> Error:
 	var file := ConfigFile.new()

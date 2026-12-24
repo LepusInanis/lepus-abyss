@@ -107,7 +107,8 @@ func protected_boot(folder: String) -> void:
 			var file := folder.path_join("graphics18-safe-%s.jpg"%screen)
 			assert(root.get_texture().get_image().save_jpg(file,0.92)==OK)
 	cfg.read()
-	assert(cfg.safe_target and cfg.restart_quality==1 and cfg.selected_quality()==1)
+	assert(cfg.safe_target and cfg.restart_quality==-1 and cfg.selected_quality()==3)
+	assert(app.settings.staged_quality==1 and app.settings.selected_quality()==1)
 	assert(app.scene.detail_tier==0 and not app.scene.terrain.detailed)
 	app.queue_free()
 	await process_frame
@@ -214,10 +215,10 @@ func run() -> void:
 	app.execute("settings")
 	app.execute("quality")
 	var queued := app.guard.snapshot(app.settings,"queue",app.scene)
-	assert(queued.applied_preset==sample.applied_preset and queued.pending_restart)
+	assert(queued.applied_preset==sample.applied_preset and queued.pending_apply and not queued.pending_restart)
 	assert(queued.selected_preset==Settings.LEVELS[(level+1)%4] and root.scaling_3d_scale==target)
 	cfg.read()
-	assert(cfg.restart_quality==(level+1)%4 and cfg.quality==level)
+	assert(cfg.restart_quality==-1 and cfg.quality==level and not cfg.staged())
 	if args.size()>1 and DisplayServer.get_name()!="headless":
 		await process_frame
 		await RenderingServer.frame_post_draw
