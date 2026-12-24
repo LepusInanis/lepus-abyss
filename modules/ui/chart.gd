@@ -94,8 +94,15 @@ func recenter()->void:
 
 func focus_target() -> void:
 	if not objective or game.depths.active:return
-	center=objective.at
-	zoom=4.25 if objective.radius else (10.0 if Land.PORT.has_point(center) else 5.0)
+	# Context matters in unsurveyed terrain. Frame both the traveller and
+	# the disclosed site, including the full search envelope when possible.
+	var margin:=Vector2.ONE*float(objective.radius)
+	var low:=game.position.min(objective.at-margin)
+	var high:=game.position.max(objective.at+margin)
+	var span:=(high-low).max(Vector2.ONE)
+	center=low.lerp(high,.5)
+	var fit:=(size-Vector2(155,142))/span
+	zoom=clampf(minf(fit.x,fit.y),.52,10.0)
 	invalidate()
 
 func zoom_at(factor:float, origin:Vector2)->void:
@@ -277,7 +284,7 @@ func _draw()->void:
 		if objective:
 			if objective.get("dungeon","")==d.active:
 				# Search envelope covers the expedition, never an actor or a chest.
-				route_marker(size*.5,scale_cell*15,"Район поиска")
+				route_marker(size*.5,scale_cell*15,d.TITLE[d.active])
 			else:
 				route_marker(offset,0.0,"К выходу")
 		draw_circle(offset+(game.position-d.BASE[d.active])*scale_cell,4,MINT)
@@ -295,6 +302,7 @@ func _draw()->void:
 	town()
 	if not mini:habitats()
 	for key:String in d.known:
+		if objective and objective.get("dungeon","")==key and not objective.radius:continue
 		var door:=project(d.DOORS[key])
 		draw_rect(Rect2(door-Vector2.ONE*4,Vector2.ONE*8),MINT)
 		if not mini:label(door,d.TITLE[key]+" · "+d.status(key) if d.runs[key].visited else d.TITLE[key],MINT)
@@ -305,6 +313,7 @@ func _draw()->void:
 		draw_circle(at,3 if mini else 6,GOLD)
 		if not mini and zoom>2.0:label(at,PLACES[i],GOLD)
 	for record:Array in game.island.landmarks.values():
+		if objective and not objective.radius and record[1].is_equal_approx(objective.at):continue
 		var at:=project(record[1])
 		draw_circle(at,4 if mini else 6,MINT)
 		if not mini and zoom>5.5:label(at,record[0],MINT)

@@ -112,15 +112,17 @@ func range_hint(g:RefCounted) -> Dictionary:
 	var animals:RefCounted=g.depths.surface if g.depths.active else g.ecology
 	var kind:String=QUARRY[edition("trail")]
 	var near:=Vector2.INF
+	var frontier:bool=rows.get("trail",{}).get("frontier",animals.expanded)
 	for animal in animals.animals:
+		if animal.regional and not frontier:continue
 		if animal.kind!=kind or animal.instance or animal.retired or animal.variant=="unique":continue
 		if animal.home.distance_squared_to(Land.CITY)<near.distance_squared_to(Land.CITY):
 			near=animal.home
 	if not near.is_finite():return {}
 	# The guild points out a broad sector. Never give the UI the individual,
 	# its position, death timer, home or a deterministic live position offset.
-	var sector:=near.snapped(Vector2(32,32))
-	return {"at":sector,"radius":38.0,"label":Land.NAMES[Land.region(near)]}
+	var sector:=near.snapped(Vector2(16,16))
+	return {"at":sector,"radius":25.0,"label":Land.NAMES[Land.region(near)]}
 
 func target(g:RefCounted,id:String="") -> Dictionary:
 	if not id:id=tracking
@@ -288,6 +290,9 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 			rows[id]={"state":AVAILABLE,"given":0,"proof":0}
 			if variant_id:rows[id].edition=variant_id
 		tracking=id
+		# Opening the mainland mid-hunt must not switch the recommended
+		# region. Persist only the population generation, never an actor ID.
+		if id=="trail":rows[id].frontier=g.ecology.expanded
 		if run:rows[id].cycle=run.cycle
 		rows[id].state=ACCEPTED
 		if run and run.get(GOALS[id],false):rows[id].confirmed=true
@@ -358,6 +363,9 @@ func restore(v: Variant) -> bool:
 			var cycle:Variant=row.get("cycle")
 			if not cycle is float or not is_finite(cycle) or cycle!=floorf(cycle) or cycle<1 or cycle>2147483647:return false
 			clean.cycle=int(cycle)
+		if row.has("frontier"):
+			if id!="trail" or not row.frontier is bool:return false
+			clean.frontier=row.frontier
 		if row.has("confirmed"):
 			if id not in GOALS and id!="trail":return false
 			if clean.state!=ACCEPTED or not row.confirmed is bool or not row.confirmed:return false

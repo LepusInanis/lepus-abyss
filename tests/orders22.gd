@@ -35,17 +35,20 @@ func run() -> void:
 		assert(app.screen=="chart" and b.tracking==key)
 		var target:=b.target(g)
 		var m:=app.ui.atlas_view
-		assert(m.center==target.at)
+		var view:=Rect2(Vector2.ZERO,m.size)
+		assert(view.grow(-30).has_point(m.project(target.at)))
+		assert(view.grow(-30).has_point(m.project(g.position)))
+		var both:=m.center
 		if key=="scout":
 			assert(target.at==g.depths.DOORS.mine and not target.radius)
 		else:
-			assert(target.radius>=32 and target.at==target.at.snapped(Vector2(32,32)))
+			assert(target.radius>=24 and target.at==target.at.snapped(Vector2(16,16)))
 			assert(target.size()==3 and not b.hunt(g,"gull"))
 		assert(not m.known(g.depths.DOORS.crypt))
 		app.command("atlas/center")
 		assert(m.center==g.position)
 		app.command("atlas/route")
-		assert(m.center==target.at)
+		assert(m.center==both)
 		app.command("back")
 		assert(app.screen=="orders" and app.ui.highlighted_order==key and app.ui.client=="notice")
 	assert(g.depths.known==known and g.skills.visited==visited)
@@ -59,6 +62,9 @@ func run() -> void:
 	assert(app.slot.write(g)==OK)
 	var saved:=app.slot.read_game()
 	assert(saved and saved.contracts.tracking=="scout")
+	var old_region:=b.target(g,"trail")
+	g.ecology.open_frontier()
+	assert(b.target(g,"trail")==old_region)
 	meet(g,"warden")
 	assert(b.act(g,"deliver","trail","warden"))
 	assert(b.hunt(g,"rabbit") and not b.hunt(g,"rabbit"))

@@ -549,6 +549,10 @@ func chart_key()->void:
 			if g.depths.active and objective.get("dungeon","")!=g.depths.active:hint_label="◆  Сначала к выходу"
 			text(map_side,hint_label,Rect2(12,363,292,43),17)
 			if not g.depths.active:
+				var metres:=ceili(g.position.distance_to(objective.at)-float(objective.radius))
+				if objective.radius:
+					map_hint.text="В области поиска" if metres<=0 else "До области · %d м"%metres
+				else:map_hint.text="По прямой · %d м"%metres
 				small_button(map_side,"Показать цель","atlas/route",Rect2(16,416,284,58),true)
 			return
 		var hint:=text(map_side,"Совместите прицел с целью и нажмите «Флажок». Повторите для удаления. Двигайте карту пальцем, масштаб меняйте щипком или колесом.",Rect2(15,333,286,144),17)
@@ -673,7 +677,7 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 			info="В торговле\n"+" · ".join(offers)
 		text(card,info,Rect2(28,176,848,201),23,JADE).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		return
-	highlighted_order=focus if focus in choices else choices[0]
+	highlighted_order=focus if focus in choices else (board.tracking if board.tracking in choices else choices[0])
 	var scroll:=ScrollContainer.new()
 	place(card,scroll,Vector2.ZERO,Rect2(24,145,318,379))
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -734,7 +738,7 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 		var key:="/"+highlighted_order
 		var following:=board.tracking==highlighted_order
 		small_button(body,"Карта","contract/map"+key,Rect2(16,304,122,56),true)
-		small_button(body,"Не следить" if following else "Следить","contract/track"+key,Rect2(146,304,176,56),following)
+		small_button(body,"Не следить" if following else "Следить","contract/track"+key,Rect2(146,304,176,56))
 		small_button(body,"Отказаться","contract/cancel"+key,Rect2(330,304,189,56))
 		if who==job[1] and not why and (ready or (item and not run)):
 			var split:=item!="" and remaining>1
