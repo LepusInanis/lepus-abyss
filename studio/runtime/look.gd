@@ -1,5 +1,6 @@
 extends RefCounted
 ## Edit a private skin once per appearance change, never the cached geometry.
+const Layers := preload("res://studio/runtime/layers.gd")
 const Contours := preload("res://studio/runtime/contours.gd")
 const MOODS := {"cute":-1.0,"neutral":-0.5,"serious":0.0,"grim":0.4,"intimidating":0.82}
 # VDRaces.OPTIONS / OUTFITS, in sRGB. Kept standalone for Studio tooling.
@@ -75,6 +76,9 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var neutral:=[-1,56,56,57,58,15,60,skin_tile,skin_tile]
 	var base:=sk.get_bone_global_rest(sk.find_bone("head")).origin.y
 	var waist:=lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,.4)
+	var layered:bool = visual.get("layers",false)
+	var bare := layered and "Shirt" not in worn
+	if layered:Layers.trim(arrays,bare,"Boots" in worn,"Bracers" in worn,waist)
 	var cloth := Contours.tailor(arrays,body.skin,sk)
 	preload("res://studio/runtime/armature.gd").bind_skin(arrays,body.skin,sk)
 	pos = arrays[Mesh.ARRAY_VERTEX]
@@ -113,17 +117,26 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			var piping := 1.-smoothstep(.0,.037,across)
 			colors[i] = dyes[2].darkened(.24*insert).lerp(dyes[4],.33*piping)
 		if female and tag==8 and dye==1:
-			# Tailored side panels and a narrow embroidered seam follow
-			# the garment's topology rather than a separate floating prop.
-			var h := p.y/waist
-			var along := absf(p.x)/maxf(.01,Vector2(p.x,p.z).length())
-			var edge := .64+.16*smoothstep(1.08,1.29,h)
-			var seam := 1.0-smoothstep(.012,.075,absf(along-edge))
-			var shade := smoothstep(edge-.08,edge+.05,along)*.25
-			shade += (1.0-smoothstep(.0,.082,absf(h-sternum+.071)))*.16
-			var yoke := h-sternum-.037-.068*along
-			var trim := (1.-smoothstep(.003,.025,absf(yoke)))*smoothstep(.025,.078,p.z/waist)
-			colors[i] = dyes[1].darkened(shade).lerp(dyes[4],maxf(seam*.79,trim*.92))
+			# Narrow embroidery previously blended purple across whole
+			# triangles, particularly on the dark outfit in the editor.
+			# Keep contrast local to actual piping on the belt and cuffs.
+			var flank := smoothstep(.56,.93,absf(p.x)/maxf(.01,Vector2(p.x,p.z).length()))
+			colors[i] = dyes[1].darkened(.19*flank+.08*(1.-smoothstep(.02,.11,absf(p.y/waist-sternum+.1))))
+		if bare and ((tag==8 and dye in [1,2]) or tag==11 or (tag==0 and p.y>knee.y and not "Bracers" in worn)):
+			colors[i] = dyes[7]
+			dst = skin_tile
+			if tag==11:
+				p.z *= .93
+				p.x *= .968
+		if layered and foot_guard and tag==0 and p.y<knee.y and tile==8:
+			p.x = lerpf(signf(p.x)*ankle.x,p.x,.90)
+			if p.z>0:p.z *= .94
+		if layered and not foot_guard and tag==0 and p.y<knee.y and dye in [3,4]:
+			colors[i] = dyes[7] if bare or p.y<ankle.y*1.5 else dyes[2]
+			dst = skin_tile if bare or p.y<ankle.y*1.5 else 56
+			var center := signf(p.x)*ankle.x
+			p.x = lerpf(center,p.x,.91)
+			if p.y>ankle.y*1.4:p.z*=.84
 		if tag==11:
 			var span := smoothstep(.16,.31,absf(p.x)/waist)
 			p.x *= 1+span*(-.028 if female else .025)
@@ -200,8 +213,10 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		surface=surface.duplicate()
 		surface.vertex_color_use_as_albedo=true
 		surface.vertex_color_is_srgb=true
+		surface.roughness = .91
+		surface.metallic_specular = .22
 	var anchor := sk.get_bone_global_rest(sk.find_bone("tail")).origin if race=="lepus" else Vector3.ZERO
-	var morph := {"cloth":cloth,"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
+	var morph := {"bare":bare,"hip":sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,"fabric":Color("454058").lerp(dyes[1],.22),"cloth":cloth,"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
 		"anchor":anchor,"lepus":race=="lepus","material":surface,"under_plate":under_plate,
 		"sternum":sternum}
 	if visual.get("editing",false):
@@ -226,6 +241,7 @@ static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, wid
 		pos[i] = p
 	arrays[Mesh.ARRAY_VERTEX] = pos
 	Contours.stitch_normals(arrays,base.cloth)
+	if base.bare:Layers.seams(arrays,base.hip,base.waist,base.female,base.fabric)
 	var edited := ArrayMesh.new()
 	edited.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	edited.surface_set_material(0,base.material)
