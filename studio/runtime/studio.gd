@@ -74,7 +74,7 @@ static func pose_hands(model: Node3D, active: String, clip: String) -> void:
 
 static func mount(model: Node3D,id: String,lod: int) -> bool:
 	if id in ["","fists"]:return true
-	var prop:=create_weapon(id,lod)
+	var prop:=create_weapon(&"skinning_knife" if id=="dagger" else StringName(id),lod)
 	if not prop:return false
 	var sk:=skeleton(model)
 	var joint:="grip_l" if id in ["bow","shield"] else "grip_r"

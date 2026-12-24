@@ -541,8 +541,6 @@ func quick_refresh(game: Journey) -> void:
 			slot.mouse_filter = MOUSE_FILTER_IGNORE
 			slot.selected = key==game.hand
 			var data := {"id":key}
-			if ILIcons.resolve(key)!=ILIcons.UNKNOWN or ResourceLoader.exists(VDUI.OWN_ICONS+key.replace(".","_")+".png"):
-				data.icon = VDUI.icon(key)
 			if game.workshop.tools.has(key):
 				data.durability = game.workshop.tools[key].left
 				data.max_durability = Journey.Data.GRADES[game.workshop.tools[key].grade].uses
@@ -551,8 +549,10 @@ func quick_refresh(game: Journey) -> void:
 				data.max_durability = Journey.Data.Arsenal.LIFE[key]
 			slot.set_item(data)
 			place(cell,slot,Vector2.ZERO,Rect2(2,2,64,64))
-			if not data.has("icon"):
-				place(cell,preload("res://modules/ui/emblem.gd").new(key),Vector2.ZERO,Rect2(12,7,44,44))
+			var image := preload("res://modules/ui/emblem.gd").new(key)
+			if key in game.workshop.tools:
+				image.grade = game.workshop.tools[key].grade
+			place(cell,image,Vector2.ZERO,Rect2(8,4,52,52))
 
 func slot_at(point: Vector2) -> int:
 	for cell: Button in quick.get_children():

@@ -195,6 +195,7 @@ func inventory_page(game: Journey) -> void:
 	if (page=="pack" and category==0) or (page=="gear" and gear_group=="tools"):
 		for item: String in game.workshop.tools:
 			var t: Dictionary = game.workshop.tools[item]
+			icons[item] = item+":"+str(t.grade)
 			names[item] = "%s  %s\n%d / %d"%[Journey.Data.TOOLS[item],["I","II","III"][t.grade],t.left,Journey.Data.GRADES[t.grade].uses]
 	if sorting:
 		var keys := names.keys()
@@ -376,7 +377,7 @@ func craft_page(game: Journey) -> void:
 		var r: Array = shop.recipes[key]
 		if r[1]!=station:
 			continue
-		icons[key] = r[2]
+		icons[key] = r[2]+(":"+str(r[4]) if r.size()==5 else "")
 		names[key] = ("▶ " if key in game.jobs else "")+shop.label(key)
 		if r.size()!=5 and r[2] not in Journey.Data.Arsenal.LIFE:
 			names[key] += " · "+str(Journey.ITEMS[r[0].keys()[0]])

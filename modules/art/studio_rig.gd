@@ -1,5 +1,6 @@
 extends RefCounted
 ## One C03 instance per visible character. Changing hands does not rebuild the body.
+const Tiers := preload("res://modules/art/field_tools.gd")
 const Studio := preload("res://studio/runtime/studio.gd")
 const TASK_ITEMS := {"mine":"pick","dig":"spade","hoe":"hoe","chop":"axe","fish_cast":"rod",
 	"fish_wait":"rod","fish_reel":"rod","water":"watering_can","build":"hammer","plant":"seed_pouch","skin":"skinning_knife"}
@@ -14,6 +15,13 @@ var look: Dictionary
 var details: Dictionary
 var worn: Dictionary
 var context: String
+
+var active_grade := -1
+
+func tier(value: int) -> void:
+	active_grade = value
+	if mount and item in ["axe","pick"] and value>=0:
+		Tiers.fit(mount.get_child(0),item,value)
 
 func configure(shape: Dictionary, style: Dictionary, slots: Dictionary, where: String) -> void:
 	look = shape.duplicate()
@@ -57,6 +65,7 @@ func build(parent: Node3D, level: int, active: String, motion: String, phase: fl
 		player.advance(0.0)
 	mount = model.find_child("Mount_"+active,true,false)
 	item = active
+	tier(active_grade)
 	# Internal movement variants use one public clip ID across gear and LOD.
 	clip = String(player.current_animation).get_slice("__",0)
 	lod = level

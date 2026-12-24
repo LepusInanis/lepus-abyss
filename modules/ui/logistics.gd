@@ -85,7 +85,10 @@ func cargo_view(g: Journey, note: String="") -> void:
 			info += "\nУровень %d · прочность %d/%d"%[tool.grade+1,tool.left,Journey.Data.GRADES[tool.grade].uses]
 		if row[0] in Journey.Data.Arsenal.LIFE:
 			info += "\nПрочность %d/%d"%[g.encounter.remaining(row[0]),Journey.Data.Arsenal.LIFE[row[0]]]
-		place(panel,Emblem.new(row[0]),Vector2.ZERO,Rect2(width+134,24,64,64))
+		var large := Emblem.new(row[0])
+		if row[0] in g.workshop.tools:
+			large.grade = g.workshop.instance(row).grade
+		place(panel,large,Vector2.ZERO,Rect2(width+134,24,64,64))
 		button(panel,"−","split/down",Rect2(width+8,258,56,55))
 		button(panel,"½   ·   Выбрано "+str(carry_n),"split/half",Rect2(width+71,258,184,55)).add_theme_font_size_override("font_size",17)
 		button(panel,"+","split/up",Rect2(width+262,258,56,55))
@@ -333,7 +336,7 @@ func loot_view(g: Journey, note: String="") -> void:
 	var names := {}
 	for key: String in source:
 		var row: Dictionary = source[key]
-		icons[key] = row.id
+		icons[key] = row.id+(":"+str(row.meta.grade) if row.meta.has("grade") else "")
 		names[key] = Cargo.label(row.id)+(" "+["I","II","III"][row.meta.grade] if "grade" in row.meta else "")+" ×"+str(row.n)
 	if names:
 		choices(names)

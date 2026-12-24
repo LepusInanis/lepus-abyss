@@ -36,6 +36,7 @@ func dress(game: Journey) -> void:
 	base_height = stature*0.51
 	if not rig.build(holder,1,game.hand,Rig.pose(game.hand,"idle")):
 		return
+	rig.tier(game.workshop.grade(game.hand))
 	rig.player.pause()
 	refresh()
 

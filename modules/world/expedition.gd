@@ -578,6 +578,17 @@ func sync_loot() -> void:
 			continue
 		if log_event.is_valid():
 			log_event.call("loot","create/"+id)
+		if drop.has("parcel"):
+			var item: String = drop.parcel.id
+			var prop := Traveler.Rig.Studio.create_weapon(&"skinning_knife" if item=="dagger" else StringName(item),2)
+			if prop:
+				Traveler.Rig.Tiers.fit(prop,item,drop.parcel.get("grade",-1))
+				prop.rotation.x = PI*.5
+				prop.rotation.y = .45
+				prop.position = game.island.point(drop.at)+Vector3.UP*.13
+				add_child(prop)
+				bundles[id] = prop
+				continue
 		if drop.has("body"):
 			var data := {"species":drop.species,"variant":drop.body.variant,"combat_rank":"elite" if drop.body.elite else "normal","clip":"sleep","phase":.65}
 			var body := wildlife.fauna.create(data,2,"corpse/"+id,0)

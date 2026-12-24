@@ -170,6 +170,7 @@ func act(clip: StringName, grade: int = 0, direction: Vector2 = Vector2.ZERO, du
 		keep_moving = false
 		pose(Rig.TASK_ITEMS.get(String(clip),"fists"),clip,duration)
 		if rig.clip == clip:
+			rig.tier(grade)
 			Rig.Studio.Motion.aim(rig.player,clip,contact/rig.model.scale.y)
 		return
 	if not actor:
@@ -263,6 +264,7 @@ func hold(item: String, grade: int) -> void:
 		return
 	if rig:
 		if rig.select(item,gait):
+			rig.tier(grade)
 			rig.player.speed_scale = stride_rate if gait!="idle" else 1.0
 			sync_prop()
 		return
