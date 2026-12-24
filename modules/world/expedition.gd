@@ -26,6 +26,7 @@ var pending: Array[Vector2i] = []
 var occlusion := preload("res://modules/art/occlusion.gd").new()
 const Wildlife := preload("res://modules/world/wildlife.gd")
 var wildlife := Wildlife.new()
+var residents := preload("res://modules/world/residents.gd").new()
 var crops := Node3D.new()
 var seen_garden := -1
 var structures := Node3D.new()
@@ -607,6 +608,7 @@ func update_view(delta: float, moving: bool) -> void:
 	pos.y=game.island.deck(game.position)
 	game.town.align(game.position)
 	pos=coastal_view(pos)
+	residents.sync(self,game,delta)
 	if hero is CLHeroRoot or traveler.rig:
 		traveler.move(pos,game.direction,delta,moving)
 		traveler.hold(game.hand,game.workshop.grade(game.hand))

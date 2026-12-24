@@ -292,6 +292,9 @@ func back() -> void:
 			settings.layout = ui.layout_copy
 			screen = "settings"
 			ui.options(settings)
+		"orders":
+			if ui.client:resume()
+			else:pause_game()
 		"journal":
 			resume()
 		"creator":
@@ -869,6 +872,13 @@ func cargo_action(action: String) -> void:
 	ui.cargo_view(game,note)
 
 func execute(action: String) -> void:
+	if action=="orders" and screen=="pause":
+		screen="orders"
+		ui.commissions(game,"")
+		return
+	if screen=="orders":
+		handle_orders(action)
+		return
 	if action.begins_with("lesson/") and screen in ["home","play","lesson","pause","visit"]:
 		teach(action.get_slice("/",1),action.get_slice("/",2))
 		return
@@ -1060,6 +1070,7 @@ func execute(action: String) -> void:
 			if not note:
 				sound.cue("pickup")
 				learn("deal")
+				if key=="shirt" and action.begins_with("trade/buy"):learn("port_buy")
 				if key=="ore" and action.begins_with("trade/buy"):learn("ore")
 				save_visit()
 				note="Ошибка записи" if visit_error else "Сделка · "+Journey.ITEMS[key]+" × "+str(ui.trade_amount)
@@ -1277,6 +1288,12 @@ func execute(action: String) -> void:
 			if screen!="play" or ui.focus_key!=ui.context(game).key:
 				return
 			match ui.nearest_action:
+				"speak":
+					if game.contracts.talk(game,ui.source_id):
+						controls.reset()
+						screen="orders"
+						learn("talk_port")
+						ui.commissions(game,ui.source_id,"" if write_game("contact")==OK else "Ошибка сохранения")
 				"public": open_station(game.town.selected_workplace())
 				"market":
 					controls.reset()
@@ -2450,6 +2467,7 @@ func book_action(action: String) -> void:
 			return
 		"dress":
 			note = game.cargo.dress(key,game.inventory,game.workshop.tools)
+			if not note and key=="shirt" and game.cargo.worn.has("outfit"):learn("port_dress")
 			if not note:
 				game.apply_stats()
 				scene.replace_hero(game.look)
@@ -2558,3 +2576,37 @@ func finish_fishing(note: String) -> void:
 	scene.hide_line()
 	resume()
 	toast(persist(note))
+
+func handle_orders(action:String) -> void:
+	if action=="back":
+		back()
+		return
+	if action=="counter" and ui.client=="seller" and game.at_market():
+		screen="shop"
+		ui.trade_amount=1
+		ui.trade_scroll=0
+		learn("stall")
+		ui.bazaar(game)
+		return
+	if not action.begins_with("contract/"):return
+	var op:=action.get_slice("/",1)
+	var id:=action.get_slice("/",2)
+	var board:=game.contracts
+	if id not in board.visible_orders(ui.client):return
+	if op=="view":
+		ui.commissions(game,ui.client,"",id)
+		return
+	if ui.highlighted_order!=id:return
+	var why:=board.act(game,op,id,ui.client)
+	if not why:
+		if op=="accept":
+			learn("accept_order")
+			why="Договор принят"
+		elif op=="cancel":why="Отказ записан. Зачтённые поставки останутся в журнале."
+		elif board.state(id)==board.DONE:
+			learn("finish_order")
+			why="Получено %d мон.   ·   Прилив +2"%board.OFFERS[id][5]
+			sound.cue("pickup")
+		else:why="Часть заказа передана"
+		if write_game("order")!=OK:why="Не записано на диск. Сохраните мир ещё раз."
+	ui.commissions(game,ui.client,why,id)

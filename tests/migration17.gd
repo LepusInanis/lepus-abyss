@@ -83,6 +83,11 @@ func check(slot: RefCounted, needs: int, wildlife: int) -> void:
 		assert(game.town.walk.climbing and game.town.walk.room=="tavern")
 	var current: Dictionary = JSON.parse_string(Save.serialize(game))
 	for key: String in original:
+		if key=="market":
+			var prev:Dictionary=original.market
+			for k in prev.goods:assert(prev.goods[k]==current.market.goods[k])
+			for k in ["coins","budget","left","xp"]:assert(prev[k]==current.market[k])
+			continue
 		if key in ["version","areas"] or (key in ["position","visit"] and original.visit):continue
 		assert(original[key]==current[key],"Changed "+key)
 	for area in original.areas:assert(area in current.areas)

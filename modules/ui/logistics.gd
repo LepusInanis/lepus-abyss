@@ -443,7 +443,7 @@ func bazaar(g:Journey, note:String="")->void:
 	var stack:=VBoxContainer.new()
 	area.add_child(stack)
 	area.add_child(Swipe.new())
-	for key:String in m.GOODS:
+	for key:String in m.NEW_STOCK.keys()+m.GOODS.keys():
 		var row:=Control.new()
 		row.custom_minimum_size=Vector2(414,84)
 		stack.add_child(row)
@@ -478,3 +478,67 @@ func district_markers(inn:Node3D,camera:Camera3D)->void:
 	if stair_marker.visible:
 		stair_marker.text="↑ 2 этаж" if w.level==0 else "↓ 1 этаж"
 		project_marker(stair_marker,camera,inn.to_global(w.stair_target()))
+
+var client:=""
+var highlighted_order:=""
+
+func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
+	client=who
+	var board:=g.contracts
+	var choices:=board.visible_orders(who)
+	var merchant:=who=="seller" and g.at_market()
+	var card:=dialog("",556)
+	card.position.x-=225
+	card.size.x=914
+	var title:="Заказы Прилива" if not who else "%s   ·   %s"%[board.PEOPLE[who][0],board.PEOPLE[who][1]]
+	text(card,title,Rect2(24,14,568,50),25,GOLD).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if merchant:button(card,"Торговать","counter",Rect2(622,12,184,54),true)
+	button(card,"×","back",Rect2(830,12,60,54))
+	var greeting:String=board.PEOPLE[who][6] if who else "Выберите договор. Частичные поставки засчитываются даже после отказа. Для возобновления поговорите с заказчиком."
+	var lead:=text(card,greeting,Rect2(26,68,862,66),18)
+	lead.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	lead.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if not choices:
+		text(card,"Спросите о работе у жителей площади.\nРыбак Рен ищет посыльного.",Rect2(28,176,848,201),23,JADE)
+		return
+	highlighted_order=focus if focus in choices else choices[0]
+	var scroll:=ScrollContainer.new()
+	place(card,scroll,Vector2.ZERO,Rect2(24,145,318,379))
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	var rows:=VBoxContainer.new()
+	scroll.add_child(rows)
+	scroll.add_child(Swipe.new())
+	for id:String in choices:
+		var name_label:=str(board.OFFERS[id][2])
+		var b:=button(rows,["","◆  ","✓  "][board.state(id)]+name_label,"contract/view/"+id,Rect2(0,0,290,68),id==highlighted_order)
+		b.add_theme_font_size_override("font_size",17)
+		b.custom_minimum_size=Vector2(290,68)
+	var job:Array=board.OFFERS[highlighted_order]
+	var status:=board.state(highlighted_order)
+	var details:Dictionary=board.rows.get(highlighted_order,{})
+	var body:=tile(card,Rect2(354,145,535,378))
+	var item:String=job[3]
+	var goal:String=Journey.ITEMS[item]+"   × "+str(job[4]) if item else "Передать письмо"
+	place(body,Emblem.new(item if item else "board"),Vector2.ZERO,Rect2(19,19,59,59))
+	text(body,goal,Rect2(87,10,424,44),20,GOLD)
+	text(body,"%s    ·    %d мон.    ·    без срока"%[["Предложение","В работе","Выплачено"][status],job[5]],Rect2(87,51,424,35),16,JADE)
+	text(body,"От кого    %s       →       Кому    %s"%[board.PEOPLE[job[0]][0],board.PEOPLE[job[1]][0]],Rect2(8,91,518,35),17)
+	var explain:=text(body,job[7],Rect2(21,126,493,67),17)
+	explain.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var remaining:int=job[4]-details.get("given",0)
+	var evidence:="    ·    Проверено %d"%details.get("proof",0) if job[6] else ""
+	var counts:="Осталось %d    ·    С собой %d%s"%[remaining,g.inventory.get(item,0),evidence] if item else "Письмо занимает место только в журнале"
+	text(body,counts,Rect2(8,198,518,39),17)
+	var controls_note:=note
+	if status==board.AVAILABLE and who==job[0]:
+		button(body,"Принять","contract/accept/"+highlighted_order,Rect2(24,292,487,60),true)
+	elif status==board.ACCEPTED:
+		small_button(body,"Отказаться","contract/cancel/"+highlighted_order,Rect2(24,292,152,60))
+		if who==job[1]:
+			if not controls_note:controls_note="Передача окончательна. Оплата после всей поставки."
+			if item and remaining>1:small_button(body,"По одному","contract/one/"+highlighted_order,Rect2(186,292,143,60))
+			small_button(body,"Передать","contract/deliver/"+highlighted_order,Rect2(338,292,173,60),true)
+		elif not controls_note:controls_note="Найдите получателя на карте ◆"
+	elif not controls_note:
+		controls_note="Договор оплачен" if status==board.DONE else "Для возобновления вернитесь к заказчику"
+	text(body,controls_note,Rect2(13,238,509,47),16,GOLD).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART

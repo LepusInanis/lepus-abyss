@@ -17,6 +17,7 @@ static func serialize(game: Journey) -> String:
 	for p in game.camps:
 		locations.append([p.x, p.y])
 	var record := {
+		"contracts":game.contracts.encode(),
 		"origin":game.origin.encode(),
 		"market":game.market.encode(),
 		"tool_high":game.workshop.counter,
@@ -131,6 +132,7 @@ func decode_text(data: String) -> Journey:
 	var game := Journey.new(d.seed,int(d.generator),d.get("clearing",false) if d.version>=5 else false)
 	if d.version>=11:
 		if not game.origin.restore(d.get("origin")):return null
+		if not game.contracts.restore(d.get("contracts")):return null
 		game.inventory.clear()
 	if d.version >= 4:
 		if not game.guide.restore(d.get("guide")):
@@ -272,8 +274,9 @@ func decode_text(data: String) -> Journey:
 				game.position=Journey.Island.Land.CITY+game.town.point()
 				game.direction=game.town.facing
 	game.town.align(game.position)
+	game.contracts.mark(game)
 	if d.version>=10:
-		if not game.market.restore(d.get("market")):return null
+		if not game.market.restore(d.get("market"),d.version<11):return null
 		if not d.get("areas") is Array or d.areas.size()>Journey.Island.Land.NAMES.size():return null
 		for key:Variant in d.areas:
 			if not key is String or str(key.to_int())!=key or key.to_int()<0 or key.to_int()>=Journey.Island.Land.NAMES.size():return null

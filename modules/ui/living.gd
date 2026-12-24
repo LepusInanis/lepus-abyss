@@ -77,6 +77,10 @@ func tile(parent: Control, bounds: Rect2) -> Panel:
 	return sheet
 
 func loadout(sheet: Panel, game: Journey) -> void:
+	var outfit:=small_button(sheet,"","loadout/shirt",Rect2(317,9,45,46))
+	var cloth:=Emblem.new("shirt")
+	place(outfit,cloth,Vector2.ZERO,Rect2(4,4,36,36))
+	if not game.cargo.worn.has("outfit"):cloth.modulate.a=.33
 	var slots := ["head","chest","shoulders","arms","legs","feet","cloak","hand","back","belt_l","extra","profession"]
 	var hints := ["armor.hood","armor.cuirass_leather","armor.pauldrons_leather","armor.bracers","armor.greaves_iron","boots","armor.cloak","axe","bag.field","bag.pouch","bag.satchel","bag.creel"]
 	for i in slots.size():
@@ -108,7 +112,7 @@ func overview(game: Journey, note: String) -> void:
 	loadout(sheet,game)
 	var equip := small_button(sheet,"Надето","hero/gear",Rect2(10,9,103,50))
 	equip.tooltip_text = "Снаряжение и сумки"
-	text(sheet,"%d °C"%roundi(v.temperature),Rect2(335,9,83,45),18,JADE)
+	text(sheet,"%d °C"%roundi(v.temperature),Rect2(363,9,64,45),15,JADE)
 	var mode: String = "Укрытие" if game.sheltered() else v.MODES[v.mode]
 	text(sheet,mode,Rect2(282,209,142,37),15,Color("c7bccf"))
 	text(sheet,"↔ Поворот",Rect2(7,209,112,37),15,Color("c7bccf"))

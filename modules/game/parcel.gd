@@ -218,13 +218,14 @@ func commit(g: RefCounted, gaining: bool) -> String:
 	return ""
 
 func discard(g: RefCounted, addr: String, amount: int) -> String:
+	if g.town.walk.room or g.town.walk.climbing:return "Выбросить вещь можно на улице"
 	var p := packet(g,addr)
 	if not p or g.visit or g.encounter.loot.sources.size()>=8192:
 		return "Сейчас нельзя оставить вещи"
 	var at := Vector2.INF
 	for i in 9:
 		var q: Vector2 = g.position+g.direction.normalized().rotated(TAU*i/8)*(.65 if i<8 else 0.0)
-		if g.island.clear_at(q,.18) and g.site.reachable(g.position,q) and not g.site.blocked(q,.18):
+		if g.island.clear_at(q,.18) and g.loot_reachable(g.position,q) and not g.site.blocked(q,.18):
 			at = q
 			break
 	if not at.is_finite():

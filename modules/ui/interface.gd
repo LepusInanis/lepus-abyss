@@ -390,7 +390,8 @@ func paused(note: String = "") -> void:
 	var panel := dialog("Пауза", 586)
 	button(panel, "Вернуться", "resume", Rect2(32, 86, 232, 60), true)
 	button(panel,"Карта","chart",Rect2(276,86,156,60))
-	button(panel, "Сохранить", "save", Rect2(32, 160, 400, 60))
+	button(panel, "Сохранить", "save", Rect2(32,160,232,60))
+	button(panel,"Заказы","orders",Rect2(276,160,156,60))
 	button(panel, "Настройки", "settings", Rect2(32, 234, 400, 60))
 	button(panel, "Сохранить и выйти в меню", "leave", Rect2(32, 308, 400, 60))
 	button(panel, "Диагностика   ·   " + ("вкл" if diagnostics else "выкл"), "meter", Rect2(32, 382, 400, 60))
@@ -802,6 +803,9 @@ func paint_prompt(b: Button, key: String, title: String) -> void:
 		fade.tween_callback(b.hide)
 
 func context(g: Journey) -> Dictionary:
+	var person:=g.contracts.neighbor(g)
+	if person:
+		return {"id":person,"kind":"speak","key":"speak/"+person,"title":g.contracts.PEOPLE[person][0]+" · Диалог","at":g.island.point(g.contracts.location(person))+Vector3.UP*2.25}
 	var station:=g.town.nearest_station()
 	if station:
 		var point:Vector2 = station.at+g.island.Land.CITY

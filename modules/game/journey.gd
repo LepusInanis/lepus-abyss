@@ -2,6 +2,7 @@ extends RefCounted
 
 const Mastery := preload("res://modules/game/mastery.gd")
 var guide := preload("res://modules/game/guide.gd").new()
+var contracts := preload("res://modules/game/commissions.gd").new()
 var origin := preload("res://modules/game/origin.gd").new()
 var market:=preload("res://modules/game/market.gd").new()
 var regions := preload("res://modules/game/regions.gd").new()
@@ -208,18 +209,26 @@ func needs_tool(id: String) -> String:
 		return "Сломан инструмент · ремонт в рюкзаке"
 	return "Возьмите в руки · "+str(Data.TOOLS[id])
 
+func loot_reachable(a: Vector2,b: Vector2) -> bool:
+	if not site.reachable(a,b):return false
+	if Island.Land.PORT.has_point(a) or Island.Land.PORT.has_point(b):
+		for i in range(1,8):
+			if town.blocks(a.lerp(b,i/7.)):return false
+	return true
+
 func drop_near() -> String:
+	if town.walk.room or town.walk.climbing:return ""
 	var required_item: String = {"take_wood":"wood","take_stone":"stone"}.get(guide.step,"") if guide.active else ""
-	return encounter.loot.nearest(position,REACH+skills.effect("explore")*0.7,required_item,site.reachable)
+	return encounter.loot.nearest(position,REACH+skills.effect("explore")*0.7,required_item,loot_reachable)
 
 func stock(id: String) -> Dictionary:
-	if visit:
+	if visit or town.walk.room or town.walk.climbing:
 		return {}
 	if id.begins_with("chest/"):
 		var i := id.get_slice("/",1).to_int()
 		if i>=0 and i==site.closest(position,["chest"]):
 			return site.parts[i].stock
-	elif id in encounter.loot.sources and position.distance_to(encounter.loot.sources[id].at)<=REACH+skills.effect("explore")*0.7 and site.reachable(position,encounter.loot.sources[id].at):
+	elif id in encounter.loot.sources and position.distance_to(encounter.loot.sources[id].at)<=REACH+skills.effect("explore")*0.7 and loot_reachable(position,encounter.loot.sources[id].at):
 		return encounter.loot.sources[id].items
 	return {}
 
@@ -546,6 +555,7 @@ var visit: District # Legacy isolated preview fixtures
 var town := District.new(true,true)
 
 func at_market() -> bool:
+	if not visit and contracts.neighbor(self)=="seller":return true
 	return visit.at_stall() if visit else Island.Land.PORT.has_point(position) and town.at_stall() and position.distance_to(Island.Land.CITY+town.stall())<=2.65
 
 func coastal_step(step: Vector2) -> void:
@@ -725,6 +735,7 @@ func craft(key: String) -> String:
 	var r: Array = workshop.recipes[key]
 	workshop.apply_recipe(key,inventory,workpiece.bonus+extra_product(key))
 	var quality := workpiece.finish()
+	contracts.made(r[2],quality,r[3])
 	finish_label = " · %d%%"%roundi(quality*100)
 	if r.size()==5:
 		var tool: Dictionary = workshop.tools[r[2]]
