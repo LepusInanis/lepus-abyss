@@ -3,7 +3,7 @@ extends "res://tests/deep21_movie.gd"
 ## after threshold. Slow capture can sample one frame in every two ticks.
 const ROUTES:={
 	"mine":[[2,0],0,[11,0],[11,-6],"cache",[11,0],[11,4],1,[11,8],[4,8],"machine",[11,8],2,[17,8],3,[17,8],[11,8],[11,0],[0,0]],
-	"crypt":[[0,-2],0,[0,-12],1,[-7,-12],"cache",[-8,-12],[-8,-3],"machine",[0,-3],[0,-12],2,[10,-12],[10,-5],3,[10,-12],[0,-12],[0,0]],
+	"crypt":[[0,-2],0,[0,-12],1,[-7,-12],"cache",[-8,-12],[-8,-3],"machine",[0,-3],[0,-12],2,[10,-12],[10,-5],3,[10,-12],[0,-12],[-8,-12],[-8,-3],"bells",[0,-3],[0,0]],
 	"amber":[[-3,0],0,[-10,0],1,[-10,9],"cache",[-3,9],"machine",[-10,9],[-10,0],[-10,-8],2,[-10,-12],[1,-12],3,[6,-12],[6,0],[0,0]],
 	"roost":[[0,-2],0,[0,-7],[6,-7],1,[14,-7],"cache",[0,-7],[0,-11],2,[0,-17],[5,-17],"machine",[9,-17],3,[14,-17],[14,-7],[0,-7],[0,0]],
 	"tide":[[-4,0],0,[-9,0],[-9,-7],1,[-16,-7],"cache",[-16,1],2,[-16,6],"machine",[-16,0],[-19,0],3,[-16,0],[-16,6],[-9,6],[-9,0],[0,0]]
@@ -30,14 +30,14 @@ func run()->void:
 	var keys:Array=args.slice(1) if args.size()>1 else ROUTES.keys()
 	root.add_child(app)
 	app.set_physics_process(false)
-	app.settings.activate(1)
+	app.settings.activate(0 if folder else 1)
 	app.settings.weather=1
 	app.settings.style_mode=2
 	for key:String in keys:
 		id=key
 		frame=0
 		app.slot=Main.SaveSlot.new("user://vault23"+id+".json")
-		g=Main.Journey.new("Прилив",6)
+		g=Main.Journey.new("Прилив",7)
 		g.encounter.mode=2
 		g.guide.configure(false)
 		g.skills.rpg.earn("hunt",4500)
@@ -68,6 +68,20 @@ func run()->void:
 			if action is int:
 				while g.vitals.stamina<g.vitals.max_stamina*.91 and not g.encounter.pending:await tick(4)
 				await skirmish(action)
+			elif action is String and action=="bells":
+				var hall:=g.depths.galleries[id]
+				assert(hall.mouth==Vector2(-10,-3))
+				await travel(hall.points[0])
+				await nearby()
+				assert(g.depths.runs[id].script==1)
+				for idx in hall.scale_order(1):
+					await travel(hall.points[idx])
+					await nearby()
+				await travel(hall.points[0])
+				await nearby()
+				assert(g.depths.runs[id].script==5)
+				await collect()
+				await travel(Vector2(-8,-3))
 			elif action is String:
 				await nearby()
 				await collect()
