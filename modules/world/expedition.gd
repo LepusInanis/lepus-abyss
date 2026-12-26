@@ -705,6 +705,7 @@ func update_view(delta: float, moving: bool) -> void:
 		hero.rotation.y = atan2(game.direction.x, game.direction.y)
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	follow(pos,delta,1 if port and port.loaded>=0 else -1)
+	if terrain.gate_parts and not game.depths.active:terrain.gate_view(pos,camera.basis.z)
 	if not game.depths.active and (covered_quay or port and port.loaded>=0):quay_visibility()
 	if climate:refresh_field()
 	if probe!="crown":

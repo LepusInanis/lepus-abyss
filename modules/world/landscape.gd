@@ -334,28 +334,32 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 		var foot:=island.point(island.land.GATE if island.chunk_at(island.land.GATE)==cell else island.land.WEST)
 		for k in [-1,1]:
 			var base:=foot+Vector3(0,0,2*k)
+			var tower:=Facets.new()
 			for i in 8:
 				var course:=base+Vector3.UP*(i*0.46+0.21)
 				var shade:=stone.lerp(Color("ceb198"),0.12+i*0.022)
 				var half:=0.35 if i%2 else 0.56
 				for side:int in [-1,1]:
 					var width:=1.61*(half if side<0 else 1-half)
-					m.box(course+Vector3(0,0,side*(1.63-width)*0.5),Vector3(1.55,0.448,width),shade.darkened(0.03 if side<0 else 0.0))
+					(m if i<2 else tower).box(course+Vector3(0,0,side*(1.63-width)*0.5),Vector3(1.55,0.448,width),shade.darkened(0.03 if side<0 else 0.0))
 			for h:float in [0.16,1.12,3.6]:
-				m.box(base+Vector3.UP*h,Vector3(1.74,0.16,1.82),stone.darkened(0.2))
+				(m if h<.9 else tower).box(base+Vector3.UP*h,Vector3(1.74,0.16,1.82),stone.darkened(0.2))
 			for sign_z in [-1,1]:
-				m.box(base+Vector3(0.81,2.04,0.64*sign_z),Vector3(0.13,2.94,0.155),wood)
+				tower.box(base+Vector3(0.81,2.04,0.64*sign_z),Vector3(0.13,2.94,0.155),wood)
 			for h:float in [3.72,3.92,4.12]:
-				m.taper(base+Vector3.UP*h,base+Vector3.UP*(h+0.25),Vector2.ONE*(1.84-(h-3.72)),Vector2.ONE*(1.51-(h-3.72)),Color("333954"),4)
-			m.taper(base+Vector3.UP*5.22,base+Vector3.UP*5.72,Vector2.ONE*0.14,Vector2.ZERO,Color("d4a450"))
-			m.taper(base+Vector3.UP*3.76,base+Vector3.UP*5.3,Vector2.ONE*1.73,Vector2.ONE*0.04,Color("44456a"),4)
-			m.box(base+Vector3(0.86,2.3,0),Vector3(0.06,2,0.75),Color("76468d"))
-			m.lump(base+Vector3(0.92,2.56,0),Vector3(0.08,0.34,0.24),Color("f3bf60"),4)
-		lantern(m,node,foot,island.chunk_at(coast.GATE)==cell)
-		m.box(foot+Vector3.UP*3.12,Vector3(1.05,0.63,3.26),wood)
-		m.box(foot+Vector3.UP*3.41,Vector3(1.37,0.14,3.3),Color("dbac60"))
+				tower.taper(base+Vector3.UP*h,base+Vector3.UP*(h+0.25),Vector2.ONE*(1.84-(h-3.72)),Vector2.ONE*(1.51-(h-3.72)),Color("333954"),4)
+			tower.taper(base+Vector3.UP*5.22,base+Vector3.UP*5.72,Vector2.ONE*0.14,Vector2.ZERO,Color("d4a450"))
+			tower.taper(base+Vector3.UP*3.76,base+Vector3.UP*5.3,Vector2.ONE*1.73,Vector2.ONE*0.04,Color("44456a"),4)
+			tower.box(base+Vector3(0.86,2.3,0),Vector3(0.06,2,0.75),Color("76468d"))
+			tower.lump(base+Vector3(0.92,2.56,0),Vector3(0.08,0.34,0.24),Color("f3bf60"),4)
+			register_gate(node,tower,base,Vector3(1.87,4.84,1.9),.91)
+		var lintel:=Facets.new()
+		lantern(lintel,node,foot,island.chunk_at(coast.GATE)==cell)
+		lintel.box(foot+Vector3.UP*3.12,Vector3(1.05,0.63,3.26),wood)
+		lintel.box(foot+Vector3.UP*3.41,Vector3(1.37,0.14,3.3),Color("dbac60"))
 		for i in 5:
-			m.box(foot+Vector3(0.535,3.08,(i-2)*0.49),Vector3(0.06,0.16,0.17),Color("d5bc86"))
+			lintel.box(foot+Vector3(0.535,3.08,(i-2)*0.49),Vector3(0.06,0.16,0.17),Color("d5bc86"))
+		register_gate(node,lintel,foot,Vector3(1.42,1.65,3.3),1.96,posts[island.chunk_at(coast.GATE)==cell])
 	if island.chunk_at(island.land.RUIN)==cell:
 		var center:=island.point(island.land.RUIN)
 		for i in 3:
@@ -497,3 +501,29 @@ static func slab(m:Facets,at:Vector3,mark:int)->void:
 			v[j]+=Vector3(cos(angle)*(.58 if mark==1 else 1.),0,sin(angle))*r
 		m.face(top,v[0],v[1],gold if mark==2 else Color("97d390"))
 	if mark==1:m.box(top+Vector3.UP*.014,Vector3(.044,.014,.74),Color("45775d"))
+
+# Cut a single complete architectural panel, retaining its shadow, collision
+# and two lower masonry courses. The other tower and the bridge stay opaque.
+var gate_parts:Dictionary={}
+func register_gate(node:Node3D,surface:Facets,base:Vector3,size:Vector3,lift:float,glass:WeakRef=null)->void:
+	var part:=kit.instance(surface.mesh())
+	node.add_child(part)
+	var corner:=base+Vector3(-size.x*.5,lift,-size.z*.5)
+	gate_parts[base]=[weakref(part),part.cast_shadow,AABB(corner,size),false,glass]
+
+func gate_view(player:Vector3,towards_camera:Vector3)->void:
+	var chest:=player+Vector3.UP*.94
+	var far:=chest+towards_camera*13.
+	for base:Vector3 in gate_parts:
+		var data:Array=gate_parts[base]
+		if not data[3] and player.distance_squared_to(base)>196:continue
+		var part:MeshInstance3D=data[0].get_ref()
+		if not part:continue
+		var box:AABB=data[2]
+		var cut:=box.grow(.24 if data[3] else .09).intersects_segment(chest,far)!=null
+		if cut==data[3]:continue
+		data[3]=cut
+		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if cut else data[1]
+		if data[4]:
+			var light:MeshInstance3D=data[4].get_ref()
+			if light:light.visible=not cut

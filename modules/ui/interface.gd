@@ -735,7 +735,8 @@ func play(settings: Settings=Settings.new()) -> void:
 	progress.add_theme_stylebox_override("background",style(DARK,5))
 	place(use,progress,Vector2.ZERO,Rect2(15,44,150,5))
 	progress.mouse_filter = MOUSE_FILTER_IGNORE
-	message = text(frame, "", Rect2(-238, 166, 476, 52), 20, GOLD, Vector2(0.5, 0))
+	message = text(frame, "", Rect2(-238, 166, 476, 56), 18, GOLD, Vector2(0.5, 0))
+	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	message.add_theme_stylebox_override("normal", style(DARK, 24))
 	message.hide()
 	if diagnostics:
