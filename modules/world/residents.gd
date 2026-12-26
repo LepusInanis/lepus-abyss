@@ -15,6 +15,14 @@ const WARDROBE:={
 	"tailor":[{"ears":1,"hair":3,"face":1,"covering":0,"eyes":4,"height":.94},"cute","",{"belt_l":"bag.pouch"}],
 	"herbalist":[{"hair":1,"hair_color":4,"height":.93,"eyes":1,"covering":1},"neutral","",{"back":"bag.field","cloak":"armor.cloak"}]}
 var actors:Dictionary[String,Node3D]={}
+var current_lod:=-1
+
+# Small actors cost two skinning passes in daylight. Preserve close shots and
+# use hysteresis so a pinch near the switch point cannot keep rebuilding them.
+func staff_lod(root:Node3D)->int:
+	if root.detail_tier<2:return 2
+	if not VDQuality.is_mobile():return 1
+	return 1 if root.views[1].z<(7.7 if current_lod==1 else 6.8) else 2
 
 func sync(root: Node3D,g: RefCounted,delta: float) -> void:
 	promenade(root,g,delta)
@@ -25,12 +33,16 @@ func sync(root: Node3D,g: RefCounted,delta: float) -> void:
 			if id!="notice" and Jobs.ROOMS[id]==walk.room:
 				next=id
 				break
+	var target_lod:=staff_lod(root)
 	for id:String in actors.keys():
-		if id!=next:
+		if id!=next or current_lod!=target_lod:
 			actors[id].hide()
 			actors[id].queue_free()
 			actors.erase(id)
-	if not next:return
+	if not next:
+		current_lod=-1
+		return
+	current_lod=target_lod
 	if next not in actors:
 		create(root,g,next,walk.current.plan.base*walk.current.scale)
 	if next in actors:
@@ -49,7 +61,7 @@ func create(root: Node3D, g:RefCounted, id: String, base:float) -> void:
 	var data:={"race":row[3],"rig_id":"CLHumanoid","active":"fists","offhand":"","worn":clothes,"clip":"idle","phase":row[5]*.2}
 	var view:={"schema":1,"type":"gear.view" if not kit[2] else "creation.view","context_id":"resident","state_rev":0,"data":data}
 	data.look=shape
-	var actor:=Studio.from_view(view,1 if root.detail_tier>=2 else 2,{"sex":row[4],"mood":kit[1],"preview":kit[2]})
+	var actor:=Studio.from_view(view,current_lod,{"sex":row[4],"mood":kit[1],"preview":kit[2]})
 	if actor:
 		var p:Vector2=g.contracts.address(id)
 		actor.position=Vector3(p.x,Jobs.Land.QUAY+base,p.y)

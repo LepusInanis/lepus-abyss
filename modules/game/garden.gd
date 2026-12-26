@@ -26,7 +26,7 @@ func conflict(kind: String, p: Vector2, turn: int) -> bool:
 			return true
 	return false
 
-func soil(world: Island, site: Site, p: Vector2) -> bool:
+func soil(world: Island, site: Site, p: Vector2, existing:=false) -> bool:
 	if plots.size() >= 64 or p != p.round() or index(p) >= 0 or not world.clear_at(p, 0.65):
 		return false
 	for part in site.parts:
@@ -34,7 +34,7 @@ func soil(world: Island, site: Site, p: Vector2) -> bool:
 			return false
 	for d: Vector2 in [Vector2.ONE,-Vector2.ONE,Vector2(-1,1),Vector2(1,-1)]:
 		var h := world.ground(p + d * 0.45)
-		if h < Island.SHORE or absf(h - world.ground(p)) > (.22 if "field_terrace" in perks else .1):
+		if h < Island.SHORE or absf(h - world.ground(p)) > (.22 if existing or "field_terrace" in perks else .1):
 			return false
 	return true
 
@@ -197,7 +197,9 @@ func restore(data: Variant, world: Island, site: Site) -> bool:
 		if row[3] < 0 or row[3] > 1 or row[4] < 0 or row[4] > 1 or (row[2] == "" and row[4] != 0):
 			return false
 		var p := Vector2(row[0],row[1])
-		if not soil(world,site,p):
+		# Terracing changes the ground once. A talent refund must not
+		# make that saved plot or the full save impossible to load.
+		if not soil(world,site,p,true):
 			return false
 		till(p, int(v))
 		plots.back().traits.vigor=int(v)

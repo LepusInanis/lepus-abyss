@@ -17,13 +17,16 @@ func run()->void:
 	var g:=Main.Journey.new("Ветер",6,true)
 	g.guide.configure(false)
 	g.vitals.mode=1
+	g.encounter.mode=2
+	g.inventory.shield=1
+	assert(g.equip("shield"))
 	g.skills.rpg.earn("adventure",g.skills.rpg.threshold(1,"adventure"))
 	assert(g.skills.rpg.invest("wind"))
 	var t:=g.techniques
 	g.inventory.wrap=1
 	g.inventory["elixir.edge.prime"]=1
 	g.inventory["elixir.tide"]=1
-	g.vitals.stamina=10
+	g.vitals.stamina=42
 	g.vitals.health=48
 	g.vitals.water=21
 	g.apply_stats()
@@ -38,11 +41,14 @@ func run()->void:
 	await roll(8)
 	var bar:=app.ui.belt
 	var hp:=g.vitals.health
+	var guard:=app.ui.guard.get_global_rect().get_center()
+	finger(4,guard,true)
+	assert(g.encounter.held)
 	for i in [0,1,2,1]:
 		var aim:=bar.get_global_transform()*bar.positions[i].get_center()
 		finger(2,aim,true)
 		finger(2,aim,false)
-		assert(app.screen=="play" and app.controls.finger==0 and 1 in app.orbit.fingers)
+		assert(g.encounter.held and app.screen=="play" and app.controls.finger==0 and 1 in app.orbit.fingers)
 		if i==0:assert(g.skills.rpg.cooldown>0)
 		if i==2:assert(g.vitals.health>hp and g.inventory.wrap==0)
 		if i==1:assert(g.elixirs.power("edge")==2 and not g.inventory["elixir.edge.prime"])
@@ -50,6 +56,8 @@ func run()->void:
 			camera.x+=3
 			drag(1,camera+Vector2(40,0))
 			await roll(1)
+	finger(4,guard,false)
+	assert(not g.encounter.held)
 	finger(0,stick,false)
 	finger(1,camera,false)
 	await roll(8)

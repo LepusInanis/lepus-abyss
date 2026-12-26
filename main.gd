@@ -1093,7 +1093,9 @@ func execute(action: String) -> void:
 			if game.second_wind():
 				note = persist("Силы восстановлены")
 		elif action=="refund":
-			if game.cargo.mass(game.inventory,game.workshop.tools)>game.cargo.limit-2000*r.rank("pack"):
+			if game.jobs or game.line.fish:
+				note = "Перед сбросом завершите заготовки и рыбалку"
+			elif game.cargo.mass(game.inventory,game.workshop.tools)>game.cargo.limit-2000*r.rank("pack"):
 				note = "Сначала разгрузите сумки"
 			else:
 				r.ranks.clear()

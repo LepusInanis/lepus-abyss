@@ -77,7 +77,15 @@ func _draw()->void:
 			var rect:=Rect2(at_point-Vector2(width*.5,width*.5+float(5 if row[1] else 0)),Vector2.ONE*width)
 			if icons[row[0]]:draw_texture_rect(icons[row[0]],rect,false,Color("ffffff66") if row[2] and not badges else Color.WHITE)
 			if not badges and row[5]:draw_circle(at_point+Vector2(17,-15),4,Color("8cf0de"))
-		var caption:String=str(row[3])+"с" if row[3] else row[1]
+		if not badges and row[0]:
+			if not VDQuality.is_mobile():
+				draw_string_outline(font,box.position+Vector2(1,12),"F"+str(int(row[4])+1),0,-1,12,4,Color("14101e"))
+				draw_string(font,box.position+Vector2(1,12),"F"+str(int(row[4])+1),0,-1,12,Color("d4c2ed"))
+			if row[3]:
+				var delay:=str(row[3])+"с"
+				draw_string_outline(font,box.position+Vector2(0,33),delay,1,box.size.x,17,5,Color("14101e"))
+				draw_string(font,box.position+Vector2(0,33),delay,1,box.size.x,17,Color("ffd4c0"))
+		var caption:String=row[1]
 		if not caption:continue
 		var sz:=22 if not row[0] else 15 if row[3] else 14
 		var off:=Vector2(-box.size.x*.5,7 if sz==22 else rad-4)
