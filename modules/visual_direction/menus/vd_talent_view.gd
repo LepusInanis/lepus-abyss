@@ -42,7 +42,7 @@ const LABEL_ZOOM := 0.85
 const NODE_R := 19.0       ## radius of a passive talent in layout units
 const MIN_ZOOM := 0.05
 const MAX_ZOOM := 2.2
-const FOCUS_ZOOM := 1.15
+const FOCUS_ZOOM := 1.36
 const MARGIN := 0.5        ## drawn area around the screen, as a share of the view size
 
 var track: Dictionary = {}
@@ -688,14 +688,14 @@ func _draw_graph() -> void:
 			else:
 				b_lock.append_array([pa, pb])
 	var w := clampf(zoom * 3.0, 1.0, 4.0)
-	for pair in [[b_faded, Color(1, 1, 1, 0.05), 1.0], [b_lock, Color(1, 1, 1, 0.17), w * 0.6], [b_open, Color(1, 1, 1, 0.5), w * 0.8],
+	for pair in [[b_faded, Color(1, 1, 1, 0.05), 1.0], [b_lock, Color(1, 1, 1, 0.3), w * 0.72], [b_open, Color(1, 1, 1, 0.5), w * 0.8],
 			[b_cross, Color(1, 1, 1, 0.2), w * 0.6], [b_any, Color(1, 1, 1, 0.34), w * 0.7],
 			[b_learn, Color(VDUI.ACCENT_HI, 0.9), w], [b_kids, VDUI.ACCENT_HI, w * 1.1], [b_path, VDUI.GOLD, w * 1.3]]:
 		if not (pair[0] as PackedVector2Array).is_empty():
 			ci.draw_multiline(pair[0], pair[1], pair[2])
 	# --- nodes
 	var font := VDUI.font()
-	var r0 := clampf(NODE_R * zoom, 2.5, 42.0)
+	var r0 := clampf(30.0 * zoom, 2.5, 41.0) if rpg else clampf(NODE_R * zoom, 2.5, 42.0)
 	var icon_draws := {}   ## icon index -> [[rect, colour]], drawn together: one texture, one batch
 	var screen := _d_rect.grow(30)
 	var nn := 0
@@ -723,11 +723,11 @@ func _draw_graph() -> void:
 			_draw_node(ci, i, p, r0, col, m, fade, in_path.has(i))
 			if icons[icon_of[i]] != null and r0 >= 8.0:
 				var s := _radius(i, r0) * 1.42
-				var a: float = [0.63, 0.92, 1.0][state[i]] * fade
+				var a: float = [0.76, 0.96, 1.0][state[i]] * fade
 				if not icon_draws.has(icon_of[i]):
 					icon_draws[icon_of[i]] = []
 				icon_draws[icon_of[i]].append([Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), Color(1, 1, 1, a)])
-			if zoom >= LABEL_ZOOM and fade > 0.5 and labels < 260:
+			if zoom >= (1.29 if rpg else LABEL_ZOOM) and fade > 0.5 and labels < 260:
 				labels += 1
 				ci.draw_string(font, p + Vector2(-80, _radius(i, r0) + 20), titles[i], HORIZONTAL_ALIGNMENT_CENTER, 160, 13,
 					Color(VDUI.TEXT if i == selected else VDUI.TEXT_DIM, 0.95 * fade))
@@ -735,7 +735,7 @@ func _draw_graph() -> void:
 		for e: Array in icon_draws[k]:
 			ci.draw_texture_rect(icons[k], e[0], false, e[1])
 	# --- topic titles (overview and mid zoom)
-	if zoom < LABEL_ZOOM:
+	if zoom < LABEL_ZOOM and not rpg:
 		var bold := VDUI.font(true)
 		var fs := 18 if overview else 14
 		var taken: Array[Rect2] = []
@@ -769,7 +769,7 @@ static func _dash(out: PackedVector2Array, a: Vector2, b: Vector2) -> void:
 
 
 func _radius(i: int, r0: float) -> float:
-	return r0 * [1.0, 1.12, 1.5, 1.4][kind[i]]
+	return r0 * ([1.0, 1.08, 1.20, 1.15] if rpg else [1.0, 1.12, 1.5, 1.4])[kind[i]]
 
 
 func _draw_node(ci: Control, i: int, p: Vector2, r0: float, col: Color, m: bool, fade: float, on_path: bool) -> void:
@@ -963,7 +963,7 @@ func _center() -> Vector2:
 ## Selects the talent under a screen point (touch radius grows when zoomed out).
 func pick(at: Vector2) -> void:
 	var lp := (at - offset) / zoom
-	var reach := 30.0 / zoom
+	var reach := (maxf(30.0,minf(36.0*zoom,50.0)) if rpg else 30.0) / zoom
 	var best := -1
 	var best_d := reach
 	var c := Vector2i(floori(lp.x / CELL), floori(lp.y / CELL))
@@ -974,4 +974,7 @@ func pick(at: Vector2) -> void:
 				if d < best_d:
 					best = i
 					best_d = d
-	select(best)
+	if rpg and best>=0 and selected==best:
+		center_selected()
+	else:
+		select(best)

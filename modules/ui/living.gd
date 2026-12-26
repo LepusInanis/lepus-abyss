@@ -416,6 +416,18 @@ var graph_cameras:={}
 var filter_state := -1
 var filter_type := ""
 
+# Two connected workshops. Each junction is between the upper/lower
+# line that can unlock it. The two alchemy routes wind back to the left.
+const FIELD_LAYOUT := [
+	[-290,-48],[-290,52],[-114,-94],[-114,74],[70,-92],[70,72],[212,-80],[212,66],
+	[-259,-165],[-259,166],[-195,-4],[-95,179],[60,-186],[60,178],[307,-4],[244,177]]
+const STILL_LAYOUT := [
+	[-304,-56],[-304,56],[-139,-98],[-139,98],[0,-58],[0,58],[139,-99],[139,99],
+	[296,-54],[296,54],[244,-182],[244,182],[40,-184],[40,184],[-226,-186],[-226,186]]
+const INK := {"smith":"f2b074","nature":"86dcb6","angler":"7bd4ee","gather":"a2d580",
+	"engineer":"efba96","builder":"edca8d","cook":"f4937e","merchant":"f8d887",
+	"process":"ed927e","hunt":"e48fa3","farmer":"c7d680","adventure":"a7afff","alchemist":"ce9ff7"}
+
 func talent_page(g: Journey, note: String) -> void:
 	var r := g.skills.rpg
 	var rows := []
@@ -433,28 +445,21 @@ func talent_page(g: Journey, note: String) -> void:
 		if t.track not in themes:
 			themes.append(t.track)
 			if t.track==path_id:
-				topics.append({"id":t.track,"color":"bda5ff","title":r.TRACKS[t.track]})
+				topics.append({"id":t.track,"color":INK.get(path_id,"bda5ff"),"title":r.TRACKS[t.track]})
 		if t.track!=path_id:
 			continue
 		var links := []
 		for route in t.routes:
 			for parent in route:
-				if r.TREE[parent].track==path_id:
+				if r.TREE[parent].track==path_id and {"talent":parent} not in links:
 					links.append({"talent":parent})
 		var ranks := []
 		for n in t.cap:
-			ranks.append({"cost":1,"requires":{"any":links}})
+			ranks.append({"cost":1,"requires":{"all":links} if t.routes.size()==1 else {"any":links}})
 		rows.append({"id":id,"title":t.name,"tags":["keystone" if t.type=="key" else t.type],"topic":t.track,"ranks":ranks,"icon_id":PERK_ART.get(id,TRACK_ICONS.get(t.track,""))})
 		var n := rows.size()-1
-		# Four rays on either side of the main branches. First pair of
-		# roots in the middle, tier-dependent distance, flanking electives.
-		var path:=n%8
-		var x:=(float(path/2)-1.5)*183.
-		var y:=(-1. if path%2==0 else 1.)*(86.+absf(x)*.15)
-		if n>=8:
-			x+=(45. if path<4 else -45.)
-			y*=2.38
-		positions[id]=[x,y]
+		var layout:=STILL_LAYOUT if path_id=="alchemist" else FIELD_LAYOUT
+		positions[id]=layout[n] if n<layout.size() else [460+160*((n-16)/4),-165+110*(n%4)]
 	graph = TalentView.new()
 	graph.rpg = r
 	place(panel,graph,Vector2.ZERO,Rect2(20,153,652,385))
