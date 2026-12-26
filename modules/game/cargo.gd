@@ -33,6 +33,108 @@ var limit := BASE_LIMIT
 var worn := {"back":"bag.field"}
 var cells := {}
 var excess := {}
+# An ordinal belongs to a physical copy, never to its address. Ordinal zero
+# is the selected weapon (legacy durability and temper) or the worn garment.
+# Only non-default pairs need extra storage. Chest/ground carry them inline.
+var pieces := {}
+
+static func limit_of(key: String) -> int:
+	if key in ARMOR:return 42+24*int(Data.TEXTILES[key][1])
+	return Data.Arsenal.LIFE.get(key,0)
+
+static func ordinal(row: Array) -> int:
+	return int(row[2]) if row.size()==3 else 0
+
+static func record(key: String, index: int, store: Dictionary, life: Dictionary, work: Dictionary) -> Dictionary:
+	if index or key in ARMOR:
+		return store.get(key+"@"+str(index),{"left":limit_of(key)}).duplicate()
+	var p := {"left":life.get(key,limit_of(key))}
+	if key in work:p.temper=work[key]
+	return p
+
+static func post(key: String, index: int, p: Dictionary, store: Dictionary, life: Dictionary, work: Dictionary) -> void:
+	var fresh: bool = p.get("left",limit_of(key))==limit_of(key)
+	if index or key in ARMOR:
+		var slot := key+"@"+str(index)
+		store.erase(slot)
+		if not fresh or "temper" in p:
+			store[slot]={"left":p.left}
+			if "temper" in p:store[slot].temper=p.temper
+		return
+	if fresh:life.erase(key)
+	else:life[key]=p.left
+	if "temper" in p:work[key]=p.temper
+	else:work.erase(key)
+
+static func retire(key: String, index: int, last: int, store: Dictionary, life: Dictionary, work: Dictionary, rows: Dictionary) -> void:
+	if index!=last:
+		post(key,index,record(key,last,store,life,work),store,life,work)
+		for row: Array in rows.values():
+			if row[0]==key and ordinal(row)==last:row[2]=index
+	post(key,last,{},store,life,work)
+
+func fell(key: String, last: int, life: Dictionary, work: Dictionary) -> void:
+	for address: String in cells:
+		var row: Array = cells[address]
+		if row[0]==key and not ordinal(row):
+			cells.erase(address)
+			break
+	retire(key,0,last,pieces,life,work,cells)
+
+func choose(g: RefCounted, row: Array) -> bool:
+	var key: String=row[0]
+	if key in Data.TOOLS:return g.workshop.choose(row)
+	var index:=ordinal(row)
+	if not index or not limit_of(key):return false
+	var life: Dictionary=g.encounter.durability
+	var work: Dictionary=g.encounter.temper
+	var active:=record(key,0,pieces,life,work)
+	post(key,0,record(key,index,pieces,life,work),pieces,life,work)
+	post(key,index,active,pieces,life,work)
+	for other: Array in cells.values():
+		if other[0]==key and not ordinal(other):
+			other[2]=index
+			break
+	row[2]=0
+	return true
+
+func wear_armor() -> void:
+	for key: String in worn.values():
+		if key in ARMOR:
+			var p:=record(key,0,pieces,{},{})
+			p.left=maxi(0,p.left-1)
+			post(key,0,p,pieces,{},{})
+
+static func protection(key: String, p: Dictionary) -> float:
+	var state:=float(p.get("left",limit_of(key)))/limit_of(key)
+	return (.75+.25*state)*(1.+.0016*(p.get("temper",50)-50))
+
+static func repair_part(key: String) -> String:
+	if key in ARMOR:return "ingot" if Data.TEXTILES[key][0] in ["железо","сталь"] else "fiber"
+	var w: Dictionary=Data.Arsenal.WEAPONS[key]
+	return "copper" if w.material=="медь" else "wood" if w.material in ["дерево","ясень","кость","камень"] else "ingot"
+
+func mend(g: RefCounted, row: Array) -> String:
+	var key: String=row[0]
+	if key in Data.TOOLS:
+		var selected: Dictionary=g.workshop.instance(row)
+		return g.workshop.repair(key,g.inventory,selected)
+	if not limit_of(key):return "Не требует ремонта"
+	var p:=record(key,ordinal(row),pieces,g.encounter.durability,g.encounter.temper)
+	if p.left==limit_of(key):return "Износ отсутствует"
+	var material:=repair_part(key)
+	if g.inventory.get(material,0)<1:return "Нужно · "+label(material)
+	g.inventory[material]-=1
+	p.left=limit_of(key)
+	post(key,ordinal(row),p,pieces,g.encounter.durability,g.encounter.temper)
+	return ""
+
+func indices(tools: Dictionary, items: Dictionary) -> Dictionary:
+	var ids:=available_ids(tools)
+	for key: String in items:
+		if items[key]>1 and limit_of(key):
+			ids[key]=range(int(key in worn.values()),items[key])
+	return ids
 
 static func grams(id: String) -> int:
 	if id in Data.Arsenal.LIFE:
@@ -118,14 +220,14 @@ func pack(items: Dictionary, tools: Dictionary, base: Dictionary) -> Dictionary:
 	var counts := free_items(items,tools)
 	var plan := {}
 	var free := slots()
-	var ids := available_ids(tools)
+	var ids := indices(tools,items)
 	for address: String in base:
 		var id: String = base[address][0]
 		var n := mini(counts.get(id,0),base[address][1])
 		if n>0 and address in free and accepts(address,id):
 			plan[address] = [id,n]
 			if id in ids:
-				var uid := int(base[address][2]) if base[address].size()==3 else int(ids[id][-1])
+				var uid := int(base[address][2]) if base[address].size()==3 else int(ids[id][0 if limit_of(id) else -1])
 				if uid not in ids[id]:
 					uid = ids[id][0]
 				ids[id].erase(uid)
@@ -215,7 +317,7 @@ func dress(id: String, items: Dictionary, tools: Dictionary) -> String:
 
 func encode(items: Dictionary, tools: Dictionary) -> Dictionary:
 	sync(items,tools)
-	return {"worn":worn,"cells":cells,"excess":excess}
+	return {"worn":worn,"cells":cells,"excess":excess,"pieces":pieces}
 
 func restore(value: Variant, items: Dictionary, tools: Dictionary) -> bool:
 	if not value is Dictionary or not value.get("worn") is Dictionary or not value.get("cells") is Dictionary or not value.get("excess") is Dictionary:
@@ -229,7 +331,17 @@ func restore(value: Variant, items: Dictionary, tools: Dictionary) -> bool:
 			return false
 	var counts := free_items(items,tools)
 	var addresses := slots()
-	var ids := available_ids(tools)
+	var ids := indices(tools,items)
+	if not value.get("pieces",{}) is Dictionary:return false
+	for slot: String in value.get("pieces",{}):
+		var key:=slot.get_slice("@",0)
+		var index:=slot.get_slice("@",1).to_int()
+		var p: Variant=value.pieces[slot]
+		if slot!=key+"@"+str(index) or not limit_of(key) or index<int(key not in ARMOR) or index>=items.get(key,0):return false
+		if not p is Dictionary or not p.get("left") is float or p.left!=floorf(p.left) or p.left<int(key not in ARMOR) or p.left>limit_of(key):return false
+		if not p.get("temper",50.) is float or (p.has("temper") and (p.temper!=floorf(p.temper) or p.temper<0 or p.temper>100)):return false
+		pieces[slot]={"left":int(p.left)}
+		if "temper" in p:pieces[slot].temper=int(p.temper)
 	for address: String in value.cells:
 		var row: Variant = value.cells[address]
 		if address not in addresses or not row is Array or row.size() not in [2,3] or not row[0] is String or not row[0] in counts:
@@ -239,6 +351,10 @@ func restore(value: Variant, items: Dictionary, tools: Dictionary) -> bool:
 		counts[row[0]] -= int(row[1])
 		cells[address] = [row[0],int(row[1])]
 		if row[0] in ids:
+			if "pieces" not in value and limit_of(row[0]) and row.size()==2:
+				if not ids[row[0]]:return false
+				cells[address].append(ids[row[0]].pop_front())
+				continue
 			if row.size()!=3 or not row[2] is float or not is_finite(row[2]) or floorf(row[2])!=row[2] or int(row[2]) not in ids[row[0]]:
 				return false
 			ids[row[0]].erase(int(row[2]))

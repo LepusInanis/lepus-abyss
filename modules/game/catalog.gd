@@ -2,6 +2,7 @@ extends RefCounted
 
 const Arsenal := preload("res://modules/game/arsenal.gd")
 const ITEMS := {
+	"seal_tide":"Печать резонатора","seal_amber":"Печать обители","seal_roost":"Печать гнезда",
 	"copper_sword":"Медный тесак",
 	"steel_sword":"Судейский меч",
 	"copper_spear":"Копьё дозорного",

@@ -27,8 +27,8 @@ static func decode(v: Variant) -> Dictionary:
 		if not preload("res://modules/game/profile.gd").valid_finish(v):return {}
 		if p.left>preload("res://modules/game/crafting.gd").capacity(v):return {}
 		if v.has("form"):p.form={"quality":int(v.form.quality),"trim":int(v.form.trim)}
-	elif id in Data.Arsenal.LIFE:
-		if not valid_integer(v.get("left"),1,Data.Arsenal.LIFE[id]):
+	elif id in Data.Arsenal.LIFE or (id in Cargo.ARMOR and v.has("left")):
+		if not valid_integer(v.get("left"),int(id not in Cargo.ARMOR),Cargo.limit_of(id)):
 			return {}
 		p.left = int(v.left)
 		if v.has("temper"):
@@ -104,19 +104,13 @@ static func packet(g: RefCounted, addr: String) -> Dictionary:
 			return {}
 		if piece.has("form"):p.form=piece.form
 		p.merge({"grade":piece.grade,"left":piece.left,"serial":piece.get("serial",1)})
-	elif key in Data.Arsenal.LIFE:
-		p.left = Data.Arsenal.LIFE[key]
-		# The old arsenal stores only one worn weapon per kind, always first.
-		for a: String in g.cargo.cells:
-			if g.cargo.cells[a][0]==key:
-				if a==addr:
-					p.left = g.encounter.remaining(key)
-					if key in g.encounter.temper:p.temper=g.encounter.temper[key]
-				break
+	elif Cargo.limit_of(key):
+		p.merge(Cargo.record(key,Cargo.ordinal(row),g.cargo.pieces,g.encounter.durability,g.encounter.temper))
 	return p
 
 var tools: Dictionary
 var inventory: Dictionary
+var pieces: Dictionary
 var temper: Dictionary
 var life: Dictionary
 var cells: Dictionary
@@ -127,6 +121,7 @@ func _init(g: RefCounted) -> void:
 	tools = g.workshop.tools.duplicate(true)
 	inventory = g.inventory.duplicate()
 	life = g.encounter.durability.duplicate()
+	pieces = g.cargo.pieces.duplicate(true)
 	temper = g.encounter.temper.duplicate()
 	cells = g.cargo.cells.duplicate(true)
 	reserved = g.workshop.counter
@@ -163,10 +158,10 @@ func remove(addr: String, p: Dictionary) -> bool:
 		if inventory.get(id,0)<p.n:
 			return false
 		inventory[id] -= p.n
-		if id in Data.Arsenal.LIFE and (p.has("temper") or p.left<Data.Arsenal.LIFE[id] or inventory[id]==0):
-			cancel = id
-			life.erase(id)
-			temper.erase(id)
+		if Cargo.limit_of(id):
+			var index:=Cargo.ordinal(cells[addr])
+			if not index:cancel=id
+			Cargo.retire(id,index,inventory[id],pieces,life,temper,cells)
 	cells[addr][1] -= p.n
 	if cells[addr][1]==0:
 		cells.erase(addr)
@@ -195,11 +190,8 @@ func receive(p: Dictionary, addr: String="") -> String:
 			more.append(t)
 			old.spares = more
 	else:
-		if key in Data.Arsenal.LIFE and (p.has("temper") or p.left<Data.Arsenal.LIFE[key]):
-			if key in temper or life.get(key,0) and life[key]<Data.Arsenal.LIFE[key]:
-				return "Уже есть изношенное оружие этого вида. Уберите его в сундук."
-			if p.has("temper"):temper[key] = p.temper
-			if p.left<Data.Arsenal.LIFE[key]:life[key] = p.left
+		if Cargo.limit_of(key):
+			Cargo.post(key,inventory.get(key,0),p,pieces,life,temper)
 		inventory[key] = inventory.get(key,0)+p.n
 		if inventory[key]>100000:
 			return "Достигнут предел запаса"
@@ -208,6 +200,7 @@ func receive(p: Dictionary, addr: String="") -> String:
 			cells[addr][1] += p.n
 		else:
 			cells[addr] = [key,p.n,p.serial] if key in Data.TOOLS else [key,p.n]
+			if Cargo.limit_of(key) and inventory[key]>1:cells[addr].append(inventory[key]-1)
 	return ""
 
 func commit(g: RefCounted, gaining: bool) -> String:
@@ -224,6 +217,7 @@ func commit(g: RefCounted, gaining: bool) -> String:
 		g.assign_slot(g.hotbar.find(cancel),"")
 	g.inventory = inventory
 	g.encounter.durability = life
+	g.cargo.pieces = pieces
 	g.encounter.temper = temper
 	g.workshop.tools = tools
 	g.workshop.counter = reserved

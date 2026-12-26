@@ -47,6 +47,8 @@ const CLOTH := {
 	"armor.pauldrons_leather":[.09,6,4,3],"armor.cuirass_leather":[.18,15,9,7],
 	"armor.bracers":[.04,4,2,2],"armor.greaves_iron":[.05,12,10,6],"boots":[.10,3,2,2]
 }
+var equipment: RefCounted
+
 func outfit(worn: Dictionary, mass: float) -> void:
 	insulation = 0
 	plating = Vector3.ZERO
@@ -54,7 +56,8 @@ func outfit(worn: Dictionary, mass: float) -> void:
 		if id in CLOTH:
 			var c: Array = CLOTH[id]
 			insulation += c[0]
-			plating += Vector3(c[1],c[2],c[3])
+			var factor: float = equipment.protection(id,equipment.record(id,0,equipment.pieces,{},{})) if equipment else 1.
+			plating += Vector3(c[1],c[2],c[3])*factor
 	load_factor = clampf(mass/40.0,0,1)+plating.x/64.0
 
 func climate(clock: float, altitude: float, sky: int, fire: bool, sheltered: bool) -> void:
@@ -86,6 +89,7 @@ func warning() -> String:
 
 func hurt(amount: float, source: String) -> void:
 	if health<=0:return
+	if equipment and amount>0 and source==CAUSES[7]:equipment.wear_armor()
 	health = maxf(0,health-amount)
 	if health<=0:cause = source
 

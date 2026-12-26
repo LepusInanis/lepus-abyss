@@ -91,6 +91,8 @@ var camps: Array[Vector2] = []
 
 func _init(world_key: String, version: int = Island.VERSION, clearing: bool=false) -> void:
 	island = Island.new(world_key, version, clearing)
+	encounter.equipment=cargo
+	vitals.equipment=cargo
 	market.setup(world_key)
 	island.town=town
 	town.center=island.land.CITY
@@ -131,6 +133,7 @@ func respawn() -> bool:
 		var loot := encounter.loot
 		var needs := vitals.mode
 		encounter = Encounter.new()
+		encounter.equipment=cargo
 		encounter.mode = rules
 		encounter.practice = training
 		encounter.temper = temper
@@ -138,6 +141,7 @@ func respawn() -> bool:
 		encounter.loot = loot
 		encounter.grace = 12
 		vitals = Vitals.new()
+		vitals.equipment=cargo
 		vitals.mode = needs
 		apply_stats()
 		equip(hand)
@@ -829,13 +833,11 @@ func craft(key: String) -> String:
 			tool.form={"quality":roundi(quality*100),"trim":trim}
 			tool.left=maxi(1,tool.left-roundi(trim*.00065*tool.left))
 		finish_label += " · прочность %d"%tool.left
-	elif r[2] in Data.Arsenal.LIFE and inventory[r[2]]==1:
-		encounter.temper[r[2]]=roundi(quality*100)
-		var cap: int = Data.Arsenal.LIFE[r[2]]
+	elif Cargo.limit_of(r[2]):
+		var cap:=Cargo.limit_of(r[2])
 		var left := roundi(cap*(0.8+quality*0.2))
 		if r[1]=="forge": left = mini(cap,left+3*skills.rpg.rank("harden"))
-		if left<cap:
-			encounter.durability[r[2]] = left
+		Cargo.post(r[2],inventory[r[2]]-1,{"left":left,"temper":roundi(quality*100)},cargo.pieces,encounter.durability,encounter.temper)
 		finish_label += " · прочность %d"%left
 	elif r[1]=="fire":
 		finish_label += " · порций %d"%(workpiece.amount-workpiece.loss())

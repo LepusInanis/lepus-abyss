@@ -23,10 +23,10 @@ static func capacity(t: Dictionary) -> int:
 	var trim: int = t.get("form",{}).get("trim",0)
 	return uses-roundi(trim*.00065*uses)
 
-func repair(tool: String, bag: Dictionary) -> String:
+func repair(tool: String, bag: Dictionary, copy: Dictionary={}) -> String:
 	if not tools.has(tool):
 		return "Нет инструмента"
-	var t: Dictionary = tools[tool]
+	var t: Dictionary = copy if copy else tools[tool]
 	var limit := capacity(t)
 	if t.left>=limit:
 		return "Износ отсутствует"

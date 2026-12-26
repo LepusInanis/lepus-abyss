@@ -6,7 +6,8 @@ const Site := Ecology.Site
 const MODES := ["Охота выключена","Ответная защита","Территория"]
 const Arsenal := preload("res://modules/game/arsenal.gd")
 const LEVEL := {"sentinel":5,"elder":4,"borer":4,"ooze":2,"revenant":5,"bandit":3,"rabbit":1,"deer":2,"fox":2,"boar":3,"wolf":3}
-# One partly used item at the front of each stack. Remaining copies are fresh.
+# Cargo owns the remaining copies and promotes one on breakage.
+var equipment: RefCounted
 var loot := preload("res://modules/game/loot.gd").new()
 var durability := {}
 var aim := Vector2.ZERO
@@ -115,6 +116,7 @@ func wear(bag: Dictionary) -> void:
 	durability.erase(weapon)
 	temper.erase(weapon)
 	bag[weapon] -= 1
+	if equipment:equipment.fell(weapon,bag[weapon],durability,temper)
 	if not bag[weapon]:
 		weapon = "fists"
 
