@@ -1,6 +1,24 @@
 # Проверка прототипа
 
-## TASK-023 · The World of Mastery
+## TASK-023 COMPLETION · 0.6.0-dev.2
+
+[Метрики и маршрут для владельца](BENCH23B.md) · [Результаты](TASK023B.md) · [Сцены](FILMS23B.md). Профили запускать раздельно, вне каталога пользовательских миров. Использовать редактор Godot 4.7.2 с включёнными проверками assert. Проверять весь вывод, включая вложенные ошибки.
+
+```bash
+godot --headless --import
+for test in census23b indoor_log23b quay23b belt23b home_schools23b trade_schools23b schools23 field_schools23 field_deltas23 refining23b two_doses23b firstoil23 cases23 signs23 range23 highlands23 schedules23 pressure23 galleries23 gates23b passage23 lessons15
+do
+  XDG_DATA_HOME="$(mktemp -d)" godot --headless --script "tests/$test.gd"
+done
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/hour23.gd -- supply wall
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/long23.gd -- 1801 wall ultra
+XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 864x486 --script tests/interiors23b.gd -- - 3
+XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 864x486 --script tests/interiors23b.gd -- - 0 night
+```
+
+Два последних запуска требуют дисплея. При сравнении комнат использовать одинаковую камеру, генератор и стенд. Строки ROOM содержат измерения каждого этажа. Образец выгрузки в [CSV](media23b/rooms.csv). Для измерения темпа исключить выдачу опыта или денег. Скрипты испытаний боя, графов, комнат и редкости используют подготовленное состояние. Их результаты не заменяют прохождение passage23 или первый час hour23. В подписанном файле текст одной подсказки урока смещён за нижнюю границу, в ветке исправлен и проверен отдельно.
+
+## TASK-023 · The World of Mastery · предыдущая передача
 
 [Стенд и метрики](BENCH23.md) · [Сценарии](TASK023.md) · [Условия записей](FILMS23.md).
 

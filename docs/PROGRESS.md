@@ -1,5 +1,15 @@
 # Прогресс разработки
 
+## TASK-023 COMPLETION · 0.6.0-dev.2
+
+[ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51934051272/artifacts/17907071057) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51934051272) · [Игра 423c12f](https://github.com/LepusInanis/lepus-abyss/commit/423c12fc85b8e61b12886fa5adb65ad812da60db) · [Доставка 5562571](https://github.com/LepusInanis/lepus-abyss/commit/55625717a8391b4e337048e86f6b99cd000c2a9b) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
+
+[Матрица и прохождение](TASK023B.md) · [Интерьеры и память](BENCH23B.md) · [Записи](FILMS23B.md) · [Каталог талантов](ATLAS23B.md)
+
+От 8282631 до 423c12f прошёл 51 коммит. Оптимизированы внутренние помещения и отсечение улицы, добавлены счётчики проблемных этажей в приватный экспорт. Изменены рабочие поверхности, сорта металла, способы обучения, выплаты, панель приёмов, бои, расписания и заселение высокогорий. Пять экспедиций и поход без выдачи имущества проверены отдельно. Сборку получил и проверил второй исполнитель Actions.
+
+После сборки eba0f11 сократил только подсказку плавки. Устранение задержек на Pixel и художественная оценка ожидают проверки владельца.
+
 ## TASK-023 · 0.6.0-dev.1 · The World of Mastery
 
 [ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51877546574/artifacts/17884372604) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51877546574) · [Игра 42c4103](https://github.com/LepusInanis/lepus-abyss/commit/42c41031951a0a3a74ea383c163fe3137afa6a3a) · [Доставка 6322b6a](https://github.com/LepusInanis/lepus-abyss/commit/6322b6ac4bb663efd2241375158d57712779589b) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)

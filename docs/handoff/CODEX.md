@@ -1,5 +1,17 @@
 # TASK-023 · codex/rpg-foundation-0.5.0 · PR №15
 
+## 0.6.0-dev.2 · передано для проверки
+
+[ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51934051272/artifacts/17907071057) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51934051272) · [Игра 423c12f](https://github.com/LepusInanis/lepus-abyss/commit/423c12fc85b8e61b12886fa5adb65ad812da60db) · [Доставка 5562571](https://github.com/LepusInanis/lepus-abyss/commit/55625717a8391b4e337048e86f6b99cd000c2a9b) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
+
+[Статус и достижения](../TASK023B.md) · [Замеры P0](../BENCH23B.md) · [Атлас](../ATLAS23B.md) · [Видеозаписи](../FILMS23B.md) · [Повторение](../TESTING.md)
+
+Продолжать с HEAD PR №15. Проверить удалённую ветку перед правкой. Игровая ревизия 423c12f, Android-доставка 5562571. Повторно не публиковать. В eba0f11 исправлена только длина текста урока, правила плавки в обоих состояниях одинаковы. Новые миры используют генератор 7, запись формата 15 сохраняет резервную копию формата 14. Не переводить старые миры на другую карту.
+
+В начале следующей проверки сопоставить время медленных входов и интервалы на месте по каждому этажу. Нужен журнал с телефона, особенно для склада. Журналы и tombstone хранить приватно. Не переносить цифры Mesa на PowerVR. Сверить сенсор при зажатом щите, смену направления охоты, графику B/C ночью и длительное потребление памяти. Отдельно оценить, сколько стоят последние ветви после первого часа и можно ли безнаказанно отступать с копьём.
+
+## 0.6.0-dev.1 · предыдущая передача
+
 [ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51877546574/artifacts/17884372604) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51877546574) · [Игра 42c4103](https://github.com/LepusInanis/lepus-abyss/commit/42c41031951a0a3a74ea383c163fe3137afa6a3a) · [Доставка 6322b6a](https://github.com/LepusInanis/lepus-abyss/commit/6322b6ac4bb663efd2241375158d57712779589b) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
 
 [Отчёт и матрица](../TASK023.md) · [Видео](../FILMS23.md) · [Метрики](../BENCH23.md) · [Повторение](../TESTING.md). Основа 7419f3b. Для продолжения берите актуальную голову PR №15, в ней проверки и отчёт поверх игровых файлов 42c4103. Сравните с ней новые изменения перед началом. Ветка доставки содержит проверку согласованного пакета 21. Не запускайте её для другой версии без повторной сверки. Срок ZIP до 9 января 2027 г. в 01:29 UTC.
