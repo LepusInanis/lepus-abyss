@@ -84,7 +84,12 @@ func run() -> void:
 	assert(g.step_order(1,"join")!="" and g.inventory.sword==1)
 	assert(app.slot.read_game().inventory==g.inventory)
 	assert(Steps.craft(g,"ingot")=="")
-	assert(g.skills.rpg.invest("temper"))
+	# Early station exercises no longer earn an entire school point.
+	var smith:=g.skills.rpg
+	assert(not smith.invest("temper") and smith.level("smith")==1)
+	# Remaining checks are a trained-station fixture, not a paced playthrough.
+	smith.earn("smith",smith.threshold(1,"smith")-int(smith.tracks.smith))
+	assert(smith.invest("temper"))
 	assert(g.begin_order("dagger"))
 	var pre := g.inventory.duplicate()
 	g.inventory.wood = 0
