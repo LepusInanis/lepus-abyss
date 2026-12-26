@@ -27,6 +27,13 @@ func run() -> void:
 	var g := Main.Journey.new("Лагуна",2)
 	app.start(g)
 	app.set_physics_process(false)
+	var banners:Array[Rect2]=[Rect2(500,232,152,140),Rect2(338,166,476,56)]
+	for danger in [false,true]:
+		if danger:banners.append(Rect2(367,94,418,58))
+		var size:=Vector2(180,54)
+		var spot:=Main.Interface.prompt_position(Vector2(486,170),size,498,banners)
+		for panel in banners:
+			check(not Rect2(spot,size).intersects(panel),"cache button clear of banners")
 	var c := g.encounter
 	var e := g.ecology
 	var v := g.vitals
@@ -85,18 +92,27 @@ func run() -> void:
 	check(g.pickup(drop)=="" and g.inventory.meat==1,"manually take")
 	g.inventory.erase("meat")
 	c.advance(2.1,e,g.site,g.position,v,g.inventory)
-	c.advance(0.71,e,g.site,g.position,v,g.inventory)
+	c.advance(c.countdown-.15,e,g.site,g.position,v,g.inventory)
 	app.refresh_hud()
-	tap(app.ui.guard)
-	c.advance(0.3,e,g.site,g.position,v,g.inventory)
-	check(c.opening>0 and v.health==70,"timed block")
+	# Hold through contact. The old tap released the shield before the blow.
+	var block:=InputEventScreenTouch.new()
+	block.index=2
+	block.position=app.ui.guard.get_global_rect().get_center()
+	block.pressed=true
+	root.push_input(block,true)
+	check(c.held,"sustained button")
+	c.advance(.16,e,g.site,g.position,v,g.inventory)
+	block.pressed=false
+	root.push_input(block,true)
+	var defended:=v.health
+	check(c.opening>0 and not c.held and defended==72,"timed sword parry")
 	check(c.strike(e,g.site,g.position,v)=="","counter")
 	c.advance(0.3,e,g.site,g.position,v,g.inventory)
 	check(g.equip("dagger") and g.cut(g.drop_near(),"meat")=="" and g.equip("sword"),"separate second carcass")
 	check(g.pickup(g.drop_near())=="" and g.inventory.get("meat",0)==1 and boar.absent>0,"loot with respawn timer")
 	var slot := Main.SaveSlot.new()
 	var restored := slot.decode_text(Main.SaveSlot.serialize(g))
-	check(restored and restored.encounter.mode==1 and restored.ecology.animals[16].absent>0 and restored.vitals.health==70 and restored.encounter.weapon=='sword',"persist result")
+	check(restored and restored.encounter.mode==1 and restored.ecology.animals[16].absent>0 and restored.vitals.health==defended and restored.encounter.weapon=='sword',"persist result")
 	g.inventory.wood = 3
 	g.inventory.stone = 1
 	g.build()
@@ -121,13 +137,20 @@ func run() -> void:
 	# used to trigger backup recovery instead of checking shield wear.
 	check(g.site.place(g.island,g.position,g.inventory,"bench",Vector2(.48,1.48),0)=="","place bench clear of camp")
 	assert(Steps.craft(g,"axe0")=="")
+	# The old fixture required even vault-only relics to be made from
+	# two ingots beside a bench. Keep all original starter recipes and
+	# check the combat profile of every upper-tier item independently.
+	const BASIC:=["club","sword","spear","dagger","battleaxe","maul","bow","shield","barbed_bow","oak_battleaxe"]
 	for key: String in g.Data.Arsenal.WEAPONS:
+		c.cancel()
 		g.inventory.wood = 10
 		g.inventory.ingot = 2
 		g.inventory.stone = 8
 		g.inventory.fiber = 20
-		if key!="fists":
+		if key in BASIC:
 			check(Steps.craft(g,key)=="","recipe "+key)
+		elif key!="fists":
+			g.inventory[key]=1
 		check(g.equip(key),"equip "+key)
 		boar.pos = Vector2.RIGHT
 		boar.health = boar.max_health()
@@ -138,10 +161,33 @@ func run() -> void:
 		check(c.target==boar.id and c.recovery>0 and v.stamina<100,"action "+key)
 		c.advance(1.8,e,g.site,g.position,v,g.inventory)
 		check(0<boar.health and boar.health<boar.max_health() and (key!="fists" or boar.health==boar.max_health()-1),"damage without mandatory counter "+key)
+		if key!="fists" and key not in BASIC:
+			c.cancel()
+			check(g.equip("fists"),"return fixture "+key)
+			g.inventory.erase(key)
+			c.durability.erase(key)
+			c.temper.erase(key)
 	c.cancel()
+	check(g.equip("shield"),"equip shield for wear")
 	c.recovery = 0
 	c.grace = 0
-	boar.pos = Vector2.RIGHT
+	# The boar must have a lane wide enough for its body. The camp
+	# beside the forge stopped the charge even when a sword could fit.
+	var open:=false
+	for k in 64:
+		var origin:=Vector2.RIGHT.rotated(TAU*k/64.)*3.
+		if not g.island.clear_at(origin,g.RADIUS) or g.site.blocked(origin,g.RADIUS):continue
+		boar.pos=origin+Vector2.RIGHT
+		open=true
+		for i in 11:
+			var point:=boar.pos-Vector2.RIGHT*.1*i
+			if not e.allowed(boar,point,g.site) or e.crowded(boar,point):
+				open=false
+				break
+		if open:
+			g.position=origin
+			break
+	check(open,"unobstructed charge lane")
 	boar.absent = 0
 	boar.health = 3
 	check(c.strike(e,g.site,g.position,v,Vector2.LEFT)!="" and c.target<0,"facing")
@@ -163,5 +209,10 @@ func run() -> void:
 	check(app.screen=="play" and g.inventory.shield>0 and g.position.distance_to(boar.pos)>=6,"respawn outside pack")
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(app.slot.path+suffix)
+	# Respawn has just scheduled replacement of the previous field.
+	# Let Godot drain its deletion queue before terminating the fixture.
+	app.queue_free()
+	await process_frame
+	await process_frame
 	print("%d encounter checks, %d failures" % [checks,failures])
 	quit(1 if failures else 0)
