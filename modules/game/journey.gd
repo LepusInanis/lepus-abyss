@@ -362,7 +362,38 @@ func cut_problem(id: String) -> String:
 # exposed meat and variant items, so their remaining cut never grants them twice.
 func cut_cost(id: String) -> float:
 	var row: Dictionary = encounter.loot.sources.get(id,{})
-	return snappedf((6.0 if row.get("species","") in ["wolf","deer","boar"] else 4.0)*(1.0-.36*skills.effect("skinning")),.1)
+	var large:bool=row.get("species","") in ["wolf","deer","boar"]
+	var discount:=2*skills.rpg.rank("p_tendon") if large else skills.rpg.rank("p_brace")
+	if encounter.remaining("dagger")>=33:discount+=skills.rpg.rank("p_shear")
+	return maxf(1,snappedf((6.0 if large else 4.0)*(1.0-.36*skills.effect("skinning"))-discount,.1))
+
+func knife_safe(id:String,part:String)->bool:
+	return part=="meat" and skills.rpg.rank("p_back") and encounter.remaining("dagger")==1 and encounter.loot.sources.get(id,{}).get("body",{}).get("skin",false)
+
+func extra_cuts(species:String, part:String, first:bool, preserve:bool, items:Dictionary)->void:
+	var r:=skills.rpg
+	if part=="skin":
+		if species in ["marmot","marten"] and preserve and r.rank("p_fine"):items.fiber=1
+		if species=="deer" and first and r.rank("p_cord"):items.fiber=1
+		if species in ["marten","lynx"] and not first and r.rank("p_lining"):items.hide+=1
+		if species in ["fox","rabbit"] and preserve and r.rank("p_roll"):items.wrap=1
+		if species in ["boar","deer"] and not first and r.rank("p_river"):items.bait=4
+		if species=="tortoise" and preserve and r.rank("p_lamella"):items.scale+=2
+		if species=="stagbug":
+			if first and r.rank("p_plate"):items.scale=2
+			elif not first and r.rank("p_wax"):items.resin=1
+	else:
+		if species in ["rabbit","marmot"] and not first and r.rank("p_flies"):items.bait=2
+		if species in ["fox","marten"] and first and r.rank("p_gut"):items.sinew=1
+		if "fang" in items and preserve and r.rank("p_hook"):items.bait=3
+		if species=="tortoise" and not first and r.rank("p_lamp"):items.fat=1
+		if species in ["lynx","hyena"] and first and r.rank("p_point"):items.fang+=1
+		if species=="ibex" and not first and r.rank("p_glue"):items.bone=1
+		if species=="boar" and preserve and r.rank("p_spur"):items.fang+=1
+		if species in ["wolf","deer"] and not first and r.rank("p_shank"):items.bone=items.get("bone",0)+2
+		if species=="ibex" and first and r.rank("p_rack"):items.meat+=1
+		if "bone" in items and preserve and r.rank("p_marrow"):items.fat=items.get("fat",0)+1
+		if species in ["wolf","hyena"] and not first and r.rank("p_tail"):items.meat+=1
 
 func cut(id: String, part: String="skin", careful: bool=false) -> String:
 	var reason := cut_problem(id)
@@ -426,6 +457,7 @@ func cut(id: String, part: String="skin", careful: bool=false) -> String:
 			if key in items:
 				items[key]+=1
 				break
+	if not legacy:extra_cuts(source.species,part,not body.skin and not body.meat,preserve,items)
 	for key: String in items:
 		if source.items.get(key,0)+items[key]>loot.LIMIT:
 			return "Заберите прежнюю добычу"
@@ -435,7 +467,8 @@ func cut(id: String, part: String="skin", careful: bool=false) -> String:
 	if not legacy:
 		body[part] = true
 	source.cut = legacy or body.meat and body.skin
-	encounter.wear(inventory)
+	if not legacy and body.skin and part=="meat" and large and r.rank("p_ration"):vitals.stamina=minf(vitals.max_stamina,vitals.stamina+3)
+	if not knife_safe(id,part):encounter.wear(inventory)
 	if not inventory.dagger:
 		hand = "fists"
 		assign_slot(hotbar.find("dagger"),"")

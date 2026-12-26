@@ -38,6 +38,7 @@ var countdown := 0.0
 var grace := 0.0
 
 func cancel() -> void:
+	reset_rhythm()
 	release()
 	target = -1
 	stop_windup()
@@ -66,6 +67,18 @@ var facing_guard:=Vector2.ZERO
 var parry_time:=0.0
 var stagger:=0.0
 var grip:=""
+var rhythm:=0.
+var fatigue:=0
+var cadence:=""
+var guard_age:=0.
+var planted:=0.
+var previous:=Vector2.ZERO
+var last_cast:=0.
+
+func reset_rhythm()->void:
+	rhythm=0
+	fatigue=0
+
 
 func release()->void:
 	if held:guard=0
@@ -79,6 +92,7 @@ func block(v: Vitals, sustained:=false, direction:=Vector2.ZERO) -> bool:
 		return false
 	target=-1
 	v.exert(debit)
+	guard_age=0.
 	held=sustained
 	grip=weapon
 	facing_guard=direction.normalized()
@@ -95,6 +109,7 @@ func break_guard()->String:
 	stagger=.66
 	recovery=maxf(recovery,stagger)
 	guard_wait=1.28
+	if perks.has("h_rebind") and Arsenal.family(weapon)=="shield":guard_wait=.82
 	return "Защита пробита · нужен отдых"
 
 func point_fits(e:Ecology,site:Site,p:Vector2,axis:Vector2)->bool:
@@ -161,6 +176,17 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 		return "Подойдите ближе · дальность %.1f м"%reach
 	aim = p.direction_to(e.animals[target].pos)
 	charged = opening>0 and counter_target==target
+	var family:=Arsenal.family(weapon)
+	var foe:=e.animals[target]
+	# Punish repeated commitment; a pause or deliberate defence resets it.
+	var repeated:=rhythm>0 and cadence==weapon and not charged
+	var chain:=mini(3,fatigue+1) if repeated else 0
+	var mass:=float(w.kg)
+	var penalty:=maxf(0,chain-1)*(.13+.028*mass)
+	if perks.has("h_flow") and family=="sabre":penalty*=.5
+	if perks.has("h_first") and foe.health==foe.max_health() and family=="bow":demand=maxf(3,demand-4)
+	if perks.has("h_duel") and charged and family=="sword":demand=maxf(3,demand-4)
+	demand*=1.+penalty
 	if charged:demand*=.72
 	if v.stamina<demand:
 		target=-1
@@ -173,7 +199,11 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	factor *= 1.0+.0028*(temper.get(weapon,50)-50)
 	if charged:factor*=1.5+.15*float(perks.has("opening"))
 	damage = maxi(1,roundi(w.damage*factor))
-	recovery = (float(w.period)-(.25 if Arsenal.family(weapon)=="bow" and perks.has("tracking") else 0.0))/v.efficiency()
+	recovery = (1.+penalty*.65)*(float(w.period)-(.25 if Arsenal.family(weapon)=="bow" and perks.has("tracking") else 0.0))/v.efficiency()
+	cadence=weapon
+	fatigue=chain
+	rhythm=recovery+.68
+	if perks.has("h_heave") and charged and family=="maul":recovery*=.82
 	delay = recovery*(.44 if Arsenal.family(weapon)=="bow" else .26+.035*w.kg)
 	v.exert(demand)
 	return ""
@@ -189,6 +219,8 @@ func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
 	guard = 0
 	evade = 0.3
 	cooldown = 1.05+weight*0.08
+	if perks.has("h_slip") and Arsenal.family(weapon)=="dirk":cooldown-=.31
+	last_cast=.9
 	dash = axis.normalized() if not axis.is_zero_approx() else -facing.rotated(PI/4)
 	v.exert(debit)
 	return true
@@ -202,7 +234,7 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 	var close:=p.distance_to(a.pos)
 	var misaligned:=family=="spear" and aim.dot(p.direction_to(a.pos))<.86
 	if misaligned or a.absent>0 or close>reach+0.25 or not facing(a.pos-p,aim) or not clear_path(e,site,p,a.pos):
-		if family=="spear":recovery+=.38
+		if family=="spear":recovery+=.14 if perks.has("h_reel") else .38
 		return "Промах · верните стойку"
 	a.alarm = 5
 	var w:Dictionary=Arsenal.WEAPONS[weapon]
@@ -210,7 +242,9 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 	var reduction:float=resist[w.type]
 	if family=="spear":
 		if close<1.38:damage=maxi(1,roundi(damage*(.62 if perks.has("haft") else .42)))
-		if not point_fits(e,site,p,aim):reduction+=.23
+		if not point_fits(e,site,p,aim):reduction+=.09 if perks.has("h_short") else .23
+		if close<1.38:recovery+=.21
+		if perks.has("h_stop") and close>2.3 and a.winding:damage+=2
 		if close>=2.4 and not misaligned:
 			damage+=1
 			if perks.has("skewer") and breath:breath.stamina=minf(breath.max_stamina,breath.stamina+4)
@@ -219,13 +253,30 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 	elif family=="dirk" and (charged or aim.dot(a.dir)>.5):damage+=3
 	elif family=="warpick":reduction*=.32
 	elif family=="sabre" and charged:recovery*=.54
+	if family=="bow":
+		if perks.has("h_kite") and last_cast>0:recovery=maxf(.27,recovery-.25)
+		if perks.has("h_anchor") and planted>1. and close>=4.:reduction-=.22
+		if perks.has("h_snipe") and close>=7. and a.health==a.max_health():damage+=3
+	if family=="shield" and charged and perks.has("h_bash"):damage+=4
+	if family=="dirk" and close<1.05 and perks.has("h_ribs"):reduction-=.31
+	if family=="warpick" and a.braced and perks.has("h_hook"):reduction-=.42
+	if family=="battleaxe" and perks.has("h_ox") and a.elite:damage+=3
+	if family=="club" and perks.has("h_crook") and not a.winding:damage+=2
 	if w.type==0 and a.health*3<a.max_health() and perks.has("blade"):damage+=2
 	if w.kg>=2.5 and perks.has("cleave"):recovery=maxf(.22,recovery-.15)
 	if a.braced and not charged and w.kg<2.5:reduction+=.48
 	if w.material=="железо":reduction-=.035*w.tier
 	damage=maxi(1,roundi(damage*(1-clampf(reduction,0,.8))))
-	if (damage>=11 or charged or (family=="warpick" and a.braced)) and not a.boss:
-		interrupt(a.id,1.18)
+	var stagger_hit:bool=damage>=12 or charged or (family=="warpick" and a.braced)
+	if stagger_hit and not a.boss and a.winding and a.poise<=0:
+		# Stagger disrupts a real swing, never cancels a whole series.
+		interrupt(a.id,.59 if not charged else .84)
+		a.poise=3.12 if a.elite else 2.42
+	elif a.kind=="bandit" and not a.winding and not charged:
+		a.surge=.52
+	if a.braced and family=="warpick" and perks.has("h_hook"):
+		a.braced=false
+		a.surge=0
 	practice[weapon]=mini(1000000000,practice.get(weapon,0)+1)
 	landed = true
 	last_species = a.kind
@@ -236,6 +287,9 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 		return "Попадание   ·   %d / %d" % [a.health,a.max_health()]
 	a.health = a.max_health()
 	killed = true
+	if perks.has("h_finish") and charged and breath:breath.stamina=minf(breath.max_stamina,breath.stamina+6)
+	if perks.has("h_escort") and pending.size()>int(a.winding):guard_wait=0.
+	a.forget()
 	a.absent = 145
 	interrupt(a.id,1)
 	a.retired = a.instance or a.variant=="unique"
@@ -262,12 +316,19 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 	if not v.mode and not v.exertion and recovery<=0 and guard<=0 and evade<=0:
 		v.stamina = minf(v.max_stamina,v.stamina+dt*9)
 	stagger=maxf(0,stagger-dt)
+	rhythm=maxf(0,rhythm-dt)
+	last_cast=maxf(0,last_cast-dt)
+	planted=planted+dt if p.distance_to(previous)<.001 else .0
+	previous=p
 	parry_time=maxf(0,parry_time-dt)
 	if held and grip!=weapon:release()
 	var broken_guard:=""
 	if held:
 		guard=maxf(.12,guard-dt)
-		v.exert(dt*cost(3.+float(Arsenal.WEAPONS[weapon].kg),v))
+		guard_age+=dt
+		var strain:=minf(4,maxf(0,guard_age-1.6)*1.1)
+		if perks.has("h_sling") and Arsenal.family(weapon)=="shield":strain*=.5
+		v.exert(dt*cost(3.+float(Arsenal.WEAPONS[weapon].kg)+strain,v))
 		if v.stamina<=.001:broken_guard=break_guard()
 	else:guard=maxf(0,guard-dt)
 	guard_wait = maxf(0,guard_wait-dt)
@@ -452,13 +513,42 @@ func announce(a: Ecology.Creature, p: Vector2) -> void:
 			kind=2
 		else:
 			width=.84
-	elif a.kind in ["wolf","bandit","borer"] and origin.distance_to(p)>1.65:
+	elif a.kind=="bandit" and (a.repels>0 or a.sequence%3==1) and origin.distance_to(p)<2.7:
+		name="Финт · тяжёлый эфес"
+		kind=2
+		wait=1.22
+		shape="arc"
+		length=2.62
+	elif a.kind=="boar" and a.sequence%3==2 and origin.distance_to(p)<2.05:
+		name="Клыки · отскок"
+		shape="disk"
+		kind=0
+		length=1.92
+		wait=.78
+	elif a.kind in ["wolf","bandit","borer"] and (origin.distance_to(p)>1.65 or a.chase>.6 or a.misses):
 		shape="line"
 		name="Прыжок · в сторону" if a.kind=="wolf" else "Наскок · в сторону"
 		length=4.18 if a.kind=="wolf" else 3.92
 		width=.5 if a.kind=="wolf" else .62
 		wait=.68 if a.kind=="wolf" else .86
 		kind=0 if a.kind=="bandit" else 1
+		if a.chase>.6:
+			length+=.78
+			name="Перехват · вбок"
+	elif a.kind=="wolf" and a.sequence%2:
+		name="Подсечка · назад"
+		wait=.56
+		kind=0
+		length=1.84
+	# A flank and a crushing blow are visible well before contact.
+	var breaker:=a.repels>0 and (kind==2 or a.kind in ["bandit","boar"] or a.boss!="")
+	if breaker:
+		name="Пролом · в сторону"
+		wait+=.14
+	# The first arc is a feint, the true sector is revealed with at
+	# least 0.8 s to react. No adjustment of the true strike after that.
+	var feint:=name.begins_with("Финт")
+	if feint:axis=axis.rotated(.77 if a.id%2 else -.77)
 	a.sequence+=1
 	a.braced=false
 	a.winding=true
@@ -467,7 +557,7 @@ func announce(a: Ecology.Creature, p: Vector2) -> void:
 	for other: Dictionary in pending.values():
 		if absf(wait-other.time)<.22:wait=other.time+.23
 	pending[a.id]={"actor":a,"shape":shape,"origin":origin,"axis":axis,"length":length,"inside":inside,"width":width,
-		"name":name,"type":kind,"damage":power,"time":wait,"total":wait}
+		"feint":feint,"breaker":breaker,"name":name,"type":kind,"damage":power,"time":wait,"total":wait}
 
 static func contacts(zone: Dictionary, p: Vector2) -> bool:
 	var q: Vector2 = p-zone.origin
@@ -487,37 +577,51 @@ func impact(z: Dictionary, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: D
 			if not e.allowed(foe,step,site) or step.distance_to(p)<.55:break
 			foe.pos=step
 	if not hit:
-		opening=1.8
+		foe.misses+=1
+		foe.repels=0
+		opening=.88 if not foe.boss else 1.35
+		if perks.has("h_circle") and last_cast>0:opening+=.62
 		counter_target=foe.id
 		return "Мимо · можно ответить"
+	foe.misses=0
 	var family:=Arsenal.family(weapon)
 	var shield:=family=="shield"
 	var dir:=p.direction_to(foe.pos)
 	var aligned:=not facing_guard or not dir or facing_guard.dot(dir)>=(.12 if shield else .46)
+	if shield and perks.has("h_wing") and facing_guard.dot(dir)>=-.11:aligned=true
 	var notice:=""
 	opening=0
 	if guard>0 and aligned:
 		var perfect:=parry_time>0 and family not in ["bow","fists"]
 		var crush:bool=z.type==2 or z.damage>=24
 		var strain:=cost(float(z.damage)*(.31 if shield else .57)*(1.42 if crush else 1.)*(.46 if perfect else 1.),v)
+		var breaker:bool=z.get("breaker",false)
+		if breaker:strain*=1.8
+		if perfect and perks.has("h_buffer") and crush:strain*=.59
 		var fails:bool=strain>v.stamina or (crush and not shield and not perfect and held)
 		v.exert(minf(v.stamina,strain))
 		parry_time=0
 		if shield:wear(bag)
 		if not held:guard=0
+		foe.repels=0 if perfect or fails else foe.repels+1
 		if fails:
 			notice=break_guard()+" · "
 		else:
 			var loss:=0.0 if shield else (.14 if family in ["sword","sabre"] else (.82 if family in ["fists","bow"] else .38))
 			if perfect and perks.has("pivot"):cooldown=0
-			if perfect:loss*=.35
+			if perfect:
+				loss*=.35
+				reset_rhythm()
+			elif breaker:loss=maxf(loss,.35)
 			if loss:v.hurt(ceilf(z.damage*loss*(1-v.plating[z.type]/100.)),Vitals.CAUSES[7])
 			if perfect or not held:
 				opening=1.8
 				counter_target=foe.id
+			if perfect and perks.has("h_redoubt") and shield:recovery=0
 			if broken:release()
 			return "Парирование · ответ" if perfect else "Блок · −%d сил"%ceili(strain)
 	elif guard>0:notice="Удар со спины · "
+	foe.repels=0
 	var amount := maxi(1,roundi(z.damage*(1-v.plating[z.type]/100.0)))
 	v.hurt(amount,Vitals.CAUSES[7])
 	if amount>=18 and target>=0:
@@ -537,11 +641,25 @@ func threats(dt:float, e:Ecology, site:Site, p:Vector2, v:Vitals, bag:Dictionary
 			interrupt(id,1)
 			continue
 		z.time-=dt
+		if z.get("feint",false) and z.total-z.time>=.38:
+			z.feint=false
+			z.name="Эфес · за спину"
+			z.time=maxf(.8,z.time)
+			z.axis=a.pos.direction_to(p) if p!=a.pos else a.dir
+			a.dir=z.axis
 		if z.time<=0:
-			interrupt(id,(1.72 if a.silenced or a.boss=="roost" else 1.05) if a.boss else (1.9 if a.kind=="boar" else 1.22))
+			var pause:=1.16
+			if a.boss:pause=1.72 if a.silenced or a.boss=="roost" else 1.05
+			elif a.kind=="boar":pause=.92 if a.sequence%3==2 else 1.37
+			elif a.kind=="wolf":pause=.71
+			elif a.kind=="bandit":pause=.72
+			if a.elite and not a.boss:pause*=.82
+			interrupt(id,pause)
 			result=impact(z,e,site,p,v,bag)
 			if v.health<=0:return result
 	for a in e.animals:
+		if a.poise>0:a.poise=maxf(0,a.poise-dt)
+		if a.surge>0:a.surge=maxf(0,a.surge-dt)
 		if a.absent or a.id in rests or a.winding or a.braced:continue
 		if p.distance_squared_to(a.pos)>22:continue
 		var start:=a.reach()

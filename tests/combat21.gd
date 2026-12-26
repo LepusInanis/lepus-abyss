@@ -48,7 +48,8 @@ func _initialize()->void:
 		var fist:=fight(kind,1,"fists",false)
 		var sword:=fight(kind,1,"sword",false)
 		var kit:=fight(kind,1,"sword",true)
-		check(fist[2]==0 and sword[2]>0 and kit[2]>sword[2],"comparative "+kind)
+		# A stationary unarmoured exchange now loses to the boar's follow-up.
+		check(fist[2]==0 and (sword[2]==0 if kind=="boar" else sword[2]>0) and kit[2]>sword[2],"comparative "+kind)
 	check(fight("wolf",2,"sword",false)[2]<fight("wolf",1,"sword",false)[2],"pack")
 	var c:=g.encounter
 	var a:=g.ecology.animals[0]

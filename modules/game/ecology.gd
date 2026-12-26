@@ -44,6 +44,29 @@ class Creature:
 
 	var boss := ""
 	var sequence := 0
+	# Combat-only memory. Never persisted, never consults player input.
+	var chase := 0.0
+	var last_seen := Vector2.ZERO
+	var watched := false
+	var poise := 0.0
+	var repels := 0
+	var misses := 0
+	var surge := 0.0
+
+	func witness(hero:Vector2) -> void:
+		if watched:
+			var retreat := (hero-last_seen).dot(pos.direction_to(hero))
+			chase=clampf(chase+clampf(retreat,-.55,.55)-.06,0,1.8)
+		watched=true
+		last_seen=hero
+
+	func forget() -> void:
+		watched=false
+		chase=0
+		misses=0
+		repels=0
+		poise=0
+		surge=0
 	var braced := false
 	var instance := false
 	var silenced := false
@@ -286,6 +309,30 @@ func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
 		return false
 	return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<(16 if perks.has("caution") else 25))
 
+func passage(origin:Vector2,goal:Vector2)->bool:
+	var n:=ceili(origin.distance_to(goal)/.16)
+	for i in range(1,n):
+		if not world.clear_at(origin.lerp(goal,float(i)/n),.04):return false
+	return true
+
+# Only pursue through an open dungeon corridor. Local breadth first
+# search is bounded independently of dungeon size (4 guards, 5 Hz).
+func turn_corner(origin:Vector2,goal:Vector2)->Vector2:
+	var start:=Vector2i((origin-world.room_base).floor())
+	var end:=Vector2i((goal-world.room_base).floor())
+	var steps:Array[Vector2i]=[start]
+	var first:={start:start}
+	for index in 128:
+		if index>=steps.size():break
+		var cell:=steps[index]
+		if cell==end:return Vector2(first[cell])+Vector2(.5,.5)+world.room_base-origin
+		for delta:Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			var next:=cell+delta
+			if next in first or next not in world.room_floor:continue
+			first[next]=next if cell==start else first[cell]
+			steps.append(next)
+	return Vector2.ZERO
+
 func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 	a.alarm = maxf(0,a.alarm-STEP)
 	var offset := hero-a.pos
@@ -293,11 +340,12 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 	var phase := ticks+a.id*13
 	var role: Dictionary = Frontier.ROLES[a.kind]
 	var style:String=role.get("style","")
-	a.braced = (a.kind=="bandit" or style=="brace") and dist<2.5 and phase%15<4 and not a.winding
+	a.braced = (a.kind=="bandit" or style=="brace") and dist<2.5 and (phase%15<4 or a.surge>0) and not a.winding
 	if a.winding:
 		halt(a,"alert")
 		return
 	if not hostile(a,hero,aggression):
+		a.forget()
 		if style=="flee" and dist<4:
 			move_to(a,-offset,role.speed,"flee",STEP,site)
 		elif a.kind in ["lynx","moth","revenant"] and not nightfall:
@@ -313,12 +361,22 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 		else:
 			halt(a,"idle")
 		return
+	a.witness(hero)
 	if dist>0.001:
 		a.dir = offset.normalized()
 	if style=="pack" and dist<3 and aggression==2:
 		for mate in animals:
 			if mate.kind==a.kind and mate!=a and mate.pos.distance_to(a.pos)<7:mate.alarm=maxf(mate.alarm,1.8)
-	if style=="pike" and dist<1.38 and phase%12<8:
+	if a.instance and dist<7. and not passage(a.pos,hero):
+		var path:=turn_corner(a.pos,hero)
+		move_to(a,path if path else a.home-a.pos,1.9,"hunt",STEP,site)
+	elif a.kind=="bandit" and (a.chase>.5 or a.misses) and dist>1.3:
+		move_to(a,offset.rotated(.21 if a.id%2 else -.21),3.7,"hunt",STEP,site)
+	elif a.kind=="bandit" and a.braced:
+		move_to(a,offset.rotated(1.34 if a.id%2 else -1.34),2.1,"walk",STEP,site)
+	elif style=="pack" and dist<3.2 and a.id%2 and phase%8<4:
+		move_to(a,offset.rotated(1.29),2.7,"hunt",STEP,site)
+	elif style=="pike" and dist<1.38 and phase%12<8:
 		move_to(a,-offset,1.6,"walk",STEP,site)
 	elif style=="swerve" and phase%15<5:
 		move_to(a,offset.orthogonal(),1.7,"walk",STEP,site)
@@ -371,11 +429,22 @@ func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near
 	if a.winding:
 		halt(a,"alert")
 	elif hostile(a,hero,aggression):
-		if a.pos.distance_to(hero)>1.15:
-			var path := hero-a.pos
-			if a.kind=="wolf" and path.length()>1.95 and a.id!=a.leader:
-				path=path.rotated(.72 if a.id%2 else -.72)
-			move_to(a,path,2.95 if a.kind=="wolf" else 2.3,"hunt",dt,site)
+		a.witness(hero)
+		var path:=hero-a.pos
+		if a.kind=="wolf":
+			var closing:=a.chase>.45 or a.misses>0
+			var flank:=a.id!=a.leader and a.leader>=0 and a.leader<animals.size() and not animals[a.leader].absent and animals[a.leader].pos.distance_squared_to(hero)<21
+			if flank and path.length()<3.35:
+				# Spend the leader's wind-up circling behind the prey.
+				path=path.rotated((1.36 if path.length()<1.74 else .81)*(1 if a.id%2 else -1))
+				move_to(a,path,3.56,"hunt",dt,site)
+			elif path.length()>.92:
+				move_to(a,path,4.35 if closing else 3.14,"hunt",dt,site)
+			else:
+				a.dir=path.normalized() if path else a.dir
+				halt(a,"alert")
+		elif path.length()>1.15:
+			move_to(a,path,2.3,"hunt",dt,site)
 		else:
 			a.dir = a.pos.direction_to(hero) if a.pos!=hero else a.dir
 			halt(a,"alert")

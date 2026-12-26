@@ -415,7 +415,7 @@ func loot_view(g: Journey, note: String="") -> void:
 				var title_cut := "Собрать перья" if "feather" in parts else ("Снять чешую" if "scale" in parts else "Снять шкуру")
 				act(title_cut+" · −1","skin",1,0)
 			if not body.meat:
-				act("Отделить мясо · −1","butcher",1,1)
+				act("Отделить мясо · 0" if g.knife_safe(loot_id,"meat") else "Отделить мясо · −1","butcher",1,1)
 	text(panel,note if note else "Остаток остаётся в источнике. Закройте окно крестиком.",Rect2(18,495,1000,65),18,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func working(title: String) -> void:
