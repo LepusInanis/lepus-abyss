@@ -41,7 +41,7 @@ func repair(tool: String, bag: Dictionary, copy: Dictionary={}) -> String:
 
 func label(key: String) -> String:
 	var r: Array = recipes[key]
-	var alternate := {"temper_axe":"Топор III · сталь","steel":"Проба стали","heartwood":"Сердцевинная рукоять","flux_iron":"Очищенная плавка ×2","socket_axe":"Топор III · лёгкий","ash_axe":"Топор III · ясень","batch_iron":"Двойная плавка ×2","haft_sword":"Меч · с рукоятью","haft_axe":"Топор II · на шнуре","bronze_pick":"Кирка III · медь","moon_rod":"Удочка III · лунная"}
+	var alternate := {"fine_axe":"Топор III · чистый","fine_sword":"Меч · чистый","fine_greaves":"Поножи · чистые","temper_axe":"Топор III · сталь","steel":"Проба стали","heartwood":"Сердцевинная рукоять","flux_iron":"Очищенная плавка ×2","socket_axe":"Топор III · лёгкий","ash_axe":"Топор III · ясень","batch_iron":"Двойная плавка ×2","haft_sword":"Меч · с рукоятью","haft_axe":"Топор II · на шнуре","bronze_pick":"Кирка III · медь","moon_rod":"Удочка III · лунная"}
 	if key in alternate:
 		return alternate[key]
 	if r.size() == 5:

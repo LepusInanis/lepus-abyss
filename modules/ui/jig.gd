@@ -141,7 +141,9 @@ func instructions(b: Control) -> void:
 	if w.assisted and b.current!="strike" and b.current!="wash":
 		b.hint.text=w.STEPS[b.current][1]+" Или нажмите «Подогнать»."
 	if w.amount>=2 and (w.station in ["fire","furnace"] or w.recipe in ["ash_haft","board","handle","glue"]):
-		b.advice.text="Выход %d из %d · ниже 72%% одна часть уходит в отходы."%[w.amount-w.loss(),w.amount]
+		var floor_q:=roundi(100*w.yield_floor())
+		b.advice.text="Выход %d из %d · "%[w.amount-w.loss(),w.amount]+("потеря ниже %d%%"%floor_q if floor_q else "без потерь")
+		if w.recipe=="flux_iron":b.advice.text="Выход 2 · "+("очищенные" if w.finish()>=w.threshold() else "обычные")+"\nОт 85% очищенные"
 	if b.current=="strike":
 		if w.skill>=.15:b.tip.text="Оправка выправит до двух участков за 3,4 силы. Для снятия заломов выберите «Править»."
 		b.fixes.text="Отметок %d · заломов %d · Δ %d"%[d.blows[int(w.turned())],d.stress,w.form.error()]

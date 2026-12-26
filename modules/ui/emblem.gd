@@ -392,6 +392,11 @@ func symbol() -> void:
 			line(Vector2(-12,10),Vector2(12,10),OAK,8)
 			line(Vector2(0,-17),Vector2(0,1),SAND,6)
 			line(Vector2(-8,1),Vector2(8,1),SAND,4)
+		"fine_iron":
+			shape([-16,3,-10,-6,9,-11,16,-5,16,5,-8,12,-16,8],SEA)
+			shape([-16,3,-10,-6,9,-11,16,-5,-5,2],MINT)
+			line(Vector2(-5,3),Vector2(15,-3),WHITE,2)
+			line(Vector2(5,-9),Vector2(10,4),WHITE,3)
 		"steel":
 			shape([-16,3,-10,-6,9,-11,16,-5,16,5,-8,12,-16,8],STEEL)
 			shape([-16,3,-10,-6,9,-11,16,-5,-5,2],WHITE)

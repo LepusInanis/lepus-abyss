@@ -116,6 +116,27 @@ func cut_value() -> float:
 	if yard_grade>=2:loss_q*=.6
 	return clampf(1-loss_q*(1.0-.45*skill),.15,1)
 
+func wash_grade() -> float:
+	var score := 0.67 if recipe=="flux_iron" else 0.36
+	for i in 3:
+		if form.state.slag & (1<<i):score+=.22
+	return minf(1,score+.20*float(perks.has("flux"))+.30*skill)
+
+# Shared by the recipe book and the live yield display.
+func yield_floor() -> float:
+	if recipe in ["glue","flux_iron"]:return 0 if recipe=="flux_iron" or perks.has("glueline") else .72
+	if station=="fire" and perks.has("potluck") or station=="furnace" and perks.has("ladle"):return .60
+	if recipe in ["handle","ash_haft"] and perks.has("lathe"):return .58
+	return .72
+
+func preview() -> String:
+	match recipe:
+		"ingot":return "1 слиток · без риска потерь"
+		"batch_iron":return "Экономия дров · 2 слитка, ниже %d%% лишь 1"%roundi(100*yield_floor())
+		"flux_iron":return "2 слитка без потерь · от 85% очищенные (+7 п. п. при ковке), иначе обычные"
+	if station=="forge" and "fine_iron" in paid:return "Чистый металл · +7 п. п. качества, мягче правка"
+	return ""
+
 func alloy() -> float:
 	if recipe!="steel":return 1
 	# A broad pour tolerates dirt, a narrow pour favours a clean charge.
@@ -139,7 +160,7 @@ func threshold() -> float:
 func output(id: String) -> String:
 	if current() or sealed_quality<0:return id
 	if station=="lab":return id+".prime" if rich else id
-	if not rich:return {"heartwood":"handle","steel":"ingot"}.get(recipe,id)
+	if not rich:return {"heartwood":"handle","steel":"ingot","flux_iron":"ingot"}.get(recipe,id)
 	return id
 
 func seal() -> void:
@@ -369,11 +390,7 @@ func salvage_fiber() -> bool:
 	return not current() and "cut" in steps and "hide" not in paid and paid.get("fiber",0)>=3 and form.state.prep==1 and finish()>=(.81 if perks.has("warp") else .91)
 
 func loss() -> int:
-	if station=="fire" and perks.has("potluck") and finish()>=.6:return 0
-	if station=="furnace" and perks.has("ladle") and finish()>=.6:return 0
-	if recipe=="glue" and perks.has("glueline"):return 0
-	if recipe in ["handle","ash_haft"] and perks.has("lathe") and finish()>=.58:return 0
-	if amount<2 or finish()>=.72:return 0
+	if amount<2 or finish()>=yield_floor():return 0
 	return int(station in ["furnace","fire"] or recipe in ["board","handle","ash_haft","glue"])
 
 func reason() -> String:
@@ -432,6 +449,7 @@ func act(id: String) -> bool:
 	cut_score = 1
 	if id in ["strike","quench","pour"]:
 		score *= clampf(1.0-maxf(0.0,absf(heat/ideal-1.0)-0.08)*5.0+skill,0.0,1.0)
+	if id=="wash" and recipe=="flux_iron":score=minf(score,wash_grade())
 	if id=="batch":score*=alloy()
 	if carpentry():
 		planed=true
@@ -470,8 +488,8 @@ func finish() -> float:
 		total += mark
 	var result := 0.55*total/marks.size()+0.45*float(marks.min()) if marks else 1.0
 	if station=="forge" and index>=3:
-		var factor:=1.
-		if recipe.begins_with("armor.") and perks.has("apron"):factor=.67
+		var factor:=.8 if "fine_iron" in paid else 1.
+		if recipe.begins_with("armor.") and perks.has("apron"):factor*=.67
 		if recipe.ends_with("sword") or recipe.ends_with("sabre") or recipe.ends_with("dirk"):
 			if perks.has("pattern"):factor-=.25
 		result-=form.penalty(skill)*factor+contact()
@@ -481,5 +499,5 @@ func finish() -> float:
 			else:result-=minf(.08,form.state.stress*.02)
 	if station=="lab":result+=.025*purity()+.10*skill
 	if station=="forge":
-		result+=.04*float("steel" in paid)+.025*float("heartwood" in paid)
+		result+=.07*float("fine_iron" in paid)+.04*float("steel" in paid)+.025*float("heartwood" in paid)
 	return clampf(result,.12,1.0)

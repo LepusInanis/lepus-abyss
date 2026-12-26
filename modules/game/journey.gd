@@ -911,7 +911,7 @@ func craft(key: String) -> String:
 	contracts.made(r[2],quality,mini(r[3],workpiece.amount-workpiece.loss()))
 	if workpiece.salvage_fiber():inventory.fiber=inventory.get("fiber",0)+1
 	finish_label = " · %d%%"%roundi(quality*100)
-	if workpiece.solution or key in ["steel","heartwood"]:finish_label+=" · %s ×%d"%[ITEMS[product],workpiece.amount+workpiece.extra_vial]
+	if workpiece.solution or workpiece.station=="furnace" or key=="heartwood":finish_label+=" · %s ×%d"%[ITEMS[product],workpiece.amount+extra_product(key)]
 	if r.size()==5:
 		var tool: Dictionary = workshop.tools[r[2]]
 		var extra := 3 if workpiece.skilled and ("handle" in r[0] or "ash" in r[0]) else 0

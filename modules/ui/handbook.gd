@@ -412,6 +412,8 @@ func craft_page(game: Journey) -> void:
 		info += "\nУрон %d  ·  %.2f м  ·  Прочность %d"%[weapon.damage,weapon.reach,Journey.Data.Arsenal.LIFE[result]]
 	if station=="lab":
 		info+="\n"+game.elixirs.describe(result)
+	var preview:=game.make_order(selected,false,false).preview()
+	if preview:info+="\n"+preview
 	if selected in ["steel","heartwood"]:
 		info+="\nНиже 85% выйдет "+("слиток железа" if selected=="steel" else "обычная рукоять")
 	var heading := shop.label(selected)

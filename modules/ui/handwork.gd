@@ -58,11 +58,7 @@ func active() -> bool:
 	return op in HELP
 
 func purity(board: Control) -> float:
-	var score := 0.67 if board.recipe=="flux_iron" else 0.36
-	for i in 3:
-		if slag & (1<<i):
-			score += 0.22
-	return minf(1,score+0.2*float(board.plan.perks.has("flux"))+float(board.plan.skill)*0.3)
+	return board.plan.wash_grade()
 
 func tick(board: Control, dt: float) -> void:
 	pump_wait = maxf(0,pump_wait-dt)
