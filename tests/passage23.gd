@@ -1,5 +1,5 @@
 extends "res://tests/vault23.gd"
-## Play a single world with response-only wildlife. All starting money,
+## "normal" plays with territorial animals and survival, default checks response-only. All starting money,
 ## tools, healing, XP and the boss trophy come through ordinary rules.
 var road:=preload("res://tests/apprentice23.gd").new()
 
@@ -12,6 +12,11 @@ func buy(key:String,n:=1)->void:
 
 func run()->void:
 	road.g=Main.Journey.new("Парус",7,true)
+	var args:=OS.get_cmdline_user_args()
+	road.live="normal" in args
+	if road.live and args.size()>1:
+		folder=args[1]
+		DirAccess.make_dir_recursive_absolute(folder)
 	road.play(true)
 	if road.failures:
 		quit(1)
@@ -21,6 +26,9 @@ func run()->void:
 	road.check(not g.skills.rpg.invest("bargain"),"merchant perk before first point")
 	road.check(not g.skills.rpg.invest("endurance"),"hero point before training")
 	road.speak("host")
+	if road.live and g.vitals.food<70:
+		buy("stew")
+		road.check(g.eat("stew"),"tavern lunch")
 	road.act("accept","note")
 	road.speak("smith")
 	road.act("deliver","note")
@@ -77,6 +85,8 @@ func run()->void:
 	if road.failures:
 		quit(1)
 		return
+	var entry:=Main.SaveSlot.new("user://approach24.json")
+	assert(entry.write(g)==OK and entry.read_game()!=null)
 	app.slot=Main.SaveSlot.new("user://campaign23.json")
 	root.add_child(app)
 	app.set_physics_process(false)
@@ -92,6 +102,10 @@ func run()->void:
 				print("Used ",g.techniques.last_note)
 			while g.vitals.stamina<g.vitals.max_stamina*.9 and not g.encounter.pending:await tick(4)
 			await skirmish(action)
+		elif action is String and action=="shelter":
+			for i in 60:
+				if g.vitals.stamina>=g.vitals.max_stamina*.92:break
+				await tick(3)
 		elif action is String:
 			await nearby()
 			await collect()
@@ -109,6 +123,25 @@ func run()->void:
 	var receipt:=g.market.purse
 	road.check(not g.market.trade(g,"ore",false,g.inventory.get("ore",0)),"sell ores")
 	road.check(g.market.purse>receipt,"payment")
+	if road.live:
+		road.speak("host")
+		buy("print.broth")
+		road.check(not g.learn_print("print.broth"),"learn broth")
+		var service:=g.artisans.offers(g,"host")[0]
+		road.check(not g.artisans.place(g,"host",service.token),"pay for hot stew")
+		if not road.failures:
+			var serial:int=g.artisans.pending.host.id
+			for i in ceili(service.eta*5.):road.step(.2,false)
+			road.step(.2,false)
+			road.check(not g.artisans.collect(g,"host",serial),"stew")
+			road.check(g.eat("stew"),"meal")
+			road.reload_world()
+			road.check(road.g.artisans.known.has("broth") and not road.g.artisans.pending,"save")
+			print("Field24 · return with actual costs ",road.travel,"m ",road.elapsed,"s + vault ",frame," · coins ",g.market.purse," · ",g.vitals.encode()," · xp ",g.skills.rpg.experience," · fails ",road.failures)
+		app.free()
+		await create_timer(.2).timeout
+		quit(int(road.failures>0))
+		return
 	# Commissions and selling the ore finally earned a merchant point.
 	road.check(g.skills.rpg.invest("bargain"),"spend first earned merchant point")
 	print("After three bounties · ",g.skills.rpg.experience)
