@@ -69,6 +69,7 @@ func promenade(root:Node3D,g:RefCounted,delta:float)->void:
 	town.voices.clear()
 	if roster.routes and not town.walk.climbing and not town.walk.level and town.center.distance_squared_to(g.position)<54*54:
 		for i in roster.ROUTES.size():
+			if town.walk.room and roster.routes[i].room!=town.walk.room:continue
 			var state:Dictionary=roster.sample(i,g.clock)
 			if not state or state.room!=town.walk.room:continue
 			state.at+=town.center
@@ -93,7 +94,7 @@ func promenade(root:Node3D,g:RefCounted,delta:float)->void:
 				"ears":i%3,"eyes":i%5,"hair":i%4,"horns":i%4,"hair_color":i%5},true)
 			var view:={"schema":1,"type":"creation.view","context_id":"passer","state_rev":0,
 				"data":{"look":shape,"race":row[2],"clip":step.clip,"phase":(i%7)/7.}}
-			var node:=Studio.from_view(view,1 if root.detail_tier==3 else 2,{"sex":row[3],"preview":row[4]})
+			var node:=Studio.from_view(view,1 if root.detail_tier==3 and not town.walk.room else 2,{"sex":row[3],"preview":row[4]})
 			if not node:continue
 			spawned=true
 			node.set_meta("pose",step.clip)

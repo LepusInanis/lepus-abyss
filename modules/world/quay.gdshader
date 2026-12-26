@@ -4,26 +4,11 @@ render_mode diffuse_lambert, specular_disabled;
 uniform float abyss = 0.0;
 varying vec2 road;
 void vertex() { road = VERTEX.xz; }
-float lane(vec2 p, vec2 a, vec2 b) {
-    vec2 d=b-a;
-    return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.0,1.0));
-}
+uniform sampler2D distance_field : repeat_disable, filter_linear;
 void fragment() {
     vec2 p = road;
     float r = length(p);
-    float path = min(lane(p, vec2(-35.,0.),vec2(24.,0.)),lane(p,vec2(0.,-15.),vec2(0.,14.)));
-    path = min(path,lane(p,vec2(-17.,-7.),vec2(16.,-9.)));
-    path = min(path,lane(p,vec2(-20.,9.),vec2(22.,8.)));
-    path = min(path,lane(p,vec2(-23.7,-26.),vec2(-24.,0.)));
-    path = min(path,lane(p,vec2(-24.,-18.),vec2(-7.,-8.)));
-    path = min(path,lane(p,vec2(0.,14.),vec2(-14.,20.)));
-    path = min(path,lane(p,vec2(0.,14.),vec2(11.,22.)));
-    path = min(path,lane(p,vec2(15.,-10.),vec2(17.,8.)));
-    path = min(path,lane(p,vec2(-13.,-6.),vec2(-13.,8.)));
-    path = min(path,lane(p,vec2(-27.,14.),vec2(27.,14.)));
-    path = min(path,lane(p,vec2(-7.,-30.),vec2(-7.,-8.)));
-    path = min(path,lane(p,vec2(7.,-29.),vec2(7.,-8.)));
-    path = min(path,lane(p,vec2(20.,-19.),vec2(28.,-19.)));
+    float path = texture(distance_field, p/68.0+vec2(.5)).r * (255./80.);
     float edge = min(r-5.9,path-1.55);
     float pixel = max(.009, length(fwidth(p)));
     float blend = 1.-smoothstep(-.06-pixel,.06+pixel,edge);
@@ -47,7 +32,7 @@ void fragment() {
     stone=mix(stone,vec3(.28,.40,.34),patina*.44);
     stone*=.97+.05*dapple;
     float inlay=min(abs(edge-.17),abs(r-5.25));
-    float compass=abs(sin(atan(p.y,p.x)*4.)) * r;
+    float compass=abs(4.*p.x*p.y*(p.x*p.x-p.y*p.y))/max(.001,r*r*r);
     if (r<5.25 && r>2.45) inlay=min(inlay,abs(compass-(5.25-r)*.76));
     vec3 trim=mix(vec3(.88,.71,.41),vec3(.55,.79,.86),abyss);
     float rim=1.-smoothstep(.05-pixel*.5,.09+pixel*.5,inlay);

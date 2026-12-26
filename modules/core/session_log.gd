@@ -287,6 +287,15 @@ func tick(app: Node) -> void:
 		row.in_town = g.visit!=null or g.island.land.PORT.has_point(g.position)
 		row.inside = not g.town.walk.room.is_empty()
 		row.residents = scene.residents.actors.size()
+		row.pedestrians=scene.residents.neighbours.size()
+		row.room=g.town.walk.room
+		row.floor=g.town.walk.level
+		row.occluded_coast=scene.covered_quay
+		row.render_calls=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		row.primitives=Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		if scene.port:
+			row.floor_sync_us=scene.port.change_us
+			row.floor_changes=scene.port.transitions
 		row.surveyed = g.skills.surveyed.size()
 		row.jobs = g.contracts.rows.size()
 		row.cargo_slots = g.cargo.cells.size()

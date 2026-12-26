@@ -23,6 +23,25 @@ var last_sort := Vector2.INF
 var exterior := ShaderMaterial.new()
 var road:ShaderMaterial
 var nocturne:float
+var horizon:=MeshInstance3D.new()
+# Keep resource references, never detached nodes. Bounded by one house.
+var shelf:=""
+var front:PackedScene
+var storeys:Array[PackedScene]=[]
+var change_us:=0
+var transitions:=0
+func prepare(id:String,level:int)->void:
+	if shelf!=id:
+		shelf=id
+		front=null
+		storeys.clear()
+	if level<0:
+		front=load(api.visual_path("arch."+id,0))
+	elif storeys.size()<=level:
+		for i in range(storeys.size(),level+1):
+			var floor_data:Dictionary=api.catalog.homes[id].floors[i]
+			storeys.append(load(api.base.path_join(api.catalog.modules[floor_data.asset].path)))
+
 
 func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 	state = visit
@@ -77,14 +96,18 @@ func step(axis: Vector2, dt: float) -> void:
 		walk.move(offset)
 	var level: int = walk.level if walk.room else -1
 	if active!=walk.room or loaded!=level:
+		var began:=Time.get_ticks_usec()
 		if active and active!=walk.room:
 			api.sync(kits[active],-1,detail,api.shared_material)
 			kits[active].outside.show()
 		active = walk.room
 		loaded = level
 		if active:
+			prepare(active,loaded)
 			api.sync(kits[active],loaded,detail,api.shared_material)
 			kits[active].outside.hide()
+		change_us=Time.get_ticks_usec()-began
+		transitions+=1
 	if close_detail:
 		refresh_front()
 	var lift: float = walk.elevation+walk.current.plan.base*walk.current.scale if walk.room else 0.04
@@ -125,7 +148,8 @@ func refresh_front() -> void:
 		var kit: Dictionary = kits[chosen]
 		var interior_paint := api.shared_material
 		api.shared_material = exterior
-		var near_front := api.create_visual("arch."+chosen,0)
+		prepare(chosen,-1)
+		var near_front:=api.instantiate_visual(front)
 		api.shared_material = interior_paint
 		if near_front:
 			kit.distant.get_parent().add_child(near_front)
@@ -156,6 +180,7 @@ func pave(abyss: bool) -> void:
 	var material:=ShaderMaterial.new()
 	material.shader=preload("res://modules/world/quay.gdshader")
 	material.set_shader_parameter("abyss",float(abyss))
+	material.set_shader_parameter("distance_field",preload("res://modules/world/lanes.png"))
 	road=material
 	nocturne=float(abyss)
 	plaza.material_override=material
@@ -168,7 +193,6 @@ func pave(abyss: bool) -> void:
 		add_child(lamp)
 	# Beyond streamed shore tiles the ortho camera sees the sky below the
 	# waterline at oblique angles. A deep-water skirt has no playable surface.
-	var horizon:=MeshInstance3D.new()
 	var plane:=PlaneMesh.new()
 	plane.size=Vector2(240,240)
 	var data:=plane.get_mesh_arrays()

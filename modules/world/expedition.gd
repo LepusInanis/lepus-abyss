@@ -694,6 +694,7 @@ func update_view(delta: float, moving: bool) -> void:
 		hero.rotation.y = atan2(game.direction.x, game.direction.y)
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	follow(pos,delta,1 if port and port.loaded>=0 else -1)
+	if not game.depths.active and (covered_quay or port and port.loaded>=0):quay_visibility()
 	if climate:refresh_field()
 	if probe!="crown":
 		cutaway(pos)
@@ -712,6 +713,28 @@ func update_view(delta: float, moving: bool) -> void:
 	target.visible = not ghost and models.has(id) and game.hand in ["axe","pick","fists"] and (not game.guide.protected_intro() or game.guide.step in ["pickup","gravel","chop","mine"])
 	if target.visible:
 		target.position = models[id].position + Vector3.UP * 0.17
+
+# Fully opaque 68 m quay. Only cull the water and terrain when the actual
+# orthographic footprint (including rotation, camera lag and floor height)
+# fits inside it. The shore, passing roofs and shadows remain visible.
+var covered_quay:=false
+func quay_visibility()->void:
+	var covered:=port!=null and port.loaded>=0 and game.town.walk.open_world
+	if covered:
+		var frame:=get_viewport().get_visible_rect().size
+		var axis:=camera.basis.z
+		var ground:=game.island.land.PORT.grow(-1.5)
+		for corner:Vector2 in [Vector2.ZERO,Vector2(frame.x,0),frame,Vector2(0,frame.y)]:
+			var start:=camera.project_ray_origin(corner)
+			var p:=start-axis*((start.y-Inn.District.Land.QUAY)/maxf(.01,axis.y))
+			if not ground.has_point(Vector2(p.x,p.z)):
+				covered=false
+				break
+	if port:port.horizon.visible=not covered
+	if covered==covered_quay:return
+	covered_quay=covered
+	backdrop.visible=not covered
+	for node:Node3D in chunks.values():node.visible=not covered
 
 func stream() -> void:
 	if game.depths.active:return
@@ -777,6 +800,7 @@ func stream() -> void:
 		chunk.set_meta("deposits",game.island.regions.get(cell,{}).keys())
 		terrain_shadows(chunk)
 		chunks[cell] = chunk
+		chunk.visible=not covered_quay
 		loaded_cells+=1
 		add_child(chunk)
 		for id: String in game.island.regions.get(cell,{}):
