@@ -37,12 +37,23 @@ const PIECES := {
 	"window": ["Окно", {"wood": 2}],
 	"fence": ["Забор", {"wood": 2}],
 	"chest": ["Сундук", {"wood": 2}],
+	"lab": ["Лаборатория", {"wood": 2, "stone": 2}],
+	"press": ["Винтовой пресс", {"board": 2, "copper_ring": 1}],
 	"forge": ["Кузница", {"wood": 2, "stone": 4}],
 	"furnace": ["Печь", {"wood": 1, "stone": 3}],
 	"bench": ["Верстак", {"wood": 2, "stone": 1}],
 	"fire": ["Костёр", {"wood": 1, "stone": 1}]
 }
 const RECIPES := {
+	"steel":[{"ore":2,"wood":1,"quartz":1},"furnace","steel",1],
+	"heartwood":[{"ash":1,"resin":1},"bench","heartwood",1],
+	"temper_axe":[{"heartwood":1,"steel":1,"wood":1},"forge","axe",1,2],
+	"brew_tide":[{"berry":1,"wheat":1},"lab","elixir.tide",1],
+	"brew_hearth":[{"radish":1,"resin":1},"lab","elixir.hearth",1],
+	"brew_edge":[{"fat":1,"scale":1},"lab","elixir.edge",1],
+	"brew_river":[{"perch":1,"resin":1},"lab","elixir.edge",1],
+	"brew_sap":[{"berry":2,"quartz":1},"lab","elixir.sap",1],
+	"brew_moon":[{"moonfish":1,"resin":1},"lab","elixir.moon",1],
 	"socket_axe":[{"handle":1,"ingot":1,"wood":1},"forge","axe",1,2],
 	"ash_axe":[{"ash_haft":1,"ingot":1,"wood":1},"forge","axe",1,2],
 	"ash_haft":[{"ash":1},"bench","ash_haft",2],

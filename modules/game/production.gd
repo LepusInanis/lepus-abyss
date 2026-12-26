@@ -1,7 +1,12 @@
 extends RefCounted
 ## Operations are data. Parts, marks and completed cuts belong to a particular
 ## mobile jig. The clock only advances with the work surface in view.
+const Alembic := preload("res://modules/game/alembic.gd")
 const STEPS := {
+	"assay":["Проба","Откройте обе пробы, чтобы увидеть свойства. Выберите ведущую ноту."],
+	"infuse":["Сила настоя","Измените число капель до метки на колбе."],
+	"strain":["Осадок","Подберите фильтр по размеру искр. Слишком мелкий удержит полезные искры."],
+	"bottle":["Стабилизация","Проверьте осадок. Исправьте ошибку или запечатайте состав."],
 	"clamp":["Закрепить","Положите бревно между упорами."],
 	"mark":["Разметить","Протяните чертилку вдоль линейки до засечки."],
 	"seat":["Вставить рукоять","Проденьте готовую рукоять в проушину."],
@@ -65,24 +70,86 @@ var station := ""
 var recipe := ""
 var paid := {}
 var amount := 1
+var yard_grade := 0
+var solution := ""
+var recipe_tip := ""
+var sealed_quality := -1.0
+var extra_vial := 0
+var rich := false
+var saw_sample := 0
+var planed := false
+
+func profile() -> Array:
+	return Alembic.PROFILES.get(solution,[])
+
+func threshold() -> float:
+	return .90-.05*int(perks.get("essence",0)) if station=="lab" else .85
+
+func output(id: String) -> String:
+	if current() or sealed_quality<0:return id
+	if station=="lab":return id+".prime" if rich else id
+	if not rich:return {"heartwood":"handle","steel":"ingot"}.get(recipe,id)
+	return id
+
+func seal() -> void:
+	sealed_quality=finish()
+	rich=sealed_quality+1e-6>=threshold()
+	if station=="lab":
+		extra_vial=int(sealed_quality>=.95 and perks.get("decant",0)>0)
+
+func purity() -> int:
+	if station!="lab":return 0
+	var bonus_q := int(perks.get("clarify",0))+int(yard_grade>=2)
+	if "perch" in paid or "moonfish" in paid or "scale" in paid:bonus_q+=int(perks.get("water",0))
+	if "berry" in paid or "wheat" in paid or "radish" in paid:bonus_q+=int(perks.get("bloom",0))
+	return bonus_q
+
+func bad_samples() -> int:
+	var bad := 0
+	for i in marks.size():
+		if marks[i]<.95:bad+=1
+	return bad
+
+func test_sample(id: String) -> float:
+	var d := form.state
+	var target := profile()
+	match id:
+		"assay":return 1.0 if d.grain==target[0] else .39
+		"infuse":return 1.0-.33*absi(d.zones[0]-target[1])
+		"strain":return 1.0-.29*absi(d.mode-target[2])
+	return 1.0
+
+func sample_issue() -> String:
+	var d := form.state
+	if current()=="assay":return "Ведущая нота · "+("справа" if profile()[0] else "слева")
+	if current()=="infuse":return "Капель %d · нужно %d"%[d.zones[0],profile()[1]]
+	if current()=="strain":return "Лучший фильтр · "+Alembic.MESH[profile()[2]]
+	if bad_samples():return "Примесей %d · правок %d"%[bad_samples(),1+int(perks.get("macerate",0))-int(d.stress)]
+	return "Осадок удалён"
 
 static func plan(key: String, r: Array, joinery: bool=false) -> Array:
+	if r[1]=="lab":return ["assay","infuse","strain","bottle"]
 	if r[1]=="furnace":
 		var flow := ["load","wash","batch"] if "ore" in r[0] or "copper_ore" in r[0] else ["load"]
 		return flow+["fuel","heat","pour","cool","mold"]
 	if r[1]=="fire":
 		return ["slice","pot","simmer","serve"]
-	var long_handle := key.begins_with("rod") or key=="spear"
+	var long_handle := key.begins_with("rod") or key.ends_with("spear")
 	var handle := "staff" if long_handle else "haft"
 	if r[1]=="forge":
 		var seq := ["fuel","heat","move","strike","flip","strike"]
-		if key not in ["maul","armor.greaves_iron"]:
+		if not key.ends_with("maul") and not key.begins_with("armor."):
 			seq.append("quench")
 			if not long_handle:
 				seq.append("grind")
-		if key!="armor.greaves_iron":
-			seq.append("seat" if "handle" in r[0] or "ash_haft" in r[0] else handle)
+		if not key.begins_with("armor."):
+			seq.append("seat" if "handle" in r[0] or "ash_haft" in r[0] or "heartwood" in r[0] else handle)
 		return seq+["join"]
+	if key=="bone_dirk":return ["knap","carve","bind"]
+	if key=="stone_maul":return ["knap","haft","bind"]
+	if key.begins_with("copper_") and r[1]=="bench":
+		if "handle" in r[0]:return ["grind","seat","bind"]
+		return [handle,"grind","fit","join"]
 	if key=="spinner":
 		return ["bind","join"]
 	if key=="moon_rod":
@@ -94,13 +161,15 @@ static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 	var bench := ["clamp"] if joinery else ["clamp","mark"]
 	match key:
 		"board": return bench+["split","saw"]
-		"handle","wood_handle","ash_haft": return bench+["haft","fit"]
+		"handle","wood_handle","ash_haft","heartwood": return bench+["haft","fit"]
 		"glue": return bench+["split","saw","join"]
 		"flask":return ["saw","carve","join"]
 		"wrap":return ["cut","bind"]
 		"fiber": return ["strip","twist"]
 		"club": return ["haft","carve"]
 		"bow": return ["staff","wind"]
+		"longbow":return bench+["split","staff","fit","wind"]
+		"tower":return bench+["split","saw","join"]
 		"shield": return bench+["split","saw","join"]
 	if r[2]=="bait":
 		return ["slice","mix"]
@@ -109,9 +178,11 @@ static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 	return ["cut","stitch"]
 
 static func category(key: String, r: Array) -> String:
+	if r[1]=="lab":return "Алхимия"
+	if "hide" in r[0] and r[1]=="bench":return "Кожевенное дело"
 	if r[1]=="furnace": return "Литьё" if key=="copper_ring" else "Плавка"
 	if r[1]=="forge": return "Ковка"
-	if key in ["board","handle","wood_handle","ash_haft","glue","club"]: return "Деревообработка"
+	if key in ["board","handle","wood_handle","ash_haft","glue","club","heartwood","longbow","tower","bow","shield"]: return "Деревообработка"
 	if key in ["fiber","bag.pouch","boots"] or key.begins_with("armor."): return "Шитьё"
 	if r[1]=="fire": return "Кулинария"
 	if r[2]=="bait": return "Наживка"
@@ -121,11 +192,16 @@ func _init(key: String, r: Array, practice: float, mind: float, grade: int, tale
 	form = Profile.new(r[2])
 	recipe = key
 	station = r[1]
+	if station=="lab":
+		solution=r[2].get_slice(".",1)
+		form.state.grain=0
+		form.state.zones[0]=1
 	skilled = joinery
 	bonus = int(cooking and station=="fire")
 	amount = int(r[3])+bonus
 	paid = r[0].duplicate()
-	if key=="handle":form.state.grain=0
+	if key in ["handle","heartwood"]:form.state.grain=0
+	yard_grade=maxi(0,grade)
 	steps = plan(key,r,skilled)
 	craft_type = category(key,r)
 	if station=="furnace":
@@ -135,7 +211,7 @@ func _init(key: String, r: Array, practice: float, mind: float, grade: int, tale
 	precision = 18+mind*12+skill*14
 
 func encode() -> Dictionary:
-	return {"profile":form.state,"id":serial,"materials":paid,"amount":amount,"station":station,"steps":steps.slice(0,index),"marks":marks,"heat":heat,"corrected":corrected,"second_fix":second_fix,"joinery":skilled}
+	return {"seal":[sealed_quality,rich,extra_vial],"planed":planed,"profile":form.state,"id":serial,"materials":paid,"amount":amount,"station":station,"steps":steps.slice(0,index),"marks":marks,"heat":heat,"corrected":corrected,"second_fix":second_fix,"joinery":skilled}
 
 func restore(d: Variant) -> bool:
 	if not d is Dictionary or not d.has_all(["id","materials","amount","station","steps","marks","heat","corrected","joinery"]):
@@ -166,9 +242,26 @@ func restore(d: Variant) -> bool:
 		return false
 	second_fix = d.get("second_fix",false)
 	heat = d.heat
-	return not d.has("profile") or form.restore(d.profile)
+	if not d.get("planed",false) is bool:return false
+	planed=d.get("planed",false)
+	if d.has("profile") and not form.restore(d.profile):return false
+	if station=="lab" and (form.state.zones[0]>3 or form.state.stress>3):return false
+	if "seal" in d:
+		var s: Variant=d.seal
+		if not s is Array or s.size()!=3 or not s[0] is float or not is_finite(s[0]) or not s[1] is bool or not s[2] is float or s[2] not in [0,1]:return false
+		if current():
+			if s[0]!=-1 or s[1] or s[2]:return false
+		else:
+			if s[0]<.12 or s[0]>1 or (s[2] and (station!="lab" or s[0]<.95)):return false
+			if s[1] and s[0]+1e-6<(.80 if station=="lab" else .85):return false
+		sealed_quality=s[0]
+		rich=s[1]
+		extra_vial=int(s[2])
+	elif not current():seal()
+	return true
 
 func can_correct() -> bool:
+	if station=="lab":return current()=="bottle" and bad_samples()>0 and form.state.stress<1+int(perks.get("macerate",0))
 	var bonus_fix := (station in ["forge","furnace"] and perks.has("salvage")) or (station=="bench" and perks.has("truing"))
 	return (not corrected or (bonus_fix and not second_fix)) and not marks.is_empty() and marks.min()<0.92 and current() in ["join","bind","mold","fit","grind"]
 
@@ -202,6 +295,9 @@ func turned() -> bool:
 
 func effort(id: String) -> float:
 	var cost := 0.75
+	if station=="lab":
+		var charge := 2.0 if id=="correct" and form.state.stress>=perks.get("macerate",0) else (0.0 if id=="correct" else 1.5)
+		return charge*(1-.15*perks.get("conserve",0))*(1-.3*skill)
 	if id.begins_with("shape/"):
 		cost = 2.4 if form.state.mode==2 else 1.3*form.state.force
 	elif id=="strike":cost = 0.0 if form.state.blows[int(turned())] else 1.3
@@ -247,6 +343,10 @@ func act(id: String) -> bool:
 		heat = maxf(25,heat-(8 if perks.has("hammer") else 16)*form.state.force)
 		return true
 	if id=="correct" and can_correct():
+		if station=="lab":
+			form.state.stress+=1
+			marks[marks.find(marks.min())]=1
+			return true
 		marks[marks.find(marks.min())] = 1.0
 		second_fix = corrected
 		corrected = true
@@ -266,6 +366,7 @@ func act(id: String) -> bool:
 				break
 	heating = id=="heat"
 	var score := cut_score
+	if station=="lab":score=clampf(test_sample(id),.10,1.0)
 	cut_score = 1
 	if id in ["strike","quench","pour"]:
 		score *= clampf(1.0-maxf(0.0,absf(heat/ideal-1.0)-0.08)*5.0+skill,0.0,1.0)
@@ -279,7 +380,7 @@ func act(id: String) -> bool:
 		# A nested pattern salvages twine, but an inaccurate placement risks
 		# cutting across both panels. Ordinary single cuts are more forgiving.
 		score=clampf(1-(1-score)*1.35,0,1)
-	if id=="stitch" and form.state.joint!=int("hide" in paid):
+	if id=="stitch" and form.state.joint!=int("hide" in paid) and not perks.get("cask",0):
 		score*=.65+.38*skill
 	if id in ["mix","simmer"] and form.state.prep!=int("meat" in paid or "berry" in paid):
 		score*=.72+.25*skill
@@ -287,12 +388,17 @@ func act(id: String) -> bool:
 	if id=="strike": heat = maxf(25,heat-(10.0 if perks.has("hammer") else 28.0))
 	if id in ["quench","cool","mold"]: heat = 25
 	index += 1
+	if not current():seal()
 	return true
 
 func finish() -> float:
+	if sealed_quality>=0:return sealed_quality
 	var total := 0.0
 	for mark in marks:
 		total += mark
 	var result := 0.55*total/marks.size()+0.45*float(marks.min()) if marks else 1.0
 	if station=="forge" and index>=3:result-=form.penalty(skill)
-	return maxf(.12,result)
+	if station=="lab":result+=.025*purity()+.10*skill
+	if station=="forge":
+		result+=.04*float("steel" in paid)+.025*float("heartwood" in paid)
+	return clampf(result,.12,1.0)
