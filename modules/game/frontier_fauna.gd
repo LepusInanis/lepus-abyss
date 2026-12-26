@@ -51,6 +51,28 @@ const REGIONAL_CHANCE := .26
 const ELITE_CHANCE := .018
 const UNIQUE_CHANCE := .012
 const ROLES := {
+	"marmot":{"hp":6,"reach":1.0,"delay":0.66,"damage":4,"speed":2.8,"range":0.0,"loot":{"hide":1,"bone":1},"style":"flee","sound":"cloth"},
+	"ibex":{"hp":19,"reach":2.7,"delay":0.89,"damage":17,"speed":2.6,"range":0.0,"loot":{"horn":2,"hide":1},"style":"ram","sound":"bark"},
+	"crane":{"hp":9,"reach":2.0,"delay":0.55,"damage":6,"speed":3.3,"range":0.0,"loot":{"feather":4,"sinew":1},"style":"flee","sound":"bird"},
+	"marten":{"hp":10,"reach":1.1,"delay":0.42,"damage":6,"speed":3.5,"range":0.0,"loot":{"hide":1,"fang":1},"style":"flank","sound":"bark"},
+	"tortoise":{"hp":20,"reach":1.4,"delay":1.12,"damage":11,"speed":0.74,"range":0.0,"loot":{"shell":3,"scale":2},"style":"brace","sound":"step"},
+	"lynx":{"hp":27,"reach":3.4,"delay":0.77,"damage":16,"speed":3.18,"range":5.2,"loot":{"hide":1,"fang":2},"style":"ambush","sound":"growl"},
+	"heron":{"hp":15,"reach":2.5,"delay":0.68,"damage":10,"speed":2.3,"range":2.7,"loot":{"feather":2,"bait":3},"style":"pike","sound":"bird"},
+	"stagbug":{"hp":23,"reach":2.9,"delay":0.96,"damage":16,"speed":1.8,"range":3.2,"loot":{"resin":2,"horn":1},"style":"ram","sound":"crack"},
+	"ray":{"hp":18,"reach":2.4,"delay":0.85,"damage":11,"speed":2.7,"range":4.5,"loot":{"scale":4,"fat":1},"style":"sweep","sound":"splash"},
+	"hyena":{"hp":19,"reach":1.75,"delay":0.53,"damage":12,"speed":3.5,"range":4.0,"loot":{"hide":1,"fang":2},"style":"pack","sound":"howl"},
+	"moth":{"hp":13,"reach":2.3,"delay":1.07,"damage":12,"speed":1.9,"range":4.0,"loot":{"fiber":5,"moonstone":1},"style":"nocturnal","sound":"cloth"},
+	"armadillo":{"hp":24,"reach":2.1,"delay":0.93,"damage":13,"speed":1.56,"range":3.7,"loot":{"ore":2,"stone":2},"style":"brace","sound":"stone"},
+	"scribe":{"hp":21,"reach":3.1,"delay":1.03,"damage":15,"speed":1.28,"range":5.0,"loot":{"bone":2,"wrap":1},"style":"mark","sound":"wood"},
+	"drone":{"hp":15,"reach":2.4,"delay":0.66,"damage":12,"speed":2.64,"range":5.0,"loot":{"resin":2,"bait":1},"style":"flank","sound":"bite"},
+	"root":{"hp":24,"reach":2.6,"delay":0.94,"damage":16,"speed":1.1,"range":4.0,"loot":{"ash":2,"fiber":2},"style":"sweep","sound":"wood"},
+	"brood":{"hp":66,"reach":4.0,"delay":0.99,"damage":14,"speed":1.7,"range":6.0,"loot":{"resin":4,"horn":2},"style":"mark","sound":"growl"},
+	"gale":{"hp":19,"reach":3.4,"delay":0.81,"damage":14,"speed":3.1,"range":5.0,"loot":{"feather":3,"fang":1},"style":"ram","sound":"bird"},
+	"ram":{"hp":29,"reach":1.6,"delay":0.87,"damage":17,"speed":2.06,"range":5.0,"loot":{"horn":2,"sinew":2},"style":"brace","sound":"bark"},
+	"harrier":{"hp":69,"reach":4.0,"delay":1.0,"damage":17,"speed":2.96,"range":6.0,"loot":{"feather":5,"ash_haft":1},"style":"pike","sound":"howl"},
+	"polyp":{"hp":16,"reach":2.8,"delay":1.16,"damage":12,"speed":1.18,"range":5.0,"loot":{"shell":3,"scale":3},"style":"mark","sound":"splash"},
+	"crab":{"hp":28,"reach":1.85,"delay":1.1,"damage":17,"speed":1.7,"range":4.0,"loot":{"copper":2,"shell":1},"style":"swerve","sound":"metal"},
+	"nautilus":{"hp":76,"reach":4.0,"delay":1.0,"damage":15,"speed":1.5,"range":6.0,"loot":{"moonstone":1,"scale":5},"style":"sweep","sound":"water"},
 	"sentinel":{"hp":7,"reach":2.25,"delay":1.18,"damage":21,"speed":1.12,"range":4.6,"loot":{"stone":3,"heart_shard":1}},
 	"elder":{"hp":6,"reach":1.9,"delay":1.08,"damage":15,"speed":1.41,"range":0.0,"loot":{"ash":2,"resin":2}},
 	"borer":{"hp":5,"reach":1.42,"delay":.72,"damage":13,"speed":3.15,"range":6.1,"loot":{"copper_ore":2,"fang":1}},
@@ -58,6 +80,28 @@ const ROLES := {
 	"revenant":{"hp":5,"reach":2.04,"delay":.78,"damage":16,"speed":2.46,"range":6.8,"loot":{"bone":2,"heart_shard":1}},
 	"bandit":{"hp":4,"reach":1.83,"delay":.73,"damage":14,"speed":2.32,"range":5.7,"loot":{"fiber":2,"dagger":1}}}
 const NOTES := {
+	"marmot":"У камней на западном берегу. Ныряет в траву при первых шагах.",
+	"ibex":"Ищет соль в кряжах. Бодает обидчика по прямой.",
+	"crane":"Бродит у озера. Держится вдали от шумных путников.",
+	"marten":"Ловит мышей на опушках. В ответ на удар прыгает вбок.",
+	"tortoise":"Панцирь оберегает от клинков и стрел. Уязвима для молота.",
+	"lynx":"Ночной охотник. На рассвете засыпает. Уходите вбок.",
+	"heron":"Защищает гнездо. Отступает и колет длинным клювом.",
+	"stagbug":"Валит молодую поросль. Отбивайте рога дробящим оружием.",
+	"ray":"Парит у проток. Укрыться от плавников можно только на расстоянии.",
+	"hyena":"У восточной осыпи зовёт сородичей в радиусе семи шагов.",
+	"moth":"Иногда выходит к старому маяку. Спит днём. Не входите в круг пыльцы.",
+	"armadillo":"Сворачивается перед ударом в шахте. Используйте клевец.",
+	"scribe":"Клеймит место, где стоял враг. Покиньте печать в склепе.",
+	"drone":"Обходит со стороны незащищённой руки. Не дайте ему подлететь.",
+	"root":"Цепляется за ноги кольцом лоз. Рубите волокна.",
+	"brood":"Печати смолы сменяются взмахом крыльев. Проколите соты для передышки.",
+	"gale":"Пикирует по прямой с балкона. Шагните к краю.",
+	"ram":"Разбивает стойку лбом. Используйте остриё.",
+	"harrier":"Чередует пикирование и веер перьев. При подрезанном крыле даёт время ответить.",
+	"polyp":"Целиться в бегущего не умеет. Следите за кругом волны.",
+	"crab":"У причалов резонатора пятится боком. Тяжёлый удар раскалывает панцирь.",
+	"nautilus":"Следите за сменой колец. Глушитель уменьшает силу отклика. Ищите окна между волнами.",
 	"sentinel":"Охраняет каменные развалины. Тяжёлый замах даёт время отступить. Не преследует далеко.",
 	"elder":"Мирный хранитель рощ. Защищается только в ответ на удар.",
 	"borer":"Охотится на кряжах. После разгона бросается прямо на цель.",
@@ -65,11 +109,30 @@ const NOTES := {
 	"revenant":"Днём дремлет в высокогорье. Ночью преследует зашедших на его территорию.",
 	"bandit":"Редко встречается на дальних дорогах. Заходит сбоку и отступает после тяжёлой раны."}
 
+# Anchors follow the seeded ridges, lake and forest. Never renumber prior slots.
+static func dens(w:RefCounted)->Array:
+	var l:RefCounted=w.land
+	var out:Array=[]
+	for i in 4:
+		var sign_x:float=-1 if i%2 else 1
+		var woods:Vector2=l.doors.amber+Vector2(sign_x*(13+5*i),9-6*i)
+		var rock:Vector2=l.doors.roost+Vector2(sign_x*(10+4*i),14+6*i)
+		var bank:Vector2=l.LAKE+Vector2.RIGHT.rotated(.45+i*PI*.5)*10
+		out.append_array([["marmot",Vector2(-74-i*9,8+4*(i%2))],["ibex",rock],["crane",bank],
+			["marten",woods],["tortoise",bank+Vector2(2,4)],["heron",bank-Vector2(5,2)],
+			["stagbug",woods+Vector2(0,6)],["ray",l.doors.tide+Vector2(sign_x*6,7+i*6)]])
+		if i<2:
+			out.append(["lynx",woods-Vector2(8,3)])
+			out.append_array([["hyena",rock-Vector2(6,5)],["hyena",rock-Vector2(9,6)]])
+	if w.sample(13,44,2364)<.21:out.append(["moth",l.RUIN+Vector2(11,3)])
+	return out
+
 static func sites(world: RefCounted) -> Array:
 	var result := []
 	var sites := TERRITORIES+TRAILS if world.version>=4 else TERRITORIES
 	if world.version>=5:
 		sites=sites+HAVENS
+	if world.version>=6:sites=sites+dens(world)
 	for id in sites.size():
 		var kind: String = sites[id][0]
 		if kind=="bandit" and world.sample(id,1,811)>=BANDIT_CHANCE:

@@ -5,7 +5,7 @@ const Vitals := preload("res://modules/game/vitals.gd")
 const Site := Ecology.Site
 const MODES := ["Охота выключена","Ответная защита","Территория"]
 const Arsenal := preload("res://modules/game/arsenal.gd")
-const LEVEL := {"sentinel":5,"elder":4,"borer":4,"ooze":2,"revenant":5,"bandit":3,"rabbit":1,"deer":2,"fox":2,"boar":3,"wolf":3}
+const LEVEL := {"marmot":2,"ibex":4,"crane":2,"marten":2,"tortoise":4,"lynx":5,"heron":3,"stagbug":4,"ray":4,"hyena":4,"moth":3,"armadillo":5,"scribe":4,"drone":3,"root":5,"brood":9,"gale":4,"ram":5,"harrier":9,"polyp":3,"crab":5,"nautilus":9,"sentinel":5,"elder":4,"borer":4,"ooze":2,"revenant":5,"bandit":3,"rabbit":1,"deer":2,"fox":2,"boar":3,"wolf":3}
 # Cargo owns the remaining copies and promotes one on breakage.
 var equipment: RefCounted
 var loot := preload("res://modules/game/loot.gd").new()
@@ -239,11 +239,12 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 	a.absent = 145
 	interrupt(a.id,1)
 	a.retired = a.instance or a.variant=="unique"
-	if a.kind in Ecology.Frontier.ROLES:
+	if a.kind in Ecology.Frontier.ROLES and a.kind not in loot.CUTS:
 		var items: Dictionary = Ecology.Frontier.ROLES[a.kind].loot.duplicate()
 		if a.boss:
 			items["seal_"+a.boss]=1
 			items.ingot=2
+			if a.relic:items[a.relic]=1
 		if a.elite or a.variant=="unique":
 			items.heart_shard = items.get("heart_shard",0)+1
 		loot.drop(a.pos,items,"humanoid" if a.kind=="bandit" else "monster",a.kind)
@@ -296,7 +297,29 @@ var pending := {}
 var rests := {}
 const Stats := preload("res://modules/game/progression.gd")
 var rpg: Stats
-const RESIST := { # cut, thrust, impact
+const RESIST := {
+	"marmot":Vector3(0.0,0.0,0.1),
+	"ibex":Vector3(0.1,0.0,0.2),
+	"crane":Vector3(0.0,0.1,0.0),
+	"marten":Vector3(0.0,0.0,0.0),
+	"tortoise":Vector3(0.5,0.5,0.0),
+	"lynx":Vector3(0.0,0.0,0.1),
+	"heron":Vector3(0.0,0.0,0.2),
+	"stagbug":Vector3(0.4,0.3,0.0),
+	"ray":Vector3(0.1,0.0,0.4),
+	"hyena":Vector3(0.0,0.1,0.2),
+	"moth":Vector3(0.1,0.0,0.3),
+	"armadillo":Vector3(0.5,0.5,0.0),
+	"scribe":Vector3(0.2,0.0,0.4),
+	"drone":Vector3(0.0,0.1,0.2),
+	"root":Vector3(0.0,0.4,0.5),
+	"brood":Vector3(0.3,0.4,0.0),
+	"gale":Vector3(0.0,0.0,0.3),
+	"ram":Vector3(0.3,0.0,0.3),
+	"harrier":Vector3(0.1,0.0,0.3),
+	"polyp":Vector3(0.0,0.2,0.4),
+	"crab":Vector3(0.4,0.5,0.0),
+	"nautilus":Vector3(0.5,0.4,0.0), # cut, thrust, impact
 	"boar":Vector3(.32,.02,.18),"wolf":Vector3(.05,0,.06),"bandit":Vector3(.22,.11,.17),
 	"elder":Vector3(0,.38,.26),"borer":Vector3(.46,.25,.05),"sentinel":Vector3(.52,.44,.06),
 	"ooze":Vector3(.12,.48,.24),"revenant":Vector3(.28,.42,.02),"deer":Vector3(.06,.03,.08)
@@ -356,12 +379,58 @@ func announce(a: Ecology.Creature, p: Vector2) -> void:
 	elif a.kind=="revenant":
 		name="Выпад"
 		shape="line"
+	var style:String=Ecology.Frontier.ROLES.get(a.kind,{}).get("style","")
+	match style:
+		"ram","ambush","pike":
+			shape="line"
+			name="Рывок" if style!="pike" else "Клевок"
+			width=.42
+		"sweep","nocturnal":
+			shape="disk"
+			name="Вихрь"
+			kind=0
+		"brace","swerve":
+			kind=2
+			name="Сминающий удар"
+		"mark":
+			origin=p
+			length=1.14
+			shape="disk"
+			name="Метка · с места"
 	if a.boss:
 		var phase := a.health*2<=a.max_health()
 		var index := a.sequence%(3 if phase else 2)
 		wait=1.18 if phase else 1.35
 		power+=4 if phase else 0
-		if index==2:
+		if a.silenced:
+			wait+=.23
+			power-=5
+		if a.boss=="amber":
+			if index==1:
+				shape="arc"
+				origin=a.pos
+				length=3.1
+				kind=0
+				name="Взмах · за спину"
+			else:
+				name="Соты · покиньте круг"
+				length=2.16 if phase else 1.52
+				wait+=.22 if phase else 0
+		elif a.boss=="roost":
+			shape="line" if index!=1 else "arc"
+			length=5.1 if index!=1 else 2.65
+			width=.88 if phase else .55
+			wait-=.29
+			name="Пике · в сторону" if index!=1 else "Перья · назад"
+			kind=1 if index!=1 else 0
+		elif a.boss=="tide":
+			var hollow:=index==0 or index==2
+			inside=1.32 if hollow else .0
+			length=4.8 if hollow else 2.74
+			kind=2
+			name="Отлив · к ядру" if hollow else "Прилив · отойти"
+			wait-=.3 if index==2 else 0
+		elif index==2:
 			shape="disk"
 			inside=1.55
 			name="Волна · внутрь"
@@ -469,7 +538,7 @@ func threats(dt:float, e:Ecology, site:Site, p:Vector2, v:Vitals, bag:Dictionary
 			continue
 		z.time-=dt
 		if z.time<=0:
-			interrupt(id,1.05 if a.boss else (1.9 if a.kind=="boar" else 1.22))
+			interrupt(id,(1.72 if a.silenced or a.boss=="roost" else 1.05) if a.boss else (1.9 if a.kind=="boar" else 1.22))
 			result=impact(z,e,site,p,v,bag)
 			if v.health<=0:return result
 	for a in e.animals:

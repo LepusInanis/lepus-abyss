@@ -5,6 +5,15 @@ const Parcel := preload("res://modules/game/parcel.gd")
 const ITEMS := Parcel.Data.ITEMS
 const TYPES := ["ground","corpse","monster","humanoid","cache"]
 const CUTS := {
+	"marmot":{"hide":1,"bone":1},
+	"ibex":{"horn":2,"hide":1},
+	"crane":{"feather":4,"sinew":1},
+	"marten":{"hide":1,"fang":1},
+	"tortoise":{"shell":3,"scale":2},
+	"lynx":{"hide":1,"fang":2},
+	"heron":{"feather":2,"bait":3},
+	"stagbug":{"resin":2,"horn":1},
+	"hyena":{"hide":1,"fang":2},
 	"rabbit":{"hide":1,"bone":1},"fox":{"hide":1,"fang":1},"boar":{"hide":2,"fat":1,"fang":1},
 	"deer":{"hide":2,"horn":1,"sinew":1},"wolf":{"hide":1,"fang":2,"bone":1},
 	"robin":{"feather":2},"gull":{"feather":3},"fish":{"scale":3}

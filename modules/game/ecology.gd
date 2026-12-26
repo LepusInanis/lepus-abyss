@@ -46,10 +46,12 @@ class Creature:
 	var sequence := 0
 	var braced := false
 	var instance := false
+	var silenced := false
+	var relic := ""
 	const HP := {"rabbit":3,"fox":7,"deer":13,"boar":29,"wolf":22,"bandit":26,"ooze":12,"borer":18,"revenant":26,"sentinel":42,"elder":28}
 	func max_health() -> int:
-		if boss:return 72 if boss=="mine" else 82
-		return HP.get(kind,3)+(9 if elite else 0)
+		if boss in ["mine","crypt"]:return 72 if boss=="mine" else 82
+		return HP.get(kind,Frontier.ROLES.get(kind,{}).get("hp",3))+(9 if elite else 0)
 
 	func old_cap() -> int:
 		return int(Frontier.ROLES.get(kind,{}).get("hp",3))+(2 if elite else 0)
@@ -66,7 +68,7 @@ class Creature:
 		return int(Frontier.ROLES.get(kind,{}).get("damage",{"wolf":19,"boar":26,"deer":12}.get(kind,12)))+(5 if elite else 0)+(6 if boss else 0)
 
 	func qualifier() -> String:
-		if boss:return "Бурильщик · " if boss=="mine" else "Смотритель · "
+		if boss:return {"mine":"Бурильщик · ","crypt":"Смотритель · "}.get(boss,"Владыка · ")
 		if elite:
 			return "Элитный "
 		return {"albino":"Белый ","unique":"Лунный ","regional":"Горный "}.get(variant,"")
@@ -236,6 +238,7 @@ func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
 			if a.retired:
 				continue
 			if a.absent > 0:
+				if a.absent<=STEP and a.regional and a.home.distance_to(hero)<22:continue
 				a.absent = maxf(0,a.absent-STEP)
 				a.normalize()
 				if a.absent == 0:
@@ -274,7 +277,8 @@ func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
 	if a.instance:return a.alarm>0 or (mode==2 and a.pos.distance_to(hero)<(7 if a.boss else 5))
 	if a.kind=="deer":return a.alarm>0 and a.pos.distance_to(hero)<1.55
 	if a.regional and (a.kind in Frontier.ROLES or a.elite):
-		if a.kind=="revenant" and not nightfall and not a.alarm:
+		if a.kind in ["crane","marmot"]:return false
+		if a.kind in ["revenant","lynx","moth"] and not nightfall and not a.alarm:
 			return false
 		var radius: float = Frontier.ROLES.get(a.kind,{}).get("range",3.6)
 		return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<radius*radius)
@@ -288,15 +292,20 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 	var dist := offset.length()
 	var phase := ticks+a.id*13
 	var role: Dictionary = Frontier.ROLES[a.kind]
-	a.braced = a.kind=="bandit" and dist<2.5 and phase%15<4 and not a.winding
+	var style:String=role.get("style","")
+	a.braced = (a.kind=="bandit" or style=="brace") and dist<2.5 and phase%15<4 and not a.winding
 	if a.winding:
 		halt(a,"alert")
 		return
 	if not hostile(a,hero,aggression):
-		if a.kind=="revenant" and not nightfall:
+		if style=="flee" and dist<4:
+			move_to(a,-offset,role.speed,"flee",STEP,site)
+		elif a.kind in ["lynx","moth","revenant"] and not nightfall:
 			halt(a,"sleep")
 		elif a.kind=="elder" and dist<2.2:
 			move_to(a,-offset,.85,"walk",STEP,site)
+		elif style and not a.boss and phase%54<32:
+			move_to(a,a.home+Vector2.RIGHT.rotated(phase/12.0)*1.76-a.pos,.74,"walk",STEP,site)
 		elif a.kind in ["elder","bandit"] and phase%44<25:
 			move_to(a,a.home+Vector2.RIGHT.rotated(phase/20.0)*2.7-a.pos,.82,"walk",STEP,site)
 		elif a.pos.distance_to(a.home)>1.8:
@@ -306,7 +315,14 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 		return
 	if dist>0.001:
 		a.dir = offset.normalized()
-	if a.kind=="bandit" and a.health*3<a.max_health() and phase%21<7:
+	if style=="pack" and dist<3 and aggression==2:
+		for mate in animals:
+			if mate.kind==a.kind and mate!=a and mate.pos.distance_to(a.pos)<7:mate.alarm=maxf(mate.alarm,1.8)
+	if style=="pike" and dist<1.38 and phase%12<8:
+		move_to(a,-offset,1.6,"walk",STEP,site)
+	elif style=="swerve" and phase%15<5:
+		move_to(a,offset.orthogonal(),1.7,"walk",STEP,site)
+	elif a.kind=="bandit" and a.health*3<a.max_health() and phase%21<7:
 		move_to(a,-offset,1.88,"flee",STEP,site)
 	elif dist<=a.reach()*.87:
 		halt(a,"alert")
@@ -315,7 +331,7 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 	elif a.kind=="sentinel" and hero.distance_to(a.home)>5.5:
 		move_to(a,a.home-a.pos,1.0,"walk",STEP,site)
 	else:
-		if a.kind=="bandit" and dist>2.65:
+		if (a.kind=="bandit" or style in ["flank","pack"]) and dist>1.92:
 			offset = offset.rotated(.61 if a.id%2 else -.61)
 		var speed: float = role.speed
 		if a.kind=="borer" and phase%10<6:

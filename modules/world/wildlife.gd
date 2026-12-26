@@ -3,6 +3,7 @@ extends Node3D
 const Ecology := preload("res://modules/game/ecology.gd")
 const PERIOD := [0.0,0.05,0.125]
 const CAPS := [9,14,20,26]
+const Tidelings:=preload("res://modules/art/tidelings.gd")
 const Fauna := preload("res://modules/art/studio_fauna.gd")
 var fauna := Fauna.new()
 var log_event := Callable()
@@ -25,7 +26,9 @@ func sync(e: Ecology, focus: Vector2, delta: float) -> void:
 	for id in actors:
 		var actor := actors[id]
 		var a := e.animals[id]
-		if players.has(id):
+		if actor is Tidelings:
+			actor.advance(delta,a)
+		elif players.has(id):
 			intervals[id] += delta
 			var period: float = PERIOD[levels[id]]
 			if intervals[id]>=period:
@@ -66,7 +69,7 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 		var a := e.animals[id]
 		var lod := Fauna.level(a.pos.distance_to(focus),levels.get(id,-1),quality)
 		if (a.kind in Fauna.Studio.ANIMALS or a.kind in Ecology.Frontier.ROLES) and (not actors.has(id) or
-				(players.has(id) and replacements>0 and levels[id]!=lod)):
+				((players.has(id) or a.kind in Tidelings.LOOK) and replacements>0 and levels[id]!=lod)):
 			var replacing := actors.has(id)
 			if install(e,a,lod) and replacing:
 				replacements -= 1
@@ -90,7 +93,7 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 				Fauna.Studio.play(actors[id],clip,0,.09)
 			if a.kind in Ecology.Frontier.ROLES:
 				players[id].speed_scale = players[id].current_animation_length/a.windup() if a.winding else 1.0
-		else:
+		elif not actors[id] is Tidelings:
 			animate(actors[id] as CLAnimal,a)
 
 func motion(a: Ecology.Creature) -> String:
@@ -117,7 +120,11 @@ func install(e: Ecology, a: Ecology.Creature, lod: int) -> bool:
 	if players.has(id) and players[id].current_animation==clip:
 		phase = players[id].current_animation_position/maxf(0.001,players[id].current_animation_length)
 	var model: Node3D
-	if a.kind=="bandit":
+	if a.kind in Tidelings.LOOK:
+		model=Tidelings.new()
+		model.build(a.kind,lod)
+		if a.elite:model.scale*=1.13
+	elif a.kind=="bandit":
 		# Reuse playable rig, sockets, skin and animation adapter. No duplicate
 		# inventory or character controller on NPCs.
 		var outfit := {"head":"armor.hood","chest":"armor.cuirass_leather","cloak":"armor.cloak"}
@@ -145,13 +152,14 @@ func install(e: Ecology, a: Ecology.Creature, lod: int) -> bool:
 	levels[id] = lod
 	intervals[id] = 0.0
 	var player := model.find_child("AnimationPlayer",true,false) as AnimationPlayer
-	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	players[id] = player
+	if player:
+		player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		players[id] = player
 	if level==0 or (level==1 and lod==2):
 		for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(model)
-	player.advance(0.)
+	if player:player.advance(0.)
 	return true
 
 func animate(actor: CLAnimal, a: Ecology.Creature) -> void:

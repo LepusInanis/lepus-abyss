@@ -200,8 +200,8 @@ func monitor(dt: float, state: Journey, screen: String) -> void:
 		weather = "fire" if game.visit.station("fire") else ""
 		return
 	var site := game.island.biome(here)
-	var ruin := Land.region(here)==7
-	var town := Land.GUARD.has_point(here)
+	var ruin:bool = game.island.land.region(here)==7 or game.depths.active!=""
+	var town:bool = game.island.land.protected(here) and not game.depths.active
 	surface = "stone" if site=="Горы" or ruin or town else ("sand" if site=="Побережье" else "grass")
 	ground = "town" if town else ("cave" if ruin else {"Лес":"forest","Побережье":"water"}.get(site,"wind"))
 	weather = "fire" if game.by_fire() else ("rain" if game.island.forecast(here,game.clock,cfg.weather)==2 else "")
@@ -215,7 +215,7 @@ func monitor(dt: float, state: Journey, screen: String) -> void:
 			var d := here.distance_to(a.pos)
 			if d>=nearest:
 				continue
-			sound = "bird" if a.bird else {"rabbit":"cloth","wolf":"howl","fox":"bark","deer":"bark"}.get(a.kind,"growl")
+			sound = "bird" if a.bird else {"rabbit":"cloth","wolf":"howl","fox":"bark","deer":"bark"}.get(a.kind,game.ecology.Frontier.ROLES.get(a.kind,{}).get("sound","growl"))
 			nearest = d
 		if sound:
 			cue(sound,.76*(1-nearest/17),1,"world")
