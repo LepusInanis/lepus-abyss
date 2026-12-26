@@ -76,6 +76,34 @@ const NODES:={
 	"field_terrace":{"track":"farmer","name":"Террасы","type":"key","cap":1,"routes":[["field_hothouse","field_furrows"],["field_drain","field_canes"]],"effect":"Разрешает грядки на пологих склонах с перепадом до 22 см вместо 10 см."}
 }
 
+
+const ART:={
+	"field_bankwatch":"shell","field_dam":"need_water","field_lee":"outfit_traveler",
+	"field_wool":"fiber","field_reeds":"outfit_fisher","field_signs":"action_map",
+	"field_shadows":"mushroom_glow","field_paws":"action_sleep","field_claw":"gear_lantern",
+	"field_lichen":"outfit_miner","field_winterfur":"need_temperature","field_lull":"action_rest",
+	"field_pinion":"gem_sapphire","field_hoof":"gem_moonstone","field_pattern":"gem_abyssite",
+	"field_predation":"action_shoot","field_rut":"need_stamina","field_bestiary":"action_info",
+	"field_spore":"mushroom_brown","field_shake":"gem_amethyst","field_ring":"trout",
+	"field_tidebook":"moonfish","field_campnote":"gear_backpack","field_guide":"skill_explore",
+	"field_bud":"tool_axe_2","field_knife":"fiber","field_drip":"resin",
+	"field_saw":"action_chop","field_rain":"action_water","field_resin":"piece_lantern",
+	"field_whet":"stone","field_backcut":"action_split","field_knots":"wood",
+	"field_grubs":"bait","field_waste":"piece_fire","field_charcoal":"ore_coal",
+	"field_picktip":"ore_copper","field_gravel":"ore_iron","field_faces":"tool_pick_0",
+	"field_quarry":"action_mine","field_frost":"need_temperature","field_crystal":"ore_crystal",
+	"field_chips":"quartz","field_salts":"shell","field_grip":"tool_pick_2",
+	"field_point":"tool_pick_1","field_glow":"gem_moonstone","field_panning":"skill_mining",
+	"field_mulchbed":"seed_radish","field_shade":"piece_roof","field_hedge":"piece_fence",
+	"field_canes":"berry","field_pollinate":"seed_berry","field_nursery":"action_sow",
+	"field_stubble":"wheat","field_compost":"tool_watering_can","field_switch":"action_rotate",
+	"field_loose":"tool_hoe_1","field_graft":"seed_berry","field_rotation":"skill_farm",
+	"field_shells":"seed_wheat","field_storage":"radish","field_cuttings":"action_harvest",
+	"field_bundles":"wheat","field_germ":"action_sow","field_seedbank":"action_pack",
+	"field_furrows":"action_water","field_summer":"need_water","field_channels":"action_dig",
+	"field_drain":"tool_spade_2","field_hothouse":"piece_window","field_terrace":"action_till"
+}
+
 # Trail notebook. A marker is written only on genuine, line-of-sight
 # observations. Restrict repeats both by position and by species, in game
 # seconds. The ecology clock stops for menus, time off line and dungeons.
