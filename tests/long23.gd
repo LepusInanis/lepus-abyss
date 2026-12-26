@@ -199,7 +199,7 @@ func run()->void:
 			previous=phase
 		var target_at:=target(phase,fposmod(seconds,width))
 		var from:=g.position
-		var frame:=clampf(dt_ms*.001,.001,.1) if wall else minf(1.,duration-seconds)
+		var frame:=clampf(dt_ms*.001,.001,1. if "lab" in args else .1) if wall else minf(1.,duration-seconds)
 		var left:=frame
 		while left>.00001:
 			var slice:=minf(.2,left)
