@@ -8,7 +8,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func meet(g:RefCounted,id:String) -> void:
-	g.position=Jobs.location(id)+(Vector2(1.2,0) if id=="notice" else Vector2.ZERO)
+	g.position=g.contracts.address(id)+(Vector2(1.2,0) if id=="notice" else Vector2.ZERO)
 	g.town.align(g.position)
 	assert(not g.town.blocks(g.position),id+" at "+str(g.position))
 	assert(g.contracts.neighbor(g)==id,id)

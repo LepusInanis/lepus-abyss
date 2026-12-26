@@ -2827,12 +2827,14 @@ func handle_orders(action:String) -> void:
 		return
 	var why:=board.act(game,op,id,ui.client)
 	if not why:
-		if op=="accept":
+		if op in ["accept","far"]:
 			learn("accept_order")
+			if id in board.FILES:learn("choose_file")
 			why="Договор принят"
 		elif op=="cancel":why="Отказ записан. Зачтённые поставки останутся в журнале."
 		elif board.state(id)==board.DONE:
 			learn("finish_order")
+			if id in board.FILES:learn("close_file")
 			why="Получено %d мон.   ·   Прилив +2"%board.offer(id)[5]
 			sound.cue("pickup")
 		else:why="Часть заказа передана"

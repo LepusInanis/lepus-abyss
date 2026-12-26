@@ -308,4 +308,5 @@ func decode_text(data: String) -> Journey:
 	if not game.island.clear_at(game.position, Journey.RADIUS):
 		return null
 	if d.version>=12 and not game.depths.restore(game,d.get("depths")):return null
+	if not game.contracts.compatible(game):return null
 	return game

@@ -21,6 +21,13 @@ const PEOPLE := {
 # minimum workmanship for a NEW batch, instructions.
 const OFFERS := {
 	"registry":["notice","warden","Первая доставка","",1,16,0,"Передайте ведомость Сай справа от стойки. На выручку можно купить костюм или топор."],
+	"lantern":["notice","warden","Погасшие огни","",1,19,0,"У кого взять ключ? Сима поручит проверить огни городских ворот. Рен отправит на дальний пост за доплату в 11 монет."],
+	"survey":["notice","warden","Нулевая отметка","",1,42,0,"Сверьте засечки на тракте и найдите кольцо камней в руинах. Обойдите стражу, сражаться не нужно. Нужна репутация порта от 2."],
+	"rigging":["joiner","joiner","Штурвал на заказ","",1,43,0,"Уточните размеры у Рена. На своём верстаке сделайте рукоять и брус от 60%. За обе работы от 85% доплата 12 монет."],
+	"tonics":["herbalist","herbalist","Две смены","",1,49,0,"Узнайте у Лады составы. Сварите в своей лаборатории «Прилив сил» и «Светоч». За два густых зелья доплата 14 монет."],
+	"amber_find":["notice","warden","Записки смолокура","",1,42,0,"Найдите тайник в Смоляной обители. Карту входа выдаст гильдия. Сай нужна опись сокровищ."],
+	"roost_clear":["notice","warden","Воздушный коридор","",1,58,0,"Обезопасьте Гнездо пустельги для каравана. Нужна победа над всем отрядом и репутация порта от 2."],
+	"tide_clear":["notice","warden","Эхо под водой","",1,67,0,"Победите всех противников в Резонаторе прилива. Донесение принимает Сай."],
 	"scout":["notice","warden","Разведка шахты","",1,14,0,"Войдите в Шахту отлива у моста западного тракта. Достаточно осмотреть вход изнутри."],
 	"trail":["notice","warden","След на лугу","",1,12,0,"Добудьте кролика вне города. На карте отмечен луг, где видели следы. Сай принимает отчёт."],
 	"dispatch":["notice","tailor","Выкройки дозора","",1,9,0,"Отнесите Симе в дом портной мерки нового дозора."],
@@ -82,6 +89,11 @@ func edition(id:String) -> int:
 	return (batch*(1 if id.hash()%2 or count==4 else 2))%count
 
 func offer(id:String) -> Array:
+	if id in FILES and id in rows:
+		var job:Array=OFFERS[id].duplicate()
+		job[5]+=premium(id)
+		job[7]=instructions(id)
+		return job
 	var v:=edition(id)
 	return OFFERS[id] if v==0 else ROTATION[id][v-1]
 
@@ -90,6 +102,11 @@ func interval(g:RefCounted) -> float:
 
 func advance(g:RefCounted,delta:float) -> void:
 	if delta<=0:return
+	for id:String in ["lantern","survey"]:
+		if state(id)==ACCEPTED and rows[id].stage<2:
+			var goal:=site(g,id)
+			if goal and g.position.distance_to(goal.at)<1.9:
+				rows[id].stage+=1
 	if not supply_in:supply_in=interval(g)
 	supply_in-=delta
 	while supply_in<=0:
@@ -132,9 +149,10 @@ func target(g:RefCounted,id:String="") -> Dictionary:
 	if ready(g,id):
 		var verb:="Сдать" if id in GOALS or job[3] or id=="trail" else "Передать"
 		return {"at":address(receiver),"radius":0.0,"label":verb+" · "+str(PEOPLE[receiver][0])}
+	if id in FILES:return lead(g,id)
 	if id=="trail":return range_hint(g)
 	if id in GOALS:
-		var key:="crypt" if id.begins_with("crypt") else "mine"
+		var key:=dungeon(id)
 		# Accepting an expedition provides directions to its named entrance
 		# without exploring the surrounding sector or unlocking other doors.
 		var area:=id.ends_with("_boss")
@@ -186,20 +204,31 @@ func neighbor(g: RefCounted) -> String:
 		return id
 	return ""
 
-const GOALS:={"scout":"visited","mine_clear":"clear","mine_boss":"boss","mine_seal":"boss",
+const GOALS:={"roost_clear":"clear","tide_clear":"clear","amber_find":"found","scout":"visited","mine_clear":"clear","mine_boss":"boss","mine_seal":"boss",
 	"crypt_clear":"clear","crypt_boss":"boss","crypt_seal":"boss","crypt_find":"found"}
 const CATEGORIES:={"visited":"Исследование","clear":"Зачистка","boss":"Охота","found":"Поиск"}
 
+func dungeon(id:String)->String:
+	return "mine" if id=="scout" else id.get_slice("_",0)
+
 func report(g:RefCounted,id:String)->Dictionary:
 	if not id in GOALS or not "depths" in g:return {}
-	return g.depths.report("crypt" if id.begins_with("crypt") else "mine")
+	var key:=dungeon(id)
+	if key not in g.depths.runs or key not in g.island.land.doors:return {}
+	return g.depths.report(key)
 
 func category(id:String)->String:
+	if id in PROJECTS:return "Профессия"
+	if id in FILES:return "Исследование"
 	if id=="trail":return "Охота"
 	if not id in GOALS:return "Ремесло" if offer(id)[6] else ("Поставка" if offer(id)[3] else "Доставка")
 	return "Трофей" if OFFERS[id][3] else CATEGORIES[GOALS[id]]
 
 func available(g:RefCounted,id:String)->String:
+	if id in ["survey","roost_clear"] and state(id)==AVAILABLE and g.skills.rpg.standing.get("harbour",0)<2:return "Нужна репутация порта от 2"
+	if id=="tide_clear" and "tide" not in g.depths.known:return "Вход неизвестен"
+	if id=="tonics" and "elixir.tide" not in Data.ITEMS:return "Нет составов"
+	if id in FILES and not g.island.land.modern:return "Недоступно в прежнем мире"
 	if id=="trail":
 		if not g.encounter.mode:return "В этом мире охота выключена"
 		if not range_hint(g):return "Нет сведений о зверях"
@@ -222,6 +251,9 @@ func confirm_run(g:RefCounted)->void:
 
 func ready(g:RefCounted,id:String)->bool:
 	if state(id)!=ACCEPTED:return false
+	if id in FILES:
+		if rows[id].stage!=2:return false
+		return id not in PROJECTS or not missing(g,id)
 	if id=="trail":return rows[id].get("confirmed",false)
 	if id in GOALS and not rows[id].get("confirmed",false) and not report(g,id).get(GOALS[id],false):return false
 	var job:=offer(id)
@@ -248,9 +280,16 @@ func mark(g: RefCounted) -> void:
 func talk(g: RefCounted, person: String) -> bool:
 	if not person or neighbor(g)!=person:return false
 	if not met.has(person) and person=="warden":
-		g.discover("deer","rumour",Vector2(-133,15))
+		for resident in g.ecology.animals:
+			if resident.kind=="deer" and not resident.retired:
+				g.discover("deer","rumour",resident.home)
+				break
 	refresh(g)
 	met[person]=true
+	for id:String in FILES:
+		if state(id)==ACCEPTED and rows[id].stage==0 and contact(id)==person:
+			rows[id].stage=1
+			tracking=id
 	mark(g)
 	return true
 
@@ -260,7 +299,7 @@ func visible_orders(person: String,g:RefCounted=null) -> Array[String]:
 		if g and state(id)==AVAILABLE and available(g,id):continue
 		if not person:
 			if rows.has(id):out.append(id)
-		elif offer(id)[0]==person or (offer(id)[1]==person and state(id)!=AVAILABLE):
+		elif offer(id)[0]==person or (offer(id)[1]==person and state(id)!=AVAILABLE) or (state(id)==ACCEPTED and id in FILES and contact(id)==person):
 			if state(id)==ACCEPTED:out.push_front(id)
 			else:out.append(id)
 	return out
@@ -269,6 +308,19 @@ func state(id: String) -> int:
 	return rows.get(id,{}).get("state",AVAILABLE)
 
 func made(item: String, quality: float, count: int) -> void:
+	if count<=0:return
+	for id:String in PROJECTS:
+		if state(id)!=ACCEPTED or rows[id].stage==0:continue
+		var base:=item.trim_suffix(".prime")
+		if base not in PROJECTS[id]:continue
+		var score:=roundi(clampf(quality,0,1)*100) if id=="rigging" else (100 if item.ends_with(".prime") else 60)
+		if score<60:continue
+		var work:Dictionary=rows[id].samples
+		work[item]=maxi(score,work.get(item,0))
+		var full:=true
+		for part:String in PROJECTS[id]:
+			if not work.has(part) and not work.has(part+".prime"):full=false
+		if full:rows[id].stage=2
 	for id:String in rows:
 		var job:=offer(id)
 		if state(id)==ACCEPTED and job[6] and job[3]==item and roundi(quality*100)>=job[6]:
@@ -277,7 +329,8 @@ func made(item: String, quality: float, count: int) -> void:
 func act(g: RefCounted, op: String, id: String, person: String) -> String:
 	if not id in OFFERS or state(id)==DONE:return "Этот заказ закрыт"
 	var run:=report(g,id)
-	if id=="trail" and op=="accept" and available(g,id):return available(g,id)
+	if op=="far" and id=="lantern" and id not in rows:op="accept_far"
+	if op in ["accept","accept_far"] and available(g,id):return available(g,id)
 	if id in GOALS and op!="cancel":
 		if not run or (id in rows and rows[id].cycle!=run.cycle and not rows[id].get("confirmed",false)):return "Обновите договор на доске"
 		var why:=available(g,id)
@@ -291,11 +344,16 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 		mark(g)
 		return ""
 	if not person or not person in met or neighbor(g)!=person:return "Подойдите к заказчику"
-	if op=="accept" and state(id)==AVAILABLE and person==job[0]:
+	if op in ["accept","accept_far"] and state(id)==AVAILABLE and person==job[0]:
 		if not rows.has(id):
 			var variant_id:=edition(id)
 			rows[id]={"state":AVAILABLE,"given":0,"proof":0}
 			if variant_id:rows[id].edition=variant_id
+			if id in FILES:
+				rows[id].stage=0
+				rows[id].far=id=="lantern" and op=="accept_far"
+				rows[id].samples={}
+				if contact(id):met[contact(id)]=true
 		tracking=id
 		# Opening the mainland mid-hunt must not switch the recommended
 		# region. Persist only the population generation, never an actor ID.
@@ -310,7 +368,14 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 	if op not in ["deliver","one"] or state(id)!=ACCEPTED or person!=job[1]:return "Проверьте место сдачи"
 	if id=="trail" and not ready(g,id):return "Сначала завершите охоту"
 	if run and not rows[id].get("confirmed",false) and not run.get(GOALS[id],false):return "Цель вылазки ещё не выполнена"
+	if id in FILES and not ready(g,id):return instructions(id)
 	var row:Dictionary=rows[id]
+	if id in PROJECTS:
+		if g.market.purse>100000000-job[5]:return "Освободите кошелёк"
+		var batch_items:=consignment(g,id)
+		if batch_items.size()!=PROJECTS[id].size():return "Принесите комплект"
+		for part:String in batch_items:g.inventory[part]-=1
+		g.cargo.sync(g.inventory,g.workshop.tools)
 	var item:String=job[3]
 	var n:=mini(1 if op=="one" else job[4],job[4]-row.given)
 	if item:
@@ -377,7 +442,119 @@ func restore(v: Variant) -> bool:
 			if id not in GOALS and id!="trail":return false
 			if clean.state!=ACCEPTED or not row.confirmed is bool or not row.confirmed:return false
 			clean.confirmed=true
+		if id in FILES:
+			if not restore_file(row,clean,id):return false
+			if id!="survey" and not met.has("pilot" if clean.far else FILES[id]):return false
 		rows[id]=clean
 	if not v.get("tracking","") is String:return false
 	tracking=v.get("tracking","")
 	return not tracking or state(tracking)==ACCEPTED
+
+# Active records contain only stage, chosen route and the quality of
+# post-interview work. No loaded NPCs, price or coordinates in the save.
+const FILES:={"lantern":"tailor","survey":"","rigging":"pilot","tonics":"host"}
+const PROJECTS:={"rigging":["handle","board"],"tonics":["elixir.tide","elixir.hearth"]}
+
+func compatible(g:RefCounted)->bool:
+	for id:String in rows:
+		if id in FILES and not g.island.land.modern:return false
+		if id=="tonics" and "elixir.tide" not in Data.ITEMS:return false
+		if id in GOALS and dungeon(id) not in g.island.land.doors:return false
+		if id=="tide_clear" and "tide" not in g.depths.known:return false
+	return true
+
+func contact(id:String)->String:
+	if id not in FILES or not id in rows:return ""
+	return "pilot" if rows[id].far else FILES[id]
+
+func premium(id:String)->int:
+	var row:Dictionary=rows[id]
+	if id=="lantern" and row.far:return 11
+	if id in PROJECTS and row.stage==2:
+		for part:String in PROJECTS[id]:
+			var sample:=part if id=="rigging" else part+".prime"
+			if row.samples.get(sample,0)<85:return 0
+		return 12 if id=="rigging" else 14
+	return 0
+
+func instructions(id:String)->String:
+	var stage:int=rows[id].stage
+	if rows[id].state==DONE:return "Приёмка завершена. Оплата внесена в кошелёк."
+	if stage==2:return "Вернитесь с отчётом к Сай." if id not in PROJECTS else "Верните оба образца заказчику. Доплата за качество уже включена в указанную сумму."
+	if id=="survey":return "Сверьте отметки между башнями у поста на тракте." if not stage else "В круге ищите развалины. Вход с юга. Дойдите до центра кольца из камней."
+	if not stage:
+		if id=="lantern":return "Заберите ключ у Рена в рыбном дворе." if rows[id].far else "Заберите ключ у Симы в доме портной, к югу от западных ворот."
+		return "Поговорите · "+PEOPLE[contact(id)][0]+". "+OFFERS[id][7]
+	if id=="lantern":return "Дальний пост за мостом. Проверьте свет между башнями у тракта." if rows[id].far else "Пройдите между башнями западных ворот города. Сверьте огни."
+	if id=="rigging":return "Чертёж получен. Сделайте рукоять и брус от 60% на своём верстаке. От 85% за обе части доплата 12 монет."
+	return "Лада дала рецепт. В своей лаборатории сварите «Прилив сил» и «Светоч». За два густых зелья доплата 14 монет."
+
+func site(g:RefCounted,id:String)->Dictionary:
+	var geo:RefCounted=g.island.land
+	if id=="survey":
+		return {"at":geo.RUIN if rows[id].stage else geo.GATE,"label":"Кольцо камней" if rows[id].stage else "Пост на тракте"}
+	if id=="lantern" and rows[id].stage:
+		return {"at":geo.GATE if rows[id].far else geo.WEST,"label":"Пост на тракте" if rows[id].far else "Ворота Прилива"}
+	return {}
+
+func lead(g:RefCounted,id:String)->Dictionary:
+	var info:=site(g,id)
+	if info:
+		var broad:bool=id=="survey" and rows[id].stage==1
+		if broad:info.at=info.at.snapped(Vector2(15,15))
+		info.radius=20. if broad else 0.
+		return info
+	if not rows[id].stage:
+		var who:=contact(id)
+		return {"at":address(who),"label":PEOPLE[who][0]+" · уточнить условия","radius":0.}
+	var near:=Vector2.INF
+	var kind:="bench" if id=="rigging" else "lab"
+	for part:Dictionary in g.site.parts:
+		if part.kind==kind and g.position.distance_to(part.at)<g.position.distance_to(near):near=part.at
+	return {"at":near,"label":"Своя мастерская","radius":0.} if near.is_finite() else {}
+
+func consignment(g:RefCounted,id:String)->Array[String]:
+	var items:Array[String]=[]
+	for part:String in PROJECTS[id]:
+		var key:=part+".prime" if rows[id].samples.has(part+".prime") else part
+		if rows[id].samples.has(key) and g.inventory.get(key,0)>0:items.append(key)
+	return items
+
+func missing(g:RefCounted,id:String)->bool:
+	return consignment(g,id).size()!=PROJECTS[id].size()
+
+func summary(g:RefCounted,id:String)->String:
+	if id not in rows:return "Три этапа · одна выплата"
+	var stage:int=rows[id].stage
+	if state(id)==DONE:return "✓ Отмечено в реестре"
+	if id in PROJECTS and stage:
+		var parts:=PackedStringArray()
+		for key:String in PROJECTS[id]:
+			if rows[id].samples.has(key+".prime"):key+=".prime"
+			var check:bool=rows[id].samples.has(key)
+			var mark:="✓" if check and g.inventory.get(key,0)>0 else ("вернуть" if check else "сделать")
+			parts.append(Data.ITEMS[key]+" · "+mark)
+		return "   /   ".join(parts)
+	return "Этап %d из 3"%[stage+1]
+
+func restore_file(row:Dictionary,clean:Dictionary,id:String)->bool:
+	var stage:Variant=row.get("stage")
+	if not stage is float or stage not in [0.,1.,2.] or (clean.state==DONE and stage!=2.):return false
+	if not row.get("far") is bool or (row.far and id!="lantern"):return false
+	if not row.get("samples") is Dictionary:return false
+	if row.samples and (stage<1 or id not in PROJECTS):return false
+	clean.stage=int(stage)
+	clean.far=row.far
+	clean.samples={}
+	for key:Variant in row.samples:
+		if not key is String or key.trim_suffix(".prime") not in PROJECTS[id] or key not in Data.ITEMS:return false
+		var score:Variant=row.samples[key]
+		if not score is float or score!=floorf(score) or score<60 or score>100:return false
+		if id=="tonics" and score!=(100. if key.ends_with(".prime") else 60.):return false
+		clean.samples[key]=int(score)
+	if id in PROJECTS:
+		var complete:=true
+		for key:String in PROJECTS[id]:
+			if not clean.samples.has(key) and not clean.samples.has(key+".prime"):complete=false
+		if complete!=(clean.stage==2):return false
+	return true

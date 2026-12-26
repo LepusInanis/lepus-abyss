@@ -783,8 +783,8 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	var why:=board.available(g,highlighted_order)
 	var goal:String=Cargo.label(item)+"   × "+str(job[4]) if item else "Передать письмо"
 	var hunt:=highlighted_order=="trail"
-	if (hunt or run) and not item:goal=job[2]
-	var risk:="мирный"
+	if (hunt or run or highlighted_order in board.FILES) and not item:goal=job[2]
+	var risk:="маршрут" if highlighted_order in board.FILES else "мирный"
 	if hunt:risk="опасно" if board.edition("trail")>1 else "охота"
 	if highlighted_order in board.GOALS:
 		risk="высокая опасность" if highlighted_order.begins_with("crypt") else "опасно"
@@ -811,12 +811,16 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 		counts="№%d · %s"%[run.cycle,result]
 		if details.get("confirmed",false) and details.cycle!=run.cycle:
 			counts="№%d · цель сохранена"%details.cycle+(" · нужна печать" if item and not ready else "")
+	if highlighted_order in board.FILES:counts=board.summary(g,highlighted_order)
 	var progress:=text(body,counts,Rect2(8,198,518,39),16)
 	progress.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var controls_note:=note
 	if why and not controls_note:controls_note=why
 	if status==board.AVAILABLE and who==job[0] and not why:
-		button(body,"Принять","contract/accept/"+highlighted_order,Rect2(24,292,487,60),true)
+		if highlighted_order=="lantern" and not details:
+			button(body,"Ворота · 19","contract/accept/lantern",Rect2(16,292,242,60),true)
+			button(body,"Тракт · 30","contract/far/lantern",Rect2(268,292,244,60))
+		else:button(body,"Принять","contract/accept/"+highlighted_order,Rect2(24,292,487,60),true)
 	elif status==board.ACCEPTED:
 		var key:="/"+highlighted_order
 		var following:=board.tracking==highlighted_order

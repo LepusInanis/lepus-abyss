@@ -46,7 +46,7 @@ func approach(who:String)->void:
 
 func local(g:Main.Journey,id:String,p:Vector3)->Vector2:
 	var t:Vector3=g.town.transforms[id]*p
-	return Jobs.Land.CITY+Vector2(t.x,t.z)
+	return g.island.land.CITY+Vector2(t.x,t.z)
 
 func travel(route:PackedVector2Array)->void:
 	var g:=app.game
