@@ -1,7 +1,9 @@
 extends "res://tests/promenade23.gd"
 ## Main controller, client scene, ordinary game start and save. No grants,
 ## teleports or writes to stages. Walk for at most 50 ms per
-## step. During long legs render a sample every 2–3 m. Hold UI for reading.
+## step. Default movie is a time lapse: sample one walking frame per five
+## simulation batches and the end of each leg. Pass "full" after the capture
+## directory for all frames (up to 2–3 m per batch). Hold UI for reading.
 const Paths:=preload("res://tests/path16.gd")
 var walked:=0.
 var duration:=0.
@@ -26,7 +28,8 @@ func step_to(p:Vector2,steps:int)->void:
 		if old.distance_to(g.position)<.001:break
 		app.scene.update_view(elapsed,true)
 		app.refresh_hud()
-		await record()
+		if not directory or "full" in OS.get_cmdline_user_args() or i%5==4 or g.position.distance_to(p)<.042:
+			await record()
 	if g.position.distance_to(p)>.08:
 		printerr("Blocked ",g.position," to ",p," in ",g.town.walk.room)
 		failed=true
@@ -117,7 +120,7 @@ func run()->void:
 	app.start(g)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args():
 		directory=OS.get_cmdline_user_args()[0]
-		assert(DirAccess.dir_exists_absolute(directory))
+		assert(DirAccess.make_dir_recursive_absolute(directory)==OK)
 	assert(g.market.purse==0 and not g.cargo.cells)
 	await hold(4)
 	await approach("guild")
