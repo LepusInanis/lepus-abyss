@@ -51,6 +51,11 @@ func _draw() -> void:
 			for i in (33 if z.shape=="arc" else 32):
 				points.append(project(o+axis.rotated(lerpf(-angle,angle,i/32.0))*z.length))
 		var color:=Color("ff684b") if z.time<.35 else Color("ffbb62")
+		for disk:Vector3 in z.get("echoes",[]):
+			var contour:=PackedVector2Array()
+			for i in 25:
+				contour.append(project(Vector2(disk.x,disk.y)+Vector2.RIGHT.rotated(TAU*i/24.)*disk.z))
+			draw_polyline(contour,color,2,true)
 		points.append(points[0])
 		draw_polyline(points,color,2.5,true)
 		if z.inside>0:

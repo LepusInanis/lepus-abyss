@@ -89,7 +89,19 @@ func setup(g:G)->void:
 	for id:Vector2i in cells:
 		var p:=Vector3(id.x+.5,0,id.y+.5)
 		var surface:=stone.lightened(seed_shape.randf_range(.04,.16))
-		box(p-Vector3.UP*.09,Vector3(1,.18,1),surface)
+		if cells[id] is int:
+			var step:=absi(cells[id])
+			p.y=minf(step*.24,.96)
+			if step<=4:
+				for half in 2:
+					var depth:=p.y-.12*(1-half)+.18
+					var place:=Vector3(p.x+signi(cells[id])*(half-.5)*.5,depth*.5-.18,p.z)
+					box(place,Vector3(.5,depth,1),surface.lightened(.04*half))
+			else:
+				box(p-Vector3.UP*.57,Vector3(1,1.14,1),surface)
+				if step in [5,10]:box(p+Vector3.UP*.012,Vector3(.075,.019,.96),metal)
+		else:
+			box(p-Vector3.UP*.09,Vector3(1,.18,1),surface)
 		if mine and id.y==-1 and id.x in range(1,11):
 			box(p+Vector3(.0,.02,.5),Vector3(.15,.05,1.35),timber)
 			for z in [.11,.89]:
@@ -137,6 +149,7 @@ func setup(g:G)->void:
 				box(center+Vector3.UP*1.75,Vector3(.57,.14,.78),metal,angle)
 				for j in 3:
 					box(center-axis*.45+Vector3.UP*(.35+j*.15),Vector3(.18,.54,.22),metal.lightened(.09*j),angle,.4*j)
+	if d.active in d.galleries:reliquary(g)
 	# Frame the exit behind the spawn cell rather than obstructing it.
 	arch(Vector3(0,0,2.77),mine)
 	finish()
@@ -172,3 +185,67 @@ func sync(g:G)->void:
 	if chest:chest.visible=not g.depths.runs[g.depths.active].found
 	for id:String in entries:
 		entries[id].visible=g.position.distance_squared_to(g.depths.doors[id])<33*33
+
+# One silhouette per puzzle. Keep their static geometry in the masonry batch.
+func reliquary(g:G)->void:
+	var d:=g.depths
+	var gallery:=d.galleries[d.active]
+	var axis:=Vector3(gallery.side,0,0)
+	var mouth:=Vector3(gallery.mouth.x,0,gallery.mouth.y)
+	for signum:float in [-1.,1.]:
+		var sill:=mouth+Vector3.BACK*signum*.92
+		box(sill+Vector3.UP*.43,Vector3(.32,.86,.27),stone)
+		box(sill+Vector3.UP*.94,Vector3(.36,.14,.34),metal)
+		for slat in 4:
+			box(sill+axis*(slat+.5)+Vector3.UP*(.33+.24*slat),Vector3(1,.17,.12),timber,0,.235*gallery.side)
+			box(sill+axis*(slat+.5)+Vector3.UP*(.44+.24*slat),Vector3(.7,.05,.06),metal,0,.235*gallery.side)
+	for idx in 3:
+		var p:=g.island.point(gallery.origin+gallery.points[idx])-base
+		box(p+Vector3.UP*.14,Vector3(.79,.28,.78),stone.darkened(.17))
+		box(p+Vector3.UP*.31,Vector3(.83,.065,.824),metal)
+		if idx==0:
+			box(p+Vector3.UP*.78,Vector3(.41,.86,.73),timber)
+			for side in [-.215,.215]:
+				for rune in 4:
+					box(p+Vector3(side,.64+.13*rune,0),Vector3(.026,.048,.42-.055*rune),metal)
+			continue
+		match d.active:
+			"mine":
+				for i in 4:
+					var v:=p+Vector3(.21*cos(i*1.57),.48+.051*i,.21*sin(i*1.57))
+					box(v,Vector3(.4,.42,.3),stone.lightened(.07*i),i*.58,.64)
+				box(p+Vector3.UP*.85,Vector3(.76,.11,.08) if idx==1 else Vector3(.18,.85,.18),metal,.3,.28)
+			"crypt":
+				var tint:=Color("eac273") if idx==1 else Color("94e6ff")
+				for bell in 4:
+					var w:=.53-.079*bell
+					box(p+Vector3.UP*(.51+.12*bell),Vector3(w,.11,w),tint,0)
+				box(p+Vector3.UP*.41,Vector3(.13,.14,.13),metal)
+				for ray in (10 if idx==1 else 6):
+					var a:=ray*PI/5+PI*.5
+					box(p+Vector3(cos(a)*.214,1.22+sin(a)*.214,0),Vector3(.21,.08,.08),tint,0,a)
+			"amber":
+				for i in 6:
+					var a:=i*TAU/6.
+					var v:=p+Vector3(.27*cos(a),.58,.27*sin(a))
+					box(v,Vector3(.32,.42,.09),timber,-a+PI*.5)
+				if idx==1:
+					for j in 3:
+						box(p+Vector3.UP*(.69+.14*j),Vector3(.51-.09*j,.21,.49-.1*j),metal,j*.44,.2)
+			"roost":
+				box(p+Vector3.UP,Vector3(.12,1.7,.12),timber)
+				if idx==1:
+					for j in 6:
+						box(p+Vector3(.22,.6+.18*j,0),Vector3(.81-.09*j,.174,.071),Color("cc5658") if j!=2 else metal,.2*sin(j))
+				else:
+					box(p-axis*.26+Vector3.UP*1.6,Vector3(.87,.094,.1),metal)
+					for j in [-1,1]:
+						box(p-axis*.55+Vector3.UP*(1.6+.12*j),Vector3(.42,.093,.1),metal,0,gallery.side*j*.63)
+			"tide":
+				box(p+Vector3.UP*.69,Vector3(.33,.73,.32),timber)
+				if idx==1:
+					box(p+Vector3.UP*1.07,Vector3(.58,.14,.59),metal)
+				else:
+					for i in 8:
+						var a:=i*TAU/8.
+						box(p+Vector3(.36*cos(a),1.08+.36*sin(a),0),Vector3(.10,.30,.15),metal,0,a)

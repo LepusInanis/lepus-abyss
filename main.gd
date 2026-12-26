@@ -1477,6 +1477,9 @@ func execute(action: String) -> void:
 						if id=="machine":
 							refresh_hud()
 							toast(persist(game.depths.MACHINES[game.depths.active][2]))
+						elif id.begins_with("hall"):
+							refresh_hud()
+							toast(persist(game.depths.notice))
 						elif id=="cache":
 							learn("cache_open")
 							refresh_hud()

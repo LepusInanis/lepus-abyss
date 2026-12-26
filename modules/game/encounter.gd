@@ -438,6 +438,7 @@ func announce(a: Ecology.Creature, p: Vector2) -> void:
 	var origin := a.pos
 	var kind := 1
 	var inside := 0.0
+	var echoes:Array[Vector3]=[]
 	if a.kind=="bandit":
 		name="Рубка"
 		kind=0
@@ -525,6 +526,44 @@ func announce(a: Ecology.Creature, p: Vector2) -> void:
 			kind=2
 		else:
 			width=.84
+		# The secondary circles are locked at declaration, never retarget.
+		# All parts belong to ONE strike. A machine disables this hazard.
+		if not a.silenced:
+			var side:=axis.orthogonal()
+			var signum:float=-1. if a.sequence%2 else 1.
+			match a.boss:
+				"mine":
+					if index==1:
+						name="Оползень · сместитесь вбок"
+						var rock:=p+axis*1.98
+						echoes.append(Vector3(rock.x,rock.y,1.14))
+						if phase:
+							rock=p-axis*1.98
+							echoes.append(Vector3(rock.x,rock.y,1.14))
+				"crypt":
+					if index==0:
+						name="Саркофаги · в просвет"
+						for dir:int in [-1,1]:
+							var altar:=a.pos+side*dir*2.88
+							echoes.append(Vector3(altar.x,altar.y,1.36 if phase else .93))
+				"amber":
+					if index!=1:
+						name="Соты · между ячейками"
+						for ray in 3:
+							var mark:=p+axis.rotated(signum*.61+ray*TAU/3.)*(length+.59)
+							echoes.append(Vector3(mark.x,mark.y,.84))
+				"roost":
+					if index!=1:
+						name="Шквал · к чистому крылу"
+						for row in 3:
+							var talon:=a.pos+axis*(1.9+row*1.23)+side*signum*1.34
+							echoes.append(Vector3(talon.x,talon.y,.81 if phase else .66))
+				"tide":
+					if index==1:
+						name="Водоворот · обойдите волну"
+						var whirl:=a.pos+axis*3.47
+						echoes.append(Vector3(whirl.x,whirl.y,1.36 if phase else 1.))
+			if echoes:wait+=.23
 	elif a.kind=="bandit" and (a.repels>0 or a.sequence%3==1) and origin.distance_to(p)<2.7:
 		name="Финт · тяжёлый эфес"
 		kind=2
@@ -569,9 +608,11 @@ func announce(a: Ecology.Creature, p: Vector2) -> void:
 	for other: Dictionary in pending.values():
 		if absf(wait-other.time)<.22:wait=other.time+.23
 	pending[a.id]={"actor":a,"shape":shape,"origin":origin,"axis":axis,"length":length,"inside":inside,"width":width,
-		"feint":feint,"breaker":breaker,"name":name,"type":kind,"damage":power,"time":wait,"total":wait}
+		"echoes":echoes,"feint":feint,"breaker":breaker,"name":name,"type":kind,"damage":power,"time":wait,"total":wait}
 
 static func contacts(zone: Dictionary, p: Vector2) -> bool:
+	for disk:Vector3 in zone.get("echoes",[]):
+		if p.distance_squared_to(Vector2(disk.x,disk.y))<=disk.z*disk.z:return true
 	var q: Vector2 = p-zone.origin
 	if zone.shape=="line":
 		var along: float = q.dot(zone.axis)

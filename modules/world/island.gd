@@ -84,7 +84,13 @@ func vertex(cell: Vector2i) -> float:
 
 # Same diagonal as the rendered mesh, including at negative coordinates.
 func ground(p: Vector2) -> float:
-	if p.x>400:return .54
+	if p.x>400:
+		var tile:Variant=room_floor.get(Vector2i((p-room_base).floor()),true)
+		if tile is int:
+			var local:=p.x-floorf(p.x)
+			var progress:=absi(tile)-1+(local if tile>0 else 1.-local)
+			return .54+.12*minf(8,1+floorf(progress*2))
+		return .54
 	var cell := Vector2i(p.floor())
 	var t := p - p.floor()
 	var a := vertex(cell)

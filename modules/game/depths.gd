@@ -59,6 +59,13 @@ var entrance := Vector2.ZERO
 var surface: Ecology
 var live: Ecology
 var floor_cells := {}
+const Gallery:=preload("res://modules/game/galleries.gd")
+var galleries:Dictionary[String,Gallery]={}
+var notice:=""
+
+func shows(cell:Vector2i)->bool:
+	return floor_cells[active][cell] is bool or runs[active].get("survey",false)
+
 
 func configure(world:RefCounted)->void:
 	seed_world=world
@@ -72,6 +79,7 @@ func configure(world:RefCounted)->void:
 			for x in range(int(box.position.x),int(box.end.x)):
 				for y in range(int(box.position.y),int(box.end.y)):
 					cells[Vector2i(x,y)]=true
+		if world.version>=7:galleries[key]=Gallery.new(world,key,BASE[key],cells)
 		floor_cells[key]=cells
 		runs[key]={"cycle":1,"visited":false,"found":false,"remaining":0.0,"rows":[]}
 
@@ -80,6 +88,7 @@ func bounds()->Rect2:
 	for b:Rect2 in PLAN[active]:rect=rect.merge(b)
 	if modern:
 		for b:Rect2 in EXTENSIONS.get(active,[]):rect=rect.merge(b)
+	if active in galleries and runs[active].get("survey",false):rect=rect.merge(galleries[active].bounds)
 	return rect
 
 func walkable(key:String,p:Vector2,r:float) -> bool:
@@ -116,10 +125,12 @@ func advance(dt:float,p:Vector2) -> void:
 		if p.distance_to(doors[key])<7:known[key]=true
 		var r:Dictionary=runs[key]
 		if not r.visited:continue
+		if active==key and key in galleries and not floor_cells[key].get(Vector2i((p-BASE[key]).floor()),true) is bool:r.survey=true
 		r.remaining=maxf(0,r.remaining-dt)
 		if not r.remaining and active!=key:
 			r.cycle+=1
 			r.erase("machine")
+			r.erase("script")
 			r.visited=false
 			r.found=false
 			r.rows=[]
@@ -132,6 +143,9 @@ func interact(g:RefCounted) -> String:
 		if modern and not runs[active].get("machine",false) and g.position.distance_to(device)<1.86 and g.loot_reachable(g.position,device):return "machine"
 		var box:Vector2=BASE[active]+CACHE[active]
 		if not runs[active].found and g.position.distance_to(box)<=1.65 and g.loot_reachable(g.position,box):return "cache"
+		if active in galleries and runs[active].get("script",0)<5:
+			var index:=galleries[active].near(g)
+			if index>=0:return "hall"+str(index)
 		return ""
 	for key:String in doors:
 		if g.position.distance_to(doors[key])<=2.15 and g.loot_reachable(g.position,doors[key]):return key
@@ -148,6 +162,11 @@ func prompt(g:RefCounted) -> Dictionary:
 	if id=="cache":
 		p+=CACHE[active]
 		title="Открыть тайник"
+	if id.begins_with("hall"):
+		var idx:=id.right(1).to_int()
+		p+=galleries[active].points[idx]
+		title=Gallery.OBJECTS[active][idx]
+		if idx==0 and runs[active].get("script",0)==4:title="Снять печать"
 	return {"id":id,"kind":"depth","title":title,"at":g.island.point(p)+Vector3.UP*1.65,"key":"depth/"+id}
 
 func interact_now(g:RefCounted,id:String) -> bool:
@@ -160,6 +179,10 @@ func interact_now(g:RefCounted,id:String) -> bool:
 		runs[active].found=true
 		var items:Dictionary=CONTENT[active].duplicate()
 		g.encounter.loot.drop(BASE[active]+CACHE[active],items,"cache")
+	elif id.begins_with("hall"):
+		runs[active].survey=true
+		var boss:=live.animals.back() as Ecology.Creature
+		notice=galleries[active].operate(g,id.right(1).to_int(),runs[active],boss.retired or boss.health<=0)
 	elif id=="exit":
 		leave(g)
 	else:
@@ -246,6 +269,12 @@ func restore(g:RefCounted,d:Variant)->bool:
 		if not r is Dictionary or not r.get("visited") is bool or not r.get("found") is bool or not r.get("rows") is Array:return false
 		if not Ecology.bounded(r.get("cycle"),1,1e9) or floorf(r.cycle)!=r.cycle or not Ecology.bounded(r.get("remaining"),0,DAY):return false
 		if r.has("machine") and (not modern or not r.visited or not r.machine is bool):return false
+		if r.has("survey") and (key not in galleries or not r.survey is bool):return false
+		if r.has("script"):
+			if not r.visited or not r.get("survey",false) or not Ecology.bounded(r.script,1,5) or floorf(r.script)!=r.script:return false
+			if r.script in [3,3.] and key not in ["crypt","tide"]:return false
+			if key in ["amber","mine"] and r.script>=2 and not r.get("machine",false):return false
+			r.script=int(r.script)
 		runs[key]=r
 		if r.rows.size()!=(PACK[key].size() if r.visited else 0) or (not r.visited and (r.found or r.remaining)):return false
 		for i in r.rows.size():
@@ -254,6 +283,7 @@ func restore(g:RefCounted,d:Variant)->bool:
 			var a:=creature(key,i)
 			if not Ecology.bounded(row[0],450,1068) or not Ecology.bounded(row[1],-30,30) or not walkable(key,Vector2(row[0],row[1]),a.radius):return false
 			if not Ecology.bounded(row[2],0,a.max_health()) or not Ecology.bounded(row[3],0,1e9) or floorf(row[2])!=row[2] or floorf(row[3])!=row[3]:return false
+		if r.get("script",0)==5 and r.rows.back()[2]>0:return false
 		r.cycle=int(r.cycle)
 		runs[key]=r
 	if d.active=="":

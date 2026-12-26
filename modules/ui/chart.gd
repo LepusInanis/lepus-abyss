@@ -284,6 +284,7 @@ func _draw()->void:
 		draw_rect(Rect2(Vector2.ZERO,size),INK)
 		var offset:Vector2=size*.5-area.get_center()*scale_cell
 		for point:Vector2i in d.floor_cells[d.active]:
+			if not d.shows(point):continue
 			draw_rect(Rect2(offset+Vector2(point)*scale_cell,Vector2.ONE*(scale_cell+.4)),FOG.lightened(.24))
 		draw_circle(offset,4,GOLD)
 		if objective:

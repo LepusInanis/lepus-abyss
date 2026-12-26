@@ -98,7 +98,7 @@ func clear_room(id:String,spot:Vector2,first:bool)->void:
 			g.encounter.grace=3
 			var result:=g.encounter.strike(g.ecology,g.site,g.position,g.vitals,g.direction)
 			assert(not result,result)
-			g.encounter.advance(2,g.ecology,g.site,g.position,g.vitals,g.inventory)
+			g.encounter.advance(maxf(2.,g.encounter.recovery+.1),g.ecology,g.site,g.position,g.vitals,g.inventory)
 			g.vitals.advance(7,false)
 			g.vitals.exertion=0
 			g.vitals.advance(7,false)
