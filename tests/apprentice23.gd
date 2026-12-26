@@ -13,6 +13,19 @@ var g:=Journey.new("Парус",6,true)
 var travel:=0.
 var customer:=""
 var failures:=0
+var live:=false
+var elapsed:=0.
+var next_sky:=0.
+func step(dt:float,moving:bool)->void:
+	if live and elapsed>=next_sky:
+		g.update_temperature(0)
+		next_sky=elapsed+1.
+	g.advance_time(dt,moving)
+	if live:
+		elapsed+=dt
+		g.encounter.advance(dt,g.ecology,g.site,g.position,g.vitals,g.inventory)
+		if g.vitals.health<=0 and not failures:check(false,"death "+g.vitals.cause)
+
 func check(ok:bool,reason:String)->void:
 	if not ok:
 		printerr("Cases23 · ",reason," at ",g.position)
@@ -22,6 +35,8 @@ func walk(to:Vector2)->void:
 	if failures:return
 	for i in 2000:
 		if g.position.distance_to(to)<.048:return
+		if failures:return
+		if live and g.vitals.water<74:g.drink()
 		var previous:=g.position
 		var dt:=0.
 		for j in 4:
@@ -30,7 +45,7 @@ func walk(to:Vector2)->void:
 			var step:=minf(.05,diff.length()/3.7)
 			g.walk(diff.normalized().rotated(PI/4),step)
 			dt+=step
-		g.advance_time(dt,true)
+		step(dt,true)
 		travel+=g.position.distance_to(previous)
 		if g.position.distance_to(previous)<.0001:break
 	check(false,"blocked to "+str(to))
@@ -82,13 +97,21 @@ func reload_world()->void:
 func bench()->void:
 	if failures:return
 	var fitted:=false
+	if live:
+		for i in 60:
+			if g.vitals.stamina>80:break
+			step(.2,false)
+	var reasons:={}
+
 	for k in 64:
 		var at:=g.position+Vector2.DOWN.rotated(TAU*k/64.)*1.72
 		if absf(at.y)<1.15:continue
-		if not g.construct("bench",at,0):
+		var why:=g.construct("bench",at,0)
+		reasons[why]=1
+		if not why:
 			fitted=true
 			break
-	check(fitted,"flat site")
+	check(fitted,"flat site "+str(reasons)+" "+str(g.vitals.encode())+" "+str(g.inventory))
 	if failures:return
 	check(not Work.craft(g,"wood_handle"),"handle")
 	check(not g.contracts.ready(g,"rigging"),"two parts needed")
@@ -99,8 +122,8 @@ func bench()->void:
 
 func play(defend:=false)->void:
 	g.guide.configure(false)
-	g.vitals.mode=0
-	g.encounter.mode=1 if defend else 0
+	g.vitals.mode=1 if live else 0
+	g.encounter.mode=2 if live else (1 if defend else 0)
 	check(g.origin.begin(g,"haven"),"start")
 	check(not g.market.purse and not g.cargo.cells,"empty start")
 	speak("notice")
@@ -150,9 +173,10 @@ func play(defend:=false)->void:
 		# Let the next hidden shipment happen at its own saved deadline.
 		for i in 470:
 			if g.contracts.batch!=edition:break
-			g.advance_time(1.,false)
+			step(1.,false)
 		check(g.contracts.offer("dispatch")!=old,"hidden rotation")
 		reload_world()
+		if live:print("Field24 arrival ",elapsed," · ",g.vitals.encode()," · ",g.skills.rpg.experience)
 		for key:String in ["rigging","survey","lantern"]:check(g.contracts.ready(g,key),"lost objective "+key)
 		var bad:Dictionary=JSON.parse_string(slot.serialize(g))
 		bad.contracts.orders.rigging.samples.erase("board")
