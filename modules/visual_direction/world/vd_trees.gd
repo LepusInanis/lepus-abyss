@@ -365,11 +365,16 @@ static func _roots(ctx: Dictionary, base_r: float, count: int, reach: float) -> 
 	for i in count:
 		var a := TAU * (i + r.randf_range(-0.25, 0.25)) / count
 		var d := Vector3(cos(a), 0, sin(a))
-		var L := reach * r.randf_range(0.7, 1.15)
-		var pts := [d * base_r * 0.5 + Vector3(0, base_r * 1.2, 0), d * (base_r + L * 0.35) + Vector3(0, base_r * 0.35, 0),
-			d * (base_r + L) + Vector3(0, -0.08, 0)]
-		bark_tube(m, pts, [base_r * 0.42, base_r * 0.26, base_r * 0.06], 5 if ctx.lod == 0 else 4, cols[0], cols[1],
-			0.3, 0.0, 0.0, 0.0, Color(0, 0, 0, 0), false, 0.6)
+		# Buttresses grow out of the basal flare. Sink their taper before it
+		# extends into the player's stance, even on the large veteran oaks.
+		# Reuse the same three rings and random draws across near LODs.
+		var length := minf(.74,reach*.43) * r.randf_range(.72,1.08)
+		var bend := Vector3(-d.z,0,d.x)*length*.16*sin(2.4*a)
+		var pts := [d*base_r*.71 + Vector3.UP*base_r*.89,
+			d*(base_r+length*.32) + Vector3.UP*base_r*.14 + bend,
+			d*(base_r+length) + Vector3.DOWN*maxf(.14,length*.29) + bend*1.35]
+		bark_tube(m, pts, [base_r*.39,base_r*.245,base_r*.075], 5 if ctx.lod == 0 else 4, cols[0], cols[1],
+			0.53, 0.0, 0.0, 0.0, Color(0, 0, 0, 0), false, 0.6)
 
 
 # ------------------------------------------------------------------ species
