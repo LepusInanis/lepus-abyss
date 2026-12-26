@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 const Save := Main.SaveSlot
@@ -29,13 +30,13 @@ func run() -> void:
 	var g := Main.Journey.new("Свет",3,true)
 	g.guide.configure(false)
 	g.encounter.mode = 2
-	g.inventory = {"wood":48,"stone":32,"fiber":8,"meat":2,"quartz":2,"resin":1}
+	g.inventory = {"bag.field":1,"wood":29,"stone":24,"ingot":3,"fiber":8,"meat":2,"quartz":2,"resin":1}
 	for key: String in g.workshop.recipes:
 		var station: String = g.workshop.recipes[key][1]
 		assert(station in g.Data.STATIONS)
 		if station!="hand":
 			rejected(g,key)
-	assert(g.craft("axe0")=="")
+	assert(Steps.craft(g,"axe0")=="")
 	rejected(g,"unknown")
 	app.slot = Save.new("user://workshops-%d.json"%randi())
 	root.add_child(app)
@@ -46,38 +47,55 @@ func run() -> void:
 	assert(app.ui.selected=="axe0" and app.ui.station=="hand")
 	tap("tab/gear")
 	tap("gear/weapons")
-	tap("recipe/club")
-	assert(app.ui.station=="forge" and app.ui.selected=="club")
+	tap("recipe/dagger")
+	assert(app.ui.station=="forge" and app.ui.selected=="dagger")
 	tap("station_build/forge")
 	assert(app.ui.page=="build" and app.ui.selected=="forge")
 	tap("preview")
 	app.cursor = Vector2(-1,1)
 	app.refresh_ghost()
 	tap("confirm")
+	app._physics_process(.42)
 	assert(g.station_ready("forge"))
 	tap("cancel")
 	app.refresh_hud()
 	assert(app.ui.nearest_action=="forge")
 	tap("nearby")
-	assert(app.ui.station=="forge" and app.ui.selected=="club")
+	assert(app.ui.station=="forge" and app.ui.selected=="dagger")
 	app.command("pick/sword")
 	g.position = Vector2(5,0)
 	var old := g.inventory.duplicate()
 	app.command("craft")
 	assert(old==g.inventory)
 	g.position = Vector2.ZERO
+	assert(Steps.craft(g,"pick0")=="")
 	app.command("pick/sword")
 	tap("craft")
+	assert(app.screen=="working" and not g.inventory.get("sword",0))
+	app._physics_process(5)
+	assert(g.order=="sword")
+	Steps.drive(app)
+	assert(app.screen=="pack" and g.inventory.sword==1)
 	tap("gear_item/sword")
 	g.guide.enabled = true
 	g.guide.seen.append("intro")
 	tap("equip/sword")
-	assert(g.guide.explaining and g.guide.step=="equip")
-	app.command("lesson/go")
-	assert(g.guide.step=="guard")
+	assert(not g.guide.active and not g.guide.explaining)
+	app.command("resume")
+	app.command("lesson/start")
+	app.command("lesson/begin/combat")
+	app.command("hand/sword")
+	app.command("hand/sword")
+	assert(g.guide.step=="guard" and not g.guide.explaining)
 	g.guide.configure(false)
 	assert(g.hand=="sword" and app.ui.gear_group=="weapons")
-	assert(g.craft("shield")=="")
+	rejected(g,"glue")
+	assert(g.site.place(g.island,g.position,g.inventory,"bench",Vector2(0,-1),0)=="")
+	assert(Steps.craft(g,"shield")=="")
+	# The compact backpack no longer owns the gear tab. Use the bench where
+	# the shield was made and follow its real touch link into equipment.
+	app.open_station("bench")
+	tap("tab/gear")
 	tap("gear/shields")
 	assert(app.ui.selected=="shield" and app.ui.list.get_child_count()==1)
 	app.command("resume")
@@ -85,10 +103,9 @@ func run() -> void:
 	rejected(g,"dagger")
 	g.encounter.mode = 2
 	assert(g.site.place(g.island,g.position,g.inventory,"furnace",Vector2(1,1),0)=="")
-	assert(g.craft("crystal_hook")=="" and g.inventory.bait==12)
-	rejected(g,"glue")
-	assert(g.site.place(g.island,g.position,g.inventory,"bench",Vector2(0,-1),0)=="")
-	assert(g.craft("glue")=="" and g.craft("pick1")=="" and g.craft("axe2")=="")
+	assert(Steps.craft(g,"crystal_hook")=="" and g.inventory.bait==12)
+
+	assert(Steps.craft(g,"glue")=="" and Steps.craft(g,"pick1")=="" and Steps.craft(g,"axe2")=="")
 	assert(g.site.place(g.island,g.position,g.inventory,"fire",Vector2(1,0),0)=="")
 	rejected(g,"game_stew")
 	assert(g.tend("fuel")=="" and g.tend("light")=="")
@@ -96,6 +113,7 @@ func run() -> void:
 	tap("fire/cook")
 	assert(app.ui.station=="fire" and app.ui.selected=="game_stew")
 	tap("craft")
+	Steps.drive(app)
 	assert(g.inventory.stew==1)
 	assert(g.tend("out")=="")
 	rejected(g,"game_stew")
@@ -107,7 +125,7 @@ func run() -> void:
 	for size: Vector2i in [Vector2i(1152,648),Vector2i(1440,648),Vector2i(1152,864)]:
 		root.size = size
 		for station: String in g.Data.STATIONS:
-			tap("station/"+station)
+			app.open_station(station)
 			await process_frame
 			var ui := app.ui
 			assert(ui.station==station and ui.list.get_child_count()>0)

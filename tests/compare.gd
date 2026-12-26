@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 # Two renderers, one fixed world. No player files are read or written.
 const Expedition := preload("res://modules/world/expedition.gd")
@@ -11,7 +12,7 @@ func render() -> void:
 	g.inventory.wood = 40
 	g.inventory.stone = 40
 	g.clock = 0.41
-	g.craft("hoe0")
+	Steps.craft(g,"hoe0")
 	g.farm("till","radish")
 	g.farm("sow","radish")
 	g.farm("water","radish")

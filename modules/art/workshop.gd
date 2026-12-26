@@ -19,6 +19,13 @@ static func make(m: Facets, kind: String) -> void:
 		"floor":
 			for i in 8:
 				m.box(Vector3(i * 0.25 - 0.875,0.045,0), Vector3(0.24,0.065,1.98), PINE.darkened(0.06 * (i % 3)))
+		"post":
+			m.box(Vector3.UP*1.04,Vector3(0.23,2.17,0.23),EDGE)
+			m.box(Vector3.UP*1.96,Vector3(2.0,0.19,0.26),PINE)
+			for side: float in [-1.0,1.0]:
+				m.taper(Vector3.UP*1.36,Vector3(0.69*side,1.94,0),Vector2.ONE*0.095,Vector2.ONE*0.095,PINE,5)
+			for y: float in [0.11,1.4,1.8]:
+				m.box(Vector3.UP*y,Vector3(0.28,0.1,0.28),METAL)
 		"roof":
 			for i in 6:
 				var r := 1.12 - i * 0.16
@@ -53,6 +60,32 @@ static func make(m: Facets, kind: String) -> void:
 			for x: float in [-0.32,0.32]:
 				m.box(Vector3(x,0.4,0),Vector3(0.075,0.69,0.71),METAL)
 			m.box(Vector3(0,0.52,0.35),Vector3(0.15,0.16,0.06),LIGHT)
+		"lab":
+			for x: float in [-.48,.48]:
+				for z: float in [-.27,.27]:
+					m.box(Vector3(x,.41,z),Vector3(.1,.82,.1),EDGE)
+			m.box(Vector3.UP*.8,Vector3(1.23,.12,.76),PINE)
+			m.box(Vector3(-.25,.95,0),Vector3(.5,.2,.47),METAL)
+			m.lump(Vector3(-.25,1.22,0),Vector3(.24,.22,.24),Color("2ca7ab"),8)
+			m.taper(Vector3(-.25,1.32,0),Vector3(-.25,1.65,0),Vector2(.14,.14),Vector2(.064,.064),Color("84e7d9"),8)
+			m.taper(Vector3(-.25,1.63,0),Vector3(.31,1.4,0),Vector2(.05,.05),Vector2(.035,.035),LIGHT,7)
+			m.taper(Vector3(.31,1.4,0),Vector3(.31,1.2,0),Vector2(.035,.035),Vector2(.035,.035),PINE,7)
+			for i in 3:
+				var p:=Vector3(.31,.96,(i-1)*.23)
+				var tint:=Color(["ba66b2","54d9c0","ff945b"][i])
+				m.lump(p,Vector3(.095,.12,.095),tint,7)
+				m.box(p+Vector3.UP*.13,Vector3(.081,.1,.081),LIGHT)
+		"press":
+			m.box(Vector3.UP*.32,Vector3(.86,.64,.59),EDGE)
+			m.box(Vector3.UP*.64,Vector3(.91,.08,.63),PINE)
+			for x: float in [-.32,.32]:
+				m.box(Vector3(x,.93,0),Vector3(.10,.64,.19),METAL)
+			m.box(Vector3.UP*1.21,Vector3(.81,.11,.25),METAL)
+			m.box(Vector3.UP*.89,Vector3(.49,.12,.44),PINE)
+			m.box(Vector3.UP*1.45,Vector3(.69,.055,.06),PINE)
+			for i in 7:
+				var pos:=Vector3.UP*(.95+i*.074)
+				m.taper(pos,pos+Vector3.UP*.074,Vector2(.09,.09),Vector2(.06,.06),LIGHT,6)
 		"forge":
 			m.box(Vector3.UP*0.28,Vector3(1.12,0.56,0.68),EDGE)
 			m.box(Vector3.UP*0.58,Vector3(1.22,0.1,0.76),PINE)

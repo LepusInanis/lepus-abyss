@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 var app := Main.new()
@@ -42,8 +43,8 @@ func run() -> void:
 	g.inventory.stone = 13
 	g.site.add("bench",g.position+Vector2(1,1),0)
 	g.site.add("forge",g.position+Vector2(-1,1),0)
-	g.craft("axe1")
-	g.craft("club")
+	Steps.craft(g,"axe1")
+	Steps.craft(g,"club")
 	app.book("pack")
 	await process_frame
 	await process_frame
@@ -72,7 +73,9 @@ func run() -> void:
 	check(prop and prop.get_bone_idx()>=0 and prop.is_visible_in_tree() and prop.get_child_count()==1,"visible weapon on hand bone")
 	tap("equip/fists",true)
 	check(g.hand=="fists","put away")
-	for group_id in ["bags","armor","shields"]:
+	tap("gear/bags")
+	check(ui.selected=="bag.field","starter backpack")
+	for group_id in ["armor","shields"]:
 		tap("gear/"+group_id)
 		check(ui.selected=="" and ui.list.get_child_count()==0,"empty "+group_id)
 	tap("gear/weapons")

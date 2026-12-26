@@ -1,0 +1,6 @@
+recipe,trained,light_joint,rough,active_seconds,effort,error,quality,uses_left,grams,oak_stamina,xp
+socket_axe,false,false,false,13.06,22.1,0,84,134,895,4.9,17
+socket_axe,false,true,false,13.06,22.1,0,84,128,830,4.6,17
+ash_axe,false,false,false,13.06,22.1,0,84,139,950,5.1,17
+socket_axe,true,false,false,12.21,20.4,0,90,136,895,4.9,17
+socket_axe,false,false,true,11.5,18.2,9,68,130,895,5.0,16

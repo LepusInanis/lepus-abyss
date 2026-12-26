@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Save := preload("res://modules/core/save_slot.gd")
 func _initialize() -> void:
 	for grade in 3:
@@ -10,7 +11,15 @@ func _initialize() -> void:
 			g.site.add("forge" if grade==2 else "bench",Vector2(-2,-1),0)
 			g.inventory.board = 2
 		var recipe := "axe"+str(grade)
-		assert(g.craft(recipe)=="" and g.hand=="fists")
+		if grade==2:
+			g.inventory.ingot = 1
+			g.inventory.wood = 10
+			g.inventory.stone = 10
+			assert(Steps.craft(g,"axe0")=="" and Steps.craft(g,"pick0")=="")
+			assert(Steps.craft(g,recipe)=="")
+		else:
+			assert(Steps.craft(g,recipe)=="")
+		assert(g.hand=="fists")
 		assert(g.gather()=="" and not g.hit and g.uses==0)
 		assert(g.equip("axe"))
 		var n := 0
@@ -33,12 +42,12 @@ func _initialize() -> void:
 		var before := g.inventory.duplicate()
 		for step in 60:
 			assert(g.equip("fists") and g.equip("axe"))
-		assert(g.inventory==before and g.workshop.tools.size()==1)
+		assert(g.inventory==before and g.workshop.tools.size()==(2 if grade==2 else 1))
 		print("tier ",grade," · ",n," trees · ",life," valid strikes")
 	var a := Save.Journey.new("Тест",3,true)
 	a.inventory.wood = 7
 	for key in a.Data.TOOLS:
-		assert(a.craft(key+"0")=="")
+		assert(Steps.craft(a,key+"0")=="")
 	assert(a.equip("pick"))
 	assert(a.farm("till","radish")!="" and a.cast(false)!="" and a.uses==0)
 	assert(a.equip("hoe") and a.farm("till","radish")=="" and a.uses==1)

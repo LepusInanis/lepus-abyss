@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 const Save := Main.SaveSlot
@@ -11,7 +12,7 @@ func run() -> void:
 	app.slot = Save.new("user://site42-%d.json"%randi())
 	root.add_child(app)
 	var g := Main.Journey.new("Свет",3,true)
-	g.inventory = {"wood":18,"stone":16}
+	g.inventory = {"bag.field":1,"wood":18,"stone":16}
 	app.start(g)
 	app.book("build","floor")
 	app.command("preview")
@@ -20,6 +21,7 @@ func run() -> void:
 		app.refresh_ghost()
 		assert(not app.ui.primary.disabled)
 		app.command("confirm")
+		app._physics_process(.42)
 		assert(app.screen=="place" and app.scene.ghost)
 	assert(g.site.parts.size()==2 and g.inventory.wood==16)
 	app.command("choose")
@@ -27,17 +29,18 @@ func run() -> void:
 	app.command("preview")
 	app.cursor = Vector2(-1,1)
 	app.command("confirm")
+	app._physics_process(.42)
 	assert(not g.by_fire() and not g.tend("light").is_empty())
 	app.command("cancel")
 	assert(app.screen=="play" and g.site.parts.size()==3)
 	g.inventory.meat = 2
-	assert(g.craft("game_stew")!="")
+	assert(Steps.craft(g,"game_stew")!="")
 	app.refresh_hud()
 	app.command("nearby")
 	assert(app.screen=="fire")
 	app.command("fire/fuel")
 	app.command("fire/light")
-	assert(g.by_fire() and g.craft("game_stew")=="")
+	assert(g.by_fire() and Steps.craft(g,"game_stew")=="")
 	var saved := Save.new().decode_text(Save.serialize(g))
 	assert(saved and saved.by_fire())
 	saved.advance_time(35,false)

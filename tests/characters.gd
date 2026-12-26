@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 
 const Main := preload("res://main.gd")
 var checks := 0
@@ -20,6 +21,8 @@ func run() -> void:
 	app.start(Main.Journey.new("Лагуна",2))
 	var game := app.game
 	var scene := app.scene
+	# Exercise the legacy renderer independently of the C03 action matrix.
+	scene.use_studio = false
 	app.command("pause")
 	app.command("settings")
 	app.command("look/open")
@@ -43,6 +46,7 @@ func run() -> void:
 	game.workshop.tools.axe = {"grade":2,"left":1}
 	game.equip("axe")
 	app.command("collect")
+	app._physics_process(.42)
 	check(actor.action==&"chop" and actor.tool==&"axe" and actor.tool_tier==2,"axe on last swing")
 	scene.traveler.tick(3,false)
 	check(actor.tool==&"" and actor.action==&"","clear expired tool")
@@ -63,15 +67,17 @@ func run() -> void:
 		if not app.ui.primary.disabled:
 			break
 	app.command("confirm")
+	app._physics_process(.42)
 	app.command("cancel")
 	check(actor.tool==&"hammer","build")
 	game.position = Vector2(3,-4)
 	scene.update_view(0,false)
-	game.craft("rod0")
+	Steps.craft(game,"rod0")
 	game.equip("rod")
-	app.command("pack")
-	app.command("tab/fish")
+	app.command("collect")
 	app.command("cast/plain")
+	assert(app.screen=="aiming" and app.ui.gauge.valid)
+	app.command("send_line")
 	check(scene.fishing_line==null and actor.tool==&"fishing_rod" and actor.action==&"fish_cast","one line")
 	actor.player.advance(2.0)
 	scene.traveler.tick(0.01,true)
@@ -79,9 +85,9 @@ func run() -> void:
 	app.back()
 	check(not scene.traveler.fishing and actor.tool==&"fishing_rod","cancel fishing keeps manually selected rod")
 	game.position = Vector2.ZERO
-	game.craft("hoe0")
+	Steps.craft(game,"hoe0")
 	game.equip("hoe")
-	app.command("pack")
+	app.command("journal")
 	app.command("tab/farm")
 	app.command("farm/till")
 	app.command("resume")
