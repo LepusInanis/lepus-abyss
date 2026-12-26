@@ -18,13 +18,17 @@ func group(source:Script,rev:String)->void:
 	var weights:=0
 	var skin:=0
 	var surfaces:=0
+	var mats:={}
+	var setup:=[]
 	for race:StringName in VDRaces.IDS:
 		for sex:String in ["m","f"]:
 			var n:=holder.get_child_count()
 			var shape:=VDRaces.default_appearance(race)
 			var view:={"schema":1,"type":"creation.view","context_id":"passer","state_rev":0,
 				"data":{"look":shape,"race":race,"clip":"walk_free","phase":n/6.}}
+			var began:=Time.get_ticks_usec()
 			var avatar:Node3D=source.from_view(view,2,{"sex":sex,"preview":["traveler","light","medium"][n%3]})
+			setup.append(Time.get_ticks_usec()-began)
 			assert(avatar)
 			holder.add_child(avatar)
 			avatar.position.x=(n-2.5)*.85
@@ -34,6 +38,7 @@ func group(source:Script,rev:String)->void:
 				if not ob.visible:continue
 				surfaces+=ob.mesh.get_surface_count()
 				for j in ob.mesh.get_surface_count():
+					mats[ob.get_active_material(j)]=true
 					tri+=ob.mesh.surface_get_array_index_len(j)/3
 					var a:=ob.mesh.surface_get_arrays(j)
 					if a[Mesh.ARRAY_WEIGHTS]==null:continue
@@ -41,7 +46,7 @@ func group(source:Script,rev:String)->void:
 					for w:float in a[Mesh.ARRAY_WEIGHTS]:
 						if w>.001:weights+=1
 	holder.visible=false
-	rows.append({"revision":rev,"tri":tri,"surfaces":surfaces,"skinned":skin,"weights":weights,"times":[],"mixer":[]})
+	rows.append({"materials":mats.size(),"setup":setup,"revision":rev,"tri":tri,"surfaces":surfaces,"skinned":skin,"weights":weights,"times":[],"mixer":[]})
 
 func median(sorted:Array)->float:
 	var q:=sorted.size()/2
