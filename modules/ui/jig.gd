@@ -56,13 +56,6 @@ func paint(b: Control) -> void:
 			chip(b,"joint","Крест" if d.joint else "Строчка",Rect2(33,266,177,57))
 		"slice","mix","simmer":
 			chip(b,"prep","Размять" if d.prep else "Ломтики",Rect2(23,260,165,57))
-	if w.assisted and b.current not in ["strike","wash"]:
-		# Leave both ends of a gesture available in assisted mode. In
-		# particular the wheel and the cold water used to sit under this chip.
-		var box:=Rect2(502,15,150,56)
-		if box.grow(45).has_point(b.origin) or box.grow(45).has_point(b.goal):
-			box.position.x=225
-		chip(b,"press","Подогнать",box,GOLD)
 
 func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 	if finger==-9:
@@ -126,13 +119,6 @@ func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 				return true
 			b.ui.command.emit("work/act")
 			return true
-		"press":
-			if not w.ready():
-				b.tip.text="Дождитесь нагрева. В этом режиме жар удерживается."
-				return true
-			w.cut_score=1.0
-			b.ui.command.emit("work/act")
-			return true
 		_:d[active]=1-d[active]
 	b.stamp=""
 	b.refresh()
@@ -166,8 +152,6 @@ func instructions(b: Control) -> void:
 			b.tip.text="Разомните мясо или ягоды, остальное режьте ломтиками. При низком качестве теряется порция."
 		"join","bind":
 			if w.station!="hand":b.tip.text="Клин бережёт прочность, вязка снижает массу и расход сил. Совместите паз с золотой меткой."
-	if w.assisted and b.current!="strike" and b.current!="wash":
-		b.hint.text=w.STEPS[b.current][1]+" Или нажмите «Подогнать»."
 	if w.amount>=2 and (w.station in ["fire","furnace"] or w.recipe in ["ash_haft","board","handle","glue","en_planks","en_split","en_haft"]):
 		var floor_q:=roundi(100*w.yield_floor())
 		b.advice.text="Выход %d из %d · "%[w.amount-w.loss(),w.amount]+("потеря ниже %d%%"%floor_q if floor_q else "без потерь")

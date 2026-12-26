@@ -26,7 +26,6 @@ static func input(b: Control, name: String)->void:
 
 static func instructions(b:Control)->void:
 	var w:RefCounted=b.plan
-	b.assist.visible=false
 	if b.current=="cut":
 		b.hint.text="Подберите выделку шкур под назначение детали."
 		b.tip.text="Для обуви и стёганки кожу разминают. Для жёстких доспехов уплотняют."

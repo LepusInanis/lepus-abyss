@@ -48,7 +48,6 @@ const STEPS := {
 const METAL := ["sword","dagger","battleaxe","maul","spear","armor.greaves_iron"]
 const Profile := preload("res://modules/game/profile.gd")
 var form: Profile
-var assisted := false
 var steps: Array
 var index := 0
 var heat := 25.0
@@ -389,10 +388,10 @@ func tick(seconds: float) -> void:
 		var flow: float = [.53,1.0,1.65][form.state.air]
 		if station=="forge" and form.state.air==2 and perks.has("sm_duct"):flow*=1.25
 		form.state.fuel+=seconds*flow
-		var ceiling := ideal if assisted or (station=="furnace" and perks.has("crucible")) else ideal*1.2
+		var ceiling := ideal if (station=="furnace" and perks.has("crucible")) else ideal*1.2
 		if station=="forge" and form.state.air==0 and perks.has("sm_valve"):ceiling=maxf(ideal,heat)
 		heat = minf(ceiling,heat+seconds*ideal*0.46*(1+boost)*flow)
-	elif not assisted:
+	else:
 		heat = maxf(25,heat-seconds*ideal*(.0155 if station=="forge" and perks.has("banked") else .031)*(1-skill))
 
 func turned() -> bool:
@@ -521,14 +520,9 @@ func act(id: String) -> bool:
 		return true
 	if not id or id!=current() or not ready():
 		return false
-	# Older step drivers send a strike rather than a zone. Charge the same
-	# effort and work the nearest mismatched section once with a light planisher.
-	if id=="strike" and not form.state.blows[int(turned())]:
-		for i in form.die.size():
-			if form.die[i]!=form.state.zones[i]:
-				form.state.mode=2
-				form.blow(4-i if turned() else i,turned(),heat/ideal,skill)
-				break
+	# Closing the face records the manual strikes. Never invent a strike
+	# (or silently use the precision planisher) for a bare advance command.
+	if id=="strike" and not form.state.blows[int(turned())]:return false
 	heating = id=="heat"
 	var score := cut_score
 	if station=="lab":score=clampf(test_sample(id),.10,1.0)

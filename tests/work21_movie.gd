@@ -65,7 +65,7 @@ func operate(key: String) -> void:
 		print("Working ",number," ",key," ",step," ",w.heat)
 		if step=="quench" or (step=="strike" and w.turned()):app.command("work/warm")
 		if step=="move":
-			app.command("work/assist")
+			app.command("work/help")
 		if w.heating:
 			while w.heat<w.ideal*0.98:
 				await frames(1)

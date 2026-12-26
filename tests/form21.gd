@@ -40,7 +40,7 @@ func batch(ash: bool, trained: bool, light: bool, rough: bool) -> Dictionary:
 	key="ash_axe" if ash else "socket_axe"
 	assert(g.begin_order(key))
 	var w := g.workpiece
-	w.assisted=true
+
 	for step: String in w.steps:
 		if step=="move":g.step_order((w.ideal-w.heat)/(w.ideal*.46*(1+w.boost)))
 		if step=="strike":
@@ -61,7 +61,7 @@ func batch(ash: bool, trained: bool, light: bool, rough: bool) -> Dictionary:
 					if k in ["fuel","elapsed","effort"]:assert(is_equal_approx(w.form.state[k],g.workpiece.form.state[k]),k)
 					else:assert(w.form.state[k]==g.workpiece.form.state[k],k)
 				w=g.workpiece
-				w.assisted=true
+
 		if step=="join":w.form.state.joint=int(light)
 		g.step_order(.35,step)
 	assert(not g.order and g.equip("axe"))

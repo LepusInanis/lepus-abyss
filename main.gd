@@ -592,10 +592,10 @@ func command(action: String) -> void:
 			ui.mixer(settings,"" if settings.write()==OK else "Ошибка записи")
 		return
 	if screen=="working" and work_recipe:
+		if (action in ["work/act","work/fixture"] or action.begins_with("work/shape")) and not production.gesture:return
 		match action:
 			"back": back()
 			"work/help": production.explain()
-			"work/assist": production.toggle_assist()
 			"work/fixture": advance_work("fixture")
 			"work/shape0","work/shape1","work/shape2","work/shape3","work/shape4":
 				advance_work("shape/"+action.right(1))

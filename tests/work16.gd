@@ -76,7 +76,7 @@ func _initialize() -> void:
 	assert(g.begin_order("haft_sword") and g.step_order(0,"reheat")=="В работе")
 	g.step_order(1.9)
 	g.workpiece.cut_score = 0.3
-	for s in ["move","strike","flip","strike","quench","grind","seat","correct"]:
+	for s in ["move","shape/0","strike","flip","shape/4","strike","quench","grind","seat","correct"]:
 		assert(g.step_order(0,s)=="В работе",s)
 	assert(g.workpiece.corrected and g.step_order(0,"correct")!="В работе")
 	assert(g.step_order(0,"join")=="" and g.inventory.sword==1 and not g.jobs)

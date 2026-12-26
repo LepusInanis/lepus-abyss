@@ -18,8 +18,8 @@ func sew(offset:float,tap:bool)->bool:
 	var c:=Counter.new()
 	c.command.connect(c.tally)
 	b.ui=c
-	for id in ["assist","warm","correct","quality","fixes","metric","hint","tip","advice"]:
-		var widget:Control=Button.new() if id in ["assist","warm","correct"] else Label.new()
+	for id in ["warm","correct","quality","fixes","metric","hint","tip","advice"]:
+		var widget:Control=Button.new() if id in ["warm","correct"] else Label.new()
 		b.add_child(widget)
 		b.set(id,widget)
 	b.plan=Piece.new("bag.pouch",Book.RECIPES["bag.pouch"],0,0,0,0)

@@ -22,11 +22,12 @@ func _initialize() -> void:
 		for step: String in g.workpiece.steps:g.step_order(.1,step)
 		assert(g.inventory.stew==(1 if i==0 else 3))
 	g.skills.award("craft",640,"smith")
+	g.skills.rpg.ranks["temper"]=1 # test fixture requires 15% smithing skill
 	assert(g.begin_order("socket_axe"))
 	var w:=g.workpiece
-	w.assisted=true
+
 	for step: String in w.steps:
-		if step=="move":g.step_order(3)
+		if step=="move":g.step_order((w.ideal-w.heat)/(w.ideal*.46*(1+w.boost)))
 		if step=="strike":
 			var off:=w.form.error()
 			assert(g.step_order(.22,"fixture")=="В работе" and w.form.error()==off-2)

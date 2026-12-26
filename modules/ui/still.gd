@@ -30,11 +30,10 @@ static func input(b: Control, name: String) -> void:
 static func instructions(b: Control) -> void:
 	var w: RefCounted=b.plan
 	var id: String=b.current
-	b.assist.visible=false
 	b.fixes.text=w.sample_issue() if id!="assay" or w.saw_sample==3 else "Изучено проб · %d / 2"%int(w.saw_sample>0)
 	b.correct.text="Убрать примесь · %.1f сил"%w.effort("correct")
 	b.hint.text=w.STEPS[id][1]
-	b.tip.text="Примите из сумки. Одновременно действуют одно масло и один настой. Кнопка «?» — правила."
+	b.tip.text="Примите из сумки. Одновременно действуют одно масло и один настой. Кнопка «Помощь» — правила."
 	match id:
 		"assay":b.tip.text="Коснитесь двух образцов. Начните со звенящей пробы. Сменить выбор можно до смешивания."
 		"infuse":b.tip.text="Коснитесь нужной дозы под колбой. Чем дальше от золотой черты, тем больше осадка."

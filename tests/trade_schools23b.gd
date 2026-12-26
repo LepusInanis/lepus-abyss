@@ -22,6 +22,7 @@ func recipe_ab(id:String)->void:
 			w.form.state.zones[0]=w.profile()[1]
 			w.form.state.mode=w.profile()[2]
 		if w.heating:w.tick((w.ideal-w.heat)/(w.ideal*.46*(1+w.boost)))
+		if action=="strike":assert(w.act("shape/0"))
 		assert(w.current()==action and w.act(action),id+" "+action)
 	assert(not w.current() and w.finish()>0)
 	assert(w.output(r[2]) in g.ITEMS or w.output(r[2]) in g.Data.TOOLS)
@@ -160,6 +161,7 @@ func work_ab(p:Dictionary)->Array:
 			for i in w.index:w.marks.append(.95)
 			w.cut_score=.41
 			out.append([w.effort(step),w.can_correct()])
+			if step=="strike" and not d.blows[int(w.turned())]:assert(w.act("shape/1"))
 			assert(w.act(step))
 			out.append([w.marks.back(),w.finish()])
 		w.marks.fill(1)

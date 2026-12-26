@@ -98,6 +98,8 @@ func run() -> void:
 	app.resume()
 	app.start_work("board")
 	app.command("work/act")
+	assert(g.workpiece.index==0)
+	stroke()
 	var hp := g.vitals.health
 	g.encounter.warning = 0
 	app._physics_process(0.1)
@@ -111,7 +113,7 @@ func run() -> void:
 	app.start_work("board")
 	Steps.drive(app)
 	assert(g.inventory.wood==2 and not g.jobs)
-	print("Production · ore to ingot to sword, station, cancellation, heat, assisted crafting, touch and disk OK")
+	print("Production · ore to ingot to sword, station, cancellation, heat, manual crafting, touch and disk OK")
 	app.queue_free()
 	await process_frame
 	quit()

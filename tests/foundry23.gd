@@ -143,9 +143,9 @@ func forge()->void:
 	for rough:bool in [false,true]:
 		assert(g.begin_order("socket_axe"),g.craft_problem("socket_axe"))
 		var w:=g.workpiece
-		w.assisted=true
+
 		for step:String in w.steps:
-			if step=="move":g.step_order(3)
+			if step=="move":g.step_order((w.ideal-w.heat)/(w.ideal*.46*(1+w.boost)))
 			if step=="strike":
 				w.form.state.mode=int(w.turned())
 				var blows:Array=[4,2] if w.turned() else [3,4,4]

@@ -63,7 +63,7 @@ func light_axe()->void:
 	app.command("craft")
 	var b:=app.production
 	await frames(6)
-	if not g.workpiece.assisted:app.command("work/assist")
+	app.command("work/help")
 	for step:String in g.workpiece.steps:
 		await frames(4)
 		var w:=g.workpiece

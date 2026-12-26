@@ -53,13 +53,9 @@ var motion:=preload("res://modules/ui/work_motion.gd").new()
 var detail := preload("res://modules/ui/handwork.gd").new()
 var help := false
 var jig := preload("res://modules/ui/jig.gd").new()
-var assist: Button
-
-func toggle_assist() -> void:
-	plan.assisted = not plan.assisted
-	ui.set_meta("jig_assist",plan.assisted)
-	stamp=""
-	refresh()
+var teaching:Button
+var gesture:=false
+const Demonstration:=preload("res://modules/ui/rehearsal.gd")
 var success_at: Vector2
 
 func open(menu: Control, game: Journey) -> void:
@@ -74,11 +70,11 @@ func open(menu: Control, game: Journey) -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 	clip_contents = true
 	focus_mode = FOCUS_ALL
-	plan.assisted=ui.get_meta("jig_assist",false)
-	assist=ui.button(card,"","work/assist",Rect2(214,13,103,58))
+	# Old panels used a metadata flag to turn hints into automatic work.
+	if ui.has_meta("jig_assist"):ui.remove_meta("jig_assist")
+	teaching=ui.button(card,"Помощь","work/help",Rect2(603,13,157,58))
 	ui.text(card,plan.craft_type,Rect2(22,12,190,60),18,Color("d1b1ff")).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	step = ui.text(card,"",Rect2(311,10,366,60),20)
-	ui.button(card,"?","work/help",Rect2(698,13,64,58))
+	step = ui.text(card,"",Rect2(217,10,376,60),20)
 	ui.button(card,"Отложить","back",Rect2(773,13,239,58))
 	var sheet := Panel.new()
 	sheet.add_theme_stylebox_override("panel",ui.style(Color("24212d")))
@@ -145,10 +141,11 @@ func refresh() -> void:
 		if textile.supported(plan):textile.prepare(self)
 		detail.setup(self)
 		jig.finger=-9
+		jig.buttons.clear()
 	var state := str([id,plan.heating,plan.ready(),plan.corrected,plan.second_fix,help,chosen,plan.form.state.stress])
 	if state!=stamp:
 		stamp = state
-		assist.text="Точно ✓" if plan.assisted else "Точно"
+		if is_instance_valid(teaching):teaching.text="Скрыть" if help else "Помощь"
 		# Never display a passing percentage before reaching its threshold.
 		var result := floori(plan.finish()*100)
 		quality.text = "Качество · %d%%"%result if plan.index else "Материалы в сумке"
@@ -175,23 +172,19 @@ func refresh() -> void:
 		if textile.supported(plan):textile.instructions(self)
 		if not plan.ready():
 			hint.text = "Дождитесь нагрева и действуйте в светлой зоне." if plan.heating else "Слишком холодно. Подогрейте заготовку."
-		if help and plan.station=="lab":
-			hint.text="Попадите в цель каждой пробы. Ошибки оставляют осадок. Перед разливом уберите одну примесь за 2 силы."
-			tip.text="Густая доза сильнее. Первое смешивание закрепляет сырьё. Можно прерваться и продолжить на другой своей станции."
-		elif help and plan.leather():
-			hint.text="Уплотните жёсткую деталь или разомните мягкую. Раскрой спишет шкуру."
-			tip.text="Золотые кольца задают места трёх креплений. Коснитесь отверстий под ними и выберите крест."
-		elif help and plan.station in ["forge","furnace"]:
-			hint.text="Мехи сжимают воздух и раздувают угли. Тигель держит расплав перед разливом в форму."
-			tip.text="Закалка в воде держит остроту, мягкий отпуск снимает часть заломов. «Точно» удерживает жар у цели."
-		elif help:
-			hint.text = "«Точно» удерживает жар и даёт замену сложному жесту. Сырьё списывается один раз. Выберите тот же рецепт для продолжения."
-			tip.text = "При угрозе работа прервётся. Время мира идёт. Четыре места в мастерских. «?» вернёт подсказку."
+		if help:tip.text=Demonstration.explain(self)
 	metric.text = "%d °C    /    цель %d °C"%[int(plan.heat),int(plan.ideal)] if plan.hot_step() else ("Практика и талант  +%d%%"%roundi(plan.skill*100) if plan.station=="forge" else "Прогресс сохранится при выходе")
 	if not plan.hot_step():metric.text = "%.1f c · %.1f сил"%[plan.form.state.elapsed,plan.form.state.effort]
 	queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
+	# Master commands are emitted synchronously by the physical gesture handlers.
+	# Nothing outside input dispatch may advance a step through the menu bus.
+	gesture=true
+	handle_gesture(event)
+	gesture=false
+
+func handle_gesture(event:InputEvent)->void:
 	var idx := -2
 	var at := Vector2.ZERO
 	var down := false
@@ -260,10 +253,14 @@ func _process(dt: float) -> void:
 	detail.tick(self,dt)
 	if motion.tick(dt):queue_redraw()
 	flash = maxf(0,flash-dt*3.6)
-	if plan.station=="lab" or flash>0 or plan.hot_step() or held or plan.station in ["fire","forge","furnace"]:
+	if help or plan.station=="lab" or flash>0 or plan.hot_step() or held or plan.station in ["fire","forge","furnace"]:
 		queue_redraw()
 
 func _draw() -> void:
+	paint_bench()
+	if help and not held and jig.finger==-9:Demonstration.show_move(self)
+
+func paint_bench()->void:
 	if textile.supported(plan):
 		textile.draw(self)
 		return
