@@ -5,6 +5,9 @@ const Rig := preload("res://modules/art/studio_rig.gd")
 var cam := Camera3D.new()
 var holder := Node3D.new()
 var folder: String
+var sheet:Image
+var column:=0
+const ROWS:=["face","hand","grip","paw","boot"]
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -12,7 +15,14 @@ func _initialize() -> void:
 func show_frame(label: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
-	assert(root.get_texture().get_image().save_jpg(folder.path_join(label+".jpg"),.96)==OK)
+	var frame:=root.get_texture().get_image()
+	assert(frame.save_jpg(folder.path_join(label+".jpg"),.96)==OK)
+	if "sheet" in OS.get_cmdline_user_args():
+		var row:=ROWS.find(label.get_slice("_",2))
+		if row<0:return
+		if not sheet:
+			sheet=Image.create_empty(frame.get_width()*6,frame.get_height()*5,false,frame.get_format())
+		sheet.blit_rect(frame,Rect2i(Vector2i.ZERO,frame.get_size()),Vector2i(column,row)*frame.get_size())
 
 func rig(race: StringName, sex:String, boots:bool) -> Rig:
 	var r := Rig.new()
@@ -62,6 +72,9 @@ func run() -> void:
 			var r := rig(race,sex,false)
 			var key:=String(race)+"_"+sex+"_"
 			var scale:=1.14 if race==&"draconid" else 1.
+			if "sheet" in OS.get_cmdline_user_args():
+				var framing:=.571 if race==&"draconid" else .45
+				await detail(r,"head",Vector3(-.44,.05,1.),framing,key+"face",Vector3(0,.146,.043))
 			await detail(r,"grip_r",Vector3(-1,.02,.58),.31*scale,key+"hand")
 			await detail(r,"foot_r",Vector3(-.84,.42,1.3),.46*scale,key+"paw",Vector3(0,.045,.056))
 			assert(r.select("axe","chop"))
@@ -74,6 +87,8 @@ func run() -> void:
 			r=rig(race,sex,true)
 			await detail(r,"foot_r",Vector3(-.84,.42,1.3),.46*scale,key+"boot",Vector3(0,.045,.056))
 			r.model.free()
+			column+=1
+	if sheet:assert(sheet.save_jpg(folder.path_join("sheet.jpg"),.945)==OK)
 	quit()
 
 # One uninterrupted production-rig session. Manual advance and explicit
