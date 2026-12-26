@@ -49,6 +49,7 @@ func run()->void:
 		var trials:=[]
 		for show:bool in [false,true]:
 			var piece:=g.make_order(key,false,false)
+			board.motion=preload("res://modules/ui/work_motion.gd").new()
 			board.plan=piece
 			board.help=show
 			for action:String in piece.steps:
