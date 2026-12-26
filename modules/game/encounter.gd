@@ -103,9 +103,12 @@ func release()->void:
 	held=false
 	parry_time=0
 
+func brace_cost(v:Vitals)->float:
+	return cost(7 if Arsenal.family(weapon)=="shield" else 9,v)
+
 func block(v: Vitals, sustained:=false, direction:=Vector2.ZERO) -> bool:
 	var style:=Arsenal.family(weapon)
-	var debit:=cost(7 if style=="shield" else 9,v)
+	var debit:=brace_cost(v)
 	if not mode or evade>0 or guard_wait>0 or guard>0 or stagger or v.stamina<debit or not can_cancel():
 		return false
 	target=-1
@@ -260,11 +263,16 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	v.exert(demand)
 	return ""
 
-func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
+func sidestep_cost(v:Vitals)->float:
 	var weight: float = Arsenal.WEAPONS[weapon].kg
 	var debit:=cost(12+weight-(4 if perks.has("breathe") else 0),v)
 	if equipment and equipment.worn.get("feet")=="armor.laces":debit=maxf(3,debit-1.5)
 	if weight<=1.3 and perks.has("sidestep"):debit=maxf(3,debit-3)
+	return debit
+
+func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
+	var weight: float = Arsenal.WEAPONS[weapon].kg
+	var debit:=sidestep_cost(v)
 	if not mode or stagger or cooldown>0 or v.stamina<debit or not can_cancel():
 		return false
 	target = -1
@@ -653,6 +661,39 @@ func announce(a: Ecology.Creature, p: Vector2) -> void:
 						name="Водоворот · обойдите волну"
 						var whirl:=a.pos+axis*3.47
 						echoes.append(Vector3(whirl.x,whirl.y,1.36 if phase else 1.))
+			# After two misses the unsuppressed arena responds to where
+			# the adventurer actually moved. Commit the new pattern NOW.
+			# Three overlapping circles still deliver only one contact.
+			if a.misses>=2 and index==1:
+				var lane:=side if a.last_heading.dot(side)>=0 else -side
+				match a.boss:
+					"mine":
+						# Drop a crossfall on the previous escape side. The
+						# other side and an advance remain clear.
+						var slab:=p+lane*2.35
+						echoes.append(Vector3(slab.x,slab.y,1.08))
+						name="Скос · в просвет"
+					"crypt":
+						# The scythe sweeps the opposite half of its arc.
+						axis=axis.rotated(.57 if lane==side else -.57)
+						length=3.64
+						name="Коса · за плечо"
+					"amber":
+						for sign_x:int in [-1,1]:
+							var spill:=a.pos+axis*3.48+lane*sign_x*1.52
+							echoes.append(Vector3(spill.x,spill.y,1.08))
+						name="Смола · обойдите"
+					"roost":
+						# A fan with the centre lane deliberately open.
+						for wing:int in [-1,1]:
+							var crest:=a.pos+axis*3.03+lane*wing*1.36
+							echoes.append(Vector3(crest.x,crest.y,1.06))
+						name="Веер · в просвет"
+					"tide":
+						inside=1.13
+						length=3.84
+						name="Зыбь · внутрь"
+				wait+=.16
 			if echoes:wait+=.23
 	elif a.kind=="bandit" and (a.misses or a.chase>.65) and origin.distance_to(p)>2.35:
 		# A thrown knife punishes a straight retreat. The lane is locked

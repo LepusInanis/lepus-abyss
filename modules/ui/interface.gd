@@ -699,6 +699,8 @@ func play(settings: Settings=Settings.new()) -> void:
 	guard = button(frame,"","block",Rect2(0,0,68,68),false,Vector2.ZERO,"block")
 	dodge = button(frame,"","evade",Rect2(0,0,68,68),false,Vector2.ZERO,"evade")
 	group_at("use",attack,edge,Vector2(dir*38,-40))
+	guard.draw.connect(draw_defence.bind(guard))
+	dodge.draw.connect(draw_defence.bind(dodge))
 	group_at("block",guard,edge,Vector2(dir*38,-154))
 	group_at("dodge",dodge,edge,Vector2(dir*152,-45))
 	for b: Button in menu.get_children()+status.find_children("*","Button",false,false)+[orders]:
@@ -745,6 +747,27 @@ func play(settings: Settings=Settings.new()) -> void:
 	if diagnostics:
 		meter = Meter.new()
 		place(frame, meter, Vector2.ZERO, Rect2(24, 153, 300, 86))
+
+func draw_defence(control:Button)->void:
+	if not is_instance_valid(lanes) or not lanes.state or not control.visible:return
+	var g:Journey=lanes.state
+	var fight:=g.encounter
+	if control==guard and fight.held:return
+	var left:=maxf(fight.lockout,fight.guard_wait if control==guard else fight.cooldown)
+	var center:=control.size*.5
+	var fee:=fight.brace_cost(g.vitals) if control==guard else fight.sidestep_cost(g.vitals)
+	var label:=""
+	var tint:=Color("d4b8ff")
+	if left>.04:
+		label="%.1f"%left
+		control.draw_arc(center,center.x-3,-PI*.5,TAU*minf(1.,left/1.45)-PI*.5,32,tint,3.2,true)
+	elif fight.pending or fight.pressure>0:
+		label="−%d"%ceili(fee)
+		tint=Color("f7da8d") if g.vitals.stamina>=fee else Color("ff8188")
+	if label:
+		var offset:=Vector2(center.x-20,control.size.y-5)
+		control.draw_string_outline(ThemeDB.fallback_font,offset,label,HORIZONTAL_ALIGNMENT_CENTER,40,15,4,Color("221930"))
+		control.draw_string(ThemeDB.fallback_font,offset,label,HORIZONTAL_ALIGNMENT_CENTER,40,15,tint)
 
 func draw_strike()->void:
 	if not is_instance_valid(lanes) or not lanes.state or not attack.visible:return
@@ -793,12 +816,14 @@ func refresh(game: Journey) -> void:
 	dodge.visible = fighting
 	guard.visible = attack.visible
 	guard.modulate=Color("ffd982") if fight.parry_time>0 else (Color("89ffc9") if fight.held else Color.WHITE)
-	guard.disabled = not fight.held and (fight.guard_wait>0 or fight.evade>0 or v.stamina<7)
+	guard.disabled = not fight.held and (fight.guard_wait>0 or fight.evade>0 or fight.lockout>0 or v.stamina<fight.brace_cost(v))
 	guard.tooltip_text = "Защита" if fight.guard>0 else "Блок"
 	attack.tooltip_text = "Ответ" if fight.opening>0 else "Отпустите для удара · удержите для тяжёлого"
 	attack.queue_redraw()
 	attack.disabled = fight.recovery>0 or fight.evade>0 or (fight.guard>0 and not fight.held)
-	dodge.disabled = fight.cooldown>0
+	dodge.disabled = fight.cooldown>0 or fight.lockout>0 or v.stamina<fight.sidestep_cost(v)
+	guard.queue_redraw()
+	dodge.queue_redraw()
 	danger.visible = fight.warning>=0 or not v.warning().is_empty()
 	if fight.warning>=0:
 		# Keep the countdown visible with a tool in hand as well.
