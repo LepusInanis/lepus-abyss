@@ -45,6 +45,30 @@ var delay_until := 0
 var bed_since := [0,0]
 var record := Callable()
 
+# Keep routing immutable during playback. In Godot 4.7 updating the player's
+# volume queues a replacement set of per-playback bus details every frame.
+# Dedicated buses let us fade without swapping the mixer's live routes.
+const CHANNELS := [&"LepusScore", &"LepusGround", &"LepusWeather"]
+var channels: Array[int] = []
+var gains: Array[float] = [-1.0, -1.0, -1.0]
+
+func open_channels() -> void:
+	for name_id: StringName in CHANNELS:
+		var index := AudioServer.get_bus_index(name_id)
+		if index<0:
+			index = AudioServer.bus_count
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(index,name_id)
+			AudioServer.set_bus_send(index,&"Master")
+		channels.append(index)
+		fade(channels.size()-1,0.0)
+
+func fade(i: int, gain: float) -> void:
+	if gains[i]!=gain:
+		gains[i]=gain
+		AudioServer.set_bus_volume_db(channels[i],linear_to_db(gain) if gain>0 else -100.0)
+
+
 func set_probe(mode: String) -> void:
 	probe=mode
 	delay_until=Time.get_ticks_msec()+6000 if mode=="delay" and game else 0
@@ -52,12 +76,13 @@ func set_probe(mode: String) -> void:
 		for player in beds:
 			player.stop()
 			player.stream=null
-			player.volume_linear=0
+			fade(beds.find(player)+1,0.0)
 		bed_since=[0,0]
 	if mode in ["silent","no_music"]:
 		score.stop()
 		score.stream=null
 		score_gain=0
+		if channels: fade(0,0.0)
 		theme=""
 	if mode=="silent":
 		for player in voices:
@@ -93,11 +118,13 @@ func _ready() -> void:
 			cue.loop_end = part[1]
 		cue.data = pcm
 		clips[id] = cue
+	open_channels()
+	score.bus=CHANNELS[0]
 	add_child(score)
 	score.finished.connect(func() -> void: phrase_pause = noise.randf_range(6,14))
 	for i in VOICES+2:
 		var player := AudioStreamPlayer.new()
-		player.volume_linear = 0.0
+		if i<2: player.bus=CHANNELS[i+1]
 		add_child(player)
 		if i<2:
 			beds.append(player)
@@ -236,15 +263,15 @@ func play_theme(delta: float, wanted: String) -> void:
 			score.play()
 			restarts += 1
 		score_gain = move_toward(score_gain,.29 if score.playing else 0.0,delta*.16)
-	score.volume_linear = score_gain*cfg.mix.music/4.0
+	fade(0,score_gain*cfg.mix.music/4.0)
 
 func ambience(i: int, key: String, delta: float) -> void:
 	var player := beds[i]
 	var asset: AudioStreamWAV = clips.get(key)
 	var goal: float = .060*cfg.mix.world/4.0
 	if asset!=player.stream:
-		player.volume_linear = move_toward(player.volume_linear,0.0,delta*.053)
-		if player.volume_linear<.0001:
+		fade(i+1,move_toward(gains[i+1],0.0,delta*.053))
+		if gains[i+1]<.0001:
 			player.stop()
 			player.stream = asset
 			bed_since[i]=0
@@ -255,7 +282,7 @@ func ambience(i: int, key: String, delta: float) -> void:
 			if record.is_valid():
 				record.call("ambient_start",{"bed":i,"clip":key,"frames":asset.loop_end,
 					"rate":asset.mix_rate,"period_ms":roundi(1000.0*asset.loop_end/asset.mix_rate),"probe":probe})
-		player.volume_linear = move_toward(player.volume_linear,goal,delta*.053)
+		fade(i+1,move_toward(gains[i+1],goal,delta*.053))
 
 func metrics() -> Dictionary:
 	var count := 0
@@ -282,11 +309,12 @@ func _process(delta: float) -> void:
 			score.stream=null
 			theme=""
 			score_gain=0.0
+			fade(0,0.0)
 		if not (mix & 2):
 			for bed in beds:
 				bed.stop()
 				bed.stream=null
-				bed.volume_linear=0
+				fade(beds.find(bed)+1,0.0)
 		if not mix:
 			for voice in voices:
 				voice.stop()

@@ -55,6 +55,9 @@ func run() -> void:
 	s._process(.1)
 	s._process(.1)
 	assert(s.theme=="menu" and s.score.playing)
+	assert(s.score.bus==s.CHANNELS[0] and s.score.volume_db==0 and s.gains[0]>0)
+	assert(s.beds[0].bus==s.CHANNELS[1] and s.beds[1].bus==s.CHANNELS[2])
+	assert(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(s.channels[0])),s.gains[0]))
 	for key: String in ["wood","stone","metal","block","blade","hurt","step"]:
 		assert(s.cue(key))
 	assert(not s.cue("bird"))
