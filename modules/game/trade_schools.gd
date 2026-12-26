@@ -129,6 +129,29 @@ const NODES := {
 	"an_soft":{"track":"angler","name":"Бархатная леска","type":"key","cap":1,"routes":[["an_scales"],["an_web","an_sweep"]],"effect":"Первый обрыв лунника при верном отводе заменяется потерей четверти пути."},
 }
 
+const ART := {
+	"sm_rake":"ore_iron","sm_stream":"ingot_iron","sm_rim":"nails","sm_peat":"ore_coal","sm_cast":"ingot_copper","sm_ingot":"ore_silver",
+	"sm_light":"tool_hammer","sm_bevel":"weapon_sword_iron","sm_spine":"armor_bracers","sm_pair":"weapon_hammer_stone","sm_tang":"handle","sm_draw":"piece_bench",
+	"sm_valve":"action_settings","sm_duct":"piece_fire","sm_pump":"need_stamina","sm_salt":"need_water","sm_oil":"resin","sm_coal":"gem_ruby",
+	"sm_plate":"armor_cuirass_leather","sm_shell":"weapon_shield_iron","sm_counter":"tool_pick_2","sm_shaft":"weapon_spear_iron","sm_metal":"armor_greaves_iron","sm_link":"ingot_iron",
+	"en_clamp":"piece_bench","en_rail":"wood","en_knot":"tool_axe_1","en_guides":"skill_logging","en_split":"handle","en_planks":"board",
+	"en_ash":"resin","en_curve":"weapon_bow_wood","en_drill":"tool_hammer","en_grip":"handle","en_string":"thread","en_haft":"sinew",
+	"en_fold":"cloth","en_needle":"thread","en_soft":"leather","en_seam":"nails","en_twist":"bag_pouch","en_wax":"armor_cloak",
+	"en_flake":"stone","en_mesh":"rope","en_joint":"weapon_shield_wood","en_recut":"piece_bench","en_hook":"tool_rod_1","en_tower":"weapon_shield_iron",
+	"ck_root":"seed_radish","ck_broth":"stew","ck_dice":"weapon_dagger_copper","ck_peel":"need_health","ck_cream":"radish","ck_party":"roast_meat",
+	"ck_gut":"perch","ck_pan":"piece_fire","ck_steam":"need_temperature","ck_roe":"trout","ck_stock":"supper","ck_bake":"mullet",
+	"ck_water":"berry","ck_mash":"bait","ck_crisp":"need_water","ck_wilt":"seed_radish","ck_compote":"seed_wheat","ck_grain":"fiber",
+	"ck_lid":"stew","ck_crust":"piece_fire","ck_carve":"weapon_dagger_copper","ck_ladle":"supper","ck_ember":"meat","ck_larder":"roast_meat",
+	"al_scale":"shell","al_wave":"perch","al_dregs":"thread","al_bed":"moonfish","al_gulf":"mullet","al_star":"gem_moonstone",
+	"al_sap":"resin","al_juice":"mushroom_glow","al_crystal":"quartz","al_dry":"piece_fire","al_fir":"ore_crystal","al_focus":"action_recipes",
+	"al_notebook":"action_quest","al_baffle":"cloth","al_stopper":"potion_heal","al_sieve":"shell","al_twin":"gem_abyssite","al_triple":"quartz",
+	"al_spring":"seed_berry","al_drop":"need_stamina","al_bind":"gem_ruby","al_mirror":"action_settings","al_surge":"wheat","al_dawn":"radish",
+	"an_tip":"tool_rod_1","an_plain":"thread","an_cove":"perch","an_lake":"need_water","an_fruit":"berry","an_split":"bait",
+	"an_sink":"stone","an_drizzle":"trout","an_jig":"action_fish","an_drift":"need_stamina","an_reverse":"action_rotate","an_pitch":"resin",
+	"an_flat":"mullet","an_reeds":"fiber","an_trail":"bag_creel","an_sweep":"tool_rod_1","an_loop":"rope","an_net":"thread",
+	"an_silver":"moonfish","an_flash":"piece_lantern","an_eclipse":"gem_moonstone","an_web":"thread","an_scales":"shell","an_soft":"sinew",
+}
+
 # Only the action being evaluated can receive a workshop modifier. Never
 # rewrite earlier grades on resume, even when another node has been learned.
 static func grade(w:RefCounted,id:String,value:float)->float:

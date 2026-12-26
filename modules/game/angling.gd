@@ -211,6 +211,9 @@ func interest() -> float:
 	if not pulses:return attraction+0.17*chase
 	return attraction+0.22*chase+0.30*cadence+(0.12 if perks.has("twitch") else 0.0)
 
+func clean_limit() -> float:
+	return .65 if pulses>=2 and perks.has("an_scales") else .46
+
 func retrieve_hint() -> String:
 	if layer==3 and deep:return "Глубина · тяните секунду и отпускайте на 0,7 с"
 	if layer==1:return "Верх · короткие рывки и паузы по полсекунды"
@@ -310,7 +313,7 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 	elif fight>=(23 if fish=="moonfish" and perks.has("longfight") else 18):
 		why = "Рыба устала бороться и освободилась · удерживайте натяжение"
 	elif progress>=1 and pulls>=2:
-		clean=wear<=(.65 if pulses>=2 and perks.has("an_scales") else .46) and length_cm>=LENGTH[fish]
+		clean=wear<=clean_limit() and length_cm>=LENGTH[fish]
 		phase = "landed"
 		held = false
 		return 1

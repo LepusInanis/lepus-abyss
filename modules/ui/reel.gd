@@ -86,11 +86,14 @@ class Meter extends Control:
 				draw_circle(Vector2(size.x*(0.5-0.4*line.travel),23),8+2*sin(line.elapsed*7),Color("93dcb4") if line.phase=="bite" else Color("af99d1"))
 			return
 		var w := size.x
-		var grade := clampf(1-line.wear/.46,0,1)
+		var grade := clampf(1-line.wear/line.clean_limit(),0,1)
 		draw_rect(Rect2(0,0,w*grade,3),Color("ffe08c"))
 		draw_rect(Rect2(0,6,w,22),Color("16111e"))
-		draw_rect(Rect2((line.target-line.margin)*w,6,line.margin*2*w,22),Color("45bc9a"))
+		var low:=maxf(0,line.target-line.margin)
+		var high:=minf(1,line.target+line.margin)
+		draw_rect(Rect2(low*w,6,(high-low)*w,22),Color("45bc9a"))
 		draw_rect(Rect2(w*0.91,6,w*0.09,22),Color("de6551"))
+		if line.reserve_line:draw_arc(Vector2(w-19,17),9,0,TAU,24,Color("eedcff"),2,true)
 		draw_rect(Rect2(line.tension*w-4,0,8,35),Color("ffefd2"))
 		draw_rect(Rect2(0,40,w,7),Color("493965"))
 		draw_rect(Rect2(0,40,w*line.progress,7),Color("dbb7fc"))
