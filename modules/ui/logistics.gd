@@ -531,7 +531,7 @@ func bazaar(g:Journey, note:String="")->void:
 	for key:String in shelves:
 		var p:=m.sample(key)
 		var single:=Cargo.stack(p.id)==1
-		var copies:=m.copies(g,key) if single else []
+		var copies:Array=m.copies(g,key) if single else []
 		var held:int=copies.size() if single else g.inventory.get(key,0)
 		var selling:=offer_copy if key==offer_key and offer_copy in copies else ""
 		var row:=Panel.new()
