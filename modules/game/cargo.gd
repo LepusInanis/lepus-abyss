@@ -133,7 +133,8 @@ func indices(tools: Dictionary, items: Dictionary) -> Dictionary:
 	var ids:=available_ids(tools)
 	for key: String in items:
 		if items[key]>1 and limit_of(key):
-			ids[key]=range(int(key in worn.values()),items[key])
+			# Large legacy excess has no per-cell references until packed.
+			ids[key]=range(int(key in worn.values()),mini(items[key],64))
 	return ids
 
 static func grams(id: String) -> int:
@@ -156,8 +157,7 @@ static func tool_grams(id: String, t: Dictionary) -> int:
 	return grams(id)-int(t.get("form",{}).get("trim",0))
 
 static func properties(id: String, count: int) -> String:
-	var rare := id in ["moonfish","moonstone"]
-	return "%s ×%d  ·  %.2f кг\n%s  ·  %s  ·  Цена неизвестна"%[label(id),count,grams(id)*count/1000.0,"Отборное" if rare else "Обычное качество","Редкое" if rare else "Обычное"]
+	return "%s ×%d  ·  %.2f кг  ·  %s"%[label(id),count,grams(id)*count/1000.0,Data.RARITY[Data.rarity(id)]]
 
 func active_bags() -> Array[String]:
 	var bags: Array[String] = []

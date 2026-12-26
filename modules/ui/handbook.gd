@@ -237,6 +237,11 @@ func inventory_page(game: Journey) -> void:
 	if selected in Journey.Cargo.BAGS or selected in Journey.Cargo.ARMOR:
 		var worn := selected in game.cargo.worn.values()
 		var info := Journey.Cargo.properties(selected,1)
+		if selected in Journey.Cargo.ARMOR:
+			var piece:=Journey.Cargo.record(selected,0,game.cargo.pieces,game.encounter.durability,game.encounter.temper)
+			piece.id=selected
+			var appraisal:=preload("res://modules/game/appraisal.gd")
+			info=appraisal.heading(piece)+"\n"+appraisal.details(game,piece,false)
 		var progress := game.skills.rpg
 		if selected in progress.GEAR:
 			info += "\n%s +1"%progress.STATS[progress.GEAR[selected]][0]
@@ -255,7 +260,7 @@ func inventory_page(game: Journey) -> void:
 			act("Изготовить сумку" if selected=="bag.field" else "К рецепту","recipe/"+("bag.pouch" if selected=="bag.field" else selected),1)
 	elif selected in Journey.Data.Arsenal.WEAPONS:
 		var w: Dictionary = Journey.Data.Arsenal.WEAPONS[selected]
-		var life := " · %d/%d"%[game.encounter.remaining(selected),Journey.Data.Arsenal.LIFE[selected]]
+		var life := " · %d/%d · %d%%"%[game.encounter.remaining(selected),Journey.Data.Arsenal.LIFE[selected],game.encounter.temper.get(selected,50)]
 		describe(w.name+life,Journey.Data.Arsenal.describe(selected))
 		var equipped := game.hand==selected
 		act("Убрать из рук" if equipped else "Экипировать","equip/"+("fists" if equipped else selected),0,-1,game.encounter.mode!=0)

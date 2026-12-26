@@ -1111,6 +1111,7 @@ func update_temperature(weather: int) -> void:
 		vitals.temperature=minf(16,vitals.temperature+3+4*elixirs.power("hearth"))
 
 func eat(item: String) -> bool:
+	if preload("res://modules/game/appraisal.gd").locked(self):return false
 	var cooked := item in ["supper","stew"]
 	if not (cooked or item in ["radish","berry"]) or inventory.get(item,0)<=0:
 		return false

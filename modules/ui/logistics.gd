@@ -132,13 +132,13 @@ func cargo_view(g: Journey, note: String="") -> void:
 		var id:=g.hotbar[i]
 		var b:=button(panel,str(i+1) if not id else "","cell/"+addr,Rect2(width+14+i*68,478,61,61),id!="" and id==source)
 		boxes[addr]=b
-		if id:slot_symbol(b,Card.equipped(g,id),60)
+		if id:slot_symbol(b,Card.equipped(g,id,true),60)
 	var w := (width-32)/2
 	for i in 2:
 		button(panel,["Собрать","Фильтры"][i],["organize","tab/pack"][i],Rect2(16+i*w,height-105,w-5,51)).add_theme_font_size_override("font_size",16)
 	var tip := "Коснитесь стопки или перетащите её"
 	if from_slot in c.cells:
-		tip = "½ делит стопку. Выберите место для переноса." if c.cells[from_slot][1]>1 else "Выберите свободную ячейку"
+		tip = "½ делит стопку. Выберите место для переноса." if c.cells[from_slot][1]>1 else "Сдвиньте текст вверх для сравнения"
 	text(panel,note if note else tip,Rect2(14,height-51,width-28,46),16,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 # Reserve the margin above dialogs for a single current instruction. Never
@@ -206,6 +206,10 @@ func coach(game: Journey, screen: String, completed: String="") -> void:
 			strip.position.y = frame.size.y-66
 
 func cargo_tip(g: Journey, step: String) -> String:
+	if step=="slot":return "cell/pin:"+str(maxi(g.hotbar.find(""),0))
+	if step in ["wear_item","port_dress"] and from_slot in g.cargo.cells:return "outfit"
+	if step=="remove_item" and from_slot.begins_with("wear:"):return "unequip"
+	if step=="consume" and from_slot in g.cargo.cells:return "use"
 	if step=="pin_item" and from_slot in g.cargo.cells:
 		return "quick_pin"
 	if step=="tidy":
@@ -490,7 +494,11 @@ func notes(parent:Control,content:String,box:Rect2)->void:
 	place(parent,scroll,Vector2.ZERO,box)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var label:=text(scroll,content,Rect2(),17)
-	label.custom_minimum_size.x=box.size.x-21
+	var width:=box.size.x-21
+	var metrics:=label.get_theme_font("font").get_multiline_string_size(content,HORIZONTAL_ALIGNMENT_LEFT,width,17)
+	label.clip_text=false
+	label.custom_minimum_size=Vector2(width,metrics.y+5.)
+	label.vertical_alignment=VERTICAL_ALIGNMENT_TOP
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	scroll.add_child(Swipe.new())

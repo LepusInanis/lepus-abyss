@@ -29,10 +29,10 @@ static func heading(p: Dictionary) -> String:
 	if key.begins_with("elixir."):return title+(" · густой состав" if key.ends_with(".prime") else " · настой")
 	return title+" · стандарт"
 
-static func equipped(g: RefCounted, key: String) -> Dictionary:
+static func equipped(g: RefCounted, key: String, pinned: bool=false) -> Dictionary:
 	if key in Data.TOOLS:
 		return g.workshop.tools[key].merged({"id":key}) if key in g.workshop.tools else {}
-	var id: String=g.hand if key in Data.Arsenal.LIFE else g.cargo.worn.get(slot(key),"")
+	var id: String=key if pinned else (g.hand if key in Data.Arsenal.LIFE else g.cargo.worn.get(slot(key),""))
 	if not id or id=="fists" or id in Data.TOOLS:return {}
 	var p:={"id":id}
 	if Cargo.limit_of(id):p.merge(Cargo.record(id,0,g.cargo.pieces,g.encounter.durability,g.encounter.temper))
@@ -90,12 +90,17 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 			var skill:String={"axe":"logging","pick":"mining"}.get(key,"farm")
 			var effort:=6. if key=="axe" else 7.5 if key=="pick" else 4.
 			s+="\n%s · %.1f сил"%[{"axe":"Деревья","pick":"Камень и руда","spade":"Убрать грядку","hoe":"Вскопать почву"}[key],g.labor(skill,key,effort,p)]
-			if key in ["axe","pick"]:s+=" · удар %d"%Data.Balance.POWER[grade+1]
+			if key in ["axe","pick"]:
+				var power:int=Data.Balance.POWER[grade+1]+floori(g.skills.effect(skill)*3)
+				if key=="axe":power+=r.rank("splitter")
+				if p.has("form") and p.form.quality>=95 and p.form.trim<=55:power+=1
+				s+=" · удар %d"%power
+				if key=="pick" and r.rank("streak"):s+=" · руда +%d"%r.rank("streak")
 		s+="\nДобавка к выходу до %d"%Data.GRADES[grade].bonus
 	elif key in Cargo.ARMOR:
 		var a:Array=g.vitals.CLOTH[key]
 		var f:=Cargo.protection(key,p)
-		s+="\n%s · тепло %.2f · бег −%.1f%%\nРуб. %.1f · кол. %.1f · дроб. %.1f"%[Slots[slot(key)],a[0],9.*a[1]*f/64.,a[1]*f,a[2]*f,a[3]*f]
+		s+="\n%s · тепло %.2f · от брони −%.1f%% к ходу\nРуб. %.1f · кол. %.1f · дроб. %.1f"%[Slots[slot(key)],a[0],9.*a[1]*f/64.,a[1]*f,a[2]*f,a[3]*f]
 	elif key in Cargo.BAGS:
 		s+="\n%s · %d ячеек"%[Slots[slot(key)],Cargo.size_of(key)]
 		if key=="bag.creel":s+=" · рыба, чешуя и снасти"
