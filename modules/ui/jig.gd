@@ -22,7 +22,7 @@ func paint(b: Control) -> void:
 			chip(b,"mode",["Раздать +","Вытянуть −","Править"][d.mode],Rect2(14,19,148,56))
 			chip(b,"force","Сила ×%d"%d.force if d.mode!=2 else "Точно ×1",Rect2(171,19,142,56))
 			chip(b,"face","Далее →",Rect2(502,19,140,56),GOLD)
-			if w.skill>=.15:chip(b,"jig","Оправка",Rect2(322,19,156,56))
+			if w.has_jig():chip(b,"jig","Оправка",Rect2(322,19,156,56))
 			for i in 5:
 				var j := 4-i if w.turned() else i
 				var delta: int = w.form.die[j]-d.zones[j]
@@ -140,12 +140,12 @@ func instructions(b: Control) -> void:
 			if w.station!="hand":b.tip.text="Клин бережёт прочность, вязка снижает массу и расход сил. Совместите паз с золотой меткой."
 	if w.assisted and b.current!="strike" and b.current!="wash":
 		b.hint.text=w.STEPS[b.current][1]+" Или нажмите «Подогнать»."
-	if w.amount>=2 and (w.station in ["fire","furnace"] or w.recipe in ["ash_haft","board","handle","glue"]):
+	if w.amount>=2 and (w.station in ["fire","furnace"] or w.recipe in ["ash_haft","board","handle","glue","en_planks","en_split","en_haft"]):
 		var floor_q:=roundi(100*w.yield_floor())
 		b.advice.text="Выход %d из %d · "%[w.amount-w.loss(),w.amount]+("потеря ниже %d%%"%floor_q if floor_q else "без потерь")
 		if w.recipe=="flux_iron":b.advice.text="Выход 2 · "+("очищенные" if w.finish()>=w.threshold() else "обычные")+"\nОт 85% очищенные"
 	if b.current=="strike":
-		if w.skill>=.15:b.tip.text="Оправка выправит до двух участков за 3,4 силы. Для снятия заломов выберите «Править»."
+		if w.has_jig():b.tip.text="Оправка правит до %d участков за %.1f сил. «Править» снимает заломы."%[3 if w.perks.has("sm_draw") else 2,w.effort("fixture")]
 		b.fixes.text="Отметок %d · заломов %d · Δ %d"%[d.blows[int(w.turned())],d.stress,w.form.error()]
 
 # Render an actual piecewise linear profile and its target, then its bevel.

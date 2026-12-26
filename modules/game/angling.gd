@@ -27,6 +27,7 @@ var pulses := 0
 var cadence := 0.0
 var wear := 0.0
 var clean := false
+var reserve_line := false
 var surge_phase := 0.0
 var coached := false
 var spot := Vector2.ZERO
@@ -95,7 +96,10 @@ func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, clima
 	rig = "bait" if bait else tackle
 	var trout_window := [0.0,-.07,.05,.16 if deep else -.04]
 	var rare := 0.02 + 0.02 * grade + (0.12+0.10*float(perks.has("night_line")) if rig=="bait" else 0.0)
-	if layer==1:rare+=.04
+	if layer==1:
+		rare+=.04
+		if rig=="berry" and perks.has("an_silver"):rare+=.06
+	if deep and climate==2 and perks.has("an_drizzle"):trout_window[layer]+=.09
 	if layer==3:rare*=.7
 	if night and roll < rare:
 		fish = "moonfish"
@@ -104,6 +108,8 @@ func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, clima
 	else:
 		fish = "perch" if gulf or lake else "mullet"
 	margin = 0.145 + grade * 0.025 + (0.025 if bait else 0.0)
+	if not deep and rig=="berry" and perks.has("an_fruit"):margin+=.03
+	reserve_line=fish=="moonfish" and perks.has("an_soft")
 	elapsed = 0
 	tension = 0.28
 	target = 0.42
@@ -139,7 +145,13 @@ func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, clima
 		attraction = clampf(attraction+(.12 if aligned else -.09),.025,.94)
 		delay += .6*(layer-1)
 		if layer==3 and rig=="spinner":delay+=.8
-	if rig=="plain":attraction=minf(.19,attraction)
+	if layer==3 and perks.has("an_sink"):delay-=.5
+	if rig=="plain":
+		if not deep and perks.has("an_tip"):delay-=1
+		if lake and perks.has("an_lake"):delay-=1.4
+		if layer==2 and perks.has("an_plain"):attraction=minf(.28,attraction+.09)
+		else:attraction=minf(.19,attraction)
+	if gulf and fish=="perch" and perks.has("an_cove"):attraction+=.10
 	fight = 0
 	escape = 0
 	slack = 0
@@ -153,6 +165,8 @@ func hook() -> bool:
 	if phase!="bite":
 		return false
 	phase = "fight"
+	if pulses>=2 and perks.has("an_trail"):progress+=.10
+	if elapsed-delay<=.45 and perks.has("an_sweep"):tension=target
 	return true
 
 func float_point() -> Vector2:
@@ -190,7 +204,7 @@ func interest() -> float:
 	if rig!="spinner":
 		return attraction
 	if fish=="mullet":
-		return attraction+travel*0.09
+		return attraction+travel*(.18 if layer==1 and perks.has("an_flat") else .09)
 	var chase := minf(1.0,travel*1.3)
 	# A weighted spoon at depth needs a long pause to sink into reach.
 	if layer==3 and deep and not pulses:chase*=.38
@@ -210,9 +224,11 @@ func approach(dt: float, reel: bool) -> void:
 			travel = minf(1.0,travel+dt/3.0)
 		else:
 			pause += dt
-			if pause>=((.42 if perks.has("floorline") else .62) if layer==3 and deep else .32):
+			var pause_min:=.25 if layer==1 and perks.has("an_flash") else .32
+			if layer==3 and deep:pause_min=.42 if perks.has("floorline") else .62
+			if pause>=pause_min:
 				# Spamming and holding forever do not count as short pulls.
-				if streak>=(.22 if perks.has("spoon") else .36) and streak<=1.65:
+				if streak>=(.22 if perks.has("spoon") else .36) and streak<=(2.0 if layer==3 and perks.has("an_jig") else 1.65):
 					pulses+=1
 					var span := 1.12 if fish=="trout" and deep else (.48 if fish=="moonfish" else .73)
 					cadence=minf(2,cadence+clampf(1.37-absf(streak-span)*1.5,.20,1.0))
@@ -268,22 +284,33 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 			if tendency>0 and perks.has("current"): tendency *= 0.5
 			escape = maxf(0,escape+delta*tendency)
 	var counter := -steer*direction
-	tension = clampf(tension + delta * ((0.635 if held else -0.49)+force+counter*0.14),0,1)
+	var winding:=.635 if held else -.49
+	if fish=="moonfish" and counter>.5 and perks.has("an_eclipse"):force*=.5
+	if fish=="trout" and burst and not held and perks.has("an_drift"):winding-=.11
+	if tension<.2 and held and perks.has("an_loop"):winding*=1.25
+	tension = clampf(tension + delta * (winding+force+counter*0.14),0,1)
 	var inside := absf(tension-target)<=margin
 	# A rough landing still yields the fish, but not the useful intact scales.
-	if not inside:wear+=delta*(2 if tension>.84 else 1)
+	if not inside:wear+=delta*(2 if tension>.84 else 1)*(.5 if counter>.5 and perks.has("an_web") else 1.)
 	slack = slack+delta if tension<0.035 else 0.0
-	progress = clampf(progress + delta * ((0.24+0.07*counter) if inside else (-.026 if perks.has("silk") else -.052)),0,1)
+	var pace:=.24+.07*counter
+	if counter>.5 and burst and deep and perks.has("an_reverse"):pace+=.09
+	if counter>.5 and progress>=.88 and perks.has("an_net"):pace*=2
+	progress = clampf(progress + delta * (pace if inside else (-.026 if perks.has("silk") else -.052)),0,1)
+	if tension>=1 and reserve_line and counter>.5:
+		reserve_line=false
+		progress=maxf(0,progress-.25)
+		tension=.68
 	if tension>=1:
 		why = "Обрыв · натяжение предельное, отпустите подмотку при рывке"
 	elif slack>(2.5 if perks.has("slack") else 1.65):
 		why = "Сход · слишком долго провисала леска"
-	elif escape>=1:
+	elif escape>=(1.3 if not deep and perks.has("an_reeds") else 1.0):
 		why = "Рыба ушла в укрытие · отклоняйте удилище против рывка"
 	elif fight>=(23 if fish=="moonfish" and perks.has("longfight") else 18):
 		why = "Рыба устала бороться и освободилась · удерживайте натяжение"
 	elif progress>=1 and pulls>=2:
-		clean=wear<=.46 and length_cm>=LENGTH[fish]
+		clean=wear<=(.65 if pulses>=2 and perks.has("an_scales") else .46) and length_cm>=LENGTH[fish]
 		phase = "landed"
 		held = false
 		return 1

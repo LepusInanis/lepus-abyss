@@ -93,6 +93,7 @@ func _init(g: Journey) -> void:
 		var r: Array = g.workshop.recipes[key]
 		var links := []
 		var reason := g.craft_problem(key)
+		if key in g.Crafting.Schools.NODES:links.append("talent/"+key)
 		var steps := PackedStringArray()
 		for id: String in g.Production.plan(key,r):
 			steps.append(g.Production.STEPS[id][0])

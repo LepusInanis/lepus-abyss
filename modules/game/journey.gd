@@ -744,7 +744,7 @@ func restore_jobs(data: Variant) -> bool:
 	job_serial = int(data.serial)
 	var used := []
 	for key: String in data.rows:
-		if key not in workshop.recipes:
+		if key not in workshop.recipes or (key in Crafting.Schools.NODES and not skills.rpg.rank(key)):
 			return false
 		var row: Variant = data.rows[key]
 		if not row is Dictionary or not row.get("joinery") is bool or not row.get("amount") is float:
@@ -768,6 +768,10 @@ func make_order(key: String, joinery: bool, simmer: bool) -> Production:
 	if piece.solution in elixirs.records:
 		piece.recipe_tip="Запись · лучшая проба %d%%"%elixirs.records[piece.solution]
 		piece.saw_sample=3
+		if piece.perks.has("al_notebook"):
+			piece.form.state.zones[0]=piece.profile()[1]
+		if piece.perks.has("al_mirror") and elixirs.records[piece.solution]>=95:
+			piece.form.state.mode=piece.profile()[2]
 	piece.precision += skills.rpg.stat("aim")*16
 	if piece.station=="forge":
 		piece.precision += 12*skills.rpg.rank("jig")
@@ -847,6 +851,11 @@ func step_order(seconds: float, action: String="") -> String:
 func extra_product(key: String) -> int:
 	if key in jobs and jobs[key].extra_vial:return jobs[key].extra_vial
 	if key in jobs and not jobs[key].current() and jobs[key].loss():return -jobs[key].loss()
+	if key in jobs and not jobs[key].current():
+		var w: Production=jobs[key]
+		if key=="stew" and w.perks.has("ck_broth") and w.finish()>=.95:return 1
+		if key=="soup_trout" and w.perks.has("ck_roe") and w.finish()>=.9:return 1
+		if w.station=="hand" and "berry" in w.paid and "mix" in w.steps and w.form.state.prep and w.perks.has("ck_mash"):return 2
 	if key=="fiber":
 		return skills.rpg.rank("fiberwork")
 	if key=="board" and key in jobs and not jobs[key].current() and jobs[key].finish()>=0.9:
@@ -872,6 +881,8 @@ func output_problem(key: String, pending: bool) -> String:
 func craft_problem(key: String) -> String:
 	if key not in workshop.recipes:
 		return "Рецепт неизвестен"
+	if key in Crafting.Schools.NODES and not skills.rpg.rank(key):
+		return "Талант · "+Crafting.Schools.NODES[key].name
 	var recipe: Array = workshop.recipes[key]
 	if recipe[2] in Data.Arsenal.LIFE and not encounter.mode:
 		return "В этом мире охота отключена"
@@ -928,8 +939,8 @@ func craft(key: String) -> String:
 		if r[1]=="forge": left = mini(cap,left+3*skills.rpg.rank("harden"))
 		Cargo.post(r[2],inventory[r[2]]-1,{"left":left,"temper":roundi(quality*100)},cargo.pieces,encounter.durability,encounter.temper)
 		finish_label += " · прочность %d"%left
-	elif r[1]=="fire":
-		finish_label += " · порций %d"%(workpiece.amount-workpiece.loss())
+	elif r[1]=="fire" or r[2]=="bait":
+		finish_label += " · порций %d"%(workpiece.amount+extra_product(key))
 	if workpiece.loss():finish_label += " · потеря 1"
 	if workpiece.salvage_fiber():finish_label+=" · шнур +1"
 	jobs.erase(key)
@@ -1007,6 +1018,7 @@ func cast_error(bait: bool, point: Vector2=Vector2.INF, rig: String="plain") -> 
 		return needs_tool("rod")
 	if not regions.allowed("fish",position):
 		return "В городе ловите рыбу с разрешённого причала"
+	line.perks = skills.rpg.ranks
 	line.skill = skills.effect("fish")
 	if point==Vector2.INF:
 		if not line.near_water(island,position):
@@ -1032,7 +1044,6 @@ func cast(bait: bool, point: Vector2=Vector2.INF, weather: int=0, rig: String="p
 		return why
 	var climate := island.forecast(line.spot,clock,weather)
 	line.coached = guide.active and guide.step in ["cast","hooked"]
-	line.perks = skills.rpg.ranks
 	if not line.cast(island,position,clock,workshop.grade("rod"),bait,climate,rig):
 		return "Подойдите к воде"
 	line.margin += skills.effect("fish")*0.08+skills.rpg.bonus("aim")/100.0+skills.rpg.rank("line")*0.02
@@ -1172,6 +1183,7 @@ func eat(item: String) -> bool:
 		if item=="berry":
 			vitals.heat=maxf(0,vitals.heat-.09*r.rank("sorbet"))
 			vitals.water = minf(100,vitals.water+12*r.rank("tea"))
+	Crafting.Schools.meal(vitals,item,r.ranks)
 	vitals.health = minf(vitals.max_health,vitals.health+skills.rpg.bonus("vitality"))
 	return true
 

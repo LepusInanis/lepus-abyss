@@ -67,12 +67,23 @@ static func consume(g: RefCounted,key: String) -> String:
 		var why:String=g.cargo.problem(plan,g.workshop.tools)
 		if why:return why
 		g.inventory=plan
-		v.water=minf(v.water+65,100)
+		v.water=minf(v.water+65+20*g.skills.rpg.rank("cork"),100)
 		return ""
 	if key in v.NUTRITION:
-		if v.food>=100 and v.health>=v.max_health and v.water>=100 and key not in ["supper","stew"]:return "Вы сыты"
+		if v.food>=100 and v.health>=v.max_health and v.water>=100 and key not in ["supper","stew"]:
+			var extra:=meal_details(g.skills.rpg,key)
+			if not ((v.stamina<v.max_stamina and extra.stamina) or (v.fatigue and extra.fatigue) or (v.heat and extra.heat)):return "Вы сыты"
 		if g.eat(key):return ""
 	return "Сейчас нельзя применить"
+
+static func meal_details(r:RefCounted,key:String)->Dictionary:
+	var cooked:=key in ["supper","stew"]
+	return {
+		"stamina":30*r.rank("carbs") if cooked else (8*r.rank("pickle") if key=="radish" else 6*r.rank("ck_water")),
+		"fatigue":{"supper":7*r.rank("salt"),"stew":12*r.rank("stewpot"),"radish":4*r.rank("ck_wilt")}.get(key,0),
+		"chill":{"stew":12*r.rank("bouillon"),"supper":8*r.rank("ck_steam")}.get(key,0),
+		"heat":9*r.rank("sorbet") if key=="berry" else 0
+	}
 
 static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 	var key: String=p.id
@@ -110,12 +121,21 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 		if key in ["supper","stew"]:
 			a[1]+=12*r.rank("stock")
 			if key=="supper":a[2]+=12*r.rank("fish_broth")
+			else:
+				a[1]+=8*r.rank("porridge")
+				a[2]+=8*r.rank("ck_peel")
 		else:
 			a[0]+=10*r.rank("snack")
 			if key=="berry":a[1]+=12*r.rank("tea")
-		s+="\nСытость +%d · вода +%d · здоровье +%d. Вне боя."%a
+			else:a[1]+=7*r.rank("ck_crisp")
+		s+="\nСытость +%d · вода +%d · здоровье +%.1f. Вне боя."%a
+		var extra:=meal_details(r,key)
+		if extra.stamina:s+="\nСилы +%d"%extra.stamina
+		if extra.fatigue:s+=" · усталость −%d"%extra.fatigue
+		if extra.chill:s+=" · холод −%d"%extra.chill
+		if extra.heat:s+=" · жар −%d"%extra.heat
 	elif key.begins_with("elixir.") and "elixirs" in g:s+="\n"+g.elixirs.describe(key)
-	elif key=="spring":s+="\nВода +65. Нужна свободная ячейка для пустой фляги."
+	elif key=="spring":s+="\nВода +%d. Нужна ячейка для пустой фляги."%(65+20*r.rank("cork"))
 	elif key=="wrap":s+="\nЗдоровье +26 за 4 силы. Раз в 15 с."
 	else:
 		var uses:=PackedStringArray()

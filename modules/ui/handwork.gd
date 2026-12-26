@@ -125,7 +125,7 @@ func input(board: Control, at: Vector2, idx: int, down: bool, move: bool) -> voi
 				board.tip.text = "Зажмите именно тигель до заполнения формы."
 				gauge = 0
 				return
-			error = 120*absf(1-gauge)
+			error = board.plan.pour_error(gauge)
 		"strike":
 			if Rect2(243,104,330,163).has_point(at):
 				board.success_at=at
@@ -157,6 +157,7 @@ func input(board: Control, at: Vector2, idx: int, down: bool, move: bool) -> voi
 		"simmer":
 			if not Rect2(322,159,266,155).has_point(at): return
 			error = absf(at.x-cooking)*0.64
+			tolerance=board.plan.simmer_tolerance()
 	board.plan.cut_score = clampf(score-maxf(0,error-tolerance)/82.0,0.28,1)
 	board.success_at = at
 	board.ui.command.emit("work/act")

@@ -142,7 +142,7 @@ static func paint(b: Control) -> void:
 			text(b,307,61,305,"Оценка · %.0f%%"%(w.finish()*100),hue,23)
 			var rich: bool=w.finish()+.000001>=w.threshold()
 			text(b,298,107,333,"Густой состав" if rich else "Обычный состав",MINT if rich else GOLD,21)
-			text(b,300,155,323,"Выход ×%d"%(1+int(w.finish()>=.95 and w.perks.get("decant",0)>0)))
+			text(b,300,155,323,"Выход ×%d"%(w.amount+int(w.finish()>=.95 and w.perks.get("decant",0)>0)))
 			text(b,300,194,323,"Примесей · %d"%w.bad_samples())
 			text(b,8,303,415,"Изучено · "+Alembic.NAMES[Alembic.KINDS.find(w.solution)],MINT)
 	j.chip(b,"next",action,Rect2(450,266,193,62),GOLD)
