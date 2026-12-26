@@ -1,5 +1,9 @@
 # Прогресс разработки
 
+## TASK-024 · 0.6.0-dev.3
+
+База 7d12fb2. Рынок, очередь и перекрытия — 1218f89, c9eecfb, 3609508, c63b0c8. Запись пауз и камера — a893b29, 5d695c7. Карта — 31dc850, 7e1edcb. Бой, видимость и тревога — 0e7c62c, 8e4405b, 6a64934, 662ca35. Свитки и заказ — e87b7ab. Ручная помощь — 64d18a1. Персонажи — 9c99b04, dacf46b, 50853c6. Длительные тесты и ретроспектива в [отчёте](TASK024.md). Физическая приёмка всех затронутых систем открыта.
+
 ## TASK-023 COMPLETION · 0.6.0-dev.2
 
 [ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51934051272/artifacts/17907071057) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51934051272) · [Игра 423c12f](https://github.com/LepusInanis/lepus-abyss/commit/423c12fc85b8e61b12886fa5adb65ad812da60db) · [Доставка 5562571](https://github.com/LepusInanis/lepus-abyss/commit/55625717a8391b4e337048e86f6b99cd000c2a9b) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
