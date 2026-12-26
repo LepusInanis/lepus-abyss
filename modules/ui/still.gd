@@ -130,8 +130,7 @@ static func paint(b: Control) -> void:
 				s.poly([Vector2(343,79),Vector2(574,79),Vector2(470,164),Vector2(446,164)],Color("714733"))
 				for k in range(354,574,10+int(d.mode)*9):
 					s.line(k,78,458+(k-458)*.08,160,GOLD,2)
-				for k in 6:
-					s.disc(Vector2(380+k*32,55+5*sin(b.beat*3+k)),4+goal[2]*4,hue)
+				b.motion.filter_sparks(b,hue,goal[2])
 				text(b,322,204,280,["Мелкие искры","Средние искры","Крупные искры"][goal[2]],MINT,20)
 			for i in 3:
 				var active: bool=i==int(d.mode if filtering else d.zones[0]-1)

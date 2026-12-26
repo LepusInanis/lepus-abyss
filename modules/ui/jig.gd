@@ -28,7 +28,7 @@ func paint(b: Control) -> void:
 				var delta: int = w.form.die[j]-d.zones[j]
 				var msg := "✓" if not delta else "%+d"%delta
 				b.detail.label(b,Vector2(243+i*66,263),msg,66,MINT if not delta else GOLD)
-			if b.held:b.surface.tool(b.cursor)
+			b.motion.hammer(b)
 		"batch":
 			if w.recipe=="steel":
 				chip(b,"prep","Тонкая струя" if d.prep else "Широкая струя",Rect2(16,19,182,56))
@@ -51,7 +51,7 @@ func paint(b: Control) -> void:
 		"pot":
 			if "wheat" in w.paid:chip(b,"grain","Сперва корни" if d.grain else "Сперва крупа",Rect2(36,263,174,56))
 		"cut":
-			chip(b,"prep","Двойной крой" if d.prep else "В один слой",Rect2(33,266,198,57))
+			if w.paid.get("fiber",0)>=3:chip(b,"prep","Двойной крой" if d.prep else "В один слой",Rect2(33,266,198,57))
 		"stitch":
 			chip(b,"joint","Крест" if d.joint else "Строчка",Rect2(33,266,177,57))
 		"slice","mix","simmer":
@@ -65,10 +65,33 @@ func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 		for id: String in buttons:
 			if buttons[id].has_point(at):
 				active=id
+				if id.begins_with("lane"):
+					b.motion.lane_start=at
+					b.motion.stroke=0.
+					b.plan.form.state.mode=id.right(1).to_int()
+					b.stamp=""
+					b.refresh()
 				finger=idx
 				return true
 		return false
-	if finger!=idx or move or down:return true
+	if idx!=finger:return true
+	if active.begins_with("lane"):
+		var delta:Vector2=at-b.motion.lane_start
+		if absf(delta.x)>10:
+			b.motion.stroke=clampf(at.x,94,554)
+			b.plan.form.state.grain=int(delta.x>0)
+			b.queue_redraw()
+		if not move and not down and absf(delta.x)>266:
+			finger=-9
+			b.motion.stroke=0.
+			if absf(delta.y)>51 or not Rect2(0,0,660,348).has_point(at):
+				b.tip.text="Ведите рубанком вдоль одной полосы."
+				return true
+			b.plan.cut_score=1.
+			b.ui.command.emit("work/act")
+			return true
+		if not move and not down:b.motion.stroke=0.
+	if move or down:return true
 	finger=-9
 	if not buttons.has(active) or not buttons[active].has_point(at):return true
 	var w: RefCounted = b.plan
@@ -161,8 +184,8 @@ func billet(b: Control, metal: Color) -> void:
 	for i in 5:
 		var j := 4-i if w.turned() else i
 		var k := clampi(j+(-1 if w.turned() else 1),0,4)
-		var a: float = (8+d.zones[j]*8)*ratio
-		var z: float = (8+d.zones[k]*8)*ratio
+		var a: float = (8+b.motion.thickness(j,d.zones[j])*8)*ratio
+		var z: float = (8+b.motion.thickness(k,d.zones[k])*8)*ratio
 		var points := [Vector2(x,180-a),Vector2(x+width,180-z),Vector2(x+width,180+z),Vector2(x,180+a)]
 		s.poly(points,metal.darkened(.06*(i%2)))
 		s.line(x,180+a,x+width,180+z,metal.darkened(.45),5)
@@ -205,9 +228,9 @@ func lanes(b: Control) -> void:
 		b.draw_dashed_line(Vector2(63,y),Vector2(599,y),hue,4 if selected else 2,11,true,true)
 		if selected:
 			b.draw_rect(Rect2(48,y-27,569,54),hue,false,2)
-			var start_x:=96 if d.grain else 560
-			s.plank(start_x-32,y-11,64,23,Color("533827"))
-			s.line(start_x-8,y-18,start_x+6,y+11,Color("d9d3c7"),8)
+			var amount:float=inverse_lerp(94,554,b.motion.stroke) if b.motion.stroke else 0.
+			if b.motion.stroke and not d.grain:amount=1.-amount
+			b.motion.plane(b,amount,y,bool(d.grain))
 		buttons["lane"+str(i)]=Rect2(37,y-28,585,57)
 	var left: bool="ash" in w.paid
 	var arrow:=195 if left else 462

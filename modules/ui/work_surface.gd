@@ -52,12 +52,14 @@ func stone(p: Vector2,size: float,tint: Color) -> void:
 	board.draw_set_transform(Vector2.ZERO)
 
 func fire(p: Vector2) -> void:
-	disc(p,49,Color("ff772333"))
+	var push:float=board.motion.blower(board) if piece.station!="fire" else .25
+	disc(p,49+push*20,Color("ff772333"))
+	disc(p,33+push*15,Color("ff902544"))
 	for i in 16:
 		var offset := sin(6.2*board.beat+i)
 		var pos := p+Vector2(i*5-38,offset*5)
 		disc(pos,7,Color("da4125"))
-		line(pos.x,pos.y,pos.x+offset*4,pos.y-(offset+1.4)*14,Color("fb872e"),5)
+		line(pos.x,pos.y,pos.x+offset*4,pos.y-(offset+1.4)*(14+push*14),Color("fb872e"),5+push*3)
 		disc(pos,3,Color("ffdf7a"))
 	for i in 7:
 		var phase := fposmod(board.beat+0.2*i,1)
@@ -89,7 +91,7 @@ func hearth() -> void:
 		if not done("move"):
 			ingot(Vector2(130,114),48,metal)
 		return
-	if not done("pour"):
+	if not done("pour") and not (op=="pour" and board.held and board.detail.gauge>.02):
 		disc(Vector2(130,117),50,Color("785856"))
 		disc(Vector2(130,113),40,DARK)
 		if done("batch") or (done("load") and not "batch" in piece.steps):
@@ -108,7 +110,7 @@ func hearth() -> void:
 			plank(32,284,80,20,OAK)
 
 func cast_surface() -> void:
-	var casting : bool = board.recipe=="copper_ring"
+	var casting : bool = board.recipe in ["copper_ring","sm_cast"]
 	rect(392,157,172,108,DARK)
 	rect(392,151,172,108,Color("b59270"))
 	rect(402,161,152,88,Color("483638"))
@@ -157,14 +159,15 @@ func anvil() -> void:
 	disc(Vector2(549,70),29,IRON)
 	disc(Vector2(549,70),6,DARK)
 	if done("move"):
-		board.jig.billet(board,metal)
-		if op=="join" and "armor." not in board.recipe:
-			plank(266,167,99,21,OAK)
-	if board.flash and done("strike"):
-		for i in 9:
-			var a := Vector2.UP.rotated(i*0.4-1.6)
-			var pt: Vector2 = board.success_at+a*83*(1-board.flash)
-			line(pt.x,pt.y,pt.x+a.x*5,pt.y+a.y*5,HONEY,board.flash*3)
+		var moving:bool=op=="quench" and board.held or board.motion.previous=="quench" and board.motion.step_age<.43
+		if not moving:
+			if board.motion.previous=="flip" and board.motion.step_age<.31:
+				var sy:=maxf(.08,absf(cos(PI*board.motion.step_age/.31)))
+				board.draw_set_transform(Vector2(0,180*(1.-sy)),0,Vector2(1,sy))
+			board.jig.billet(board,metal)
+			board.draw_set_transform(Vector2.ZERO)
+		if op=="join" and not piece.armor_job():plank(266,167,99,21,OAK)
+		board.motion.quench(board)
 
 func timber() -> void:
 	plank(120,106,406,150,Color("876048"))
@@ -248,6 +251,8 @@ func cooking() -> void:
 func tool(p: Vector2) -> void:
 	board.draw_set_transform(p,0.38)
 	match op:
+		"quench":
+			pass
 		"load","wash","batch","pour","cool","slice","simmer","seat","clamp","claim":
 			if op in ["slice","seat"]:
 				plank(-53,-9,104,19,OAK)
@@ -266,10 +271,7 @@ func tool(p: Vector2) -> void:
 				for i in 6:
 					line(-9+i*7,9,-6+i*7,16,IRON,4)
 		"heat":
-			poly([Vector2(-8,18),Vector2(-39,-23),Vector2(33,-27),Vector2(5,18)],OAK)
-			for i in 3:
-				line(-25+i*6,-14+i*9,26-i*6,-14+i*9,HONEY,4)
-			rect(-5,14,9,22,IRON)
+			board.motion.bellows(board,p,.86,Vector2(130,172))
 		"bind","wind","join","twist","stitch":
 			for i in 4:
 				board.draw_arc(Vector2(i*3,0),20,0,TAU,28,HONEY.darkened(i*0.08),4,true)
@@ -283,8 +285,10 @@ func tool(p: Vector2) -> void:
 func paint() -> void:
 	piece = board.plan
 	op = board.current
-	var tint := COPPER if board.recipe in ["copper","copper_ring"] else IRON
-	metal = tint.lerp(Color("ffaf42"),clampf(piece.heat/piece.ideal,0,1))
+	var tint := COPPER if board.recipe in ["copper","copper_ring","sm_cast"] else IRON
+	var ratio:float=piece.heat/piece.ideal
+	metal = tint.lerp(Color("ce4234"),smoothstep(.15,.80,ratio))
+	metal = metal.lerp(Color("ffd464"),smoothstep(.75,1.,ratio)).lerp(Color("fff3c1"),smoothstep(1.,1.16,ratio))
 	rect(0,0,660,350,DARK)
 	for i in 7:
 		plank(0,i*50,660,49,Color("513836").darkened(0.08*(i%3)))
@@ -302,8 +306,12 @@ func paint() -> void:
 		line(369,174,382,172,DARK,3)
 		line(382,172,378,180,DARK,3)
 		line(378,180,393,189,DARK,3)
-	if not board.detail.active() or op=="heat":
+	if op=="serve":board.motion.ladle(board)
+	elif op=="slice" and board.held:pass
+	elif not board.detail.active() or op=="heat":
 		tool(board.cursor if board.held and board.from_tool else board.origin)
+	board.motion.chopping(board)
+	board.motion.stone_chips(board)
 	if piece.hot_step():
 		rect(192,317,276,18,DARK)
 		rect(198,322,264,8,Color("9a6146"))
@@ -311,9 +319,8 @@ func paint() -> void:
 		rect(400,322,34,8,HONEY)
 		var x : float = 198+220.0*float(piece.heat)/piece.ideal
 		line(x,316,x,336,Color.WHITE,4)
-		if board.detail.active():
-			disc(Vector2(93,273),36,Color("694943"))
-			board.detail.label(board,Vector2(37,279),"Мехи",112)
+		board.motion.bellows(board,Vector2(93,273),.8,Vector2(132,183))
+		board.detail.label(board,Vector2(87,327),"Мехи",96)
 	for i in piece.steps.size():
 		var width : float = 658.0/piece.steps.size()
 		rect(i*width,0,width-2,6,MINT if i<piece.index else LILAC if i==piece.index else Color("393542"))

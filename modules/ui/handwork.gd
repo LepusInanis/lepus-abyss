@@ -98,6 +98,7 @@ func input(board: Control, at: Vector2, idx: int, down: bool, move: bool) -> voi
 	if board.plan.hot_step() and at.distance_to(Vector2(93,273))<44:
 		if pump_wait<=0:
 			pump_wait = 0.5
+			board.motion.pump=0.
 			board.plan.pump()
 			board.tip.text = "Мехи · следите за температурой"
 		return
@@ -189,13 +190,30 @@ func paint(b: Control) -> void:
 			b.draw_arc(b.origin,49,0,TAU,32,MINT,4,true)
 			label(b,Vector2(42,59),"Зажать",177)
 			if b.held and source.distance_to(b.origin)<74:
-				part.line(160,104,466,199,Color("ffa967"),7)
+				var flow:=minf(gauge*5.,1.)
+				var end:=Vector2(456,194)
+				var start:=Vector2(164,105).lerp(Vector2(421,117),flow)
+				var p:=start
+				for i in 12:
+					var f:float=(i+1)/12.
+					var q:=Vector2(lerpf(start.x,end.x,f),lerpf(start.y,end.y,f*f))
+					part.line(p.x,p.y,q.x,q.y,Color("fc732d"),10)
+					part.line(p.x,p.y,q.x,q.y,Color("ffe7a8"),4)
+					p=q
+				b.draw_set_transform(start,flow*.9)
+				part.disc(Vector2(-35,0),37,Color("8e6461"))
+				part.disc(Vector2(-35,0),31,INK)
+				part.disc(Vector2(-35,0),30-15*minf(1,gauge),Color("ffb64b"))
+				part.line(-67,0,-125,0,PLATE,8)
+				b.draw_set_transform(Vector2.ZERO)
 			part.rect(346,79,204,19,INK)
 			part.rect(348,81,gauge*145,15,Color("ffa967"))
 			part.line(493,70,493,108,MINT,4)
 			label(b,Vector2(348,57),"Форма %d%%"%roundi(gauge*100),201)
 			if gauge>0:
-				part.rect(417,213-20*minf(1,gauge),120,20*minf(1,gauge),Color("ffa967"))
+				if b.recipe in ["copper_ring","sm_cast"]:
+					for i in 2:b.draw_arc(Vector2(442+69*i,206),26,-PI/2,-PI/2+TAU*minf(1,gauge),25,Color("ffbe56"),9,true)
+				else:part.rect(417,222-32*minf(1,gauge),120,32*minf(1,gauge),Color("ffa967"))
 		"flip":
 			var x := 361.0 if op=="flip" else float(b.goal.x)
 			part.rect(x-15,156,30,42,Color("ffc95d"))
@@ -235,10 +253,17 @@ func paint(b: Control) -> void:
 			part.disc(Vector2.ZERO,14,INK)
 			part.disc(Vector2.ZERO,8,MINT)
 			b.draw_set_transform(Vector2.ZERO)
+			if op in ["join","bind"]:b.motion.joint(b,angle,target)
 		"simmer":
 			for i in 3:
 				var x := 380+76*i
 				part.disc(Vector2(x,235),35,Color("f16636").darkened(.52-.24*i))
 				for j in i+1: part.disc(Vector2(x+13*j-6*i,235),5,LIGHT)
-			if b.held: part.disc(point,44,INK)
+			if b.held:
+				part.disc(point,47,INK)
+				part.disc(point,39,Color("c27841"))
+				for k in 6:
+					var v:=Vector2.from_angle(k+b.beat)*22
+					part.disc(point+v,5,LIGHT)
+					part.disc(point+v+Vector2.UP*49*fposmod(k*.67+b.beat*1.7,1),6,Color("fff3dc70"))
 			label(b,Vector2(340,299),"Тихий    Средний    Сильный",263)

@@ -48,6 +48,8 @@ var cursor := Vector2.ZERO
 var chosen := false
 var ui: Control
 var surface := Surface.new()
+var textile:=preload("res://modules/ui/textile.gd").new()
+var motion:=preload("res://modules/ui/work_motion.gd").new()
 var detail := preload("res://modules/ui/handwork.gd").new()
 var help := false
 var jig := preload("res://modules/ui/jig.gd").new()
@@ -111,6 +113,7 @@ func explain() -> void:
 	refresh()
 
 func refresh() -> void:
+	motion.observe(self)
 	var id := plan.current() if plan.current() else "claim"
 	if current!=id:
 		current = id
@@ -134,6 +137,7 @@ func refresh() -> void:
 				goal = Vector2(388,181)
 		if id=="load" and "ore" not in plan.paid and "copper_ore" not in plan.paid:
 			goal = Vector2(130,116)
+		if textile.supported(plan):textile.prepare(self)
 		detail.setup(self)
 		jig.finger=-9
 	var state := str([id,plan.heating,plan.ready(),plan.corrected,plan.second_fix,help,chosen,plan.form.state.stress])
@@ -148,20 +152,21 @@ func refresh() -> void:
 		correct.visible = plan.can_correct()
 		metric.visible = not correct.visible
 		warm.text = "Убрать огонь" if plan.heating else "Подогреть"
-		advice.text = "Точное действие бережёт кромку. Чем ближе к центру, тем лучше." if plan.station!="fire" else "Котелок готовит на углях. Подготовьте продукты перед нагревом."
+		advice.text = "Материалы остаются у станка до завершения." if plan.station!="fire" else "Котелок готовит на углях. Подготовьте продукты перед нагревом."
 		hint.text = plan.STEPS[id][1]
-		tip.text = "Коснитесь центра мишени" if chosen else "Перетащите предмет от лилового кольца к мятному или коснитесь обоих по очереди."
+		tip.text = "Коснитесь мятной отметки" if chosen else "Перенесите предмет к мятной отметке или коснитесь обеих меток по очереди."
 		if detail.active():
 			hint.text = detail.HELP[id][0]
 			tip.text = detail.HELP[id][1]
 		if plan.carpentry():
-			hint.text="Выберите линию без сучков и направление инструмента. Подтвердите срез."
+			hint.text="Проведите рубанком по чистой полосе вдоль волокон. Или выберите её и нажмите «Снять стружку»."
 			tip.text="Ясень строгайте рубанком влево, древесину — вправо. Скол экономит силы, но повреждает сучки."
 			advice.text="Срез · %d%% до учёта волокон"%roundi(100*plan.cut_value())
 			fixes.text="Сучок в разрезе" if plan.knot(plan.form.state.mode) else "Чистая полоса"
 		elif plan.station=="lab":Still.instructions(self)
 		elif plan.leather():Tannery.instructions(self)
 		else:jig.instructions(self)
+		if textile.supported(plan):textile.instructions(self)
 		if not plan.ready():
 			hint.text = "Дождитесь нагрева и действуйте в светлой зоне." if plan.heating else "Слишком холодно. Подогрейте заготовку."
 		if help and plan.station=="lab":
@@ -170,6 +175,9 @@ func refresh() -> void:
 		elif help and plan.leather():
 			hint.text="Уплотните жёсткую деталь или разомните мягкую. Раскрой спишет шкуру."
 			tip.text="Золотые кольца задают места трёх креплений. Коснитесь отверстий под ними и выберите крест."
+		elif help and plan.station in ["forge","furnace"]:
+			hint.text="Мехи сжимают воздух и раздувают угли. Тигель держит расплав перед разливом в форму."
+			tip.text="Закалка в воде держит остроту, мягкий отпуск снимает часть заломов. «Точно» удерживает жар у цели."
 		elif help:
 			hint.text = "«Точно» удерживает жар и даёт замену сложному жесту. Сырьё списывается один раз. Выберите тот же рецепт для продолжения."
 			tip.text = "При угрозе работа прервётся. Время мира идёт. Четыре места в мастерских. «?» вернёт подсказку."
@@ -196,7 +204,21 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		return
 	accept_event()
+	if plan.hot_step() and not detail.active() and at.distance_to(Vector2(93,273))<=44 and not move:
+		if down and finger==-9:
+			finger=idx
+			from_tool=false
+		elif not down and finger==idx:
+			finger=-9
+			held=false
+			if motion.pump>.5:
+				motion.pump=0.
+				plan.pump()
+		return
 	if jig.consume(self,at,idx,down,move) or plan.station=="lab" or plan.carpentry() or plan.leather():return
+	if textile.supported(plan):
+		textile.input(self,at,idx,down,move)
+		return
 	if detail.active():
 		detail.input(self,at,idx,down,move)
 		return
@@ -230,13 +252,18 @@ func _gui_input(event: InputEvent) -> void:
 func _process(dt: float) -> void:
 	beat += dt
 	detail.tick(self,dt)
+	if motion.tick(dt):queue_redraw()
 	flash = maxf(0,flash-dt*3.6)
 	if plan.station=="lab" or flash>0 or plan.hot_step() or held or plan.station in ["fire","forge","furnace"]:
 		queue_redraw()
 
 func _draw() -> void:
+	if textile.supported(plan):
+		textile.draw(self)
+		return
 	if plan.leather():
 		Tannery.paint(self)
+		motion.lace_pin(self)
 		return
 	if plan.carpentry():
 		jig.lanes(self)
@@ -245,4 +272,5 @@ func _draw() -> void:
 		Still.paint(self)
 		return
 	surface.paint()
+	motion.cut_end(self)
 	jig.paint(self)
