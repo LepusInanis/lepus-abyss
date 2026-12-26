@@ -279,9 +279,10 @@ func _draw()->void:
 	var d:=game.depths
 	text_boxes.clear()
 	if d.active:
-		var scale_cell:=minf(size.x,size.y)/37
+		var area:=d.bounds()
+		var scale_cell:=minf(size.x/(area.size.x+4),size.y/(area.size.y+6))
 		draw_rect(Rect2(Vector2.ZERO,size),INK)
-		var offset:Vector2=size*.5-(Vector2(12,5) if d.active=="mine" else Vector2(1,-4))*scale_cell
+		var offset:Vector2=size*.5-area.get_center()*scale_cell
 		for point:Vector2i in d.floor_cells[d.active]:
 			draw_rect(Rect2(offset+Vector2(point)*scale_cell,Vector2.ONE*(scale_cell+.4)),FOG.lightened(.24))
 		draw_circle(offset,4,GOLD)

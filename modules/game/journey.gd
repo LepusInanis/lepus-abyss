@@ -101,7 +101,7 @@ func _init(world_key: String, version: int = Island.VERSION, clearing: bool=fals
 	regions.land=island.land
 	regions.depths=depths
 	site.walls=island.land.WALLS
-	if "doors" in depths:depths.set("doors",island.land.doors)
+	depths.configure(island)
 	island.populate()
 	regions.zones.append({"bounds":island.land.PATROL,"denied":["gather","attack","build"]})
 	position = island.start_point

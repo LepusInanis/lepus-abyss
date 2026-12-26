@@ -96,7 +96,7 @@ func run()->void:
 	app.slot=Main.SaveSlot.new("user://run"+id+".json")
 	root.add_child(app)
 	app.set_physics_process(false)
-	g=Main.Journey.new("Прилив")
+	g=Main.Journey.new("Прилив",5)
 	g.encounter.mode=2
 	g.skills.rpg.earn("hunt",1500)
 	for stat in ["strength","strength","endurance","endurance","vitality"]:g.skills.rpg.invest(stat)

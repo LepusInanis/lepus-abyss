@@ -16,7 +16,7 @@ func run()->void:
 	g.encounter.mode=2
 	for i in 4:
 		var key: String=["mine","crypt"][i%2]
-		g.position=g.depths.DOORS[key]+Vector2.RIGHT*.8
+		g.position=g.depths.doors[key]+Vector2.RIGHT*.8
 		g.island.stream_around(g.position)
 		app.start(g)
 		await sample("surface")

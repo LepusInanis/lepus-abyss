@@ -16,7 +16,7 @@ func reload()->void:
 	g=copy
 
 func run(id:String)->void:
-	g=G.new("Прилив")
+	g=G.new("Прилив",5)
 	g.encounter.mode=2
 	g.vitals.mode=1
 	var job:=id+"_seal"

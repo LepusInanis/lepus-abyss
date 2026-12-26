@@ -545,13 +545,13 @@ func coastal_view(pos: Vector3) -> Vector3:
 
 func lighting() -> void:
 	if game.depths.active:
-		var amber:=game.depths.active=="mine"
+		var amber:=game.depths.active in ["mine","roost","amber"]
 		sun.rotation_degrees=Vector3(-56,-31,0)
 		sun.light_color=Color("ffd9ae" if amber else "becffe")
 		sun.light_energy=1.08
 		sky.ambient_light_color=Color("d0b1ab" if amber else "93b2d0")
 		sky.ambient_light_energy=.57
-		sky.background_color=Color("201923" if amber else "111726")
+		sky.background_color=Color({"roost":"9a8591","amber":"331b24","tide":"174554"}.get(game.depths.active,"201923" if amber else "111726"))
 		return
 	var clock := 0.5 if safe_day else game.clock
 	var dusk := smoothstep(0.20,0.31,absf(clock-0.5))

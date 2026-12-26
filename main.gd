@@ -1417,7 +1417,10 @@ func execute(action: String) -> void:
 						return
 					if game.depths.interact_now(game,id):
 						controls.reset()
-						if id=="cache":
+						if id=="machine":
+							refresh_hud()
+							toast(persist(game.depths.MACHINES[game.depths.active][2]))
+						elif id=="cache":
 							learn("cache_open")
 							refresh_hud()
 							toast(persist("Заберите содержимое тайника"))
