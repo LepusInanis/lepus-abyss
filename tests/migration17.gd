@@ -127,7 +127,7 @@ func check(slot: RefCounted, needs: int, wildlife: int) -> void:
 		assert(is_equal_approx(original.visit.progress,game.town.walk.progress) and original.visit.floor==game.town.walk.level)
 	if game.identity.style.sex=="f":
 		game.identity.style.bust = float(needs)/2
-	var replica := Save.new("user://test17-%d-%d.json"%[needs,wildlife])
+	var replica := Save.new("user://test17-%d-%d-%d-%d.json"%[original.version,needs,wildlife,slot.path.hash()])
 	assert(DirAccess.copy_absolute(slot.path,replica.path)==OK)
 	var err := replica.write(game)
 	assert(FileAccess.get_file_as_string(replica.path+(".pre%d"%(int(original.version)+1)))==source)
