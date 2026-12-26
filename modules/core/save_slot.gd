@@ -57,7 +57,7 @@ func write(game: Journey) -> Error:
 		return ERR_FILE_CANT_WRITE
 	var source:=path+".bak" if recovered else path
 	var backup:=path+".pre15"
-	if (checked_path!=path or recovered) and FileAccess.file_exists(source) and not FileAccess.file_exists(backup):
+	if (checked_path!=path or recovered) and FileAccess.file_exists(source):
 		var previous:=read_text(source)
 		var prev:Variant=JSON.parse_string(previous)
 		if prev is Dictionary and number(prev.get("version")) and prev.version==13:backup=path+".pre14"

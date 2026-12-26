@@ -2,6 +2,8 @@ extends "res://tests/soak17.gd"
 ## Connected client stress benchmark, with controlled transfers between
 ## hot spots, no combat grants. World seconds by default, add "wall"
 ## to keep a wall clock. For comparable results use an isolated profile.
+var extended:=false
+var graph_visits:=0
 var seconds:=0.
 var loops:=0
 var accepted:=0
@@ -32,7 +34,7 @@ func report()->void:
 				if entry.begins_with("VmHWM:"):peak_rss=maxi(peak_rss,entry.to_int())
 	var times:=frame_times.duplicate()
 	times.sort()
-	print("PLAY23 ",JSON.stringify({"world":seconds,"loops":loops,"dialogs":visits,"sales":trades,"accepted":accepted,
+	print("PLAY23 ",JSON.stringify({"world":seconds,"graphs":graph_visits,"loops":loops,"dialogs":visits,"sales":trades,"accepted":accepted,
 		"paid":first_paid,"depths":seen,"saves":saves,"panels":panels,"max_wildlife":peak_actors,"max_people":peak_npcs,
 		"max_resources":peak_resources,"peak_kib":peak_rss,"frames":times.size(),"frame_ms50":times[times.size()>>1] if times else 0,
 		"frame_ms95":times[floori(.95*(times.size()-1))] if times else 0,"frame_ms_max":times.back() if times else 0,
@@ -63,6 +65,10 @@ func at_phase(phase:int)->void:
 	var coast:=g.island.land
 	match phase:
 		0:
+			if extended and loops>0:
+				app.settings.activate((loops+3)%4)
+				app.show_world(g)
+				app.resume()
 			transfer(g.town.center+Vector2(-30,0))
 		1:
 			visitor("guild",Vector2(-2.54,0))
@@ -92,7 +98,18 @@ func at_phase(phase:int)->void:
 			app.command("pack" if phase==4 else "break/open")
 			if app.screen=="play":failed="panel"
 			panels+=1
+			if extended and phase==7:
+				app.command("hero/tracks")
+				var paths:=g.skills.rpg.SOURCES.keys()
+				for n in 2:
+					app.command("tree_for/"+str(paths[(loops*2+n)%paths.size()]))
+					if not is_instance_valid(app.ui.graph) or app.ui.graph.ids.size()!=40:failed="graph"
+					graph_visits+=1
 			app.resume()
+			if extended and phase==4:
+				app.book("craft","fiber")
+				panels+=1
+				app.resume()
 			if phase==4:transfer(coast.streets[0])
 		5:transfer(coast.streets[2])
 		6:transfer(coast.streets[-1])
@@ -143,6 +160,7 @@ func target(phase:int,elapsed:float)->Vector2:
 func run()->void:
 	var args:=OS.get_cmdline_user_args()
 	var duration:=float(args[0]) if args else 1800.
+	extended="candidate" in args
 	var wall:bool="wall" in args
 	VDQuality.simulate_mobile=true
 	app.slot=Main.SaveSlot.new("user://long23.json")
@@ -151,7 +169,7 @@ func run()->void:
 	app.settings.activate(3 if "ultra" in args else 1)
 	app.settings.style_mode=2
 	app.settings.cap=30
-	var g:=Main.Journey.new("Парус",6,true)
+	var g:=Main.Journey.new("Парус",7 if extended else 6,true)
 	g.guide.configure(false)
 	g.vitals.mode=0
 	g.encounter.mode=1
@@ -172,6 +190,7 @@ func run()->void:
 		var now:=Time.get_ticks_usec()
 		var dt_ms:=(now-last)*.001
 		last=now
+		if extended and wall:Engine.max_fps=15
 		frame_times.append(dt_ms)
 		var phase:=floori((seconds+.0001)/width)%10
 		if phase!=previous:
