@@ -147,6 +147,23 @@ func chunk(at: Vector2i) -> Node3D:
 	var land := Facets.new()
 	var water := Facets.new()
 	var start := at * Island.SIDE
+	# All vertices of an inner quay cell are coplanar. The city owns the
+	# opaque surface, decoration and collision. Keep a two-triangle fallback
+	# for a distant camera before the port has streamed in. Never simplify
+	# the embankment, bridge or terrain cells crossing the mainland seam.
+	var area:=Rect2(Vector2(start),Vector2.ONE*Island.SIDE)
+	if start.x>=-48 and (area.position.y>=48 or area.end.y<=-48) and island.land.PORT.grow(-1.6).encloses(area):
+		var a:=terrain_point(area.position)
+		var b:=terrain_point(area.position+Vector2.RIGHT*Island.SIDE)
+		var c:=terrain_point(area.end)
+		var d:=terrain_point(area.position+Vector2.DOWN*Island.SIDE)
+		if a.y==b.y and b.y==c.y and c.y==d.y:
+			var slate:=Color("65565c")
+			land.face(a,b,c,slate)
+			land.face(a,c,d,slate)
+			node.add_child(kit.instance(land.mesh()))
+			node.set_meta("quay_base",true)
+			return node
 	for x in range(start.x, start.x + Island.SIDE):
 		for z in range(start.y, start.y + Island.SIDE):
 			var a := terrain_point(Vector2(x, z))

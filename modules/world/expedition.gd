@@ -555,6 +555,10 @@ func preheat(trace: Callable) -> void:
 const Inn:=preload("res://modules/world/inn.gd")
 var port: Inn
 
+func cover_paving(on:bool)->void:
+	for node:Node3D in chunks.values():
+		if node.has_meta("quay_base"):node.get_child(0).visible=not on
+
 func coastal_view(pos: Vector3) -> Vector3:
 	var d:Vector2=(game.position-game.island.land.CITY).abs()
 	var near:=maxf(d.x,d.y)
@@ -562,10 +566,12 @@ func coastal_view(pos: Vector3) -> Vector3:
 		port.hide()
 		port.queue_free()
 		port=null
+		cover_paving(false)
 	if near<61 and not port:
 		port=Inn.new()
 		add_child(port)
 		port.setup(detail_tier,active_style()=="C",.5 if safe_day else game.clock,game.town)
+		cover_paving(game.town.walk.open_world)
 	if port and near<=34:
 		port.step(Vector2.ZERO,0)
 		return port.spot
@@ -813,6 +819,7 @@ func stream() -> void:
 		terrain_shadows(chunk)
 		chunks[cell] = chunk
 		chunk.visible=not covered_quay
+		if port and game.town.walk.open_world and chunk.has_meta("quay_base"):chunk.get_child(0).hide()
 		loaded_cells+=1
 		add_child(chunk)
 		for id: String in game.island.regions.get(cell,{}):
@@ -870,7 +877,8 @@ func clear_plants() -> void:
 	for plot in game.garden.plots:
 		footprints.append(Rect2(plot.at - Vector2.ONE * 0.65,Vector2.ONE * 1.3))
 	for chunk in chunks.values():
-		var batch := chunk.get_meta("plants",null) as VLScatter
+		if not chunk.has_meta("plants"):continue
+		var batch := chunk.get_meta("plants") as VLScatter
 		if not batch:continue
 		var region := Rect2(Vector2(batch.position.x,batch.position.z),batch.size)
 		var nearby: Array[Rect2] = []
