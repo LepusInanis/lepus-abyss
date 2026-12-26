@@ -41,9 +41,9 @@ static func asset(id: String,lod: int) -> Node3D:
 	if not ResourceLoader.exists(path):return null
 	return (load(path) as PackedScene).instantiate() as Node3D
 
-static func create_weapon(id: StringName,lod:=0) -> Node3D:
+static func create_weapon(id: StringName,lod:=0,mounted:=false) -> Node3D:
 	var key: String=ALIAS.get(str(id),str(id))
-	if key in EXTRA:return preload("res://modules/art/forged.gd").create(key,lod)
+	if key in EXTRA:return preload("res://modules/art/forged.gd").create(key,lod,mounted)
 	if key in WEAPONS or key in TOOLS:return asset(key,lod)
 	return null
 
@@ -87,7 +87,7 @@ static func pose_hands(model: Node3D, active: String, clip: String) -> void:
 
 static func mount(model: Node3D,id: String,lod: int) -> bool:
 	if id in ["","fists"]:return true
-	var prop:=create_weapon(&"skinning_knife" if id=="dagger" else StringName(id),lod)
+	var prop:=create_weapon(&"skinning_knife" if id=="dagger" else StringName(id),lod,true)
 	if not prop:return false
 	var sk:=skeleton(model)
 	var joint:="grip_l" if Arsenal.family(id) in ["bow","shield"] else "grip_r"

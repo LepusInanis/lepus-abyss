@@ -9,10 +9,15 @@ static var cache := {}
 var surface:=SurfaceTool.new()
 var rings:=8
 
-static func create(key: String, lod: int) -> Node3D:
-	var tag:=key+str(mini(1,lod))
-	if tag not in cache:cache[tag]=new().build(key,lod)
+static func nock(key:String)->float:
+	return .514 if key=="barbed_bow" else .679
+
+static func create(key: String, lod: int, mounted:=false) -> Node3D:
+	var drawn:=mounted and Arsenal.family(key)=="bow"
+	var tag:=key+str(mini(1,lod))+("_held" if drawn else "")
+	if tag not in cache:cache[tag]=new().build(key,lod,drawn)
 	var root:=Node3D.new()
+	if drawn:root.set_meta("nock",nock(key))
 	var shape:=MeshInstance3D.new()
 	shape.mesh=cache[tag]
 	root.add_child(shape)
@@ -57,7 +62,7 @@ func blade(at: float,length: float,breadth: float,bend: float,ink: Color) -> voi
 		if last:join(last,row,ink,true)
 		last=row
 
-func build(key: String,lod: int) -> ArrayMesh:
+func build(key: String,lod: int,drawn:=false) -> ArrayMesh:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	rings=8 if not lod else 5
 	var w: Dictionary=Arsenal.WEAPONS[key]
@@ -71,7 +76,7 @@ func build(key: String,lod: int) -> ArrayMesh:
 	var y: float=w.reach*(.54 if kind=="spear" else .45)
 	if kind=="warpick":y=.30*w.reach
 	if kind=="bow":
-		var span:=.424 if key=="barbed_bow" else .589
+		var span:=nock(key)-.09
 		for s: float in [-1.,1.]:
 			var p:=Vector3(0,s*.09,0)
 			for i in 10:
@@ -79,7 +84,7 @@ func build(key: String,lod: int) -> ArrayMesh:
 				var next:=Vector3(sin(PI*t)*.109-t*t*.046,s*(.09+span*t),0)
 				rod(p,next,.026-.013*t,trim if i in [0,7,9] else WOOD,.024-.013*t)
 				p=next
-			rod(p,Vector3(-.25,0,0),.005,BRASS)
+			if not drawn:rod(p,Vector3(-.25,0,0),.005,BRASS)
 			if key=="barbed_bow":rod(p,p+Vector3(.06,.069*s,0),.028,metal,.004)
 	elif kind=="shield":
 		for i in range(-3,4):

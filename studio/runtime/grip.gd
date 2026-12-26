@@ -13,6 +13,8 @@ var tool: String
 var palms: Array[Dictionary] = []
 var held_basis: Basis
 var cord: ImmediateMesh
+var last_center:=Vector3.INF
+var nock:=.679
 var cord_material: StandardMaterial3D
 
 func bind(skeleton: Skeleton3D,prop: Node3D,mixer: AnimationPlayer,two: bool,packed: bool,is_bow: bool) -> void:
@@ -42,6 +44,7 @@ func bind(skeleton: Skeleton3D,prop: Node3D,mixer: AnimationPlayer,two: bool,pac
 				"bridge":bridge,"fore":fore,"spoke":spoke})
 		player.mixer_applied.connect(fit_hands)
 	if bow:
+		nock=item.get_meta("nock",.679)
 		var line:=MeshInstance3D.new()
 		line.name="String"
 		cord=ImmediateMesh.new()
@@ -130,9 +133,13 @@ func align_grip() -> void:
 			var pull:=(sk.get_bone_global_pose(held)*item.transform).affine_inverse()*sk.get_bone_global_pose(sk.find_bone("grip_r")).origin
 			var weight:=smoothstep(0,.2,phase) if name_now=="bow_draw" else 1.0-smoothstep(.04,.29,phase) if name_now=="bow_release" else 1.0
 			center=center.lerp(pull,weight)
+		# The anchor is item-local. A parked string does not need to be
+		# rebuilt by both the animation mixer and the skeleton each frame.
+		if center==last_center:return
+		last_center=center
 		cord.clear_surfaces()
 		cord.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,cord_material)
-		cord.surface_add_vertex(Vector3(-.046,-.679,0))
+		cord.surface_add_vertex(Vector3(-.046,-nock,0))
 		cord.surface_add_vertex(center)
-		cord.surface_add_vertex(Vector3(-.046,.679,0))
+		cord.surface_add_vertex(Vector3(-.046,nock,0))
 		cord.surface_end()
