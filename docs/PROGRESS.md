@@ -1,5 +1,13 @@
 # Прогресс разработки
 
+## TASK-023 · 0.6.0-dev.1 · The World of Mastery
+
+[ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51877546574/artifacts/17884372604) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51877546574) · [Игра 42c4103](https://github.com/LepusInanis/lepus-abyss/commit/42c41031951a0a3a74ea383c163fe3137afa6a3a) · [Доставка 6322b6a](https://github.com/LepusInanis/lepus-abyss/commit/6322b6ac4bb663efd2241375158d57712779589b) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
+
+[Матрица и маршрут](TASK023.md) · [Стенд, вылеты и память](BENCH23.md) · [20 записей](FILMS23.md). Приёмка владельцем открыта.
+
+На базе 7419f3b обновлены генератор, порт и пять подземелий. Мастерская и алхимия дают альтернативный мирный путь. В полном маршруте герой от нулевого старта прошёл 1 704 м, победил Бурильщика и вернулся с 95 монетами. Принципиальный риск остаётся у микшера. В двух ранних сессиях воспроизведено падение Linux, на повторе после закрепления маршрутов звук выдержал полчаса. Измерения рендера и прогоны без графики разделены. Подтверждения на PowerVR пока нет.
+
 ## TASK-022 · 0.5.0-dev.12 · код Android 20
 
 [ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51658839862/artifacts/17798086069) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51658839862) · [Игра a33473a](https://github.com/LepusInanis/lepus-abyss/commit/a33473abd806ca2b1b9ff05dcab4062ec7e8a2e0) · [Доставка c0ed017](https://github.com/LepusInanis/lepus-abyss/commit/c0ed01728bf9c80d38b19172f75f3988338344b0) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)

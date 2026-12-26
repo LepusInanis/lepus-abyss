@@ -1,5 +1,24 @@
 # Проверка прототипа
 
+## TASK-023 · The World of Mastery
+
+[Стенд и метрики](BENCH23.md) · [Сценарии](TASK023.md) · [Условия записей](FILMS23.md).
+
+Используйте Godot 4.7.2 и отдельное хранилище для каждого прохода. Сначала импортируйте проект. Тестовые GDScript запускаются редакторской сборкой, с включёнными assert. Проверяйте и итоговую строку, и код выхода, и весь журнал. Ошибка вложенной функции может не помешать внешней функции вывести сообщение об успехе.
+
+```bash
+godot --headless --import
+for test in brief23 orbit23 gear23 guard23 wardrobe23 talents20 craftmap23 foundry23 tannery23 bags20 receipts23 cases23 passage23 coast23 civic23 street23 hunt23 transects23 lockout23 approach23 vault23 loop19 sound16 tombstone19 archive19 survival roof16 lessons15
+do
+  XDG_DATA_HOME="$(mktemp -d)" godot --headless --script "tests/$test.gd"
+done
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/soak17.gd -- 1800 west ultra
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/long23.gd -- 1801 wall ultra
+XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 864x486 --script tests/long23.gd -- 600 ultra
+```
+
+Режим wall использует реальные секунды. Последняя команда отрабатывает 600 секунд мира за 600 кадров. Для проверки графики отдельно запустите g012, graphics19 и entry19 с дисплеем. Для миграций создавайте фиктивные слоты в исходной версии. В APK нет тестов. При проверке через --main-pack сохраняйте структуру assets относительно корня проекта, включая .godot. Внешние зависимости теста из res://tests/ должны указывать на локальные копии помощников. Сопоставьте APK с хешем в отчёте. Не запускайте проверку на пользовательских слотах.
+
 ## TASK-022 · dev.12 · Godot 4.7.2
 
 [Матрица и маршрут](TASK022.md). Работайте в отдельном каталоге данных для каждого теста. Требуются включённые отладочные проверки. Следите за строками SCRIPT ERROR, кодом возврата и финальным сообщением. Истечение таймера или выход по лимиту кадров не считаются успехом.

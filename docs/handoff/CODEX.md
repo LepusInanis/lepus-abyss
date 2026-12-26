@@ -1,3 +1,15 @@
+# TASK-023 · codex/rpg-foundation-0.5.0 · PR №15
+
+[ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51877546574/artifacts/17884372604) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51877546574) · [Игра 42c4103](https://github.com/LepusInanis/lepus-abyss/commit/42c41031951a0a3a74ea383c163fe3137afa6a3a) · [Доставка 6322b6a](https://github.com/LepusInanis/lepus-abyss/commit/6322b6ac4bb663efd2241375158d57712779589b) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
+
+[Отчёт и матрица](../TASK023.md) · [Видео](../FILMS23.md) · [Метрики](../BENCH23.md) · [Повторение](../TESTING.md). Основа 7419f3b. Для продолжения берите актуальную голову PR №15, в ней проверки и отчёт поверх игровых файлов 42c4103. Сравните с ней новые изменения перед началом. Ветка доставки содержит проверку согласованного пакета 21. Не запускайте её для другой версии без повторной сверки. Срок ZIP до 9 января 2027 г. в 01:29 UTC.
+
+- 0553098, 586cbd1 и 48f0424. Камера и пересечения в main.gd, modules/core/orbit.gd и modules/world. Проверить на Pixel перекрытие башнями, выход в склепе и стыки настила при медленном движении.
+- 08f1474, 2a3ec8d, 36b5ecf, 1c1dfae и 42c4103. Блок, вкладки торговли, одежда и карточки. modules/game/encounter.gd, cargo.gd, appraisal.gd, modules/ui и адаптеры моделей. Проверить перехват второго пальца при ударе и повороте, снаряжение и крайние параметры.
+- 0c19080, c8ec33f, d2e9538, 9087ec0 и 2282abe. modules/game/pace.gd, progression.gd, workshop_yard.gd и alembic.gd. [Все применения](../ATLAS23.md) и [экономика](../HOUR23.md). Спросить время первого очка в обычной игре, проверить бюджет наживки и долгосрочную мотивацию.
+- bbf3044, a68781a, 83666a7, 6be8be9. modules/world/coast.gd и hollows.gd, modules/game/commissions.gd, frontier_fauna.gd и depths.gd. Схема 14, резерв .pre14 для схемы 13. Сохранить размещение генераторов 1–5. Проверить новую игру «Парус», профессию, дополнительный проход и восстановление подземелья.
+- c831ff6. modules/audio/soundscape.gd. Сначала исследовать любой новый нативный сбой и динамику RSS по одинаковому маршруту. Семь PCM-петель, переключение профилей и G01.2 сохранить. Не публиковать частные отчёты. Стабильность Android и художественную приёмку не закрывать по тестам Linux.
+
 # TASK-022 · codex/rpg-foundation-0.5.0 · PR №15
 
 [ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51658839862/artifacts/17798086069) · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51658839862) · [Игра a33473a](https://github.com/LepusInanis/lepus-abyss/commit/a33473abd806ca2b1b9ff05dcab4062ec7e8a2e0) · [Доставка c0ed017](https://github.com/LepusInanis/lepus-abyss/commit/c0ed01728bf9c80d38b19172f75f3988338344b0) · [PR №15](https://github.com/LepusInanis/lepus-abyss/pull/15)
