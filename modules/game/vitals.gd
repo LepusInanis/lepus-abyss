@@ -35,6 +35,14 @@ var cause := ""
 const CAUSES := ["","Голод","Обезвоживание","Истощение","Переохлаждение","Перегрев","Несколько причин","Атака противника"]
 const NUTRITION := {"berry":[10,16,1],"radish":[22,9,3],"stew":[68,14,12],"supper":[55,24,15]}
 const CLOTH := {
+	"armor.gambeson":[0.34,8,4,10],
+	"armor.mail":[0.1,22,11,6],
+	"armor.scale":[0.14,19,17,12],
+	"armor.cap":[0.15,1,1,1],
+	"armor.helm":[0.07,9,6,5],
+	"armor.gauntlets":[0.07,7,6,4],
+	"armor.sandals":[0.03,1,0,1],
+	"armor.sabatons":[0.08,6,5,4],
 	"shirt":[.10,0,0,0],"armor.hood":[.11,3,1,1],"armor.cloak":[.25,2,0,1],
 	"armor.pauldrons_leather":[.09,6,4,3],"armor.cuirass_leather":[.18,15,9,7],
 	"armor.bracers":[.04,4,2,2],"armor.greaves_iron":[.05,12,10,6],"boots":[.10,3,2,2]
