@@ -150,6 +150,10 @@ func choices(names: Dictionary) -> void:
 		row.custom_minimum_size = Vector2(162,117) if cell else Vector2(332,66)
 		row.add_theme_font_size_override("font_size",15 if cell else 18)
 		row.clip_text = true
+		if page=="craft":
+			row.add_theme_font_size_override("font_size",16)
+			row.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			row.custom_minimum_size.y=74
 		row.set_meta("item",key)
 		var image := Emblem.new(icons.get(key,key))
 		if cell:
@@ -162,9 +166,9 @@ func choices(names: Dictionary) -> void:
 			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			place(row,image,Vector2(0,0.5),Rect2(9,-20,40,40))
 
-func describe(heading: String, info: String) -> void:
+func describe(heading: String, info: String, reserve: int=0) -> void:
 	place(panel,Emblem.new(icons.get(selected,selected)),Vector2.ZERO,Rect2(417,109+inset,62,62))
-	var title := text(panel,"",Rect2(488,106+inset,506,62),23,GOLD)
+	var title := text(panel,"",Rect2(488,106+inset,506-reserve,62),20 if reserve else 23,GOLD)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.text = heading
 	details = text(panel, "", Rect2(415,172+inset,575,145-inset/2.0), 18)
@@ -384,7 +388,7 @@ func craft_page(game: Journey) -> void:
 			continue
 		icons[key] = r[2]+(":"+str(r[4]) if r.size()==5 else "")
 		names[key] = ("▶ " if key in game.jobs else "")+shop.label(key)
-		if r.size()!=5 and r[2] not in Journey.Data.Arsenal.LIFE and station!="lab":
+		if key in ["brew_edge","brew_river"] or (r.size()!=5 and r[2] not in Journey.Data.Arsenal.LIFE and station!="lab"):
 			names[key] += " · "+str(Journey.ITEMS[r[0].keys()[0]])
 	if names.is_empty():
 		selected = ""
@@ -412,7 +416,7 @@ func craft_page(game: Journey) -> void:
 		info+="\nНиже 85% выйдет "+("слиток железа" if selected=="steel" else "обычная рукоять")
 	var heading := shop.label(selected)
 	var rarity := Journey.Data.rarity(result,int(recipe[4]) if recipe.size()==5 else 0)
-	describe(heading+" · "+Journey.Data.RARITY[rarity],info)
+	describe(heading+" · "+Journey.Data.RARITY[rarity],info,offset+12)
 	var reason := game.craft_problem(selected)
 	var verb := "К заготовке" if selected in game.jobs else str(job.verb)
 	act(verb if reason=="" else reason,"craft",0,-1,reason=="")
