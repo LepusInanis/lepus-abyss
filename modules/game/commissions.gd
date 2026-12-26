@@ -390,6 +390,10 @@ func made(item: String, quality: float, count: int) -> void:
 		if state(id)==ACCEPTED and job[6] and job[3]==item and roundi(quality*100)>=job[6]:
 			rows[id].proof=mini(job[4]-rows[id].given,rows[id].proof+count)
 
+func merit(g:RefCounted,payment:int)->Vector3i:
+	var r:RefCounted=g.skills.rpg
+	return Vector3i(2+r.rank("commission"),1+r.rank("patron"),4+(4*r.rank("sponsor") if payment>=30 else 0))
+
 func act(g: RefCounted, op: String, id: String, person: String) -> String:
 	if not id in OFFERS or state(id)==DONE:return "Этот заказ закрыт"
 	var run:=report(g,id)
@@ -459,9 +463,10 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 		if tracking==id:tracking=""
 		row.erase("confirmed")
 		g.market.purse+=job[5]
-		g.skills.rpg.reputation("harbour",2+g.skills.rpg.rank("commission"))
-		g.skills.rpg.reputation("npc/"+person,1+g.skills.rpg.rank("patron"))
-		g.skills.rpg.earn("merchant",4+(4*g.skills.rpg.rank("sponsor") if job[5]>=30 else 0))
+		var award:=merit(g,job[5])
+		g.skills.rpg.reputation("harbour",award.x)
+		g.skills.rpg.reputation("npc/"+person,award.y)
+		g.skills.rpg.earn("merchant",award.z)
 		mark(g)
 	return ""
 

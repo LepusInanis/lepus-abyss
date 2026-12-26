@@ -918,6 +918,11 @@ func craft_problem(key: String) -> String:
 		return "Уже есть"
 	return "" if pending and jobs[key].current() else output_problem(key,pending)
 
+func station_allowance(station:String,tool:bool)->int:
+	var grade:=Yard.grade(self,station)
+	if tool:return 3*skills.rpg.rank("vise_base") if station=="bench" and grade>=2 else 0
+	return 4*skills.rpg.rank("guild_shop") if grade==3 else 0
+
 func craft(key: String) -> String:
 	var reason := craft_problem(key)
 	if reason:
@@ -943,7 +948,7 @@ func craft(key: String) -> String:
 	if r.size()==5:
 		var tool: Dictionary = workshop.tools[r[2]]
 		var extra := 3 if workpiece.skilled and ("handle" in r[0] or "ash" in r[0]) else 0
-		if r[1]=="bench" and Yard.grade(self,"bench")>=2:extra+=3*skills.rpg.rank("vise_base")
+		extra+=station_allowance(r[1],true)
 		if r[1]=="hand": extra += 5*skills.rpg.rank("axle")
 		tool.left = mini(tool.left,roundi(tool.left*(0.8+quality*0.2))+extra)
 		if r[1]!="hand":
@@ -954,7 +959,7 @@ func craft(key: String) -> String:
 	elif Cargo.limit_of(r[2]):
 		var cap:=Cargo.limit_of(r[2])
 		var left := roundi(cap*(0.8+quality*0.2))
-		if Yard.grade(self,r[1])==3:left=mini(cap,left+4*skills.rpg.rank("guild_shop"))
+		left=mini(cap,left+station_allowance(r[1],false))
 		if r[1]=="forge": left = mini(cap,left+3*skills.rpg.rank("harden"))
 		Cargo.post(r[2],inventory[r[2]]-1,{"left":left,"temper":roundi(quality*100)},cargo.pieces,encounter.durability,encounter.temper)
 		finish_label += " · прочность %d"%left
@@ -1263,6 +1268,10 @@ func drink() -> bool:
 func flask_effects()->void:
 	if vitals.heat>0:vitals.stamina=minf(vitals.max_stamina,vitals.stamina+10*skills.rpg.rank("salt_tab"))
 	vitals.heat=maxf(0,vitals.heat-.18*skills.rpg.rank("canteen"))
+
+func rest_duration(sleeping:bool)->float:
+	if not sleeping:return 2.5
+	return 3.5-skills.rpg.rank("shelter_cot") if Yard.roof(self,position) else 5.
 
 func bandage() -> String:
 	if vitals.health<=0 or vitals.health>=vitals.max_health:return "Нет ран"

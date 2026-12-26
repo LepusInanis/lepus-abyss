@@ -29,16 +29,19 @@ static func grade(g: RefCounted, station: String) -> int:
 static func conditions(g: RefCounted, station: String) -> String:
 	return ["Открытое место","Под крышей · навык +5%","Пресс · навык +10%","Крыша и пресс · навык +15%"][grade(g,station)]
 
+static func repair_fee(g:RefCounted,station:String,grade_value:int,loss:int)->int:
+	var r:RefCounted=g.skills.rpg
+	var known:bool=r.standing.get("npc/"+("joiner" if station=="bench" else "smith"),0)>=3
+	var off:int=r.rank("joiner_contract" if station=="bench" else "forge_contract") if known else 0
+	return 2+grade_value+ceili(loss/20.0)-off
+
 static func repair_offer(g: RefCounted, station: String) -> Dictionary:
 	if station not in ["forge","furnace","bench"] or not borrowed(g,station) or g.visit:return {}
 	for key: String in g.workshop.tools:
 		var tool: Dictionary=g.workshop.tools[key]
 		var loss := Crafting.capacity(tool)-int(tool.left)
 		if loss>0:
-			var r:RefCounted=g.skills.rpg
-			var known:bool=r.standing.get("npc/"+("joiner" if station=="bench" else "smith"),0)>=3
-			var off:int=r.rank("joiner_contract" if station=="bench" else "forge_contract") if known else 0
-			return {"id":key,"fee":2+tool.grade+ceili(loss/20.0)-off}
+			return {"id":key,"fee":repair_fee(g,station,tool.grade,loss)}
 	return {}
 
 static func repair(g: RefCounted, station: String, key: String) -> String:

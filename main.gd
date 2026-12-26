@@ -1693,7 +1693,7 @@ func break_action(key: String) -> void:
 			else:
 				game.encounter.cancel()
 				screen = "rest"
-				rest_left = (3.5-game.skills.rpg.rank("shelter_cot") if Journey.Yard.roof(game,game.position) else 5.0) if sleeping else 2.5
+				rest_left = game.rest_duration(sleeping)
 				scene.traveler.act(&"sleep" if sleeping else &"sit",0,Vector2.ZERO,rest_left+1)
 				ui.resting(sleeping)
 				return
