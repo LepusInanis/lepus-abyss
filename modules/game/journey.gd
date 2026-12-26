@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Fields:=preload("res://modules/game/field_schools.gd")
 const Mastery := preload("res://modules/game/mastery.gd")
 var depths := preload("res://modules/game/depths.gd").new()
 var guide := preload("res://modules/game/guide.gd").new()
@@ -14,7 +15,7 @@ func discover(kind: String, source: String, at: Vector2) -> void:
 		return
 	if kind not in observed:
 		observed.append(kind)
-		skills.rpg.earn("nature",5+5*skills.rpg.rank("study"))
+		skills.rpg.earn("nature",5+5*skills.rpg.rank("study")+Fields.first(self,kind,source))
 	elif source=="seen" and not (regions.sightings.get(kind,{}).get("seen",0) & (1<<regions.sector(at))):
 		skills.rpg.earn("nature",10)
 	regions.discover(kind,source,at)
@@ -212,7 +213,7 @@ func power(id: String) -> int:
 	if form and form.quality>=95 and form.trim<=55:bonus+=1
 	if island.objects[id].get("resource","") in ["ore","copper_ore"]:
 		bonus += skills.rpg.rank("streak")
-	return Balance.POWER[grade+1] + floori(skill*3)+bonus
+	return Balance.POWER[grade+1] + floori(skill*3)+bonus+Fields.swing_bonus(self,id)
 
 func required(id: String) -> String:
 	if not id or size_of(id)==0:
@@ -500,7 +501,7 @@ func labor(skill: String, tool: String, effort: float, preview: Dictionary={}) -
 
 func swing_cost(id: String) -> float:
 	var tree: bool = island.objects[id].kind=="tree"
-	return labor("logging" if tree else "mining","axe" if tree else "pick",5.0+size_of(id)+(0.0 if tree else 1.5))
+	return labor("logging" if tree else "mining","axe" if tree else "pick",5.0+size_of(id)+(0.0 if tree else 1.5))*Fields.demand(self,id)
 
 func breath(cost: float) -> String:
 	return "Нужно %.1f сил · передохните"%cost if vitals.stamina<cost else ""
@@ -539,7 +540,7 @@ func gather() -> String:
 	if size>0:
 		vitals.exert(swing_cost(id))
 		work[id] = work.get(id,0)+power(id)
-		recovery = Balance.RECOVERY[grade+1]
+		recovery = Balance.RECOVERY[grade+1]*Fields.recovery(self,id)
 		if grade>=0:
 			tool_use(tool)
 		if work[id]<Balance.WORK[size]:
@@ -569,6 +570,7 @@ func gather() -> String:
 		if item=="stone" and size==1:items.stone+=r.rank("shale")
 		if item=="copper_ore" and size==2:items.copper_ore+=r.rank("seam")
 		if item=="ore" and r.rank("vein"):items.stone=items.get("stone",0)+1
+		Fields.extras(self,id,items)
 		encounter.loot.drop(island.objects[id].at,items)
 	else:
 		inventory[item] = inventory.get(item,0)+amount
@@ -978,6 +980,7 @@ func farm(action: String, crop: String) -> String:
 		"water":
 			if not garden.water(i):
 				return "Почва уже влажная"
+			garden.network(i)
 			if skills.rpg.rank("irrigate"):
 				for axis: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 					garden.water(garden.index(p+axis))
@@ -1101,6 +1104,7 @@ func tool_use(tool: String) -> int:
 	warning = ""
 	uses += 1
 	var preserve := skills.effect("craft")*0.25+0.1*skills.rpg.rank("brace")
+	if tool=="axe" and skills.rpg.rank("field_whet"):preserve+=.16
 	if tool=="pick":
 		preserve += 0.25*skills.rpg.rank("wedge")
 	if island.sample(uses,1,153)<preserve:
@@ -1152,6 +1156,7 @@ func update_temperature(weather: int) -> void:
 		return
 	var covered := site.closest(position,["roof","camp"],1.4)>=0 or (sheltered() and not by_fire())
 	vitals.climate(clock,island.ground(position),island.forecast(position,clock,weather),by_fire(),covered or not town.walk.room.is_empty())
+	if vitals.temperature<16 and ecology.journal.warmth(self):vitals.temperature=minf(16,vitals.temperature+2)
 	if elixirs.power("hearth") and vitals.temperature<16:
 		vitals.temperature=minf(16,vitals.temperature+3+4*elixirs.power("hearth"))
 

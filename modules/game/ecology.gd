@@ -118,6 +118,7 @@ var near_count := 0
 var far_count := 0
 
 var perks := {}
+var journal:=preload("res://modules/game/field_schools.gd").new()
 
 func _init(source: Island, cavern:bool=false) -> void:
 	world = source
@@ -377,10 +378,12 @@ func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
 		if a.kind in ["revenant","lynx","moth"] and not nightfall and not a.alarm:
 			return false
 		var radius: float = Frontier.ROLES.get(a.kind,{}).get("range",3.6)
+		radius=journal.awareness(a,perks,self,radius)
 		return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<radius*radius)
 	if not a.kind in ["boar","wolf"]:
 		return false
-	return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<(16 if perks.has("caution") else 25))
+	var awareness:=journal.awareness(a,perks,self,4. if perks.has("caution") else 5.)
+	return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<awareness*awareness)
 
 func passage(origin:Vector2,goal:Vector2)->bool:
 	var n:=ceili(origin.distance_to(goal)/.16)
@@ -594,6 +597,7 @@ func encode() -> Dictionary:
 			row.append_array([a.variant,a.elite,a.retired])
 		rows.append(row)
 	var data := {"ticks":ticks,"elapsed":elapsed,"rows":rows}
+	if journal.last_position.is_finite():data.notebook=journal.encode()
 	if expanded:
 		data.frontier = 1
 	if range_start>=0:
@@ -618,6 +622,7 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 		return false
 	ticks = int(data.ticks)
 	elapsed = data.elapsed
+	if not journal.restore(data.get("notebook",[]),ticks):return false
 	if data.has("range") and not restore_range(data):return false
 	if data.rows.size()!=animals.size():return false
 	for a in animals:

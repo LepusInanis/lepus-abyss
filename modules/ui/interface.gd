@@ -920,6 +920,8 @@ func harvest(g: Journey) -> Dictionary:
 				hint.text = g.garden.detail(plot,g.clock,g.skills.effect("farm"))
 			else:
 				seeds.text = "‹   "+Journey.ITEMS[seed_id]+"  × %d   ›"%g.garden.seeds[seed_id]
+				var donor:=g.garden.seed_source(seed_id)
+				if donor and donor!=seed_id:seeds.text="‹ "+Journey.ITEMS[seed_id]+" за 4 × "+Journey.ITEMS[donor]+" ›"
 		return {"key":op+str(g.position.round()),"title":title,"at":g.island.point(g.position.round())+Vector3.UP*2.5}
 	if g.hand not in ["axe","pick","fists"]:
 		return none

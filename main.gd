@@ -174,7 +174,7 @@ func observable(id: int) -> bool:
 		return false
 	var actor := scene.wildlife.actors[id]
 	var a := game.ecology.animals[id]
-	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>4+game.skills.rpg.observation(a,game.clock):
+	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>4+game.skills.rpg.observation(a,game.clock)+game.Fields.sight(game,a):
 		return false
 	return scene.camera.is_position_in_frustum(actor.global_position+Vector3.UP*0.3) and game.encounter.clear_path(game.ecology,game.site,game.position,a.pos)
 
@@ -184,8 +184,10 @@ func observe_wildlife() -> void:
 			var kind := game.ecology.animals[id].kind
 			var at := game.ecology.animals[id].pos
 			var seen: int = game.regions.sightings.get(kind,{}).get("seen",0)
-			if not (seen & (1<<game.regions.sector(at))) and observable(id):
-				game.discover(kind,"seen",at)
+			var fresh:=not (seen & (1<<game.regions.sector(at)))
+			if (fresh or game.ecology.journal.eligible(game,kind)) and observable(id):
+				if fresh:game.discover(kind,"seen",at)
+				game.ecology.journal.study(game,game.ecology.animals[id],fresh)
 
 func refresh_hud() -> void:
 	history.field(game,ui.isolation)

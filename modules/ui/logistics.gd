@@ -687,10 +687,15 @@ func chart_key()->void:
 	if places:facts.text+="\nОбласти · "+", ".join(places)
 	if observed.has("seen") or observed.has("combat"):
 		facts.text+="\n"+Journey.Ecology.Frontier.NOTES.get(id,FieldBadge.BEHAVIOR.get(id,""))
-	if observed.has("loot") and id in Journey.Ecology.Frontier.ROLES:
+	var fieldguide:bool=g.skills.rpg.rank("field_bestiary")>0 and observed.has("seen")
+	if (observed.has("loot") or fieldguide) and id in Journey.Ecology.Frontier.ROLES:
 		var names:=PackedStringArray()
 		for key:String in Journey.Ecology.Frontier.ROLES[id].loot:names.append(Journey.ITEMS[key])
 		facts.text+="\nДобыча · "+", ".join(names)
+	elif fieldguide and id in g.encounter.loot.CUTS:
+		var drops:=PackedStringArray()
+		for key:String in g.encounter.loot.CUTS[id]:drops.append(Journey.ITEMS[key])
+		facts.text+="\nПри разделке · "+", ".join(drops)
 	if observed.has("study") and id in g.line.HABITATS:facts.text+="\n"+g.line.HABITATS[id]
 
 func map_action(op:String,id:String="")->bool:
