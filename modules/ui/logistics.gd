@@ -1045,7 +1045,7 @@ func master_table(g:Journey,note:String="")->void:
 		text(panel_box,"Срок · %d с игры"%terms.eta,Rect2(442,278,206,57),17,JADE)
 		text(panel_box,"Оплата сразу, без отмены. Забрать здесь у мастера.",Rect2(22,344,629,35),16)
 		var pay:=button(card,"Оплатить · %d мон."%terms.fee,"artisan/pay/"+terms.token,Rect2(689,486,309,62),true)
-		pay.disabled=bool(terms.issue)
+		pay.disabled=terms.issue!=""
 		if not note:note=terms.issue if terms.issue else "Мастер знает этот способ. Ваш рецепт и станок не нужны."
 	else:
 		var state:="Готов" if not work.left else ("Принят" if work.left==work.eta else "В работе")
