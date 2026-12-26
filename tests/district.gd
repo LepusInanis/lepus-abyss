@@ -93,40 +93,34 @@ func streets(d: District) -> void:
 					targets.erase(id)
 	assert(targets.is_empty(),str(targets))
 
+func denied(g: Main.Journey, station: String, key: String) -> void:
+	var bag := g.inventory.duplicate()
+	assert(g.town.station(station) and not g.station_ready(station) and app.ui.nearby.visible)
+	app.open_station(station)
+	assert(app.screen=="pack" and app.ui.station==station)
+	assert(g.craft_problem(key)==g.Yard.DENIED and not g.begin_order(key))
+	app.start_work(key)
+	assert(app.screen=="pack" and not g.order and not g.jobs and g.inventory==bag)
+	app.back()
+
 func stations(g: Main.Journey) -> void:
 	arrive("forge")
-	assert(g.station_ready("forge") and app.ui.nearby.visible)
-	app.command("nearby")
-	assert(app.screen=="pack")
-	app.start_work("sword")
-	assert(app.screen=="working")
-	app.back()
-	assert(app.screen=="play" and not g.order and not g.inventory.get("sword",0))
-	app.command("nearby")
-	assert(app.screen=="pack")
-	app.start_work("sword")
-	Steps.drive(app)
-	assert(app.screen=="pack" and g.inventory.sword==1)
+	denied(g,"forge","sword")
+	g.market.purse=12
+	g.workshop.tools.axe.left-=5
+	app.open_station("forge")
+	app.command("workshop_repair/axe")
+	assert(g.workshop.tools.axe.left==g.Crafting.capacity(g.workshop.tools.axe) and g.market.purse==9)
+	app.command("workshop_repair/axe")
+	assert(g.market.purse==9)
 	app.back()
 	go("forge",0.6,1.91)
 	go("forge",0.6,-1.02)
 	go("forge",0.22,-1.02)
-	assert(g.station_ready("furnace"))
-	app.command("nearby")
-	assert(app.screen=="pack")
-	app.start_work("crystal_hook")
-	Steps.drive(app)
-	assert(g.inventory.bait==12)
-	app.back()
+	denied(g,"furnace","crystal_hook")
 	arrive("workshop")
 	go("workshop",0,0)
-	assert(g.station_ready("bench") and not g.station_ready("forge"))
-	app.command("nearby")
-	assert(app.screen=="pack")
-	app.start_work("glue")
-	Steps.drive(app)
-	assert(g.inventory.board==3)
-	app.back()
+	denied(g,"bench","glue")
 
 func run() -> void:
 	app.slot = Slot.new("user://district-%d.json"%randi())
@@ -144,6 +138,7 @@ func run() -> void:
 	g.inventory.merge({"wood":12,"ingot":2,"stone":8,"resin":1,"quartz":1},true)
 	assert(Steps.craft(g,"axe0")=="" and Steps.craft(g,"pick0")=="")
 	g.inventory.spear = 1
+	g.inventory.sword = 1 # Gear fixture, unavailable at the public forge.
 	g.inventory.shield = 1
 	assert(g.equip("spear") and g.assign_slot(0,"spear"))
 	for item: String in ["bag.pouch","armor.hood","bag.creel"]:

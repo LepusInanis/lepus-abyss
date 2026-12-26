@@ -29,6 +29,11 @@ func paint(b: Control) -> void:
 				var msg := "✓" if not delta else "%+d"%delta
 				b.detail.label(b,Vector2(243+i*66,263),msg,66,MINT if not delta else GOLD)
 			if b.held:b.surface.tool(b.cursor)
+		"batch":
+			if w.recipe=="steel":
+				chip(b,"prep","Тонкая струя" if d.prep else "Широкая струя",Rect2(16,19,182,56))
+		"quench":
+			chip(b,"prep","Мягкий отпуск" if d.prep else "Закалка",Rect2(16,19,182,56))
 		"heat","pour","move":
 			chip(b,"air","Дутьё · "+["тихое","ровное","сильное"][d.air],Rect2(207,244,179,58))
 		"mark","haft","saw","split":
@@ -72,6 +77,11 @@ func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 		preload("res://modules/ui/still.gd").input(b,active)
 		return true
 	match active:
+		"lane0","lane1","lane2":d.mode=active.right(1).to_int()
+		"slice_wood":
+			w.cut_score=1
+			b.ui.command.emit("work/act")
+			return true
 		"mode":d.mode=(int(d.mode)+1)%3
 		"air":d.air=(int(d.air)+1)%3
 		"force":d.force=3-d.force
@@ -104,6 +114,12 @@ func instructions(b: Control) -> void:
 		"strike":
 			b.hint.text="Коснитесь металла. + расширить, − вытянуть. Совместите края с мятным контуром."
 			b.tip.text="Правка снимает заломы и подгоняет выбранный участок за 2,4 силы. «Далее» завершает сторону."
+		"quench":
+			b.tip.text="При заломах выбирайте мягкий отпуск. Ровный клинок лучше держит кромку после закалки."
+		"batch":
+			if w.recipe=="steel":
+				b.tip.text="Тонкая струя лучше при чистой руде. Широкая уменьшит потери с примесями. Цель · 85%."
+				b.advice.text="Чистота шихты · %d%%"%roundi(w.alloy()*100)
 		"move","pour","heat":
 			b.tip.text="Сильное дутьё ускоряет плавку, тихое помогает избежать перегрева. Светлая зона — цель."
 		"mark","haft","saw","split":
@@ -158,3 +174,41 @@ func billet(b: Control, metal: Color) -> void:
 			s.line(x+12,182,x+18,189,Color("53262c"),3)
 		if s.done("grind"):s.line(x,177+a,x+width,177+z,Color.WHITE,2)
 		x+=width
+
+func lanes(b: Control) -> void:
+	var w: RefCounted=b.plan
+	var d: Dictionary=w.form.state
+	var s: RefCounted=b.surface
+	buttons.clear()
+	s.rect(0,0,660,348,Color("28212b"))
+	for i in 6:s.plank(i*112,0,110,348,Color("463339").darkened((i%3)*.10))
+	s.plank(34,58,592,197,Color("c38854") if "ash" in w.paid else Color("af6a45"))
+	for i in 3:
+		var y:=92+i*60
+		for k in 7:
+			var start:=y+4*k-15
+			for x in range(60,585,32):
+				s.line(x,start+sin(x*.024+i)*4,x+32,start+sin((x+32)*.024+i)*4,Color("74391d66"),1.3)
+		if w.knot(i):
+			var x:int=200+(w.serial*27+i*81)%268
+			for n in 4:
+				b.draw_set_transform(Vector2(x,y),.25,Vector2(1.7,.8))
+				s.disc(Vector2.ZERO,18-n*4,Color("623829").lightened(.08*(n%2)))
+				b.draw_set_transform(Vector2.ZERO)
+		var selected: bool=i==d.mode
+		var hue:=MINT if selected else Color("ffebc799")
+		b.draw_dashed_line(Vector2(63,y),Vector2(599,y),hue,4 if selected else 2,11,true,true)
+		if selected:
+			b.draw_rect(Rect2(48,y-27,569,54),hue,false,2)
+			var start_x:=96 if d.grain else 560
+			s.plank(start_x-32,y-11,64,23,Color("533827"))
+			s.line(start_x-8,y-18,start_x+6,y+11,Color("d9d3c7"),8)
+		buttons["lane"+str(i)]=Rect2(37,y-28,585,57)
+	var left: bool="ash" in w.paid
+	var arrow:=195 if left else 462
+	s.line(195,30,462,30,GOLD,3)
+	for side in [-1,1]:s.line(arrow,30,arrow+(18 if left else -18),30+side*7,GOLD,3)
+	b.detail.label(b,Vector2(36,36),"Волокна",146)
+	chip(b,"grain","Направо →" if d.grain else "← Налево",Rect2(21,271,184,61))
+	chip(b,"cut","Скол · 0,8" if d.cut else "Рубанок · 1,4",Rect2(218,271,182,61))
+	chip(b,"slice_wood","Снять стружку",Rect2(416,271,219,61),GOLD)

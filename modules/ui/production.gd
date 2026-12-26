@@ -135,7 +135,7 @@ func refresh() -> void:
 			goal = Vector2(130,116)
 		detail.setup(self)
 		jig.finger=-9
-	var state := str([id,plan.heating,plan.ready(),plan.corrected,plan.second_fix,help,chosen])
+	var state := str([id,plan.heating,plan.ready(),plan.corrected,plan.second_fix,help,chosen,plan.form.state.stress])
 	if state!=stamp:
 		stamp = state
 		assist.text="Точно ✓" if plan.assisted else "Точно"
@@ -153,11 +153,19 @@ func refresh() -> void:
 		if detail.active():
 			hint.text = detail.HELP[id][0]
 			tip.text = detail.HELP[id][1]
-		if plan.station=="lab":Still.instructions(self)
+		if plan.carpentry():
+			hint.text="Выберите линию без сучков и направление инструмента. Подтвердите срез."
+			tip.text="Ясень строгайте рубанком влево, древесину — вправо. Скол экономит силы, но повреждает сучки."
+			advice.text="Срез · %d%% до учёта волокон"%roundi(100*plan.cut_value())
+			fixes.text="Сучок в разрезе" if plan.knot(plan.form.state.mode) else "Чистая полоса"
+		elif plan.station=="lab":Still.instructions(self)
 		else:jig.instructions(self)
 		if not plan.ready():
 			hint.text = "Дождитесь нагрева и действуйте в светлой зоне." if plan.heating else "Слишком холодно. Подогрейте заготовку."
-		if help:
+		if help and plan.station=="lab":
+			hint.text="Попадите в цель каждой пробы. Ошибки оставляют осадок. Перед разливом уберите одну примесь за 2 силы."
+			tip.text="Густая доза сильнее. Первое смешивание закрепляет сырьё. Можно прерваться и продолжить на другой своей станции."
+		elif help:
 			hint.text = "«Точно» удерживает жар и даёт замену сложному жесту. Сырьё списывается один раз. Выберите тот же рецепт для продолжения."
 			tip.text = "При угрозе работа прервётся. Время мира идёт. Четыре места в мастерских. «?» вернёт подсказку."
 	metric.text = "%d °C    /    цель %d °C"%[int(plan.heat),int(plan.ideal)] if plan.hot_step() else ("Практика и талант  +%d%%"%roundi(plan.skill*100) if plan.station=="forge" else "Прогресс сохранится при выходе")
@@ -183,7 +191,7 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		return
 	accept_event()
-	if jig.consume(self,at,idx,down,move) or plan.station=="lab":return
+	if jig.consume(self,at,idx,down,move) or plan.station=="lab" or plan.carpentry():return
 	if detail.active():
 		detail.input(self,at,idx,down,move)
 		return
@@ -222,6 +230,9 @@ func _process(dt: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
+	if plan.carpentry():
+		jig.lanes(self)
+		return
 	if plan.station=="lab":
 		Still.paint(self)
 		return

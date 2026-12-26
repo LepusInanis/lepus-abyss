@@ -79,6 +79,38 @@ var rich := false
 var saw_sample := 0
 var planed := false
 
+# Three continuous cutting lanes are visible on the real blank. A split
+# favours yield, a planed handle must avoid both the knots and the sapwood.
+func carpentry() -> bool:
+	return station=="bench" and current() in ["split","haft","staff"]
+
+func knot(row: int) -> bool:
+	var start := (recipe.hash()+serial+index)%3
+	return row==start or ("ash" in paid and row==(start+2)%3)
+
+func cut_value() -> float:
+	var d:=form.state
+	var loss_q:=.48 if knot(d.mode) else .0
+	if d.cut and knot(d.mode):loss_q+=.23
+	if d.mode!=1 and "ash" not in paid and current()!="split":loss_q+=.08
+	if d.mode==1 and current()=="split" and d.cut:loss_q=maxf(0,loss_q-.15)
+	if yard_grade>=2:loss_q*=.6
+	return clampf(1-loss_q*(1.0-.45*skill),.15,1)
+
+func alloy() -> float:
+	if recipe!="steel":return 1
+	# A broad pour tolerates dirt, a narrow pour favours a clean charge.
+	var removed:=0
+	for k in 3:removed+=int(bool(form.state.slag & (1<<k)))
+	if form.state.prep:return .42+.193*removed
+	return .66+.07*removed
+
+func contact() -> float:
+	if station!="forge" or form.die.is_empty():return 0
+	var moment:=0
+	for i in 5:moment+=(i-2)*(form.state.zones[i]-form.die[i])
+	return minf(.13,absf(moment)*.01)
+
 func profile() -> Array:
 	return Alembic.PROFILES.get(solution,[])
 
@@ -303,7 +335,7 @@ func effort(id: String) -> float:
 	elif id=="strike":cost = 0.0 if form.state.blows[int(turned())] else 1.3
 	elif id=="fixture":cost = 3.4
 	elif id=="correct":cost = 2
-	elif id in ["saw","split","haft"]:cost = 1.7 if form.state.cut else 1.2
+	elif id in ["saw","split","haft","staff"]:cost = .8 if form.state.cut else 1.4
 	elif id=="reheat":cost = 1.5
 	if station=="forge":
 		if id=="reheat" and perks.has("evenheat"):return 0
@@ -327,7 +359,7 @@ func loss() -> int:
 
 func reason() -> String:
 	if station=="forge" and index>=3:
-		return "Контур −%d%% · заломы %d"%[roundi(100*form.penalty(skill)),form.state.stress]
+		return "Форма −%d%% · баланс −%d%%"%[roundi(100*form.penalty(skill)),roundi(100*contact())]
 	if marks and marks.min()<.92:
 		return "Правка · "+STEPS[steps[marks.find(marks.min())]][0]
 	return "В работе №%d"%serial if serial else "Списание при первом действии"
@@ -381,7 +413,11 @@ func act(id: String) -> bool:
 	cut_score = 1
 	if id in ["strike","quench","pour"]:
 		score *= clampf(1.0-maxf(0.0,absf(heat/ideal-1.0)-0.08)*5.0+skill,0.0,1.0)
-	if id in ["saw","haft","split"] and station=="bench":
+	if id=="batch":score*=alloy()
+	if carpentry():
+		planed=true
+		score*=cut_value()
+	if id in ["saw","haft","staff","split"] and station=="bench":
 		var follows: bool = bool(form.state.grain)==("ash" not in paid)
 		if not follows:score*=.49+.4*skill
 		if form.state.cut and "ash" in paid:score*=.69+.3*skill
@@ -414,7 +450,11 @@ func finish() -> float:
 		if recipe.begins_with("armor.") and perks.has("apron"):factor=.67
 		if recipe.ends_with("sword") or recipe.ends_with("sabre") or recipe.ends_with("dirk"):
 			if perks.has("pattern"):factor-=.25
-		result-=form.penalty(skill)*factor
+		result-=form.penalty(skill)*factor+contact()
+		if "quench" in steps and index>steps.find("quench"):
+			# Slow cooling relieves stress but comes at an edge cost.
+			if form.state.prep:result+=minf(.1,form.state.stress*.04)-.025
+			else:result-=minf(.08,form.state.stress*.02)
 	if station=="lab":result+=.025*purity()+.10*skill
 	if station=="forge":
 		result+=.04*float("steel" in paid)+.025*float("heartwood" in paid)

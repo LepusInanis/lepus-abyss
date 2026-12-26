@@ -56,12 +56,12 @@ func run() -> void:
 	go(2.99,2.5)
 	go(1.6,2.5)
 	go(1.6,-0.93)
-	assert(app.ui.nearby.visible and g.station_ready("fire"))
+	assert(app.ui.nearby.visible and g.town.station("fire") and not g.station_ready("fire"))
 	app.command("nearby")
 	assert(app.screen=="pack" and app.ui.station=="fire")
 	app.start_work("game_stew")
-	Steps.drive(app)
-	assert(g.inventory.stew==1 and g.inventory.meat==0)
+	assert(app.screen=="pack" and not g.order and g.craft_problem("game_stew")==g.Yard.DENIED)
+	assert(not g.inventory.get("stew",0) and g.inventory.meat==1)
 	app.back()
 	go(1.6,2.5)
 	go(0,2.5)
@@ -75,5 +75,5 @@ func run() -> void:
 	# Keep the audio driver running while the last cooking sounds retire.
 	# Immediate quit can report three WAVs and three playbacks at shutdown.
 	await create_timer(.35).timeout
-	print("C02 · walk through doorway, climb and descend, cook, unload, return OK")
+	print("C02 · walk through doorway, climb and descend, private kitchen denied, unload, return OK")
 	quit()
