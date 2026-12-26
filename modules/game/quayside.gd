@@ -29,7 +29,11 @@ const ROUTES:=[
 	["Лис","Рыбак",&"human","m","fisher","eat",0,305,2,[[26,13],[19,13],[19,8],"fishery"]],
 	["Вера","Разносчица",&"lepus","f","traveler","idle",0,159,2,[[-3,21],[0,21],[0,6],[3.75,6],[3.75,4]]],
 	["Дори","Старьевщик",&"draconid","m","traveler","idle",0,104,2,[[21.5,20],[20,20],[17,13],[12,9],[12,5]]],
-	["Вей","Наёмница",&"lepus","f","medium","rest",0,324,2,[[-11,-12],[-9,-10],[-5,-10],[3,-10]]]
+	["Вей","Наёмница",&"lepus","f","medium","rest",0,324,2,[[-11,-12],[-9,-10],[-5,-10],[3,-10]]],
+	["Эри","Фонарщица",&"lepus","f","light","idle",0,364,1,[[-11,-20],[-7,-20],[-7,-6],[0,-6],"guild"]],
+	["Зор","Мельник",&"draconid","m","smith","eat",0,8,1,[[-5,21],[-5,9],[-8,9]]],
+	["Соль","Картограф",&"human","f","traveler","rest",0,396,1,[[20,-20],[10,-20],[10,-8],[13,-6]]],
+	["Брус","Кладовщик",&"lepus","m","heavy","idle",0,351,1,[[24,20],[20,20],[14,15],[9,15]]]
 ]
 
 var routes:Array[Dictionary]=[]
@@ -75,5 +79,32 @@ func sample(i:int,clock:float) -> Dictionary:
 	var at:=line[j-1].lerp(line[j],inverse_lerp(dist[j-1],dist[j],f*length))
 	var moving:=f>0 and f<1
 	var dir:=(line[j]-line[j-1]).normalized()*(-1 if beat>60 and f>0 else 1)
-	return {"at":at,"dir":dir,"clip":"walk_free" if moving else (row[5] if f else "idle"),
+	var clip:="walk_free"
+	var task:="out" if beat<60 else "back"
+	if not moving:
+		var wait:=fposmod(beat,60.)-duty
+		task="visit" if f else "home"
+		clip=row[5] if f else "idle"
+		if i in [0,1,2,15]:
+			# Check the approaches from both sides of the watch post.
+			dir=dir.rotated(.83*sin((beat-duty)*.31))
+			task="watch"
+		elif f and route.room:
+			# Face the clerk/counter, then leave the doorway. The schedule
+			# uses world time only, including after a long trip or a reload.
+			dir=dir.rotated(.53 if i in [3,4,5,20] else -.53)
+			if wait<1.:clip="interact"
+			elif wait<6. and i in [3,5,7,10,16,20]:task="report"
+			elif wait>=14.:clip="idle"
+		elif f and i in [6,8,11,13,17,18,21,22,23]:
+			task="delivery"
+			if wait<1.6:clip="pickup"
+			elif wait<3.:clip="interact"
+			elif wait>10:clip="idle"
+		elif not f and row[8]<4:
+			dir=-dir
+			if wait<1.:clip="interact"
+			elif wait<11. and day<120.:clip="eat"
+			elif wait<15.:clip="rest"
+	return {"at":at,"dir":dir,"clip":clip,"task":task,
 		"room":route.room if f*length>route.threshold else ""}

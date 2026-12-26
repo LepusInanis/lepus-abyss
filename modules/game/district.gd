@@ -209,6 +209,20 @@ func news(g:RefCounted,i:int)->String:
 	if not voices.has(i):return ""
 	var row:Array=Quayside.ROUTES[i]
 	var prefix:String=row[0]+" · "
+	var visit:=streets.sample(i,g.clock)
+	if not visit:return ""
+	if i==20:
+		if g.contracts.state("lantern")==g.contracts.DONE:return prefix+"Огонь держится даже при порывах. Спасибо за смену!"
+		if g.contracts.state("lantern")==g.contracts.ACCEPTED:
+			if g.contracts.ready(g,"lantern"):return prefix+"Теперь отнесите отчёт Сай в гильдию."
+			return prefix+g.contracts.instructions("lantern")
+		return prefix+"Я несу в гильдию журнал фонарей. Если стекло чернеет от копоти, укоротите фитиль."
+	if i==21:return prefix+("До рассвета развожу зерно. Когда созреет редис, загляните к Майе." if visit.task=="out" else "Если под рукой вода и семена, грядка прокормит всю дорогу.")
+	if i==22:
+		if g.contracts.state("survey")==g.contracts.DONE:return prefix+"Оттиск у Сай. Ещё одно кольцо камней внесено в атлас."
+		if g.contracts.state("survey")==g.contracts.ACCEPTED:return prefix+"Грань столба указывает направление. Одна засечка — десять шагов."
+		return prefix+"В горах ищите сухие гроты под каменным козырьком. Они укроют от ливня."
+	if i==23:return prefix+("На складе пересчёт тюков. Торгует Майя, ищите вывеску." if visit.task=="home" else "Руду узнаете по прожилкам. В высоких горах обычного камня больше.")
 	if i in [0,1,2,15]:
 		return prefix+"К тракту идите через западные ворота, потом на "+("юг" if g.island.land.CITY.y<0 else "север")+"."
 	if i in [3,8,10,19]:return prefix+"За фонтаном к северу гильдия. Доска слева, выплаты у Сай."
