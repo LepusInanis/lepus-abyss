@@ -14,6 +14,9 @@ uniform float radius;
 varying vec3 world_position;
 #endif
 void vertex(){
+#ifdef CITY_VEIL
+    veil_delta = (MODELVIEW_MATRIX * vec4(VERTEX,1.) - VIEW_MATRIX * vec4(subject,1.)).xyz;
+#endif
 #ifdef PASSAGE
     world_position = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
 #endif
@@ -28,6 +31,9 @@ void vertex(){
     }
 }
 void fragment(){
+#ifdef CITY_VEIL
+    ALPHA = transmission(veil_delta);
+#endif
 #ifdef ROOF_CUT
     if (cut > 0.0 && fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(0.06711056,0.00583715)))) < cut) {
         discard;

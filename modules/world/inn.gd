@@ -20,6 +20,10 @@ var detail := false
 var close_detail := false
 var close_home := ""
 var last_sort := Vector2.INF
+var curtain:=ShaderMaterial.new()
+var blockers:Dictionary={}
+var previous_eye:=Vector3.INF
+var previous_ray:=Vector3.INF
 var exterior := ShaderMaterial.new()
 var road:ShaderMaterial
 var nocturne:float
@@ -36,7 +40,7 @@ func prepare(id:String,level:int)->void:
 		front=null
 		storeys.clear()
 	if level<0:
-		front=load(api.visual_path("arch."+id,0))
+		if not front:front=load(api.visual_path("arch."+id,0))
 	elif storeys.size()<=level:
 		for i in range(storeys.size(),level+1):
 			var floor_data:Dictionary=api.catalog.homes[id].floors[i]
@@ -61,6 +65,7 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 		preload("res://modules/world/rowhouse.gd").place(self,walk.private_lots,paint)
 	else:
 		add_child(api.create_visual("arch.plaza.far",0))
+	curtain.shader=preload("res://modules/world/sight.gdshader")
 	exterior.shader = preload("res://modules/world/facade.gdshader")
 	for key: String in ["grain","dusk","abyss"]:
 		exterior.set_shader_parameter(key,paint.get_shader_parameter(key))
@@ -81,6 +86,9 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 			if id=="tavern":
 				house = base
 	api.shared_material = paint
+	for id:String in kits:register_occluder(kits[id].distant)
+	for child in get_children():
+		if child is MeshInstance3D and child.material_override==paint:register_occluder(child)
 	step(Vector2.ZERO,0)
 
 func step(axis: Vector2, dt: float) -> void:
@@ -92,10 +100,11 @@ func step(axis: Vector2, dt: float) -> void:
 	if axis:
 		state.facing = axis.normalized()
 	var offset := Vector3(axis.x,0,axis.y)*minf(dt,0.06)*3.35
-	if state.within(walk.position+offset):
+	if offset and state.within(walk.position+offset):
 		walk.move(offset)
 	var level: int = walk.level if walk.room else -1
 	if active!=walk.room or loaded!=level:
+		previous_eye=Vector3.INF
 		var began:=Time.get_ticks_usec()
 		if active and active!=walk.room:
 			api.sync(kits[active],-1,detail,api.shared_material)
@@ -121,6 +130,7 @@ func refresh_front() -> void:
 	if active:
 		last_sort = Vector2.INF
 	elif at.distance_squared_to(last_sort)<.16:
+		if close_home and shelf==close_home and not storeys:prepare(close_home,0)
 		return
 	else:
 		last_sort = at
@@ -136,9 +146,21 @@ func refresh_front() -> void:
 				best = distance
 				chosen = key
 	if chosen == close_home:
+		# Warm just the entrance floor on the next visit to the approach.
+		if chosen and shelf==chosen and not storeys:prepare(chosen,0)
 		return
+	var near_front:Node3D
+	if chosen:
+		var old_paint:=api.shared_material
+		api.shared_material=exterior
+		prepare(chosen,-1)
+		near_front=api.instantiate_visual(front)
+		api.shared_material=old_paint
+		if not near_front:return
+	previous_eye=Vector3.INF
 	if close_home:
 		var old: Dictionary = kits[close_home]
+		blockers.erase(old.outside)
 		old.outside.hide()
 		old.outside.queue_free()
 		old.outside = old.distant
@@ -146,16 +168,47 @@ func refresh_front() -> void:
 		close_home = ""
 	if chosen:
 		var kit: Dictionary = kits[chosen]
-		var interior_paint := api.shared_material
-		api.shared_material = exterior
-		prepare(chosen,-1)
-		var near_front:=api.instantiate_visual(front)
-		api.shared_material = interior_paint
-		if near_front:
-			kit.distant.get_parent().add_child(near_front)
-			kit.distant.hide()
-			kit.outside = near_front
-			close_home = chosen
+		kit.distant.get_parent().add_child(near_front)
+		register_occluder(near_front)
+		kit.distant.hide()
+		kit.outside = near_front
+		close_home = chosen
+
+# Broad phase per closed building, narrow pass per obstructing mesh.
+# Test the real assembled transforms once, not the lot's ground-plane centre.
+func register_occluder(node:Node3D)->void:
+	var pieces:=[]
+	var whole:=AABB()
+	var meshes:=[node] if node is MeshInstance3D else node.find_children("*","MeshInstance3D",true,false)
+	for mesh:MeshInstance3D in meshes:
+		var box:=mesh.global_transform*mesh.get_aabb()
+		whole=box if not pieces else whole.merge(box)
+		pieces.append([mesh,box,mesh.cast_shadow,false])
+	blockers[node]=[whole.grow(.52),pieces,false]
+
+func screen_walls(feet:Vector3,ray:Vector3)->void:
+	if feet==previous_eye and ray.is_equal_approx(previous_ray):return
+	previous_eye=feet
+	previous_ray=ray
+	var chest:=feet+Vector3.UP*.94
+	var far:=chest+ray*20.
+	var used:=false
+	for node:Node3D in blockers:
+		var item:Array=blockers[node]
+		var overlap:=node.visible and item[0].intersects_segment(chest,far)!=null
+		if not overlap and not item[2]:continue
+		item[2]=overlap
+		for row:Array in item[1]:
+			var box:AABB=row[1]
+			var cut:=overlap and box.grow(.46 if row[3] else .22).intersects_segment(chest,far)!=null
+			if cut:used=true
+			if cut==row[3]:continue
+			row[3]=cut
+			preload("res://modules/world/veil.gd").set_cut(row[0],cut,curtain,row[2])
+	if used:
+		curtain.set_shader_parameter("subject",chest)
+		for key:String in ["grain","dusk","abyss"]:
+			curtain.set_shader_parameter(key,exterior.get_shader_parameter(key))
 
 func hint() -> String:
 	if not walk.room:

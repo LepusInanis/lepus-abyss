@@ -30,6 +30,9 @@ var light_anchor := Vector2.INF
 var local_lights: Array[OmniLight3D] = []
 var anchor := Vector2.INF
 var coverage := Vector2.ZERO
+var sight:=Vector2.ZERO
+var streamed_pitch:=0.
+var last_center:=Vector3.INF
 var pending: Array[Vector2i] = []
 var occlusion := preload("res://modules/art/occlusion.gd").new()
 const Wildlife := preload("res://modules/world/wildlife.gd")
@@ -347,10 +350,14 @@ func fade_tree(id: String) -> void:
 			canopy[base] = copy
 		mesh.set_surface_override_material(i,canopy[base])
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shade := MeshInstance3D.new()
+	var shade:=mesh.get_node_or_null("WindShadow") as MeshInstance3D
+	if not shade:
+		shade=MeshInstance3D.new()
+		shade.name="WindShadow"
+		mesh.add_child(shade)
+	shade.show()
 	shade.mesh = mesh.mesh
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	mesh.add_child(shade)
 	masked[id] = shade
 
 func clear_fade(id: String) -> void:
@@ -360,7 +367,6 @@ func clear_fade(id: String) -> void:
 		return
 	var mesh := shade.get_parent() as MeshInstance3D
 	shade.hide()
-	shade.queue_free()
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if not climate:
 		mesh.material_override = kit.matte
@@ -566,12 +572,14 @@ func cover_paving(on:bool)->void:
 func coastal_view(pos: Vector3) -> Vector3:
 	var d:Vector2=(game.position-game.island.land.CITY).abs()
 	var near:=maxf(d.x,d.y)
-	if near>67 and port:
+	# The port is a 68m square. Expand the on-ramp for shallow, wide views.
+	var approach:=maxf(61.,38.+.5*zoom/sin(deg_to_rad(profile.y))+zoom*.74)
+	if near>approach+9. and port:
 		port.hide()
 		port.queue_free()
 		port=null
 		cover_paving(false)
-	if near<61 and not port:
+	if near<approach and not port:
 		port=Inn.new()
 		add_child(port)
 		port.setup(detail_tier,active_style()=="C",.5 if safe_day else game.clock,game.town)
@@ -726,6 +734,8 @@ func draw_field(delta:float,moving:bool)->void:
 		hero.rotation.y = atan2(game.direction.x, game.direction.y)
 		hero.rotation.z = 0.07 * sin(stride) if moving else 0.0
 	follow(pos,delta,1 if port and port.loaded>=0 else -1)
+	if port and not game.depths.active:
+		port.screen_walls(pos,camera.basis.z)
 	if terrain.gate_parts and not game.depths.active:terrain.gate_view(pos,camera.basis.z)
 	if not game.depths.active and (covered_quay or port and port.loaded>=0):quay_visibility()
 	if climate:refresh_field()
@@ -765,6 +775,7 @@ func quay_visibility()->void:
 				break
 	if port:port.horizon.visible=not covered
 	if covered==covered_quay:return
+	if log_event.is_valid():log_event.call("visibility","roofed-quay" if covered else "shore")
 	covered_quay=covered
 	backdrop.visible=not covered
 	for node:Node3D in chunks.values():node.visible=not covered
@@ -778,12 +789,20 @@ func stream() -> void:
 	# A continuous pinch changes the queue, never the per-frame budget.
 	var moved:=anchor.distance_squared_to(game.position)
 	var jump:=moved>36.
-	if jump or moved>=1. or coverage.distance_squared_to(view)>.16:
+	var heading:=Vector2(sin(PI/4+yaw),cos(PI/4+yaw))
+	if jump or moved>=1. or coverage.distance_squared_to(view)>.16 or absf(profile.y-streamed_pitch)>1.5 or heading.dot(sight)<.965:
+		streamed_pitch=profile.y
+		sight=heading
 		var lead:=Vector2.ZERO if jump else anchor.direction_to(game.position)*3.0
 		anchor = game.position
 		coverage = view
 		pending.clear()
-		var radius := view.x * 0.354 + view.y * 0.56 + 6.5
+		# Circumscribe the orthographic ground rectangle, then reserve
+		# room for the crown above a near edge and travel during zoom.
+		# Keep the draw ring inside the separate radius-four simulation.
+		var pitch:=deg_to_rad(streamed_pitch)
+		var footprint:=.5*Vector2(view.x,view.y/sin(pitch)).length()
+		var radius:=minf(28.7,footprint+3.8+3.1/tan(pitch))
 		var origin := game.island.chunk_at(anchor - Vector2.ONE * radius + lead.min(Vector2.ZERO))
 		var end := game.island.chunk_at(anchor + Vector2.ONE * radius + lead.max(Vector2.ZERO))
 		var bound := game.island.extent
@@ -799,7 +818,7 @@ func stream() -> void:
 				if not chunks.has(cell):
 					pending.append(cell)
 		# Prioritise the next few metres of travel, not the NW corner.
-		var ahead:=(anchor+lead)/Island.SIDE-Vector2(.5,.5)
+		var ahead:=(anchor+lead+heading*minf(4.,2./tan(pitch)))/Island.SIDE-Vector2(.5,.5)
 		pending.sort_custom(func(a:Vector2i,b:Vector2i)->bool:
 			return Vector2(a).distance_squared_to(ahead)<Vector2(b).distance_squared_to(ahead))
 		peak_queue=maxi(peak_queue,pending.size())
@@ -807,7 +826,7 @@ func stream() -> void:
 			# A small unload margin prevents churn at the boundary.
 			var center := (Vector2(cell) + Vector2.ONE * 0.5) * Island.SIDE
 			var d := (anchor - center).abs()
-			if maxf(d.x,d.y) > radius + Island.SIDE / 2.0 + 3.5:
+			if maxf(d.x,d.y) > minf(35.9,radius + Island.SIDE / 2.0 + 4.5):
 				for id: String in game.island.regions.get(cell,{}):
 					models.erase(id)
 				var old := chunks[cell]
@@ -849,8 +868,9 @@ func stream() -> void:
 func refresh_field() -> void:
 	# The old PI/4 ground test culled on-screen crowns after camera turns.
 	# Use the current orthographic axes and project a canopy/shadow margin.
-	if not field_busy and last_cell!=Vector2.INF and moving_anchor==anchor and drawn_axis.is_equal_approx(camera.basis.z) and is_equal_approx(drawn_size,camera.size):
+	if not field_busy and last_center.distance_squared_to(focus)<.16 and last_cell!=Vector2.INF and moving_anchor==anchor and drawn_axis.is_equal_approx(camera.basis.z) and is_equal_approx(drawn_size,camera.size):
 		return
+	last_center=focus
 	drawn_axis=camera.basis.z
 	drawn_size=camera.size
 	moving_anchor=anchor
@@ -862,12 +882,27 @@ func refresh_field() -> void:
 		var model:=models[id]
 		var offset:=model.position-focus
 		var tree:=model.has_meta("tree_render")
-		var margin:=4. if tree else 3.
-		var vertical:=camera.basis.y.dot(offset)
-		model.visible=absf(camera.basis.x.dot(offset))<span.x+margin and vertical<span.y+margin and vertical> -span.y-(11. if tree else margin)
-		if not tree or not model.visible or probe=="lod":continue
+		if not tree:
+			model.visible=absf(camera.basis.x.dot(offset))<span.x+3. and absf(camera.basis.y.dot(offset))<span.y+3.
+			continue
+		var draw:=model.get_child(0) as MeshInstance3D
+		var volume:=model.transform*draw.get_aabb()
+		var half:=volume.size*.5
+		var mid:=volume.get_center()-focus
+		var edge:=Vector2(absf(camera.basis.x.dot(mid))-camera.basis.x.abs().dot(half),
+			absf(camera.basis.y.dot(mid))-camera.basis.y.abs().dot(half))-span
+		# Wind padding, then a reserve for offscreen shadow casters.
+		var gap:=maxf(edge.x,edge.y)
+		model.visible=gap<(6.8 if model.visible else 5.2)
+		if not model.visible or probe=="lod":continue
 		var spec:Array=model.get_meta("tree_render")
-		var lod:=tree_tier(detail_tier,Vector2(offset.x,offset.z).length(),spec[3])
+		var range_m:=Vector2(offset.x,offset.z).length()
+		var lod:=tree_tier(detail_tier,range_m,spec[3])
+		# Keep branches and cast shadow stable throughout a pan. Promote
+		# just before the silhouette enters the frame and retire only offscreen.
+		if gap<2.8 and detail_tier>0:
+			lod=mini(lod,mini(spec[3],1))
+			if detail_tier==3 and range_m<15.:lod=0
 		if lod==spec[3]:continue
 		if updates>=2:
 			field_busy=true

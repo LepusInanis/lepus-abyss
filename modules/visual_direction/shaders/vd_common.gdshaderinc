@@ -23,7 +23,7 @@ float field_transmission(vec4 hero, vec2 screen, vec2 pixels, float depth) {
 	m.y -= clamp(m.y, -0.62, 0.43);
 	float side = length(m * vec2(1.0, 0.87));
 	float front = smoothstep(0.06, 0.46, hero.w - depth);
-	float edge = 1.0 - smoothstep(0.05, 1.72, side);
+	float edge = 1.0 - smoothstep(0.08, 1.38, side);
 	// Many leaves can overlap along one view ray. Keep their combined
 	// coverage low around the player, preserve the tree near its edges.
 	return mix(1.0, 0.021 + 0.979 * pow(1.0 - edge, 3.0), front);

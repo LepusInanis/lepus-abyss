@@ -521,6 +521,7 @@ static func slab(m:Facets,at:Vector3,mark:int)->void:
 
 # Cut a single complete architectural panel, retaining its shadow, collision
 # and two lower masonry courses. The other tower and the bridge stay opaque.
+var relief:=ShaderMaterial.new()
 var gate_parts:Dictionary={}
 func register_gate(node:Node3D,surface:Facets,base:Vector3,size:Vector3,lift:float,glass:WeakRef=null)->void:
 	var part:=kit.instance(surface.mesh())
@@ -530,6 +531,8 @@ func register_gate(node:Node3D,surface:Facets,base:Vector3,size:Vector3,lift:flo
 
 func gate_view(player:Vector3,towards_camera:Vector3)->void:
 	var chest:=player+Vector3.UP*.94
+	if not relief.shader:relief.shader=preload("res://modules/world/gate.gdshader")
+	relief.set_shader_parameter("subject",chest)
 	var far:=chest+towards_camera*13.
 	for base:Vector3 in gate_parts:
 		var data:Array=gate_parts[base]
@@ -540,7 +543,7 @@ func gate_view(player:Vector3,towards_camera:Vector3)->void:
 		var cut:=box.grow(.24 if data[3] else .09).intersects_segment(chest,far)!=null
 		if cut==data[3]:continue
 		data[3]=cut
-		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if cut else data[1]
+		preload("res://modules/world/veil.gd").set_cut(part,cut,relief,data[1])
 		if data[4]:
 			var light:MeshInstance3D=data[4].get_ref()
 			if light:light.visible=not cut

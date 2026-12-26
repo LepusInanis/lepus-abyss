@@ -21,7 +21,12 @@ func visit(at: Vector2) -> void:
 	app.refresh_hud()
 	for i in 2: await process_frame
 	if DisplayServer.get_name()!="headless": await RenderingServer.frame_post_draw
-	for ref in retired: assert(not ref.get_ref(),"old facade or NPC held")
+	for ref in retired:
+		if ref.get_ref():
+			var pool:=app.scene.residents.standby
+			assert(app.scene.port and pool.size()<=4 and ref.get_ref() in pool.values())
+			assert(not ref.get_ref().visible and not ref.get_ref().can_process())
+	if not app.scene.port:assert(not app.scene.residents.standby)
 	retired.clear()
 
 func measure(lap:int,station:String) -> void:
