@@ -112,6 +112,7 @@ func show_world(state: Journey) -> void:
 	add_child(scene)
 	scene.setup(state,settings.budget(),settings.quality)
 	if guard.tracking and scene.climate:
+		history.recent.mark("shaders","preheat")
 		scene.preheat(guard.trace)
 	history.event("world_ready",{"chunks":scene.chunks.size(),"models":scene.models.size(),
 		"wall_ms":int(Time.get_unix_time_from_system()*1000),"probe":ui.probe,"menu":game==null})
@@ -536,6 +537,13 @@ func command(action: String) -> void:
 				scene.loot_count = -1
 				scene.sync_loot()
 			ui.diagnostic_menu(history.archived.size(),history.io_failed)
+		elif action=="log/lags":
+			selecting_file=true
+			var snapshot:=JSON.stringify(history.recent.report())
+			if ui.choose_file(true,lag_chosen.bind(snapshot),true,false)!=OK:
+				selecting_file=false
+				screen="settings"
+				ui.options(settings,"Не удалось открыть сохранение")
 		elif action in ["log/export","log/android"]:
 			export_diagnostics(action=="log/android")
 		elif action=="back":
@@ -1279,7 +1287,7 @@ func execute(action: String) -> void:
 				v.y = clampf(v.y+(5 if action=="tilt_up" else -5),26,58)
 			else:
 				v.z = clampf(v.z+(1 if action=="down" else -1),7,16)
-			settings.views[int(scene.indoor)] = v
+			settings.views.fill(v)
 			visit_step(0)
 		return
 	if action.begins_with("fire/") and screen=="fire":
@@ -1372,7 +1380,7 @@ func execute(action: String) -> void:
 				"lower": p.y = maxf(26,p.y-5)
 				"higher": p.y = minf(58,p.y+5)
 				"reset_view": p = Vector3(0,39.5212,10.5)
-			settings.views[int(scene.indoor)] = p
+			settings.views.fill(p)
 			scene.update_view(0,false)
 			ui.view_controls(scene.indoor,p)
 		"zoom_in","zoom_out":
@@ -1566,6 +1574,12 @@ func hearth(key: String) -> void:
 			learn(key)
 			note = persist("")
 	ui.hearth(game,game.site.parts[index],note)
+
+func lag_chosen(ok:bool,paths:PackedStringArray,_filter:int,data:String)->void:
+	selecting_file=false
+	screen="settings"
+	var saved:=ok and paths.size()==1 and Worlds.export_file(paths[0],data)
+	ui.options(settings,"Последние лаги · JSON сохранён" if saved else "Запись отменена · история осталась в игре")
 
 func diagnostic_report(include_android: bool) -> Dictionary:
 	var report := guard.report(settings,scene)
@@ -2257,7 +2271,7 @@ func _input(event: InputEvent) -> void:
 		if p.is_finite():
 			if p.z!=scene.zoom:learn("zoom")
 			if p.x!=scene.profile.x:learn("camera")
-			settings.views[int(scene.indoor)]=p
+			settings.views.fill(p)
 			get_viewport().set_input_as_handled()
 			return
 	if screen=="play" and not ((event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index==controls.finger) and ui.quick_input(event):

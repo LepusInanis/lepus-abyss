@@ -68,7 +68,10 @@ var yaw: float:
 	get: return deg_to_rad(profile.x)
 var zoom: float:
 	get: return profile.z
-	set(value): views[int(indoor)].z = value
+	set(value):
+		var pose:=profile
+		pose.z=value
+		views.fill(pose)
 var focus := Vector3.INF
 var camera_offset := CAMERA
 
@@ -92,6 +95,7 @@ func panel_visibility(pos:Vector3)->void:
 func follow(pos: Vector3, dt: float, region_inside: int=-1) -> void:
 	var inside := roofs.has((game.position/2).round()*2) if region_inside<0 else bool(region_inside)
 	if indoor!=inside:
+		views[int(inside)] = profile
 		indoor = inside
 		occlusion.set_inside(indoor)
 	var goal := pos+Vector3.UP*(0.55+floor_height)
@@ -675,7 +679,16 @@ func sync_loot() -> void:
 		add_child(node)
 		bundles[id] = node
 
+var update_usec:=0
+var npc_usec:=0
 func update_view(delta: float, moving: bool) -> void:
+	var start_us:=Time.get_ticks_usec()
+	stream_usec=0
+	npc_usec=0
+	draw_field(delta,moving)
+	update_usec=Time.get_ticks_usec()-start_us
+
+func draw_field(delta:float,moving:bool)->void:
 	# The isolation window never suppresses initial load, a teleport
 	# or a walk beyond the loaded margin. Simulation is unaffected.
 	if not stream_after or Time.get_ticks_msec()>=stream_after or anchor.distance_squared_to(game.position)>9:
@@ -700,7 +713,9 @@ func update_view(delta: float, moving: bool) -> void:
 	game.town.align(game.position)
 	if not game.depths.active:
 		pos=coastal_view(pos)
+		var before_people:=Time.get_ticks_usec()
 		residents.sync(self,game,delta)
+		npc_usec=Time.get_ticks_usec()-before_people
 	if hero is CLHeroRoot or traveler.rig:
 		traveler.move(pos,game.direction,delta,moving)
 		traveler.hold(game.hand,game.workshop.grade(game.hand))

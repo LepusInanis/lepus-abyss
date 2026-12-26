@@ -1,6 +1,7 @@
 extends RefCounted
 ## Two append-only segments per process. A torn final line cannot damage the
 ## previous entries. Never recycle another session's files, even after recovery.
+var recent:=preload("res://modules/core/frame_history.gd").new()
 const PART_BYTES := 48 * 1024
 const MAX_PENDING := 16
 const EXPORT_BATCH := 8
@@ -84,6 +85,8 @@ func filename(key: String, index: int) -> String:
 func event(kind: String, info: Dictionary = {}) -> void:
 	if not enabled:
 		return
+	if kind in ["save_begin","save_end","prepare_world","world_ready","enter","graphics_recovery"]:
+		recent.mark(kind,info.duplicate(true))
 	seq+=1
 	var text := JSON.stringify({"seq":seq,"ms":Time.get_ticks_msec(),"event":kind,"data":info})+"\n"
 	var bytes := text.to_utf8_buffer()
@@ -173,6 +176,8 @@ func resource(kind: String, operation: String) -> void:
 	if not enabled:
 		return
 	var now := Time.get_ticks_msec()
+	if kind in ["terrain","lod","visibility","fauna","shaders"]:
+		recent.mark(kind,operation,now)
 	if kind in ["fauna","lod"]:
 		last_lod = operation
 	recent_loads.append([now,kind,operation])
@@ -265,6 +270,7 @@ func measure_room(room:String,level:int,tier:int,gap:int)->void:
 	if gap>150:inside_row.over_150+=1
 
 func tick(app: Node) -> void:
+	if app.ui.probe!="minimal":recent.sample(app,recent.last_memory)
 	if not enabled:
 		return
 	var now := Time.get_ticks_msec()
@@ -292,7 +298,8 @@ func tick(app: Node) -> void:
 		return
 	var row: Dictionary = app.guard.snapshot(app.settings,screen,scene)
 	var tree := app.get_tree()
-	row.merge(process_memory())
+	recent.last_memory=process_memory()
+	row.merge(recent.last_memory)
 	row.pid = OS.get_process_id()
 	row.available_bytes = OS.get_memory_info().get("available",-1)
 	row.objects = Performance.get_monitor(Performance.OBJECT_COUNT)
@@ -383,7 +390,7 @@ func report() -> Dictionary:
 		var log := read_session(id)
 		if log:
 			sessions.append(log)
-	return {"format":1,"interiors":interiors.duplicate(true),"interrupted":sessions,"active":read_session(session) if session else {},
+	return {"format":1,"last_minute":recent.report(),"interiors":interiors.duplicate(true),"interrupted":sessions,"active":read_session(session) if session else {},
 		"total_pending":archived.size(),"io_failure":io_failed}
 
 func remove_files(key: String) -> bool:
