@@ -104,6 +104,6 @@ func _initialize() -> void:
 	var data:Dictionary=g.jobs.batch_iron.encode()
 	data.profile.zones[0]=12
 	assert(not g.make_order("batch_iron",false,false).restore(JSON.parse_string(JSON.stringify(data))))
-	assert(raw.skills.rpg.schema==3)
+	assert(raw.skills.rpg.schema==4 and g.skills.rpg.apprenticeship)
 	print("Form21 · two charges · two woods · interruption · 5-zone profiles · damage · ownership OK")
 	quit()

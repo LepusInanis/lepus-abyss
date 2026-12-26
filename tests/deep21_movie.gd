@@ -75,7 +75,9 @@ func skirmish(index:int)->void:
 				continue
 		if (id!="crypt" or a.boss=="" or g.vitals.stamina>24) and c.warning>=0 and (id=="mine" or c.contacts(c.pending[c.warning],g.position)) and c.countdown<.32 and c.guard<=0 and c.can_cancel() and not c.guard_wait:
 			app.command("block")
-		if delta.length()>1.39 or dir.dot(g.direction)<.8:
+		# The forge-bought short pick has less reach than the two-handed maul.
+		var distance:=1.39 if g.hand=="warpick" else 1.82
+		if delta.length()>distance or dir.dot(g.direction)<.8:
 			await tick(1,dir)
 		else:
 			app.controls.reset()
