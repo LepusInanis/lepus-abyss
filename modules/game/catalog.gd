@@ -2,6 +2,23 @@ extends RefCounted
 
 const Arsenal := preload("res://modules/game/arsenal.gd")
 const ITEMS := {
+	"barbed_bow":"Сучковый лук",
+	"rim_shield":"Круглый щит",
+	"oak_battleaxe":"Дубовый секач",
+	"iron_battleaxe":"Бортовой топор",
+	"iron_maul":"Кувалда дорожника",
+	"nameless_sword":"Клятва без имени",
+	"fault_warpick":"След проходчика",
+	"echo_shield":"Зеркало памяти",
+	"armor.angler":"Шляпа рыболова",
+	"armor.scout":"Гамаши следопыта",
+	"armor.apron":"Фартук каменщика",
+	"armor.gloves":"Рукавицы плотника",
+	"armor.laces":"Обмотки тропы",
+	"armor.strap":"Наплечный ремень",
+	"armor.sash":"Перевязь ловчего",
+	"armor.mantle":"Мантия севера",
+	"armor.aegis":"Панцирь устья",
 	"seal_tide":"Печать резонатора","seal_amber":"Печать обители","seal_roost":"Печать гнезда",
 	"copper_sword":"Медный тесак",
 	"steel_sword":"Судейский меч",
@@ -63,19 +80,42 @@ const ITEMS := {
 	"quartz":"Кварц", "resin":"Смола", "shell":"Ракушка",
 	"spinner":"Медная блесна","bait":"Наживка","meat":"Дичь"
 }
-const TEXTILES := {"armor.gambeson":["лён",1],"armor.mail":["железо",2],"armor.scale":["сталь",3],"armor.cap":["лён",1],"armor.helm":["железо",2],"armor.gauntlets":["сталь",3],"armor.sandals":["лыко",1],"armor.sabatons":["железо",2],"armor.bracers":["кожа",1],"armor.cuirass_leather":["кожа",2],"armor.hood":["лён",1],"armor.cloak":["лён",1],"armor.greaves_iron":["железо",2],"armor.pauldrons_leather":["кожа",2],"shirt":["лён",1],"boots":["кожа",1]}
-const RARITY := ["Обычная","Необычная","Редкая"]
-const INK := [Color("c3c4ce"),Color("82e0aa"),Color("7dc8ff")]
+const TEXTILES := {
+	"armor.angler":["вощёный лён",1],
+	"armor.scout":["замша",2],
+	"armor.apron":["кожа",2],
+	"armor.gloves":["кожа",2],
+	"armor.laces":["кожа",1],
+	"armor.strap":["кожа",1],
+	"armor.sash":["замша",2],
+	"armor.mantle":["белый мех",3],
+	"armor.aegis":["чистая сталь",3],
+	"armor.gambeson":["лён",1],"armor.mail":["железо",2],"armor.scale":["сталь",3],"armor.cap":["лён",1],"armor.helm":["железо",2],"armor.gauntlets":["сталь",3],"armor.sandals":["лыко",1],"armor.sabatons":["железо",2],"armor.bracers":["кожа",1],"armor.cuirass_leather":["кожа",2],"armor.hood":["лён",1],"armor.cloak":["лён",1],"armor.greaves_iron":["железо",2],"armor.pauldrons_leather":["кожа",2],"shirt":["лён",1],"boots":["кожа",1]}
+const FEATURES := {
+	"armor.angler":"Под дождём на 25% медленнее промокаете.",
+	"armor.scout":"На ходу устаёте от ходьбы на четверть медленнее.",
+	"armor.apron":"На 14% меньше сил на добычу камня и руды.",
+	"armor.gloves":"На 12% меньше сил на рубку леса и стройку.",
+	"armor.laces":"Уклонение требует на 1,5 силы меньше.",
+	"armor.strap":"Балансир щита уменьшает расход сил на удержание на 15%.",
+	"armor.sash":"Из перевязи проще достать стрелу. На подготовку выстрела уходит на 0,1 с меньше.",
+	"armor.mantle":"Сильная защита от холода. В жару быстро перегревает.",
+	"armor.aegis":"Отличная защита от дробящего удара. Уступает чешуйчатой броне против клинков.",
+}
+const RARITY := ["Обычная","Необычная","Редкая","Эпическая","Легендарная"]
+const INK := [Color("c3c4ce"),Color("82e0aa"),Color("7dc8ff"),Color("d9a8ff"),Color("ffba60")]
 
 # Rarity is a provenance class. The same recipe with a different finish
 # never changes class. No random roll on load, trade or partial pickup.
 static func rarity(id: String, grade: int=0) -> int:
-	if id in Arsenal.RELICS or id in ["moonstone","moonfish","heart_shard","white_hide","steel_sabre","armor.scale","elixir.moon"] or id.ends_with(".prime"):
+	if id in Arsenal.HEIRLOOMS:return 4
+	if id in Arsenal.RELICS or id in ["nameless_sword","armor.aegis"]:return 3
+	if id in ["armor.mantle","moonstone","moonfish","heart_shard","white_hide","steel_sabre","armor.scale","elixir.moon"] or id.ends_with(".prime"):
 		return 2
 	if id in TOOLS:return int(grade==2)
 	if id in Arsenal.LIFE:return int(Arsenal.WEAPONS[id].tier>=3)
 	if id in TEXTILES:return int(TEXTILES[id][1]>=2)
-	return int(id.begins_with("elixir.") or id.begins_with("seal_") or id in ["steel","heartwood","bag.frame","ash_haft","scale","sinew","trout"])
+	return int(id.begins_with("elixir.") or id.begins_with("seal_") or id in ["fine_iron","steel","heartwood","bag.frame","ash_haft","scale","sinew","trout"])
 
 const GEAR := {"tools":"Инструменты","weapons":"Оружие","armor":"Броня","shields":"Щиты","bags":"Сумки"}
 
@@ -86,7 +126,7 @@ static func gear_group(id: String) -> String:
 		return "armor"
 	if id in TOOLS:
 		return "tools"
-	if id in ["shield","tower"]:
+	if id in Arsenal.LIFE and Arsenal.family(id)=="shield":
 		return "shields"
 	if id in Arsenal.LIFE:
 		return "weapons"
@@ -123,7 +163,7 @@ static func recipes() -> Dictionary:
 	for weapon: String in Arsenal.LIFE:
 		if weapon in Arsenal.RELICS:continue
 		var basic: bool = Arsenal.WEAPONS[weapon].tier==1 and weapon!="dagger"
-		var station := "bench" if basic or weapon in ["bow","shield","longbow","tower"] else "forge"
+		var station := "bench" if basic or weapon in ["bow","shield","longbow","tower","rim_shield"] else "forge"
 		result[weapon] = [Arsenal.WEAPONS[weapon].materials,station,weapon,1]
 	result["armor.gambeson"] = [{"fiber":5,"hide":1},"bench","armor.gambeson",1]
 	result["armor.mail"] = [{"ingot":3,"fiber":2},"forge","armor.mail",1]
@@ -133,6 +173,15 @@ static func recipes() -> Dictionary:
 	result["armor.gauntlets"] = [{"steel":1,"hide":1},"forge","armor.gauntlets",1]
 	result["armor.sandals"] = [{"fiber":2},"bench","armor.sandals",1]
 	result["armor.sabatons"] = [{"ingot":1,"hide":1},"forge","armor.sabatons",1]
+	result["armor.angler"] = [{"hide":1,"fiber":1},"bench","armor.angler",1]
+	result["armor.scout"] = [{"hide":2,"sinew":1},"bench","armor.scout",1]
+	result["armor.apron"] = [{"hide":2,"copper_ring":1,"fiber":1},"bench","armor.apron",1]
+	result["armor.gloves"] = [{"hide":1,"sinew":1,"fiber":1},"bench","armor.gloves",1]
+	result["armor.laces"] = [{"hide":1,"fiber":1},"bench","armor.laces",1]
+	result["armor.strap"] = [{"hide":1,"fiber":1},"bench","armor.strap",1]
+	result["armor.sash"] = [{"hide":1,"fang":2,"copper_ring":1},"bench","armor.sash",1]
+	result["armor.mantle"] = [{"hide":1,"white_hide":1,"sinew":2,"fiber":1},"bench","armor.mantle",1]
+	result["armor.aegis"] = [{"fine_iron":3,"steel":1,"scale":5,"heart_shard":1,"hide":1},"forge","armor.aegis",1]
 	result.merge(advanced)
 	result.merge(RECIPES.duplicate(true))
 	for fish: String in preload("res://modules/game/angling.gd").SPECIES:

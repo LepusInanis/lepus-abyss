@@ -2,6 +2,8 @@ extends RefCounted
 ## Five sections of a hot blank, in material coordinates. Turning the billet
 ## changes the worked face *and* left/right. The contour is sampled by the UI.
 const DIES := {
+	"nameless_sword":[5,3,5,2,1],"armor.aegis":[6,4,5,4,6],
+	"iron_battleaxe":[6,4,3,4,4],"iron_maul":[4,4,3,4,4],
 	"steel_sword":[5,4,3,2,1], "steel_spear":[1,4,5,3,1],
 	"steel_maul":[6,5,3,5,6], "warpick":[1,2,4,4,2], "steel_warpick":[1,1,5,4,2],
 	"dirk":[3,4,2,1,1], "steel_dirk":[4,5,2,1,1],

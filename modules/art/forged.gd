@@ -64,26 +64,40 @@ func build(key: String,lod: int) -> ArrayMesh:
 	var kind:=Arsenal.family(key)
 	var metal: Color={"медь":Color("de874a"),"кость":Color("eedbbb"),"камень":Color("8b8896"),"железо":Color("a7aab8")}.get(w.material,Color("d4eef4"))
 	var trim: Color={"tide_sabre":Color("55e4d8"),"roost_spear":Color("e37a54"),"amber_maul":Color("fcab39")}.get(key,BRASS if w.tier>=2 else LEATHER)
-	var pole:=kind in ["spear","maul"]
+	if key=="nameless_sword":trim=Color("9d62e2")
+	if key=="fault_warpick":trim=Color("fcab39")
+	if key=="echo_shield":trim=Color("28d4c8")
+	var pole:=kind in ["spear","maul","battleaxe"]
 	var y: float=w.reach*(.54 if kind=="spear" else .45)
 	if kind=="warpick":y=.30*w.reach
 	if kind=="bow":
+		var span:=.424 if key=="barbed_bow" else .589
 		for s: float in [-1.,1.]:
 			var p:=Vector3(0,s*.09,0)
 			for i in 10:
 				var t: float=(i+1)*.1
-				var next:=Vector3(sin(PI*t)*.109-t*t*.046,s*(.09+.589*t),0)
+				var next:=Vector3(sin(PI*t)*.109-t*t*.046,s*(.09+span*t),0)
 				rod(p,next,.026-.013*t,trim if i in [0,7,9] else WOOD,.024-.013*t)
 				p=next
+			rod(p,Vector3(-.25,0,0),.005,BRASS)
+			if key=="barbed_bow":rod(p,p+Vector3(.06,.069*s,0),.028,metal,.004)
 	elif kind=="shield":
 		for i in range(-3,4):
 			var x:=i*.083
 			var h:=.535-.015*i*i
+			if key=="rim_shield":h=sqrt(.104-x*x)
+			if key=="echo_shield":h=.425-.060*absi(i)
 			var z:=.16-.011*i*i
 			rod(Vector3(x,-h,z),Vector3(x,h,z),.059,WOOD if i%2 else WOOD.darkened(.2),.059,4)
 			for s: float in [-1.,1.]:
 				rod(Vector3(x,s*(h-.066),z),Vector3(x,s*h,z),.065,metal,.065,4)
-		rod(Vector3(0,-.52,.218),Vector3(0,.52,.218),.03,trim)
+		if key=="tower":rod(Vector3(0,-.52,.218),Vector3(0,.52,.218),.03,trim)
+		else:
+			var steps:=6 if key=="echo_shield" else 18
+			for i in steps:
+				var a:=Vector2.RIGHT.rotated(TAU*i/steps)*.248
+				var b:=Vector2.RIGHT.rotated(TAU*(i+1)/steps)*.248
+				rod(Vector3(a.x,a.y,.211-a.x*a.x),Vector3(b.x,b.y,.211-b.x*b.x),.018,trim,.018,5)
 		rod(Vector3(0,0,.2),Vector3(0,0,.29),.14,metal,.065)
 		for s: float in [-1.,1.]:rod(Vector3(0,s*.085,0),Vector3(0,s*.085,.15),.023,LEATHER)
 	elif pole or kind=="warpick":
@@ -93,7 +107,22 @@ func build(key: String,lod: int) -> ArrayMesh:
 			blade(y-.025,.39,.066,.028 if key=="roost_spear" else .0,metal)
 			if w.tier>1:
 				for s: float in [-1.,1.]:rod(Vector3.UP*y,Vector3(s*.121,y+.092,0),.026,trim,.005)
+		elif kind=="battleaxe":
+			for side:float in ([-1.,1.] if key=="iron_battleaxe" else [1.]):
+				var last:=PackedVector3Array()
+				for k in 6:
+					var f:=k*.2
+					var dx:=.236*f*side
+					var rz:=lerpf(.055,.007,f)
+					var top:=y+.04+.066*f*f
+					var base:=y-.052-.141*f*f
+					var row:=PackedVector3Array([Vector3(dx,top,0),Vector3(dx,y,rz),Vector3(dx,base,0),Vector3(dx,y,-rz)])
+					if last:join(last,row,metal if k!=5 else metal.lightened(.46),true)
+					last=row
+			rod(Vector3.UP*(y-.132),Vector3.UP*(y+.057),.048,trim)
 		elif kind=="warpick":
+			if key=="fault_warpick":
+				for i in 3:rod(Vector3(i*.047,y,0),Vector3(i*.047+.025,y+.161-.025*i,0),.034,trim,.006)
 			var point:=Vector3(.142,y-.024,0)
 			rod(Vector3(-.119,y,0),point,.071,metal,.044,5)
 			rod(point,Vector3(.255,y-.105,0),.045,metal,.004,5)
@@ -107,6 +136,9 @@ func build(key: String,lod: int) -> ArrayMesh:
 	else:
 		var guard:=.081 if kind=="dirk" else .148
 		rod(Vector3(-guard,.102,0),Vector3(guard,.102,0),.021,trim)
+		if key=="nameless_sword":
+			for s:float in [-1.,1.]:rod(Vector3(s*guard,.102,0),Vector3(s*.078,.213,0),.022,trim,.007)
+			rod(Vector3(0,.115,.01),Vector3(0,.115,.038),.044,trim,.022)
 		if kind=="sabre":
 			rod(Vector3(guard,.102,0),Vector3(guard*.7,-.052,0),.014,trim)
 			rod(Vector3(guard*.7,-.052,0),Vector3(0,-.098,0),.014,trim)

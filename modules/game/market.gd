@@ -6,6 +6,26 @@ const Data:=preload("res://modules/game/catalog.gd")
 const EXTRAS:={"axe":[3,8,0],"pick":[3,8,0],"rod":[3,8,0],"bag.pouch":[4,6,2],
 	"bag.satchel":[3,10,4],"bag.creel":[3,9,3],"armor.hood":[3,9,3],"armor.bracers":[2,12,4],
 	"supper":[4,7,2],"meat":[3,5,2],"club":[2,12,0],"dagger":[2,16,0],"fiber":[6,4,1]}
+const SPECIALISTS := {
+	"barbed_bow":[1,16,5],
+	"rim_shield":[1,49,13],
+	"oak_battleaxe":[1,22,6],
+	"iron_battleaxe":[1,47,14],
+	"iron_maul":[1,48,15],
+	"nameless_sword":[0,272,81],
+	"fault_warpick":[0,346,110],
+	"echo_shield":[0,342,112],
+	"armor.angler":[2,17,4],
+	"armor.scout":[1,29,8],
+	"armor.apron":[1,41,12],
+	"armor.gloves":[1,32,8],
+	"armor.laces":[2,16,4],
+	"armor.strap":[1,18,4],
+	"armor.sash":[1,33,8],
+	"armor.mantle":[0,146,40],
+	"armor.aegis":[0,299,96],
+	"fine_iron":[1,29,10],
+}
 const ARRIVALS := {
 	"elixir.tide":[3,13,6],
 	"elixir.tide.prime":[0,19,9],
@@ -61,10 +81,10 @@ const ARRIVALS := {
 	"rod2":[0,69,26],
 }
 const STORES:={
-	"smith":["steel","copper_sword","steel_sword","copper_spear","steel_spear","steel_maul","copper_warpick","warpick","steel_warpick","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","tower","tide_sabre","roost_spear","amber_maul","armor.mail","armor.scale","armor.helm","armor.gauntlets","armor.sabatons","battleaxe","maul","armor.greaves_iron","armor.pauldrons_leather","axe1","axe2","pick1","pick2","axe","pick","sword","shield","spear","club","dagger","ore","ingot","copper_ore","copper","armor.bracers"],
+	"smith":["rim_shield","iron_battleaxe","iron_maul","nameless_sword","armor.aegis","fault_warpick","echo_shield","fine_iron","steel","copper_sword","steel_sword","copper_spear","steel_spear","steel_maul","copper_warpick","warpick","steel_warpick","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","tower","tide_sabre","roost_spear","amber_maul","armor.mail","armor.scale","armor.helm","armor.gauntlets","armor.sabatons","battleaxe","maul","armor.greaves_iron","armor.pauldrons_leather","axe1","axe2","pick1","pick2","axe","pick","sword","shield","spear","club","dagger","ore","ingot","copper_ore","copper","armor.bracers"],
 	"pilot":["rod1","rod2","rod","bait","spinner","bag.creel","perch","mullet","trout","moonfish"],
-	"tailor":["armor.gambeson","armor.cap","armor.sandals","shirt","boots","bag.pouch","bag.satchel","bag.field","armor.cuirass_leather","armor.hood","armor.cloak","hide","white_hide"],
-	"joiner":["heartwood","stone_maul","bone_dirk","longbow","bow","wood","ash","handle","board","fiber"],
+	"tailor":["armor.angler","armor.scout","armor.apron","armor.gloves","armor.laces","armor.strap","armor.sash","armor.mantle","armor.gambeson","armor.cap","armor.sandals","shirt","boots","bag.pouch","bag.satchel","bag.field","armor.cuirass_leather","armor.hood","armor.cloak","hide","white_hide"],
+	"joiner":["barbed_bow","oak_battleaxe","heartwood","stone_maul","bone_dirk","longbow","bow","wood","ash","handle","board","fiber"],
 	"herbalist":["elixir.tide","elixir.tide.prime","elixir.hearth","elixir.hearth.prime","elixir.edge","elixir.edge.prime","elixir.sap","elixir.sap.prime","elixir.moon","elixir.moon.prime","fat","scale","wrap","bait","berry","resin","wheat","radish","quartz"],
 	"host":["stew","flask","supper","meat","perch","radish","wheat","berry"],
 	"seller":["shirt","boots","bag.field","armor.cuirass_leather","perch","trout","mullet","moonfish","flask","stew","stone","ore","ingot","copper","wood","wheat","resin","quartz","moonstone","heart_shard"]}
@@ -72,7 +92,7 @@ const SUPPLY:={"sword":[1,42,0],"shield":[1,23,0],"spear":[1,31,0],"bow":[1,28,0
 	"wrap":[5,5,1],"flask":[3,6,2],"armor.cloak":[1,19,7]}
 # One specialty is unloaded per ship in addition to ordinary provisions.
 const SPECIAL:={"smith":["spear","shield","armor.bracers","steel_sword","steel_warpick","steel_maul","steel_spear","tower","armor.gauntlets","steel_dirk","axe2","pick2"], "pilot":["spinner","bag.creel","rod2"],
-	"tailor":["armor.cloak","bag.satchel","armor.hood","hide"], "joiner":["bow","ash","longbow"],
+	"tailor":["armor.mantle","armor.cloak","bag.satchel","armor.hood","hide"], "joiner":["bow","ash","longbow"],
 	"herbalist":["resin","radish","berry","wheat"], "host":["supper","meat"],
 	"seller":["copper","quartz","resin"], "square":["board","spinner","ash","copper"]}
 const NEW_STOCK := {"shirt":[4,8,3],"boots":[3,8,3],"bag.field":[3,12,5],
@@ -83,7 +103,7 @@ const GOODS := {"ingot":[4,14,7],"ore":[8,5,2],"copper_ore":[8,5,2],"copper":[5,
 	"hide":[0,9,5],"white_hide":[0,56,32],"heart_shard":[0,41,22],"moonstone":[0,39,21],
 	"resin":[0,7,4],"quartz":[0,12,6],"wheat":[0,7,4],"radish":[0,6,3],"berry":[0,5,2]}
 const DAY := 480.0
-var goods:=GOODS.merged(NEW_STOCK).merged(EXTRAS).merged(SUPPLY).merged(ARRIVALS)
+var goods:=GOODS.merged(NEW_STOCK).merged(EXTRAS).merged(SUPPLY).merged(ARRIVALS).merged(SPECIALISTS)
 var purse:=0
 var budget:=180
 var stock:={}
@@ -309,11 +329,12 @@ func encode()->Dictionary:
 func valid(v:Variant, cap:int)->bool:
 	return v is float and is_finite(v) and v>=0 and v<=cap and v==floorf(v)
 
-func restore(row:Variant,legacy:bool=false,required:bool=false,current:bool=false)->bool:
+func restore(row:Variant,legacy:bool=false,required:bool=false,current:bool=false,modern:bool=false)->bool:
 	if not row is Dictionary or not row.get("goods") is Dictionary:return false
 	if not valid(row.get("coins"),100000000) or not valid(row.get("budget"),100000000) or not valid(row.get("xp"),12):return false
 	if not row.get("left") is float or not is_finite(row.left) or row.left<=0 or row.left>DAY:return false
 	for key:String in goods:
+		if not modern and key in SPECIALISTS and key not in row.goods:continue
 		if not current and key in ARRIVALS and key not in row.goods:continue
 		if not required and (key in EXTRAS or key in SUPPLY or (legacy and key in NEW_STOCK)) and key not in row.goods:continue
 		if not valid(row.goods.get(key),10000000):return false
@@ -345,11 +366,12 @@ func restore(row:Variant,legacy:bool=false,required:bool=false,current:bool=fals
 		due=minf(due,remaining)
 		if id=="square":continue
 		if not valid(record.get("cash"),100000000) or not record.get("goods") is Dictionary:return false
-		if current and record.goods.size()!=shop.items.size():return false
+		if modern and record.goods.size()!=shop.items.size():return false
 		for old: String in record.goods:
 			if old not in shop.items:return false
 		shop.funds=int(record.cash)
 		for item:String in shop.items:
+			if not modern and item in SPECIALISTS and item not in record.goods:continue
 			if not current and item in ARRIVALS and item not in record.goods:continue
 			if not valid(record.goods.get(item),10000000):return false
 			shop.items[item]=int(record.goods[item])

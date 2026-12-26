@@ -289,7 +289,7 @@ func decode_text(data: String) -> Journey:
 	game.town.align(game.position)
 	game.contracts.mark(game)
 	if d.version>=10:
-		if not game.market.restore(d.get("market"),d.version<11,d.version>=13,d.version>=14):return null
+		if not game.market.restore(d.get("market"),d.version<11,d.version>=13,d.version>=14,d.version>=15):return null
 		if not d.get("areas") is Array or d.areas.size()>Journey.Island.Land.NAMES.size():return null
 		for key:Variant in d.areas:
 			if not key is String or str(key.to_int())!=key or key.to_int()<0 or key.to_int()>=Journey.Island.Land.NAMES.size():return null

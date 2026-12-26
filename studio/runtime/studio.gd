@@ -6,17 +6,26 @@ const Look = preload("res://studio/runtime/look.gd")
 const Wardrobe=preload("res://studio/runtime/wardrobe.gd")
 const Grip = preload("res://studio/runtime/grip.gd")
 const Arsenal := preload("res://modules/game/arsenal.gd")
-const EXTRA := ["copper_sword","steel_sword","copper_spear","steel_spear","stone_maul","steel_maul","copper_warpick","warpick","steel_warpick","bone_dirk","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","longbow","tower","tide_sabre","roost_spear","amber_maul"]
-const WEAPONS := ["copper_sword","steel_sword","copper_spear","steel_spear","stone_maul","steel_maul","copper_warpick","warpick","steel_warpick","bone_dirk","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","longbow","tower","tide_sabre","roost_spear","amber_maul","sword","club","dagger","spear","battleaxe","maul","bow","shield"]
+const EXTRA := ["barbed_bow","rim_shield","oak_battleaxe","iron_battleaxe","iron_maul","nameless_sword","fault_warpick","echo_shield","copper_sword","steel_sword","copper_spear","steel_spear","stone_maul","steel_maul","copper_warpick","warpick","steel_warpick","bone_dirk","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","longbow","tower","tide_sabre","roost_spear","amber_maul"]
+const WEAPONS := ["barbed_bow","rim_shield","oak_battleaxe","iron_battleaxe","iron_maul","nameless_sword","fault_warpick","echo_shield","copper_sword","steel_sword","copper_spear","steel_spear","stone_maul","steel_maul","copper_warpick","warpick","steel_warpick","bone_dirk","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","longbow","tower","tide_sabre","roost_spear","amber_maul","sword","club","dagger","spear","battleaxe","maul","bow","shield"]
 const TOOLS := ["axe","pick","hoe","spade","rod","skinning_knife","seed_pouch","watering_can","hammer"]
-const SHAFT := ["copper_spear","steel_spear","stone_maul","steel_maul","roost_spear","amber_maul","spear","battleaxe","maul","axe","pick","hoe","spade","rod"]
+const SHAFT := ["oak_battleaxe","iron_battleaxe","iron_maul","copper_spear","steel_spear","stone_maul","steel_maul","roost_spear","amber_maul","spear","battleaxe","maul","axe","pick","hoe","spade","rod"]
 const GEAR := {
+	"armor.angler":"Hood",
+	"armor.scout":"Greaves",
+	"armor.apron":"Cuirass",
+	"armor.gloves":"Bracers",
+	"armor.laces":"Boots",
+	"armor.strap":"Pauldrons",
+	"armor.sash":"Pauldrons",
+	"armor.mantle":"Cloak",
+	"armor.aegis":"Plate",
 	"armor.cap":"Hood","armor.helm":"Hood","armor.gauntlets":"Bracers","armor.sabatons":"Boots","armor.sandals":"Boots","armor.gambeson":"Cuirass","armor.mail":"Mail","armor.scale":"Plate",
 	"bag.field":"Field","bag.frame":"Frame","bag.pouch":"Pouch","bag.satchel":"Satchel","bag.creel":"Creel",
 	"armor.hood":"Hood","armor.pauldrons_leather":"Pauldrons","armor.cuirass_leather":"Cuirass",
 	"armor.bracers":"Bracers","armor.greaves_iron":"Greaves","armor.cloak":"Cloak","boots":"Boots",
 	"armor.cuirass_iron":"Plate"}
-const SLOTS := {"back":["bag.field","bag.frame"],"belt_l":["bag.pouch"],"extra":["bag.satchel"],"profession":["bag.creel"],"head":["armor.helm","armor.cap","armor.hood"],"shoulders":["armor.pauldrons_leather"],"chest":["armor.scale","armor.mail","armor.gambeson","armor.cuirass_leather","armor.cuirass_iron"],"arms":["armor.gauntlets","armor.bracers"],"legs":["armor.greaves_iron"],"cloak":["armor.cloak"],"feet":["armor.sandals","armor.sabatons","boots"]}
+const SLOTS := {"back":["bag.field","bag.frame"],"belt_l":["bag.pouch"],"extra":["bag.satchel"],"profession":["bag.creel"],"head":["armor.angler","armor.helm","armor.cap","armor.hood"],"shoulders":["armor.strap","armor.sash","armor.pauldrons_leather"],"chest":["armor.apron","armor.aegis","armor.scale","armor.mail","armor.gambeson","armor.cuirass_leather","armor.cuirass_iron"],"arms":["armor.gloves","armor.gauntlets","armor.bracers"],"legs":["armor.scout","armor.greaves_iron"],"cloak":["armor.mantle","armor.cloak"],"feet":["armor.laces","armor.sandals","armor.sabatons","boots"]}
 const PREVIEW := {"traveler":["Pouch","Daypack"],"light":["Cuirass","Bracers","Hood","Field"],"medium":["Mail","Greaves","Pauldrons","Satchel"],"heavy":["Plate","Greaves","Bracers","Pauldrons","Boots","Frame"],"smith":["Apron","Bracers","Pouch"],"fisher":["Waders","Creel","Hood"]}
 const ANIMALS := ["deer","wolf","fox","boar","rabbit"]
 const MONSTERS := ["sentinel","elder","borer","ooze","revenant"]
@@ -159,7 +168,7 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	if not creation:
 		for piece: String in d.worn.values():
 			if piece in GEAR:model.set_meta("pattern_"+str(GEAR[piece]),piece)
-			if piece in ["armor.sandals","armor.sabatons"]:nodes.append(piece)
+			if piece in ["armor.sandals","armor.sabatons","armor.laces"]:nodes.append(piece)
 		model.set_meta("worn_meshes",nodes.duplicate())
 	Look.apply(model,look,visual)
 	Wardrobe.combine(model, race)

@@ -71,6 +71,27 @@ func symbol() -> void:
 			disk(o,15,{"seal_tide":MINT,"seal_amber":SAND,"seal_roost":CORAL}[key])
 			shape([-10,-8,0,-5,10,-8,0,11],SEA)
 			disk(o,3,WHITE)
+		"armor.angler":
+			draw_arc(o,10,PI,TAU,20,SAND,12,true)
+			line(Vector2(-18,1),Vector2(18,1),OAK,5)
+			line(Vector2(6,-4),Vector2(14,-15),MINT,3)
+		"armor.sash","armor.strap":
+			line(Vector2(-12,14),Vector2(11,-14),OAK if key=="armor.strap" else MINT,10)
+			draw_arc(o,6,0,TAU,12,SAND,3,true)
+			if key=="armor.sash":line(Vector2(5,-3),Vector2(14,9),WHITE,4)
+		"armor.apron","armor.aegis","armor.mantle":
+			var tint:Color={"armor.apron":OAK,"armor.aegis":STEEL,"armor.mantle":WHITE}[key]
+			shape([-8,-14,0,-10,8,-14,15,12,0,16,-15,12],tint)
+			line(Vector2(-8,-5),Vector2(8,-5),SAND,3)
+			if key=="armor.apron":shape([-6,0,6,0,6,8,-6,8],SAND)
+			if key=="armor.aegis":shape([0,-3,8,2,0,13,-8,2],MINT)
+			if key=="armor.mantle":disk(Vector2(0,-5),4,CORAL)
+		"armor.gloves","armor.laces","armor.scout":
+			for i in [-1,1]:
+				line(Vector2(6*i,-13),Vector2(6*i,7),MINT if key=="armor.scout" else OAK,9)
+				if key=="armor.gloves":disk(Vector2(6*i,9),6,SAND)
+				elif key=="armor.laces":line(Vector2(6*i,7),Vector2(15*i,12),SAND,8)
+				for k in 3:line(Vector2(2*i,-10+k*5),Vector2(10*i,-7+k*5),WHITE,1.8)
 		"armor.cap","armor.helm":
 			draw_arc(o,12,PI,TAU,18,STEEL if key=="armor.helm" else MINT,7,true)
 			line(Vector2(-15,0),Vector2(15,0),SAND,4)
@@ -478,6 +499,8 @@ func edge() -> void:
 	var kind:=Catalogue.Arsenal.family(key)
 	var ink: Color={"медь":CORAL,"кость":SAND,"камень":Color("858599"),"железо":STEEL}.get(w.material,WHITE)
 	if key in Catalogue.Arsenal.RELICS:ink=MINT
+	if key in Catalogue.Arsenal.HEIRLOOMS:ink=Color("f7c156")
+	if key=="nameless_sword":ink=Color("e1aaff")
 	if kind=="bow":
 		draw_arc(Vector2(-11,0),18,-1.47,1.47,14,SAND,4,true)
 		line(Vector2(-10,-18),Vector2(-10,18),WHITE,2)
@@ -487,10 +510,12 @@ func edge() -> void:
 		shape([-12,-16,12,-16,11,8,0,18,-11,8],SAND)
 		shape([-9,-13,9,-13,8,7,0,14,-8,7],OAK)
 		line(Vector2(0,-14),Vector2(0,14),SAND,3)
-		disk(Vector2(0,-2),5,WHITE)
+		disk(Vector2(0,-2),5,ink)
+		if key=="rim_shield":draw_arc(Vector2.ZERO,14,0,TAU,20,CORAL,3,true)
 	else:
 		line(Vector2(-14,14),Vector2(8,-8),OAK,5)
 		match kind:
+			"battleaxe":shape([-6,-16,10,-16,17,-4,15,9,10,4,0,-6,-10,-10],ink)
 			"warpick":shape([-5,-16,8,-14,17,-4,16,6,9,-3,1,-9,-8,-10],ink)
 			"maul":shape([0,-19,18,-2,10,7,-9,-10],ink)
 			"spear":shape([1,-3,5,-12,16,-16,12,-5,3,-1],ink)

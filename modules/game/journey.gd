@@ -490,6 +490,8 @@ func labor(skill: String, tool: String, effort: float, preview: Dictionary={}) -
 	var mass := Cargo.tool_grams(tool,active)*0.001 if tool else 0.0
 	var shape := 1.0/vitals.efficiency()
 	var economy := 1.0-0.25*skills.rpg.stat("strength")
+	if skill=="mining" and cargo.worn.get("chest")=="armor.apron":economy*=.86
+	if skill in ["building","logging"] and cargo.worn.get("arms")=="armor.gloves":economy*=.88
 	if skill in ["logging","mining"]:
 		economy *= 1.0-0.2*skills.rpg.rank("stroke")
 	elif skill=="building" and skills.rpg.rank("scaffold"):

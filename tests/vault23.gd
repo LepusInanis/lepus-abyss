@@ -95,6 +95,13 @@ func skirmish(index:int)->void:
 		var dir:=delta.normalized()
 		var zone:Dictionary=c.pending.get(a.id,{})
 		if i%45==0:print("duel ",a.kind," ",a.health," at ",a.pos-base," here ",g.position-base," st ",g.vitals.stamina," ",app.screen," axis ",g.direction," hand ",g.hand)
+		# A non-stop block loop bleeds out under the new pressure.
+		# Back away from announced close swings when too tired to counter.
+		if a.kind=="crab" and c.target<0 and g.vitals.stamina<35:
+			if zone and c.contacts(zone,g.position) and zone.time<.95:
+				await tick(1,-dir)
+			else:await tick(1)
+			continue
 		if zone and c.target<0:
 			if not c.contacts(zone,g.position) and zone.time<.65:
 				await tick(1)

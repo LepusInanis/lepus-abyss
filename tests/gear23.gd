@@ -151,7 +151,7 @@ func _initialize()->void:
 		var family:=g.Data.Arsenal.family(key)
 		if family not in families:families[family]=[]
 		if key in g.Data.Arsenal.RELICS:
-			assert(key not in g.workshop.recipes and g.Data.rarity(key)==2)
+			assert(key not in g.workshop.recipes and g.Data.rarity(key)==(4 if key in g.Data.Arsenal.HEIRLOOMS else 3))
 			g.encounter.loot.drop(g.position,{key:1},"cache")
 			assert(not g.pickup_near("1") and g.pickup_near("1"))
 		else:

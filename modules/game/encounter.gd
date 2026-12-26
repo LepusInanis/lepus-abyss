@@ -38,6 +38,7 @@ var countdown := 0.0
 var grace := 0.0
 
 func cancel() -> void:
+	echo=false
 	reset_rhythm()
 	release()
 	target = -1
@@ -67,6 +68,7 @@ var facing_guard:=Vector2.ZERO
 var parry_time:=0.0
 var stagger:=0.0
 var grip:=""
+var echo:=false
 var rhythm:=0.
 var fatigue:=0
 var cadence:=""
@@ -199,18 +201,22 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	factor *= 1.0+.0028*(temper.get(weapon,50)-50)
 	if charged:factor*=1.5+.15*float(perks.has("opening"))
 	damage = maxi(1,roundi(w.damage*factor))
+	if echo and weapon=="echo_shield" and charged:damage+=6
+	echo=false
 	recovery = (1.+penalty*.65)*(float(w.period)-(.25 if Arsenal.family(weapon)=="bow" and perks.has("tracking") else 0.0))/v.efficiency()
 	cadence=weapon
 	fatigue=chain
 	rhythm=recovery+.68
 	if perks.has("h_heave") and charged and family=="maul":recovery*=.82
 	delay = recovery*(.44 if Arsenal.family(weapon)=="bow" else .26+.035*w.kg)
+	if equipment and family=="bow" and equipment.worn.get("shoulders")=="armor.sash":delay=maxf(.1,delay-.1)
 	v.exert(demand)
 	return ""
 
 func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
 	var weight: float = Arsenal.WEAPONS[weapon].kg
 	var debit:=cost(12+weight-(4 if perks.has("breathe") else 0),v)
+	if equipment and equipment.worn.get("feet")=="armor.laces":debit=maxf(3,debit-1.5)
 	if weight<=1.3 and perks.has("sidestep"):debit=maxf(3,debit-3)
 	if not mode or stagger or cooldown>0 or v.stamina<debit or not can_cancel():
 		return false
@@ -247,12 +253,16 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 		if perks.has("h_stop") and close>2.3 and a.winding:damage+=2
 		if close>=2.4 and not misaligned:
 			damage+=1
+			if weapon=="roost_spear":cooldown=maxf(0,cooldown-.44)
 			if perks.has("skewer") and breath:breath.stamina=minf(breath.max_stamina,breath.stamina+4)
 	elif family=="bow" and close>=5 and perks.has("quiver"):damage+=2
 	elif family=="bow" and close<1.55:damage=maxi(1,damage/2)
 	elif family=="dirk" and (charged or aim.dot(a.dir)>.5):damage+=3
 	elif family=="warpick":reduction*=.32
-	elif family=="sabre" and charged:recovery*=.54
+	elif family=="sabre" and charged:
+		recovery*=.54
+		if weapon=="tide_sabre":cooldown=0
+	if weapon=="nameless_sword" and charged:reduction-=.36
 	if family=="bow":
 		if perks.has("h_kite") and last_cast>0:recovery=maxf(.27,recovery-.25)
 		if perks.has("h_anchor") and planted>1. and close>=4.:reduction-=.22
@@ -270,7 +280,8 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 	var stagger_hit:bool=damage>=12 or charged or (family=="warpick" and a.braced)
 	if stagger_hit and not a.boss and a.winding and a.poise<=0:
 		# Stagger disrupts a real swing, never cancels a whole series.
-		interrupt(a.id,.59 if not charged else .84)
+		interrupt(a.id,(.59 if not charged else .84)+(.5 if weapon=="amber_maul" else 0.))
+		if weapon=="fault_warpick" and breath:breath.stamina=minf(breath.max_stamina,breath.stamina+8)
 		a.poise=3.12 if a.elite else 2.42
 	elif a.kind=="bandit" and not a.winding and not charged:
 		a.surge=.52
@@ -328,7 +339,8 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 		guard_age+=dt
 		var strain:=minf(4,maxf(0,guard_age-1.6)*1.1)
 		if perks.has("h_sling") and Arsenal.family(weapon)=="shield":strain*=.5
-		v.exert(dt*cost(3.+float(Arsenal.WEAPONS[weapon].kg)+strain,v))
+		var balanced:bool=equipment and equipment.worn.get("shoulders")=="armor.strap" and Arsenal.family(weapon)=="shield"
+		v.exert(dt*cost(3.+float(Arsenal.WEAPONS[weapon].kg)+strain,v)*(.85 if balanced else 1.))
 		if v.stamina<=.001:broken_guard=break_guard()
 	else:guard=maxf(0,guard-dt)
 	guard_wait = maxf(0,guard_wait-dt)
@@ -569,6 +581,7 @@ static func contacts(zone: Dictionary, p: Vector2) -> bool:
 
 func impact(z: Dictionary, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:
 	var foe: Ecology.Creature=z.actor
+	echo=false
 	var hit := contacts(z,p) and clear_path(e,site,p,foe.pos)
 	if z.shape=="line":
 		# Sweep the charge against scenery. Stop short of the player.
@@ -610,6 +623,7 @@ func impact(z: Dictionary, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: D
 			var loss:=0.0 if shield else (.14 if family in ["sword","sabre"] else (.82 if family in ["fists","bow"] else .38))
 			if perfect and perks.has("pivot"):cooldown=0
 			if perfect:
+				echo=weapon=="echo_shield"
 				loss*=.35
 				reset_rhythm()
 			elif breaker:loss=maxf(loss,.35)

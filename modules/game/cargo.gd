@@ -8,6 +8,15 @@ const BAGS := {
 	"bag.creel":["profession",8,320,["perch","mullet","trout","moonfish","bait","spinner","scale"]]
 }
 const ARMOR := {
+	"armor.angler":["head",220],
+	"armor.scout":["legs",540],
+	"armor.apron":["chest",1190],
+	"armor.gloves":["arms",460],
+	"armor.laces":["feet",310],
+	"armor.strap":["shoulders",265],
+	"armor.sash":["shoulders",410],
+	"armor.mantle":["cloak",1120],
+	"armor.aegis":["chest",3730],
 	"armor.gambeson":["chest",970],
 	"armor.mail":["chest",3200],
 	"armor.scale":["chest",3910],
@@ -110,7 +119,7 @@ static func protection(key: String, p: Dictionary) -> float:
 	return (.75+.25*state)*(1.+.0016*(p.get("temper",50)-50))
 
 static func repair_part(key: String) -> String:
-	if key in ARMOR:return "ingot" if Data.TEXTILES[key][0] in ["железо","сталь"] else "fiber"
+	if key in ARMOR:return "ingot" if Data.TEXTILES[key][0] in ["железо","сталь","чистая сталь"] else "fiber"
 	var w: Dictionary=Data.Arsenal.WEAPONS[key]
 	return "copper" if w.material=="медь" else "wood" if w.material in ["дерево","ясень","кость","камень"] else "ingot"
 

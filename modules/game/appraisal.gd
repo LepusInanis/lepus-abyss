@@ -113,6 +113,7 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 		var a:Array=g.vitals.CLOTH[key]
 		var f:=Cargo.protection(key,p)
 		s+="\n%s · тепло %.2f · от брони −%.1f%% к ходу\nРуб. %.1f · кол. %.1f · дроб. %.1f"%[Slots[slot(key)],a[0],9.*a[1]*f/64.,a[1]*f,a[2]*f,a[3]*f]
+		if key in Data.FEATURES:s+="\n"+Data.FEATURES[key]
 	elif key in Cargo.BAGS:
 		s+="\n%s · %d ячеек"%[Slots[slot(key)],Cargo.size_of(key)]
 		if key=="bag.creel":s+=" · рыба, чешуя и снасти"
