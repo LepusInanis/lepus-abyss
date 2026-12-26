@@ -313,7 +313,7 @@ const TRACK_ICONS := {"gather":"pick","smith":"tool_hammer","nature":"berry","lo
 	"adventure":"sword","process":"hide_deer","hunt":"bow","builder":"camp","farmer":"radish","angler":"rod",
 	"mage":"quartz","alchemist":"potion_heal","merchant":"chest","cook":"fire"}
 # Use stable perk IDs. Only the textures of the selected graph load.
-const PERK_ART := {
+const FIRST_ART := {
 	# gather
 	"pack":"bag_field","stroke":"need_stamina","timber":"wood","streak":"ore_iron",
 	"splitter":"tool_axe_2","geode":"quartz","bark":"fiber","wedge":"tool_pick_2",
@@ -401,14 +401,53 @@ var graph_cameras:={}
 var filter_state := -1
 var filter_type := ""
 
-# Two connected workshops. Each junction is between the upper/lower
-# line that can unlock it. The two alchemy routes wind back to the left.
-const FIELD_LAYOUT := [
-	[-290,-48],[-290,52],[-114,-94],[-114,74],[70,-92],[70,72],[212,-80],[212,66],
-	[-259,-165],[-259,166],[-195,-4],[-95,179],[60,-186],[60,178],[307,-4],[244,177]]
-const STILL_LAYOUT := [
-	[-304,-56],[-304,56],[-139,-98],[-139,98],[0,-58],[0,58],[139,-99],[139,99],
-	[296,-54],[296,54],[244,-182],[244,182],[40,-184],[40,184],[-226,-186],[-226,186]]
+static var PERK_ART:=FIRST_ART.merged(preload("res://modules/game/home_schools.gd").ART).merged(
+	preload("res://modules/game/field_schools.gd").ART).merged(
+	preload("res://modules/game/trade_schools.gd").ART).merged(
+	preload("res://modules/game/hunt_schools.gd").ART)
+
+# Columns are topological depth. Preserve sibling order and bias toward the
+# branch that leads to the node. Cross-track alternatives stay in the card.
+static func arrange_path(nodes:Array,r:RefCounted)->Dictionary:
+	var placed:={}
+	var layer:={}
+	var columns:=[]
+	var todo:=nodes.duplicate()
+	while todo:
+		var before:=todo.size()
+		for row:Dictionary in todo.duplicate():
+			var depth:=0
+			for route:Array in r.TREE[row.id].routes:
+				for key:String in route:
+					if r.TREE[key].track!=row.topic:continue
+					if not layer.has(key):
+						depth=-1
+						break
+					depth=maxi(depth,layer[key]+1)
+				if depth<0:break
+			if depth<0:continue
+			layer[row.id]=depth
+			while columns.size()<=depth:columns.append([])
+			columns[depth].append(row.id)
+			todo.erase(row)
+		if todo.size()==before:return {}
+	for j in columns.size():
+		var column:Array=columns[j]
+		var sort_key:={}
+		for key:String in column:
+			var bary:=0.
+			var count:=0
+			for route:Array in r.TREE[key].routes:
+				for parent:String in route:
+					if parent in placed:
+						bary+=placed[parent][1]
+						count+=1
+			sort_key[key]=bary/maxi(1,count)+.01*column.find(key)
+		column.sort_custom(func(a:String,b:String)->bool:return sort_key[a]<sort_key[b])
+		for i in column.size():
+			placed[column[i]]=[(j-(columns.size()-1)*.5)*118.,(i-(column.size()-1)*.5)*90.]
+	return placed
+
 const INK := {"smith":"f2b074","nature":"86dcb6","angler":"7bd4ee","gather":"a2d580",
 	"engineer":"efba96","builder":"edca8d","cook":"f4937e","merchant":"f8d887",
 	"process":"ed927e","hunt":"e48fa3","farmer":"c7d680","adventure":"a7afff","alchemist":"ce9ff7"}
@@ -442,9 +481,7 @@ func talent_page(g: Journey, note: String) -> void:
 		for n in t.cap:
 			ranks.append({"cost":1,"requires":{"all":links} if t.routes.size()==1 else {"any":links}})
 		rows.append({"id":id,"title":t.name,"tags":["keystone" if t.type=="key" else t.type],"topic":t.track,"ranks":ranks,"icon_id":PERK_ART.get(id,TRACK_ICONS.get(t.track,""))})
-		var n := rows.size()-1
-		var layout:=STILL_LAYOUT if path_id=="alchemist" else FIELD_LAYOUT
-		positions[id]=layout[n] if n<layout.size() else [460+160*((n-16)/4),-165+110*(n%4)]
+	positions=arrange_path(rows,r)
 	graph = TalentView.new()
 	graph.rpg = r
 	place(panel,graph,Vector2.ZERO,Rect2(20,153,652,385))
