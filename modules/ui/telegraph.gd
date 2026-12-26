@@ -76,6 +76,31 @@ func sector(origin:Vector2,axis:Vector2,length:float,width:float,tint:Color)->vo
 	arc.append(arc[0])
 	draw_polyline(arc,tint,2,true)
 
+# Retain only world coordinates, never actor references or projected
+# pixels. Patrols turn at 5 Hz. Re-project the current contour every
+# rendered frame but trace the floor only on a change of heading.
+var cones:Dictionary[int,Dictionary]={}
+
+func sightline(a:Journey.Ecology.Creature,patrol:Journey.Ecology)->PackedVector2Array:
+	var reach:=patrol.sight(a) if patrol.noise<.16 else .87
+	var record:Dictionary=cones.get(a.id,{})
+	if record and record.owner==patrol.get_instance_id() and record.pos==a.pos and record.dir==a.dir and record.reach==reach:
+		return record.points
+	var arc:=acos(patrol.VISION)
+	var points:=PackedVector2Array([a.pos])
+	var samples:=18 if reach>1. else 6
+	for i in samples+1:
+		var axis:=a.dir.rotated(lerpf(-arc,arc,float(i)/samples))
+		var length:=.0
+		while length<reach:
+			var next:=minf(reach,length+.23)
+			if not state.island.clear_at(a.pos+axis*next,.04):break
+			length=next
+		points.append(a.pos+axis*length)
+	points.append(a.pos)
+	cones[a.id]={"owner":patrol.get_instance_id(),"pos":a.pos,"dir":a.dir,"reach":reach,"points":points}
+	return points
+
 func draw_cues()->void:
 	var c:=state.encounter
 	if state.depths.active and c.mode==2:
@@ -91,16 +116,8 @@ func draw_cues()->void:
 			else:
 				# Small facing wedge even while moving. On a quiet approach,
 				# draw the full sector clipped against dungeon walls.
-				var path:=PackedVector2Array([project(a.pos)])
-				var arc:=acos(patrol.VISION)
-				for i in 11:
-					var direction:=a.dir.rotated(lerpf(-arc,arc,i/10.))
-					var length:=.87
-					if patrol.noise<.16:
-						while length<patrol.sight(a)-.24 and state.island.clear_at(a.pos+direction*(length+.24),.03):
-							length+=.24
-					path.append(project(a.pos+direction*length))
-				path.append(path[0])
+				var path:=PackedVector2Array()
+				for mark in sightline(a,patrol):path.append(project(mark))
 				draw_polyline(path,Color("f7c581ad"),1.7,true)
 	if c.guard>0 and c.facing_guard:
 		sector(state.position,c.facing_guard,1.04,acos(.12 if c.Arsenal.family(c.weapon)=="shield" else .46),Color("83edc7"))
