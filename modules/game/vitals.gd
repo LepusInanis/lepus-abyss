@@ -47,6 +47,9 @@ const CLOTH := {
 	"armor.pauldrons_leather":[.09,6,4,3],"armor.cuirass_leather":[.18,15,9,7],
 	"armor.bracers":[.04,4,2,2],"armor.greaves_iron":[.05,12,10,6],"boots":[.10,3,2,2]
 }
+var road:Dictionary={}
+var light_step:=false
+var travelling_meal:=false
 var equipment: RefCounted
 
 func outfit(worn: Dictionary, mass: float) -> void:
@@ -58,7 +61,10 @@ func outfit(worn: Dictionary, mass: float) -> void:
 			insulation += c[0]
 			var factor: float = equipment.protection(id,equipment.record(id,0,equipment.pieces,{},{})) if equipment else 1.
 			plating += Vector3(c[1],c[2],c[3])*factor
+	light_step=road.has("dry_trail") and worn.has("feet")
 	load_factor = clampf(mass/40.0,0,1)+plating.x/64.0
+
+	if road.has("pack_lace") and worn.has("back"):load_factor*=.85
 
 func climate(clock: float, altitude: float, sky: int, fire: bool, sheltered: bool) -> void:
 	var day := -cos(clock*TAU)
@@ -100,17 +106,18 @@ func advance(delta: float, moving: bool) -> void:
 	var work := float(exertion>0)
 	var effort := 1.0+.32*float(moving)+.46*work
 	var damp := .011*(1-.7*insulation) if soaking else -.007
+	if damp>0 and road.has("damp_cloak") and equipment and equipment.worn.has("cloak"):damp*=.5
 	wet = clampf(wet+delta*(-.055 if warm else (-.023 if protected else damp)),0,1)
 	var felt := temperature+insulation*12-wet*9+work*4
 	var cold := clampf((8-felt)/18,0,1)
 	var hot := clampf((felt-28)/14,0,1)
 	chill = clampf(chill+delta*((cold-.32)/65 if cold>.32 else (-.06 if warm else -.009)),0,1)
 	heat = clampf(heat+delta*((hot-.55)/34 if hot>.55 else -.012),0,1)
-	food = maxf(0,food-delta*rate*effort*(1+cold*.55)/15)
+	food = maxf(0,food-delta*rate*effort*(1+cold*.55)/15*(.85 if moving and travelling_meal else 1.))
 	water = maxf(0,water-delta*rate*effort*(1+hot*.9)/12)
 	fatigue = minf(100,fatigue+delta*rate*effort*(1+cold*.32+hot*.24)/17)
 	var ceiling := max_stamina*(.66+.34*minf(1,water/24))
-	if moving:stamina = maxf(0,stamina-delta*(.38+cold*.55+1.5*(1-efficiency())))
+	if moving:stamina = maxf(0,stamina-delta*(.38+cold*(.275 if road.has("cold_stride") else .55)+1.5*(1-efficiency()))*(.85 if light_step and wet<.01 else 1.))
 	elif not exertion:stamina = minf(ceiling,stamina+delta*8*regen())
 	stamina = minf(stamina,ceiling)
 	var drain := 0.0

@@ -114,6 +114,18 @@ func setup(seed_key:String)->void:
 		stalls[id]={"items":inventory,"funds":180,"arrival":when,"turn":0}
 		due=minf(due,when)
 
+var perks:Dictionary={}
+func order_extra(key:String,turn:int)->int:
+	match key:
+		"handle","board":return 3 if perks.has("hold") else 0
+		"bait":return 6 if perks.has("ferryman") else 0
+		"flask","wrap":return 2 if perks.has("glassworks") else 0
+		"elixir.tide.prime":return int(perks.has("prime_licence") and turn%3==0)
+		"elixir.moon":return int(perks.has("hospital") and turn%2==0)
+		"stew":return 3 if perks.has("larder") else 0
+		"ingot","copper":return 2 if perks.has("convoy") else 0
+	return 0
+
 func advance(dt:float)->void:
 	if dt<=0:return
 	until-=dt
@@ -133,11 +145,14 @@ func advance(dt:float)->void:
 			for key:String in shop.items:
 				var target:int=goods[key][0]
 				if key in offers:target=maxi(1,target+1) if feature==key else 0
+				if key=="rod2" and feature==key and perks.has("broker"):target+=1
+				target+=order_extra(key,shop.turn)
 				var available:int=shop.items[key]
 				var batch:=2 if available>target or id=="square" else 1+(id+key+str(shop.turn)).hash()%4
 				shop.items[key]=int(move_toward(available,target,batch))
-			if id=="square":budget=maxi(budget,180)
-			else:shop.funds=maxi(shop.funds,180)
+			var minimum:=235 if perks.has("letter_credit") else 180
+			if id=="square":budget=maxi(budget,minimum)
+			else:shop.funds=maxi(shop.funds,minimum)
 		due=minf(due,shop.arrival)
 
 func counter(g:RefCounted)->String:
@@ -179,6 +194,13 @@ func price(g:RefCounted,key:String,buy:bool,addr:String="")->int:
 	var r: RefCounted = g.skills.rpg
 	var bid := int(row[2])
 	var ask := floori(row[1]*0.8) if r.rank("bargain") else int(row[1])
+	if key in ["supper","meat"] and g.clock<.5:ask-=r.rank("spice_route")
+	if key in ["shirt","boots","armor.hood"]:ask-=r.rank("port_cloth")
+	if key in ["axe","pick","rod"]:ask-=r.rank("tool_agent")
+	if key in ["axe1","axe2","pick1","pick2","rod1","rod2"] and r.standing.get("harbour",0)>=10:ask-=3*r.rank("guild_bond")
+	if key in ["bow","longbow"]:ask-=3*r.rank("fletcher")
+	if key in ["steel","heartwood"]:bid+=3*r.rank("horse_trade")
+	if key in ["quartz","resin"]:bid+=r.rank("quartz_trade")
 	if key in ["mullet","perch","trout","moonfish"]: bid += int(r.rank("fresh"))
 	if key in ["ingot","copper"]: ask -= 2*int(r.rank("foundry"))
 	if key in ["ore","copper_ore"]: ask -= int(r.rank("ore_trade"))
@@ -195,6 +217,9 @@ func price(g:RefCounted,key:String,buy:bool,addr:String="")->int:
 			var quality: int=p.get("temper",p.get("form",{}).get("quality",50))
 			var fair:=bid if bid else floori(row[1]*.38)
 			bid=maxi(1,roundi(fair*(.2+.8*p.left/cap)*(.67+.0066*quality)))
+			if cap>0 and p.left*4<=cap:bid+=2*r.rank("scrap_trade")
+			if quality>=90:bid+=8*r.rank("antique")
+			if p.left==cap and not "grade" in p:bid+=4*r.rank("surveyor")
 	if key.begins_with("bag."):ask-=r.rank("bales")
 	if key in ["armor.mail","armor.scale","armor.greaves_iron"]:ask-=4*r.rank("wholesale")
 	if key.begins_with("elixir."):
@@ -205,8 +230,10 @@ func price(g:RefCounted,key:String,buy:bool,addr:String="")->int:
 	if bid and key.begins_with("steel_"):bid+=6*r.rank("ironprice")
 	if bid and key in ["tide_sabre","amber_maul","roost_spear"]:bid+=12*r.rank("relics")
 	var ceiling := maxi(row[2]+1,floori(row[1]*0.8))
-	bid = mini(bid,ceiling-1)
-	return maxi(bid+1,ask) if buy else bid
+	var minimum:=maxi(1,int(row[2])+1)
+	ask=maxi(ask,minimum)
+	bid=mini(bid,mini(ceiling,ask)-1)
+	return ask if buy else bid
 
 func shelves(g:RefCounted)->Array:
 	var shop:String=g.contracts.neighbor(g)

@@ -68,6 +68,7 @@ static func consume(g: RefCounted,key: String) -> String:
 		if why:return why
 		g.inventory=plan
 		v.water=minf(v.water+65+20*g.skills.rpg.rank("cork"),100)
+		g.flask_effects()
 		return ""
 	if key in v.NUTRITION:
 		if v.food>=100 and v.health>=v.max_health and v.water>=100 and key not in ["supper","stew"]:
@@ -134,9 +135,9 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 		if extra.fatigue:s+=" · усталость −%d"%extra.fatigue
 		if extra.chill:s+=" · холод −%d"%extra.chill
 		if extra.heat:s+=" · жар −%d"%extra.heat
-	elif key.begins_with("elixir.") and "elixirs" in g:s+="\n"+g.elixirs.describe(key)
+	elif key.begins_with("elixir.") and "elixirs" in g:s+="\n"+g.elixirs.preview(key,r)
 	elif key=="spring":s+="\nВода +%d. Нужна ячейка для пустой фляги."%(65+20*r.rank("cork"))
-	elif key=="wrap":s+="\nЗдоровье +26 за 4 силы. Раз в 15 с."
+	elif key=="wrap":s+="\nЗдоровье +%d за %d сил. Перерыв до 15 с."%[26+7*r.rank("linen")+(4*r.rank("field_medic") if g.vitals.food>=65 else 0),4-3*r.rank("restitch")]
 	else:
 		var uses:=PackedStringArray()
 		for recipe: String in g.workshop.recipes:

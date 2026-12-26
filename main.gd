@@ -1688,7 +1688,7 @@ func break_action(key: String) -> void:
 			else:
 				game.encounter.cancel()
 				screen = "rest"
-				rest_left = (3.5 if Journey.Yard.roof(game,game.position) else 5.0) if sleeping else 2.5
+				rest_left = (3.5-game.skills.rpg.rank("shelter_cot") if Journey.Yard.roof(game,game.position) else 5.0) if sleeping else 2.5
 				scene.traveler.act(&"sleep" if sleeping else &"sit",0,Vector2.ZERO,rest_left+1)
 				ui.resting(sleeping)
 				return
@@ -2503,6 +2503,7 @@ func _physics_process(delta: float) -> void:
 		if rest_left <= 0:
 			learn("rest")
 			game.vitals.recover(sleeping)
+			Journey.Yard.rest(game,sleeping)
 			if not sleeping:
 				game.vitals.fatigue = maxf(0,game.vitals.fatigue-15*game.skills.rpg.rank("camping"))
 				game.vitals.health = minf(game.vitals.max_health,game.vitals.health+8*game.skills.rpg.rank("forage"))

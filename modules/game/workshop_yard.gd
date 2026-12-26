@@ -23,7 +23,7 @@ static func grade(g: RefCounted, station: String) -> int:
 	var i: int = g.site.closest(g.position,[station])
 	if i<0:return 0
 	var p: Vector2 = g.site.parts[i].at
-	var j: int = g.site.closest(p,["press"],PRESS_RANGE)
+	var j: int = g.site.closest(p,["press"],PRESS_RANGE+1.2*g.skills.rpg.rank("watermill"))
 	return int(roof(g,p))+2*int(j>=0 and g.site.reachable(p,g.site.parts[j].at,j))
 
 static func conditions(g: RefCounted, station: String) -> String:
@@ -35,7 +35,10 @@ static func repair_offer(g: RefCounted, station: String) -> Dictionary:
 		var tool: Dictionary=g.workshop.tools[key]
 		var loss := Crafting.capacity(tool)-int(tool.left)
 		if loss>0:
-			return {"id":key,"fee":2+tool.grade+ceili(loss/20.0)}
+			var r:RefCounted=g.skills.rpg
+			var known:bool=r.standing.get("npc/"+("joiner" if station=="bench" else "smith"),0)>=3
+			var off:int=r.rank("joiner_contract" if station=="bench" else "forge_contract") if known else 0
+			return {"id":key,"fee":2+tool.grade+ceili(loss/20.0)-off}
 	return {}
 
 static func repair(g: RefCounted, station: String, key: String) -> String:
@@ -83,3 +86,23 @@ static func supplies(g: RefCounted, key: String, commit: bool) -> String:
 		g.inventory=plan
 		g.cargo.sync(g.inventory,g.workshop.tools)
 	return ""
+
+static func labor(g:RefCounted,station:String,gesture:String)->float:
+	var perks:Dictionary=g.skills.rpg.ranks
+	var factor:=1.
+	if "stockyard" in perks and g.site.closest(g.position,["chest"])>=0:factor*=.88
+	if station=="fire" and "smokehood" in perks and grade(g,station)%2:factor*=.8
+	if station=="furnace" and "double_flue" in perks and g.site.closest(g.position,["forge"])>=0:factor*=.8
+	if station in ["forge","furnace"] and gesture in ["pump","bellows","blow","heat","reheat"] and "airshaft" in perks and grade(g,station)%2:factor*=.5
+	return factor
+
+static func rest(g:RefCounted,sleeping:bool)->void:
+	var v:RefCounted=g.vitals
+	var r:RefCounted=g.skills.rpg
+	if not sleeping and v.wet>.01 and v.protected:v.fatigue=maxf(0,v.fatigue-10*r.rank("rain_rest"))
+	if roof(g,g.position):
+		if sleeping:v.health=minf(v.max_health,v.health+12*r.rank("sleeping_bag"))
+		elif v.wet<=.01:v.fatigue=maxf(0,v.fatigue-9*r.rank("eaves"))
+	if v.warm and r.rank("dry_hearth"):
+		v.wet=maxf(0,v.wet-.4)
+		v.chill=maxf(0,v.chill-.2)

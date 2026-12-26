@@ -29,6 +29,9 @@ func apply_stats() -> void:
 	var r := skills.rpg
 	r.sync(cargo.worn,meals)
 	cargo.limit = r.capacity(Cargo.BASE_LIMIT)
+	market.perks=r.ranks
+	vitals.road=r.ranks
+	vitals.travelling_meal=meals>0 and r.rank("provisions")>0
 	encounter.perks = r.ranks
 	encounter.rpg = r
 	ecology.perks = r.ranks
@@ -46,6 +49,8 @@ func second_wind() -> bool:
 	vitals.stamina = minf(vitals.max_stamina,vitals.stamina+30+15*r.rank("spring")+(16*r.rank("brink") if vitals.stamina<20 else 0))
 	vitals.fatigue=maxf(0,vitals.fatigue-8*r.rank("ascent"))
 	r.cooldown = 90-30*r.rank("olympus")
+	if clock<.25 or clock>=.75:r.cooldown-=12*r.rank("second_watch")
+	if vitals.health<vitals.max_health/3:vitals.fatigue=maxf(0,vitals.fatigue-6*r.rank("deep_draw"))
 	return true
 
 const Angling := preload("res://modules/game/angling.gd")
@@ -158,6 +163,7 @@ func walk(axis: Vector2, delta: float) -> void:
 	var v := axis.limit_length().rotated(-PI / 4)
 	direction = v.normalized()
 	var step := v * minf(delta, 0.05) * 3.7 * vitals.pace()
+	if skills.rpg.rank("pass") and not depths.active and not encounter.pending and encounter.target<0 and island.ground(position)>=3:step*=1.07
 	if island.land.PORT.has_point(position) and island.land.PORT.has_point(position+step):
 		coastal_step(step)
 	else:
@@ -764,6 +770,9 @@ func make_order(key: String, joinery: bool, simmer: bool) -> Production:
 	var piece := Production.new(key,r,skills.effect(track),skills.rpg.stat("mind"),Yard.grade(self,r[1]),
 		skills.rpg.rank("temper") if r[1] in ["forge","furnace"] else 0,joinery,simmer)
 	piece.perks = skills.rpg.ranks.duplicate()
+	if r[1] in ["lab","bench"] and Yard.grade(self,r[1])%2:
+		if r[1]=="bench":piece.precision+=8*skills.rpg.rank("roofline")
+		else:piece.skill+=.06*skills.rpg.rank("skylight")
 	for talent: String in Alembic.RANKS:
 		var strength := skills.rpg.rank(talent)
 		if strength:piece.perks[talent]=strength
@@ -827,6 +836,8 @@ func step_order(seconds: float, action: String="") -> String:
 		return "В работе"
 	if workpiece.current():
 		var cost := workpiece.effort(action)
+		if cost and workpiece.station!="hand":
+			cost*=Yard.labor(self,workpiece.station,action)
 		if vitals.has_method("efficiency"):cost/=maxf(.5,vitals.call("efficiency"))
 		if breath(cost):return breath(cost)
 		var boost := elixirs.power("sap")
@@ -928,6 +939,7 @@ func craft(key: String) -> String:
 	if r.size()==5:
 		var tool: Dictionary = workshop.tools[r[2]]
 		var extra := 3 if workpiece.skilled and ("handle" in r[0] or "ash" in r[0]) else 0
+		if r[1]=="bench" and Yard.grade(self,"bench")>=2:extra+=3*skills.rpg.rank("vise_base")
 		if r[1]=="hand": extra += 5*skills.rpg.rank("axle")
 		tool.left = mini(tool.left,roundi(tool.left*(0.8+quality*0.2))+extra)
 		if r[1]!="hand":
@@ -938,6 +950,7 @@ func craft(key: String) -> String:
 	elif Cargo.limit_of(r[2]):
 		var cap:=Cargo.limit_of(r[2])
 		var left := roundi(cap*(0.8+quality*0.2))
+		if Yard.grade(self,r[1])==3:left=mini(cap,left+4*skills.rpg.rank("guild_shop"))
 		if r[1]=="forge": left = mini(cap,left+3*skills.rpg.rank("harden"))
 		Cargo.post(r[2],inventory[r[2]]-1,{"left":left,"temper":roundi(quality*100)},cargo.pieces,encounter.durability,encounter.temper)
 		finish_label += " · прочность %d"%left
@@ -947,7 +960,15 @@ func craft(key: String) -> String:
 	if workpiece.salvage_fiber():finish_label+=" · шнур +1"
 	jobs.erase(key)
 	offer_slot(r[2])
-	finish_label += " · +%d опыта"%skills.completed(key,r[1],quality,workpiece.steps.size(),workshop.label(key))
+	var craft_xp:=skills.completed(key,r[1],quality,workpiece.steps.size(),workshop.label(key))
+	finish_label += " · +%d опыта"%craft_xp
+	# Renew builder practice through quality production. Never reward a
+	# started job, a duplicate claim or a hand-made item in town.
+	if craft_xp>=3 and quality>=.85 and r[1]!="hand":
+		var facility:=Yard.grade(self,r[1])
+		if facility:
+			skills.award("building",facility,"builder","Оснастка мастерской")
+			finish_label+=" · мастерская +%d"%facility
 	return ""
 
 func plot_action() -> String:
@@ -1119,7 +1140,11 @@ func tool_use(tool: String) -> int:
 	return bonus
 
 func build_range() -> float:
-	return 4.5 + skills.effect("building") * 1.8 + skills.rpg.rank("survey")
+	var radius:=4.5 + skills.effect("building") * 1.8 + skills.rpg.rank("survey")
+	if skills.rpg.rank("ladder") and site.closest(position,["post"],2.5)>=0:radius+=.8
+	if skills.rpg.rank("measure") and site.closest(position,["bench"])>=0:radius+=1
+	if skills.rpg.rank("reach_arm") and site.closest(position,["press"])>=0:radius+=1.2
+	return radius
 
 func build_cost(kind: String) -> Dictionary:
 	var price: Dictionary = Settlement.PIECES[kind][1].duplicate()
@@ -1131,6 +1156,9 @@ func build_cost(kind: String) -> Dictionary:
 	if trade and skills.rpg.rank(trade):
 		var material:="stone" if kind in ["lab","furnace"] else ("board" if kind=="press" else "wood")
 		price[material]-=1
+	if kind in ["forge","furnace"] and skills.rpg.rank("kiln") and site.closest(position,["base"],2.5)>=0:
+		price.stone-=1
+	if kind=="lab" and skills.rpg.rank("stone_sink") and site.closest(position,["furnace"])>=0:price.wood-=1
 	return price
 
 func construct(kind: String, p: Vector2, turn: int) -> String:
@@ -1138,6 +1166,10 @@ func construct(kind: String, p: Vector2, turn: int) -> String:
 	if garden.conflict(kind,p,turn):
 		return "Здесь грядка"
 	var cost := labor("building","",6.0 if kind in ["base","forge","furnace"] else 3.0)
+	if kind=="base" and skills.rpg.rank("corner") and site.closest(p,["base"],2.01)>=0:cost*=.5
+	if kind in ["window","wall"] and skills.rpg.rank("stiles") and site.closest(p,["base"],1.01)>=0:cost*=.5
+	if kind=="door" and skills.rpg.rank("hinge") and site.closest(p,["wall"],2.01)>=0:cost=0
+	if kind=="floor" and skills.rpg.rank("paving") or kind=="fence" and skills.rpg.rank("railway") and site.closest(p,["fence"],2.01)>=0:cost=labor("building","",1)
 	if kind=="roof" and skills.rpg.rank("crane"):
 		cost = 0
 	if breath(cost):
@@ -1157,6 +1189,8 @@ func update_temperature(weather: int) -> void:
 	var covered := site.closest(position,["roof","camp"],1.4)>=0 or (sheltered() and not by_fire())
 	vitals.climate(clock,island.ground(position),island.forecast(position,clock,weather),by_fire(),covered or not town.walk.room.is_empty())
 	if vitals.temperature<16 and ecology.journal.warmth(self):vitals.temperature=minf(16,vitals.temperature+2)
+	if vitals.temperature>24 and cargo.worn.has("head") and skills.rpg.rank("sun_hat"):vitals.temperature=maxf(24,vitals.temperature-4)
+	if vitals.temperature<12 and cargo.worn.has("chest"):vitals.temperature+=3*skills.rpg.rank("quilt")
 	if elixirs.power("hearth") and vitals.temperature<16:
 		vitals.temperature=minf(16,vitals.temperature+3+4*elixirs.power("hearth"))
 
@@ -1197,6 +1231,7 @@ func drink() -> bool:
 	for i in 12:
 		if island.ground(position+Vector2.RIGHT.rotated(i*TAU/12)*2.6)<0:
 			vitals.water = 100
+			vitals.heat=maxf(0,vitals.heat-.1*skills.rpg.rank("cold_spring"))
 			if inventory.get("flask",0):
 				var plan := inventory.duplicate()
 				plan.flask -= 1
@@ -1213,8 +1248,13 @@ func drink() -> bool:
 		inventory.spring -= 1
 		inventory.flask = inventory.get("flask",0)+1
 		vitals.water = minf(100,vitals.water+65+20*skills.rpg.rank("cork"))
+		flask_effects()
 		return true
 	return false
+
+func flask_effects()->void:
+	if vitals.heat>0:vitals.stamina=minf(vitals.max_stamina,vitals.stamina+10*skills.rpg.rank("salt_tab"))
+	vitals.heat=maxf(0,vitals.heat-.18*skills.rpg.rank("canteen"))
 
 func bandage() -> String:
 	if vitals.health<=0 or vitals.health>=vitals.max_health:return "Нет ран"
@@ -1224,6 +1264,11 @@ func bandage() -> String:
 	inventory.wrap -= 1
 	vitals.health = minf(vitals.max_health,vitals.health+26+7*skills.rpg.rank("linen"))
 	vitals.treatment = 11 if critical and skills.rpg.rank("knots") else 15
+	var r:=skills.rpg
+	if not sheltered() and not town.walk.room and not depths.active:vitals.fatigue=maxf(0,vitals.fatigue-5*r.rank("trail_wrap"))
+	if vitals.food>=65:vitals.health=minf(vitals.max_health,vitals.health+4*r.rank("field_medic"))
+	if r.rank("camp_doctor") and Yard.roof(self,position):vitals.treatment=7
+	if depths.active:vitals.stamina=minf(vitals.max_stamina,vitals.stamina+12*r.rank("below"))
 	vitals.exert(4-3*skills.rpg.rank("restitch"))
 	return ""
 
@@ -1237,6 +1282,9 @@ func advance_time(delta: float, moving: bool) -> void:
 		var regen := skills.rpg.bonus("endurance")+2*skills.rpg.rank("stride")
 		if "feet" not in cargo.worn:regen+=1.5*skills.rpg.rank("tread")
 		if depths.active:regen+=2*skills.rpg.rank("bivouac")
+		if vitals.warm:
+			if clock<.25 or clock>=.75:regen+=3*skills.rpg.rank("watch_fire")
+			if skills.rpg.rank("hearthstone") and Yard.roof(self,position):regen+=4
 		if (not vitals.mode or guide.protected_intro()) and not encounter.mode:
 			regen += 9.0
 		elif guide.protected_intro() and vitals.mode:
@@ -1248,7 +1296,10 @@ func advance_time(delta: float, moving: bool) -> void:
 	encounter.loot.advance(delta)
 	for part in site.parts:
 		if part.lit:
-			part.fuel = maxf(0,part.fuel-delta)
+			var burn:=delta
+			if skills.rpg.rank("flue") and Yard.roof(self,part.at):burn*=.75
+			if (clock<.25 or clock>=.75) and skills.rpg.rank("bank_fire"):burn*=.8
+			part.fuel = maxf(0,part.fuel-burn)
 			if not part.fuel:
 				part.lit = false
 				site.revision += 1

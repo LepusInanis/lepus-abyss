@@ -108,3 +108,15 @@ func describe_active(kind:String)->Array:
 		"sap":return ["Точность реза +%d п.п."%(4+8*amount),"%d с"%ceili(active[kind][0])]
 		"hearth":return ["В холод +%d° до 16°"%(3+4*amount),"%d с"%ceili(active[kind][0])]
 	return []
+
+static func preview(id:String,r:RefCounted)->String:
+	var prime:=int(id.ends_with(".prime"))
+	var seconds:=ceili((90 if prime else 60)*(1.+.1*r.rank("catalyst")))
+	var suffix:=" · перерыв %d с"%maxi(14,20-2*r.rank("distill"))
+	match id.get_slice(".",1):
+		"tide":return "+%d сил, −%d усталости"%[[26,40][prime]+5*r.rank("quicksilver"),5*r.rank("moonrise")]+suffix
+		"moon":return "+%d ОЗ, лечение занято 15 с"%([18,28][prime]+6*r.rank("herb"))+suffix
+		"edge":return "Труд с инструментом −%d%% сил на %d с"%[[16,24][prime],seconds+10*r.rank("oiling")]+suffix
+		"hearth":return "+%d° до 16° на %d с"%[[7,11][prime]+4*r.rank("sparks"),seconds]+suffix
+		"sap":return "Точность реза +%d п.п. на %d с"%[[12,20][prime],seconds]+suffix
+	return ""

@@ -459,9 +459,9 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 		if tracking==id:tracking=""
 		row.erase("confirmed")
 		g.market.purse+=job[5]
-		g.skills.rpg.reputation("harbour",2)
-		g.skills.rpg.reputation("npc/"+person,1)
-		g.skills.rpg.earn("merchant",4)
+		g.skills.rpg.reputation("harbour",2+g.skills.rpg.rank("commission"))
+		g.skills.rpg.reputation("npc/"+person,1+g.skills.rpg.rank("patron"))
+		g.skills.rpg.earn("merchant",4+(4*g.skills.rpg.rank("sponsor") if job[5]>=30 else 0))
 		mark(g)
 	return ""
 

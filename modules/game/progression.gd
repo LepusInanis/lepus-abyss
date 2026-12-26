@@ -42,7 +42,7 @@ const PRACTICES := {"alchemist":["alchemy"],"gather":["logging","mining"],"build
 	"angler":["fish"],"engineer":["craft"],"smith":["craft"],"cook":["craft"],
 	"adventure":["explore"],"process":["skinning"]}
 # Each inner array is a conjunction. Any completed route unlocks the node.
-const TREE := {
+const CORE := {
 	# gather
 	"pack":{"track":"gather","name":"Укладка","type":"passive","cap":3,"routes":[],"effect":"+2 кг за ранг"},
 	"stroke":{"track":"gather","name":"Ритм","type":"passive","cap":1,"routes":[],"effect":"Тяжёлая работа топором и киркой требует на 20% меньше сил."},
@@ -265,6 +265,18 @@ const TREE := {
 	"moonrise":{"track":"alchemist","name":"Восход","type":"key","cap":1,"routes":[["herb"]],"effect":"Прилив при приёме снимает 5 усталости"},
 
 }
+static var TREE:Dictionary=combined()
+
+static func combined()->Dictionary:
+	var map:=CORE.duplicate()
+	for entries:Dictionary in [preload("res://modules/game/home_schools.gd").NODES,
+			preload("res://modules/game/trade_schools.gd").NODES,preload("res://modules/game/field_schools.gd").NODES,
+			preload("res://modules/game/hunt_schools.gd").NODES]:
+		for id:String in entries:
+			assert(not map.has(id),id)
+			map[id]=entries[id]
+	return map
+
 const Pace := preload("res://modules/game/pace.gd")
 var origins := {}
 var last := {}
