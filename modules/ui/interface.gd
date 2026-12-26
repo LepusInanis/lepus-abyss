@@ -27,7 +27,7 @@ var dodge: Button
 var danger: Label
 var lanes: Variant
 var enemy: Label
-const ACTIONS := {"forge":"Ковать","furnace":"Переплавить","bench":"Изготовить","fire":"Готовить","chest":"Открыть","door":"Дверь","farm":"Огород"}
+const ACTIONS := {"lab":"Исследовать","forge":"Ковать","furnace":"Переплавить","bench":"Изготовить","fire":"Готовить","chest":"Открыть","door":"Дверь","farm":"Огород"}
 var focus_key := ""
 var harvest_key := ""
 var target_at := Vector3.ZERO
@@ -857,12 +857,12 @@ func context(g: Journey) -> Dictionary:
 	var station:=g.town.nearest_station()
 	if station:
 		var point:Vector2 = station.at+g.island.land.CITY
-		return {"id":"","kind":"public","key":"public/"+station.kind,"title":ACTIONS[station.kind],
+		return {"id":"","kind":"public","key":"public/"+station.kind,"title":"Услуги мастера" if station.kind!="fire" else "Чужая печь",
 			"at":Vector3(point.x,g.island.Land.QUAY+g.town.walk.elevation+1.5,point.y)}
 	if g.at_market():
 		var at:=g.island.land.CITY+g.town.stall()
 		return {"id":"","kind":"market","key":"market","title":"Торговать","at":g.island.point(at)+Vector3.UP*2.4}
-	var i := g.site.closest(g.position,["door","chest","bench","fire","forge","furnace"])
+	var i := g.site.closest(g.position,["door","chest","bench","fire","forge","furnace","lab"])
 	var id := g.drop_near()
 	var loot := g.encounter.loot
 	if id and (i<0 or not g.guide.protected_intro() or g.guide.step in ["take_wood","take_stone"]):

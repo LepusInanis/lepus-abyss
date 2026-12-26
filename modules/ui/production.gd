@@ -5,6 +5,7 @@ extends Control
 const Journey := preload("res://modules/game/journey.gd")
 const Surface := preload("res://modules/ui/work_surface.gd")
 const Emblem := preload("res://modules/ui/emblem.gd")
+const Still := preload("res://modules/ui/still.gd")
 const PAIRS := {
 	"load":[91,262,230,252],"wash":[230,252,350,236],"batch":[350,236,130,116],
 	"fuel":[74,304,136,181],"heat":[321,77,136,160],"pour":[130,116,480,214],
@@ -118,7 +119,7 @@ func refresh() -> void:
 		held = false
 		chosen = false
 		finger = -9
-		var pair: Array = PAIRS[id]
+		var pair: Array = PAIRS.get(id,[120,144,548,289])
 		origin = Vector2(pair[0],pair[1])
 		goal = Vector2(pair[2],pair[3])
 		if id=="strike" and plan.steps.slice(0,plan.index).has("flip"):
@@ -152,7 +153,8 @@ func refresh() -> void:
 		if detail.active():
 			hint.text = detail.HELP[id][0]
 			tip.text = detail.HELP[id][1]
-		jig.instructions(self)
+		if plan.station=="lab":Still.instructions(self)
+		else:jig.instructions(self)
 		if not plan.ready():
 			hint.text = "Дождитесь нагрева и действуйте в светлой зоне." if plan.heating else "Слишком холодно. Подогрейте заготовку."
 		if help:
@@ -181,7 +183,7 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		return
 	accept_event()
-	if jig.consume(self,at,idx,down,move):return
+	if jig.consume(self,at,idx,down,move) or plan.station=="lab":return
 	if detail.active():
 		detail.input(self,at,idx,down,move)
 		return
@@ -216,9 +218,12 @@ func _process(dt: float) -> void:
 	beat += dt
 	detail.tick(self,dt)
 	flash = maxf(0,flash-dt*3.6)
-	if flash>0 or plan.hot_step() or held or plan.station in ["fire","forge","furnace"]:
+	if plan.station=="lab" or flash>0 or plan.hot_step() or held or plan.station in ["fire","forge","furnace"]:
 		queue_redraw()
 
 func _draw() -> void:
+	if plan.station=="lab":
+		Still.paint(self)
+		return
 	surface.paint()
 	jig.paint(self)

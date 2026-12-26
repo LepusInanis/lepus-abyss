@@ -248,7 +248,7 @@ func restore(d: Variant) -> bool:
 	if station=="lab" and (form.state.zones[0]>3 or form.state.stress>3):return false
 	if "seal" in d:
 		var s: Variant=d.seal
-		if not s is Array or s.size()!=3 or not s[0] is float or not is_finite(s[0]) or not s[1] is bool or not s[2] is float or s[2] not in [0,1]:return false
+		if not s is Array or s.size()!=3 or not s[0] is float or not is_finite(s[0]) or not s[1] is bool or not s[2] is float or s[2] not in [0.0,1.0]:return false
 		if current():
 			if s[0]!=-1 or s[1] or s[2]:return false
 		else:

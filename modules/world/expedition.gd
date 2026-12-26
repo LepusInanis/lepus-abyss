@@ -117,7 +117,7 @@ func visual(kind: String, style: float) -> Node3D:
 		for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 			part.material_override = pigments
 		return model
-	if kind in ["post","camp","cold_fire","forge","furnace"]:
+	if kind in ["post","camp","cold_fire","forge","furnace","lab","press"]:
 		return kit.create_visual(kind,style)
 	if provider and provider.has_method("create_visual"):
 		var result: Node3D = provider.call("create_visual", kind, style)
@@ -855,7 +855,7 @@ func sync_site() -> void:
 		var model := visual(shape, 0)
 		model.position = game.island.point(part.at)
 		model.rotation.y = part.turn * PI/2
-		if part.kind in ["roof","wall","window","door","fence","bench","chest","forge","furnace"]:
+		if part.kind in ["roof","wall","window","door","fence","bench","chest","forge","furnace","lab","press"]:
 			occlusion.bind(model,part.kind=="roof",true)
 		structures.add_child(model)
 		next[key] = model

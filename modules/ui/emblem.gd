@@ -374,6 +374,34 @@ func symbol() -> void:
 			line(Vector2(-12,12),Vector2(12,8),OAK,5)
 			poly([Vector2(0,-16),Vector2(11,3),Vector2(5,10),Vector2(-7,10),Vector2(-10,1)],CORAL)
 			disk(Vector2(0,5),5,SAND)
+		"lab","elixir.tide","elixir.tide.prime","elixir.hearth","elixir.hearth.prime","elixir.edge","elixir.edge.prime","elixir.sap","elixir.sap.prime","elixir.moon","elixir.moon.prime":
+			const Liquid := preload("res://modules/game/alembic.gd")
+			var c := MINT if key=="lab" else Color(Liquid.COLOR[Liquid.KINDS.find(key.get_slice(".",1))])
+			line(Vector2(0,-14),Vector2(0,0),STEEL,10)
+			disk(Vector2(0,4),13,STEEL)
+			disk(Vector2(0,5),10,c)
+			line(Vector2(-6,-14),Vector2(6,-14),SAND,5)
+			disk(Vector2(-5,1),2.5,WHITE)
+			if key.ends_with(".prime"):
+				shape([12,-17,14,-11,19,-9,14,-7,12,-2,10,-7,5,-9,10,-11],SAND)
+			if key=="lab":
+				line(Vector2(2,-14),Vector2(16,-9),SAND)
+				line(Vector2(16,-9),Vector2(16,3),SAND)
+		"press":
+			draw_rect(Rect2(-13,-12,26,25),STEEL,false,4)
+			line(Vector2(-12,10),Vector2(12,10),OAK,8)
+			line(Vector2(0,-17),Vector2(0,1),SAND,6)
+			line(Vector2(-8,1),Vector2(8,1),SAND,4)
+		"steel":
+			shape([-16,3,-10,-6,9,-11,16,-5,16,5,-8,12,-16,8],STEEL)
+			shape([-16,3,-10,-6,9,-11,16,-5,-5,2],WHITE)
+			line(Vector2(-5,3),Vector2(15,-3),SEA,2)
+			line(Vector2(1,-10),Vector2(5,-3),MINT,3)
+		"heartwood":
+			line(Vector2(-10,14),Vector2(12,-13),OAK,10)
+			line(Vector2(-12,12),Vector2(10,-15),SAND)
+			for i in 3:
+				line(Vector2(-12+i*4,7-i*4),Vector2(-4+i*4,13-i*4),MINT,3)
 		"forge":
 			poly([Vector2(-17,-8),Vector2(16,-8),Vector2(9,0),Vector2(4,1),Vector2(6,9),Vector2(-7,9),Vector2(-5,0),Vector2(-11,-1)],STEEL)
 			line(Vector2(-11,11),Vector2(10,11),SAND,5)

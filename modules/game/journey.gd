@@ -457,6 +457,8 @@ func labor(skill: String, tool: String, effort: float) -> float:
 		economy *= 0.5
 	if skill=="logging" and meals and skills.rpg.rank("logger"):economy*=.75
 	if skill=="mining" and (clock<.25 or clock>=.75) and skills.rpg.rank("coldrock"):economy*=.8
+	if tool and elixirs.power("edge"):
+		economy*=.92-.08*elixirs.power("edge")
 	if active.has("form"):
 		economy *= 1.04-.08*active.form.quality/100.0-active.form.trim*.0007
 	var demand := (effort+mass)*shape*economy*(1-0.12*grade)*(1-0.3*skills.effect(skill))
@@ -603,7 +605,7 @@ func tend(action: String) -> String:
 	return ""
 
 func sheltered() -> bool:
-	if town.walk.room or by_fire() or site.closest(position, ["camp"]) >= 0:
+	if town.walk.room or by_fire() or site.closest(position, ["camp"]) >= 0 or Yard.roof(self,position):
 		return true
 	for p in camps:
 		if position.distance_to(p) < 2.5:
@@ -663,14 +665,20 @@ func coastal_step(step: Vector2) -> void:
 		town.facing=direction
 
 
+const Yard := preload("res://modules/game/workshop_yard.gd")
+const Alembic := preload("res://modules/game/alembic.gd")
+var elixirs := Alembic.new()
+
+func drink_elixir(key: String) -> String:
+	var issue := elixirs.apply(self,key)
+	if not issue:guide.event("use_elixir")
+	return issue
+
 func station_ready(id: String) -> bool:
-	if visit:
-		return visit.station(id)
-	if id=="hand" or town.station(id):
-		return true
-	if id=="fire":
-		return by_fire()
-	return id in Data.STATIONS and (site.closest(position,[id])>=0 or regions.at_station(id,position))
+	if id=="hand":return true
+	if visit or town.walk.room or town.walk.climbing or depths.active:return false
+	if id=="fire":return by_fire()
+	return id in Data.STATIONS and site.closest(position,[id])>=0
 
 # Only the open camera is transient. A paid jig can resume at any equivalent
 # station. Live inventory, quantities and tool wear are committed exactly once.
@@ -685,7 +693,7 @@ func encode_jobs() -> Dictionary:
 	var rows := {}
 	for key: String in jobs:
 		rows[key] = jobs[key].encode()
-	return {"serial":job_serial,"rows":rows}
+	return {"serial":job_serial,"rows":rows,"elixirs":elixirs.encode()}
 
 func restore_jobs(data: Variant) -> bool:
 	if not data is Dictionary:
@@ -696,6 +704,7 @@ func restore_jobs(data: Variant) -> bool:
 		return false
 	if not data.get("rows") is Dictionary or data.rows.size()>workshop.recipes.size():
 		return false
+	if data.has("elixirs") and not elixirs.restore(data.elixirs):return false
 	job_serial = int(data.serial)
 	var used := []
 	for key: String in data.rows:
@@ -713,9 +722,16 @@ func restore_jobs(data: Variant) -> bool:
 
 func make_order(key: String, joinery: bool, simmer: bool) -> Production:
 	var r: Array = workshop.recipes[key]
-	var piece := Production.new(key,r,skills.effect("alchemy" if r[1]=="lab" else "craft"),skills.rpg.stat("mind"),-1,
+	var track := "alchemy" if r[1]=="lab" and "alchemy" in skills.xp else "craft"
+	var piece := Production.new(key,r,skills.effect(track),skills.rpg.stat("mind"),Yard.grade(self,r[1]),
 		skills.rpg.rank("temper") if r[1] in ["forge","furnace"] else 0,joinery,simmer)
-	piece.perks = skills.rpg.ranks
+	piece.perks = skills.rpg.ranks.duplicate()
+	for talent: String in Alembic.RANKS:
+		var strength := skills.rpg.rank(talent)
+		if strength:piece.perks[talent]=strength
+	if piece.solution in elixirs.records:
+		piece.recipe_tip="Запись · лучшая проба %d%%"%elixirs.records[piece.solution]
+		piece.saw_sample=3
 	piece.precision += skills.rpg.stat("aim")*16
 	if piece.station=="forge":
 		piece.precision += 12*skills.rpg.rank("jig")
@@ -745,6 +761,8 @@ func begin_order(key: String) -> bool:
 		workpiece.precision = refreshed.precision
 		workpiece.skill = refreshed.skill
 		workpiece.perks = refreshed.perks
+		workpiece.yard_grade = refreshed.yard_grade
+		workpiece.recipe_tip = refreshed.recipe_tip
 	else:
 		workpiece = make_order(key,skills.rpg.rank("joinery")>0,skills.rpg.rank("simmer")>0)
 	return true
@@ -769,6 +787,8 @@ func step_order(seconds: float, action: String="") -> String:
 		var cost := workpiece.effort(action)
 		if vitals.has_method("efficiency"):cost/=maxf(.5,vitals.call("efficiency"))
 		if breath(cost):return breath(cost)
+		var boost := elixirs.power("sap")
+		if boost and workpiece.cut_score<1:workpiece.cut_score=minf(1,workpiece.cut_score+.04+.08*boost)
 		if not workpiece.act(action):
 			return "Нужен нагрев" if not workpiece.ready() else "Проверьте действие"
 		if cost:
@@ -789,6 +809,7 @@ func step_order(seconds: float, action: String="") -> String:
 	return result
 
 func extra_product(key: String) -> int:
+	if key in jobs and jobs[key].extra_vial:return jobs[key].extra_vial
 	if key in jobs and not jobs[key].current() and jobs[key].loss():return -jobs[key].loss()
 	if key=="fiber":
 		return skills.rpg.rank("fiberwork")
@@ -798,7 +819,7 @@ func extra_product(key: String) -> int:
 
 func output_problem(key: String, pending: bool) -> String:
 	var recipe: Array = workshop.recipes[key]
-	var result: String = recipe[2]
+	var result: String = jobs[key].output(recipe[2]) if pending else recipe[2]
 	var plan := inventory.duplicate()
 	var tools := workshop.tools.duplicate()
 	if not pending:
@@ -818,6 +839,7 @@ func craft_problem(key: String) -> String:
 	var recipe: Array = workshop.recipes[key]
 	if recipe[2] in Data.Arsenal.LIFE and not encounter.mode:
 		return "В этом мире охота отключена"
+	if Yard.borrowed(self,recipe[1]):return Yard.DENIED
 	var pending := key in jobs
 	if not pending and jobs.size()>=4:
 		return "В мастерских занято 4 места · завершите заготовку"
@@ -839,18 +861,28 @@ func craft(key: String) -> String:
 	if order!=key or not workpiece or workpiece.current() or not key in jobs:
 		return "Завершите все операции"
 	var r: Array = workshop.recipes[key]
-	workshop.apply_recipe(key,inventory,workpiece.bonus+extra_product(key))
+	var product := workpiece.output(r[2])
 	var quality := workpiece.finish()
+	if product!=r[2]:
+		r=r.duplicate()
+		r[2]=product
+		inventory[product]=inventory.get(product,0)+workpiece.amount+extra_product(key)
+	else:
+		workshop.apply_recipe(key,inventory,workpiece.bonus+extra_product(key))
+	if workpiece.solution:
+		var kind := workpiece.solution
+		elixirs.records[kind]=maxi(elixirs.records.get(kind,0),roundi(100*quality))
 	contracts.made(r[2],quality,mini(r[3],workpiece.amount-workpiece.loss()))
 	if workpiece.salvage_fiber():inventory.fiber=inventory.get("fiber",0)+1
 	finish_label = " · %d%%"%roundi(quality*100)
+	if workpiece.solution or key in ["steel","heartwood"]:finish_label+=" · %s ×%d"%[ITEMS[product],workpiece.amount+workpiece.extra_vial]
 	if r.size()==5:
 		var tool: Dictionary = workshop.tools[r[2]]
 		var extra := 3 if workpiece.skilled and ("handle" in r[0] or "ash" in r[0]) else 0
 		if r[1]=="hand": extra += 5*skills.rpg.rank("axle")
 		tool.left = mini(tool.left,roundi(tool.left*(0.8+quality*0.2))+extra)
 		if r[1]!="hand":
-			var trim := workpiece.form.trim("ash_haft" in r[0] or "ash" in r[0])
+			var trim := workpiece.form.trim("ash_haft" in r[0] or "heartwood" in r[0] or "ash" in r[0])
 			tool.form={"quality":roundi(quality*100),"trim":trim}
 			tool.left=maxi(1,tool.left-roundi(trim*.00065*tool.left))
 		finish_label += " · прочность %d"%tool.left
@@ -1063,6 +1095,8 @@ func update_temperature(weather: int) -> void:
 		return
 	var covered := site.closest(position,["roof","camp"],1.4)>=0 or (sheltered() and not by_fire())
 	vitals.climate(clock,island.ground(position),island.forecast(position,clock,weather),by_fire(),covered or not town.walk.room.is_empty())
+	if elixirs.power("hearth") and vitals.temperature<16:
+		vitals.temperature=minf(16,vitals.temperature+3+4*elixirs.power("hearth"))
 
 func eat(item: String) -> bool:
 	var cooked := item in ["supper","stew"]
@@ -1132,6 +1166,7 @@ func bandage() -> String:
 func advance_time(delta: float, moving: bool) -> void:
 	if last_training_xp!=skills.rpg.experience:
 		apply_stats()
+	elixirs.advance(delta)
 	skills.rpg.cooldown = maxf(0,skills.rpg.cooldown-delta)
 	vitals.exertion = maxf(0,vitals.exertion-delta)
 	if not moving and not vitals.exertion and vitals.health>0:

@@ -302,7 +302,10 @@ func guide_book(game: Journey) -> void:
 	var step := g.step
 	var action := "resume"
 	var need := ""
-	if not g.protected_intro() and page=="craft" and step in ["recipe","cooked","forged"]:
+	if page=="craft" and step=="supply":
+		highlight_action("workshop_supply")
+		return
+	if not g.protected_intro() and page=="craft" and step in ["recipe","cooked","forged","assayed","bottled"]:
 		highlight_action("craft")
 		return
 	if step in ["axe","pick"]:

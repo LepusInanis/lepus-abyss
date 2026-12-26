@@ -133,7 +133,7 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	if page=="gear":
 		status.text = "В руках · "+game.hand_name()
 	elif page=="craft":
-		status.text = "У станции" if game.station_ready(station) else Journey.Data.STATIONS[station].missing
+		status.text = (Journey.Yard.conditions(game,station) if station!="hand" else "Ручная работа") if game.station_ready(station) else Journey.Data.STATIONS[station].missing
 	elif page=="skills":
 		status.text = "Навыки растут по мере практики"
 	if game.guide.active and not game.guide.explaining and page!="pack":
@@ -313,9 +313,9 @@ func costs(bag: Dictionary, cost: Dictionary) -> String:
 var GROUPS := {
 	"Все":Site.PIECES.keys(), "Лагерь":["camp","fire","chest"], "Основания":["base","floor"],
 	"Стены":["wall","fence"], "Двери и окна":["door","window"], "Крыши":["roof","post"],
-	"Станции":["bench","forge","furnace","fire"], "Огород":["hoe"]
+	"Станции":["bench","forge","furnace","lab","press","fire"], "Огород":["hoe"]
 }
-const PURPOSE := {"post":"Поддерживает крышу в широком зале.","camp":"Место для сна. Костёр ставится отдельно.","base":"Основа для стен и крыши.","floor":"Настил для дома.","wall":"Закрывает проход.","door":"Открывайте у входа.","window":"Стена с проёмом.","fence":"Ограда участка.","roof":"Защита от непогоды.","chest":"24 ячейки. Хранит вещи без срока. Перетащите предмет или выберите две ячейки."}
+const PURPOSE := {"press":"В пределах 2,8 м даёт +10% к навыку у станции. Под крышей ещё +5%.","post":"Поддерживает крышу в широком зале.","camp":"Место для сна. Костёр ставится отдельно.","base":"Основа для стен и крыши.","floor":"Настил для дома.","wall":"Закрывает проход.","door":"Открывайте у входа.","window":"Стена с проёмом.","fence":"Ограда участка.","roof":"Сон за 3,5 с. Защита от непогоды. У станции под крышей +5% к навыку.","chest":"24 ячейки. Хранит вещи без срока. Перетащите предмет или выберите две ячейки."}
 var build_group := 0
 
 func construction_page(game: Journey) -> void:
@@ -379,7 +379,7 @@ func craft_page(game: Journey) -> void:
 			continue
 		icons[key] = r[2]+(":"+str(r[4]) if r.size()==5 else "")
 		names[key] = ("▶ " if key in game.jobs else "")+shop.label(key)
-		if r.size()!=5 and r[2] not in Journey.Data.Arsenal.LIFE:
+		if r.size()!=5 and r[2] not in Journey.Data.Arsenal.LIFE and station!="lab":
 			names[key] += " · "+str(Journey.ITEMS[r[0].keys()[0]])
 	if names.is_empty():
 		selected = ""
@@ -401,15 +401,26 @@ func craft_page(game: Journey) -> void:
 	elif result in Journey.Data.Arsenal.LIFE:
 		var weapon: Dictionary = Journey.Data.Arsenal.WEAPONS[result]
 		info += "\nУрон %d  ·  %.2f м  ·  Прочность %d"%[weapon.damage,weapon.reach,Journey.Data.Arsenal.LIFE[result]]
-	describe(shop.label(selected),info)
+	if station=="lab":
+		info+="\n"+game.elixirs.describe(result)
+	if selected in ["steel","heartwood"]:
+		info+="\nНиже 85% выйдет "+("слиток железа" if selected=="steel" else "обычная рукоять")
+	var heading := shop.label(selected)
+	var rarity := Journey.Data.rarity(result,int(recipe[4]) if recipe.size()==5 else 0)
+	describe(heading+" · "+Journey.Data.RARITY[rarity],info)
 	var reason := game.craft_problem(selected)
 	var verb := "К заготовке" if selected in game.jobs else str(job.verb)
 	act(verb if reason=="" else reason,"craft",0,-1,reason=="")
-	if not game.station_ready(station):
+	var offer := Journey.Yard.repair_offer(game,station)
+	if offer:
+		act("Ремонт · %s · %d монет"%[Journey.Data.TOOLS[offer.id],offer.fee],"workshop_repair/"+offer.id,1)
+	elif not game.station_ready(station):
 		if station=="fire" and game.site.closest(game.position,["fire"])>=0:
 			act("К костру","hearth",1)
 		else:
 			act("Стройка · "+str(Site.PIECES[station][0]),"station_build/"+station,1)
+	elif reason and not Journey.Yard.supplies(game,selected,false):
+		act("Взять недостающее из сундука","workshop_supply",1)
 	elif result in game.equipment():
 		act("Снаряжение · "+str(Journey.Data.TOOLS.get(result,Journey.ITEMS.get(result,""))),"gear_item/"+result,1)
 	else:
@@ -534,10 +545,10 @@ func jobs_menu() -> void:
 	for i in Journey.Data.STATIONS.size():
 		var key: String = Journey.Data.STATIONS.keys()[i]
 		var job: Dictionary = Journey.Data.STATIONS[key]
-		var entry := button(card,job.title,"station/"+key,Rect2(22,83+i*63,420,56),i==0)
+		var entry := button(card,job.title,"station/"+key,Rect2(22,74+i*58,420,53),i==0)
 		entry.add_theme_font_size_override("font_size",19)
 		place(entry,Emblem.new("axe" if key=="hand" else key),Vector2.ZERO,Rect2(13,5,44,44))
-	button(card,"Огород","tab/farm",Rect2(22,401,206,58))
-	button(card,"Рыбалка","tab/fish",Rect2(236,401,206,58))
-	button(card,"Справочник","help",Rect2(22,475,204,60))
-	button(card,"Закрыть","back",Rect2(236,475,206,60))
+	button(card,"Огород","tab/farm",Rect2(22,426,206,58))
+	button(card,"Рыбалка","tab/fish",Rect2(236,426,206,58))
+	button(card,"Справочник","help",Rect2(22,492,204,60))
+	button(card,"Закрыть","back",Rect2(236,492,206,60))

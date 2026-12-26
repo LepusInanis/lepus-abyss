@@ -644,6 +644,7 @@ func advance_work(id: String) -> void:
 		if game.workpiece.index==1 and note=="В работе":
 			if game.workpiece.station=="bench":
 				learn("stock")
+			if game.workpiece.station=="lab":learn("assayed")
 			if game.workpiece.station=="furnace":
 				learn("loaded")
 		production.refresh()
@@ -661,6 +662,7 @@ func advance_work(id: String) -> void:
 			"bench": learn("joinery")
 			"furnace": learn("smelted")
 			"fire": learn("cooked")
+			"lab": learn("bottled")
 		if intro_tool:
 			resume()
 			toast(persist("✓ Кирка готова" if key=="pick0" else "✓ Топор готов"))
@@ -1136,10 +1138,7 @@ func execute(action: String) -> void:
 			learn("stall")
 			ui.bazaar(game)
 		elif action=="oven" and game.visit.can_work() and game.visit.selected_workplace()==ui.oven.get_meta("target",""):
-			screen = "kitchen"
-			controls.reset()
-			learn("at_"+game.visit.selected_workplace())
-			ui.kitchen(game,"")
+			toast(Journey.Yard.DENIED)
 		elif screen=="kitchen" and action.begins_with("cook/"):
 			var key := action.get_slice("/",1)
 			if key in game.workshop.recipes and game.workshop.recipes[key][1]==game.visit.selected_workplace():
@@ -1380,7 +1379,7 @@ func execute(action: String) -> void:
 						toast("Освободите проход")
 				"chest": open_loot("chest/"+str(game.site.closest(game.position,["chest"])))
 				"farm": book("farm")
-				"bench","forge","furnace": open_station(ui.nearest_action)
+				"bench","forge","furnace","lab": open_station(ui.nearest_action)
 				"fire": hearth("open")
 				_: book("pack")
 		"build":
@@ -1407,8 +1406,8 @@ func open_station(id: String) -> void:
 			first = key
 			break
 	if first:
-		learn("at_"+id)
-		book("craft",first)
+		if game.station_ready(id):learn("at_"+id)
+		book("craft",first,Journey.Yard.DENIED if Journey.Yard.borrowed(game,id) else "")
 
 func hearth(key: String) -> void:
 	controls.reset()
@@ -1550,11 +1549,11 @@ func break_action(key: String) -> void:
 			if game.encounter.warning>=0 or game.encounter.target>=0:
 				note="Сначала выйдите из боя"
 			elif sleeping and not game.sheltered():
-				note = "Для сна нужен лагерь или костёр рядом"
+				note = "Спите под крышей, в лагере или у огня"
 			else:
 				game.encounter.cancel()
 				screen = "rest"
-				rest_left = 5.0 if sleeping else 2.5
+				rest_left = (3.5 if Journey.Yard.roof(game,game.position) else 5.0) if sleeping else 2.5
 				scene.traveler.act(&"sleep" if sleeping else &"sit",0,Vector2.ZERO,rest_left+1)
 				ui.resting(sleeping)
 				return
@@ -1780,7 +1779,7 @@ func mark_destination() -> void:
 			point=coast.TURN
 		else:
 			point=coast.JUNCTION
-	elif step in ["fuel","light","at_fire","at_bench","at_furnace","at_forge","board","ingot","forged","cooked"]:
+	elif step in ["fuel","light","at_fire","at_bench","at_furnace","at_forge","at_lab","board","ingot","forged","cooked"]:
 		var kind: String = {"board":"bench","ingot":"furnace","forged":"forge","cooked":"fire"}.get(step,step.trim_prefix("at_") if step.begins_with("at_") else "fire")
 		var index := game.site.closest(game.position,[kind],100)
 		if index>=0:
@@ -2333,7 +2332,7 @@ func _physics_process(delta: float) -> void:
 		game.advance_time(delta*(12 if sleeping else 2),false)
 		if game.vitals.health>0 and not game.guide.protected_intro():
 			for a in game.ecology.animals:
-				if not a.absent and game.position.distance_to(a.pos)<a.reach()+1.5 and game.ecology.hostile(a,game.position,game.encounter.mode):
+				if not a.absent and game.position.distance_to(a.pos)<a.reach()+1.5 and game.ecology.hostile(a,game.position,game.encounter.mode) and game.site.reachable(game.position,a.pos):
 					scene.traveler.stop()
 					resume()
 					toast("Рядом опасность · отдых прерван")
@@ -2472,6 +2471,17 @@ func book_action(action: String) -> void:
 	match op:
 		"station":
 			open_station(key)
+			return
+		"workshop_supply","workshop_repair":
+			if ui.page!="craft" or ui.selected not in game.workshop.recipes:return
+			if op=="workshop_supply":
+				note=Journey.Yard.supplies(game,ui.selected,true)
+			else:
+				note=Journey.Yard.repair(game,ui.station,key)
+			if not note:
+				learn("repair" if op=="workshop_repair" else "supply")
+				note=persist("Мастер закончил ремонт" if op=="workshop_repair" else "Со склада в сумку · комплект готов")
+			book("craft",ui.selected,note)
 			return
 		"station_build":
 			if key in Journey.Data.STATIONS and key in site.PIECES:
