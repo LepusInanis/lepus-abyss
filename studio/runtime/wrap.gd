@@ -20,8 +20,8 @@ func sash()->void:
 	var rows:=[[-.05,-.011,slate],[-.046,.001,slate],[-.040,.003,brass],[-.035,.0035,slate],
 		[-.01,.001,silk],[-.005,.006,silk.lightened(.18)],[.015,.002,slate],[.023,.004,brass],[.026,-.008,slate]]
 	var belt:=1.+.70*(waist/hips-1.)
-	var z_radius:=.171 if hare else .153
-	var x_radius:=.220 if hare else .208
+	var z_radius:=.166 if hare else .154
+	var x_radius:=.209 if hare else .194
 	joint=bind.hips
 	other=bind.spine
 	for row:Array in rows:
@@ -31,8 +31,8 @@ func sash()->void:
 			var flap:=.016*sin(a)*smoothstep(.04,.9,forward)
 			var notch:=.046*smoothstep(.49,.9,-forward) if drake else .012*smoothstep(.46,.95,-forward)
 			var y:float=belt+row[0]+flap+notch
-			var breadth:float=x_radius-.37*(y-belt)+row[1]
-			var depth:float=z_radius-.074*(y-belt)+row[1]
+			var breadth:float=x_radius-.47*(y-belt)+row[1]+(.005 if drake else .0)
+			var depth:float=z_radius-.217*(y-belt)+row[1]
 			var p:=Vector3(sin(a)*breadth,y,forward*depth)
 			blend=smoothstep(.075,waist/hips-1.,y-1.)
 			var accent:float=smoothstep(.86,1.,forward)*(1.-smoothstep(.0,.056,absf(p.x-.033)))

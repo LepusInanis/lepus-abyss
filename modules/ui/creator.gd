@@ -173,7 +173,7 @@ func _sync_portrait() -> void:
 	if _dirty>=0:
 		_rebuild_hero()
 	elif _reshape and not hero.visible:
-		portrait.reshape(look.build,details.tail,details.get("bust",Identity.DEFAULT_BUST))
+		portrait.reshape(look.build,details.tail,details.get("bust",Identity.DEFAULT_BUST),details)
 		_reshape = false
 
 func _process(delta: float) -> void:
@@ -260,6 +260,26 @@ func _refresh_options() -> void:
 		_color_labels[key].text = caption+" · "+VDRaces.OPTIONS[_race()][key][look[key]][0]
 	_outfit_label.text = "Одежда · "+VDRaces.OUTFITS[look.outfit][0]
 
+func _add_proportions()->void:
+	var expand:=VDUI.chip("＋   Пропорции тела",false,14)
+	expand.custom_minimum_size.y=VDUI.TOUCH
+	_opts.add_child(expand)
+	var box:=VBoxContainer.new()
+	box.name="Proportions"
+	box.visible=false
+	_opts.add_child(box)
+	for key:String in Identity.PROPORTIONS:
+		var row:=_slider(Identity.PROPORTIONS[key],details.get(key,.5),0.,1.,func(v:float)->void:
+			details[key]=snappedf(v,.01)
+			close_up=false
+			_face_button.button_pressed=false
+			_reshape=true)
+		box.add_child(row)
+	box.add_child(VDUI.label("Мускулатура меняет плечи, грудь, руки и ноги.",13,VDUI.TEXT_DIM))
+	expand.pressed.connect(func()->void:
+		box.visible=not box.visible
+		expand.text="−   Пропорции тела" if box.visible else "＋   Пропорции тела")
+
 func _fill_options() -> void:
 	for ch in _opts.get_children():
 		_opts.remove_child(ch)
@@ -301,6 +321,7 @@ func _fill_options() -> void:
 			_yaw_target += 180
 		_reshape = true)
 	_opts.add_child(_bust_row)
+	_add_proportions()
 	_opts.add_child(VDUI.label("Выражение лица",13,VDUI.TEXT_DIM))
 	_opts.add_child(detail_buttons("mood",Identity.MOODS,["Мягкое","Спокойное","Серьёзное","Хмурое","Грозное"]))
 	var options: Dictionary = VDRaces.OPTIONS[race].duplicate()

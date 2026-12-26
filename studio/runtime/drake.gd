@@ -288,12 +288,12 @@ func throat()->void:
 # The naked arm generator uses longitudinal UVs. Seat each row of
 # imbricated scales on the bent arm itself and copy its four influences.
 # Distant models retain the graded pigmentation without tiny triangles.
-func shoulders()->void:
+func shoulders(anchors:Dictionary)->void:
 	if level>1:return
 	origin=Vector3.ZERO
 	region=11
 	dye_slot=7
-	var sides:=16 if level==0 else 12
+	var sides:int=preload("res://studio/runtime/armature.gd").SEGMENTS[level]
 	var count:=points.size()
 	for i in count:
 		if roundi(tags[i].x*16.)!=11 or roundi(tags[i].y*16.)!=7:continue
@@ -324,6 +324,7 @@ func shoulders()->void:
 				var a:Vector3=p+along*forward*r+edge*r*dx+n*height
 				var shade:Color=color.lerp(enamel,.16*float(j==2)).darkened(.12*(1.-peak))
 				push(a,(n+edge*dx*.41+along*(j-1)*.29).normalized(),shade)
+				anchors[points.size()-1]=i
 				var start:=bones.size()-4
 				for h in 4:
 					bones[start+h]=bones[k+h]
@@ -392,7 +393,7 @@ func trail()->void:
 		rail_weights(j)
 		spine([Vector4(root.x,root.y,root.z,25.),Vector4(center.x+offset.x,center.y+offset.y,center.z+offset.z,18.),Vector4(tip.x,tip.y,tip.z,1.)],[hide,keel,keel.lerp(enamel,.43)],7,.9)
 
-func fit(a:Array,skin:Skin,base:float,look:Dictionary,dyes:Array,brow:float,lod:int,is_female:bool)->PackedInt32Array:
+func fit(a:Array,skin:Skin,base:float,look:Dictionary,dyes:Array,brow:float,lod:int,is_female:bool,anchors:Dictionary)->PackedInt32Array:
 	begin(a,skin,base,lod)
 	female=is_female
 	hide=dyes[7]
@@ -415,7 +416,7 @@ func fit(a:Array,skin:Skin,base:float,look:Dictionary,dyes:Array,brow:float,lod:
 		horns(s)
 		fin(s)
 	throat()
-	shoulders()
+	shoulders(anchors)
 	var last:=points.size()
 	trail()
 	end(a)

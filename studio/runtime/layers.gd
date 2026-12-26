@@ -28,6 +28,7 @@ static func seams(a: Array, hips: float, waist: float, female: bool, color: Colo
 	var tags: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var ids: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var uv:PackedVector2Array=a[Mesh.ARRAY_TEX_UV]
 	var splits := {}
 	var old := v.size()
 	var copy := PackedInt32Array()
@@ -40,8 +41,17 @@ static func seams(a: Array, hips: float, waist: float, female: bool, color: Colo
 		var y := minf(v[k].y,minf(v[ids[off+1]].y,v[ids[off+2]].y))
 		if roundi(tags[k].y*16)==2:
 			if y<hips*.736:continue
-		elif roundi(tags[k].y*16)!=1 or not female or y<waist*1.054:
-			continue
+		elif roundi(tags[k].y*16)==1 and female:
+			# Cut the fitted top on the same station on every LOD even
+			# where the neckline descends. UVs were laid out before bending.
+			var lo:=1.
+			var hi:=.0
+			for corner in 3:
+				var station:=fposmod(uv[ids[off+corner]].y*8.,1.)
+				lo=minf(station,lo)
+				hi=maxf(station,hi)
+			if lo<.292 or hi>.72:continue
+		else:continue
 		for j in 3:
 			var src:=ids[off+j]
 			var dst:=ids[off+(j+1)%3]
@@ -74,20 +84,26 @@ static func seams(a: Array, hips: float, waist: float, female: bool, color: Colo
 				var top:=roundi(tags[copy[n]].y*16.)==1
 				var u:=absf(p.x)/waist
 				var t:=p.y/(waist if top else hips)
-				var seam:float=1.-smoothstep(.0,.034,absf(t-(1.074 if top else .773)))
+				var radius:=1.-smoothstep(.0,.027,absf(t-.765-.022*(u/.113-.91)))
+				var station:=fposmod(uv[copy[n]].y*8.,1.)
+				var seam:float=1.-smoothstep(.0,.021,minf(absf(station-.2933),absf(station-.7173))) if top else radius
 				var fold:=.0
 				if top:
-					fold=smoothstep(.111,.215,u)+.18*smoothstep(1.28,1.34,t)
+					var crossover:=absf(p.x/waist-(station-.484)*.46)
+					fold=.81*smoothstep(.107,.188,u)+.41*(1.-smoothstep(.006,.037,crossover))
 				else:
-					fold=smoothstep(.132,.21,u)
+					fold=smoothstep(.121,.215,u)
 				if channel==Mesh.ARRAY_VERTEX:
 					var center:=.115*hips*signf(p.x)*(1.-smoothstep(.83,.941,t)) if not top else 0.
 					var out:=Vector3(p.x-center,0,p.z).normalized()
 					data[old+n]=p+out*(.004+.0016*fold+.0027*seam)
 				else:
-					var trim:=Color("d7a568") if drake else Color("c2a898")
-					var inset:=Color("388081") if drake else Color("867592")
-					var cloth:=color.lerp(inset,.67*fold).lerp(trim,.79*seam)
+					var trim:=Color("ebb86d") if drake else Color("e6c6a9")
+					var inset:=Color("348d90") if drake else Color("91719c")
+					var cloth:=color.lerp(inset,.84*fold).lerp(trim,.84*seam)
+					if top:
+						var knot:=absf(station-.674)+1.29*u
+						cloth=cloth.lerp(trim,1.-smoothstep(.024,.068,knot))
 					if not top:cloth=cloth.darkened(.16)
 					data[old+n]=cloth
 			if channel==Mesh.ARRAY_TEX_UV:

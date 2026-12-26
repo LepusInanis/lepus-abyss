@@ -19,10 +19,9 @@ static func refine(a: Array, portrait: bool) -> void:
 		var l := ids[k+2]
 		var tag := roundi(z[i].x*16)
 		# Leave the authored indices for all other parts unchanged.
-		if tag==8 and roundi(z[i].y*16)==2:
+		if tag==8 and roundi(z[i].y*16) in [1,2]:
 			continue
-		var garment := tag==8 and roundi(z[i].y*16)==1
-		if not garment and (not portrait or tag not in [1,2,13,14] or maxf(v[i].distance_squared_to(v[j]),maxf(v[j].distance_squared_to(v[l]),v[l].distance_squared_to(v[i])))<.000035):
+		if not portrait or tag not in [1,2,13,14] or maxf(v[i].distance_squared_to(v[j]),maxf(v[j].distance_squared_to(v[l]),v[l].distance_squared_to(v[i])))<.000035:
 			output.append(i)
 			output.append(j)
 			output.append(l)
@@ -36,7 +35,7 @@ static func refine(a: Array, portrait: bool) -> void:
 				var d := v[end]-v[start]
 				var delta := (n[end]*n[end].dot(d)-n[start]*n[start].dot(d))*.125
 				# Cap curvature near sharp muzzle and eyelid seams.
-				v.append((v[start]+v[end])*.5+delta.limit_length(.005 if garment else .0032))
+				v.append((v[start]+v[end])*.5+delta.limit_length(.0032))
 				n.append((n[start]+n[end]).normalized())
 				u.append((u[start]+u[end])*.5)
 				z.append(z[start])
@@ -49,6 +48,10 @@ static func refine(a: Array, portrait: bool) -> void:
 			mid.append(edges[key])
 			start = end
 		output.append_array(PackedInt32Array([i,mid[0],mid[2],j,mid[1],mid[0],l,mid[2],mid[1],mid[0],mid[1],mid[2]]))
+	# Retired garment islands must not be used as fit landmarks or morph targets.
+	for i in z.size():
+		if roundi(z[i].x*16)==8 and roundi(z[i].y*16) in [1,2]:
+			z[i]=Vector2.ZERO
 	a[Mesh.ARRAY_VERTEX] = v
 	a[Mesh.ARRAY_NORMAL] = n
 	a[Mesh.ARRAY_TEX_UV] = u
@@ -59,51 +62,71 @@ static func refine(a: Array, portrait: bool) -> void:
 		a[Mesh.ARRAY_TANGENT] = tangents
 	a[Mesh.ARRAY_INDEX] = output
 
-# Build zero is the narrow dev.6 reference, with a gentler mass gain towards
-# the wide end. The same profile is applied to clothing and strapped items.
-static func silhouette(p: Vector3, waist: float, build: float, female: bool, bust: float, sternum: float, under_plate: bool=false, shell: bool=false) -> Vector3:
-	var fullness := build*(.82-.1*build)-.5
+# Shape axes use an additive, centred range so a saved dev.2 build of
+# 0.00 stays the starting point. The same envelope fits cuirass, pack and belt.
+static func figure(style:Dictionary)->Vector3:
+	return Vector3(style.get("muscle",.5),style.get("waist",.5),style.get("hips",.5))
+
+static func silhouette(p: Vector3, waist: float, build: float, female: bool, bust: float, sternum: float,
+		under_plate: bool=false, shell: bool=false, figure_axes:=Vector3(.5,.5,.5), exposed:=false) -> Vector3:
+	var fullness := build*(.80-.1*build)-.44
+	var muscle:=figure_axes.x
 	var y := p.y/waist
-	var mid := 1.0-smoothstep(.02,.32,absf(y-.96))
-	var hips := 1.0-smoothstep(.04,.21,absf(y-.80))
-	var shoulders := 1.0-smoothstep(.01,.15,absf(y-1.28))
-	var shape := (.089 if female else -.02)*(hips-mid)
-	var breadth := (.028 if not female else -.045)*shoulders
+	var mid := 1.0-smoothstep(.02,.245,absf(y-.99))
+	var hips := 1.0-smoothstep(.017,.170,absf(y-.779))
+	var thigh := 1.-smoothstep(.033,.205,absf(y-.609))
+	var shoulders := 1.0-smoothstep(.014,.136,absf(y-1.272))
+	var shape := (.098*hips-.078*mid if female else .025*hips)
+	shape += (figure_axes.y-.5)*.24*mid+(figure_axes.z-.5)*.23*(hips+.47*thigh)
+	var width := lerpf(-.017,.084,muscle) if female else lerpf(.026,.18,muscle)
+	var breadth := width*shoulders
+	var x := absf(p.x/waist)
+	var z := p.z/waist
+	var ribcage := 1.-smoothstep(.025,.176,absf(y-1.19))
+	var bulk := (.038 if female else .115)*muscle
+	shape+=bulk*(.78*thigh+ribcage)
+	var rear:=smoothstep(.025,.099,-z)
 	if p.z>0.0:
-		var x := absf(p.x/waist)
-		var front := smoothstep(.02,.086,p.z/waist)
+		var front := smoothstep(.016,.09,z)
 		if female:
-			# The fitted cloth follows the rib cage. Layered armour has a
-			# continuous convex front and a straight lower lip. Move its
-			# horizontal lames together so the coarse shell stays behind them.
-			var dy := y-sternum
 			if shell:
-				p.z += waist*shell_curve(y,p.z/waist,sternum,bust)
+				p.z += waist*shell_curve(y,z,sternum,bust)
 			else:
-				# A fitted front, rounded into both side panels. The
-				# central fabric bridges the two sides without a deep cleft.
-				# Round each fitted side separately. Keep a shallow cloth bridge
-				# with zero slope at the centre, and ease into each armhole.
-				var centre := dy+.012+.013*bust
-				var ribs := 1.0-smoothstep(0.,.151 if centre<0 else .198,absf(centre))
-				var apex := .091+.008*bust
-				var bridge := lerpf(.59,.70,bust)
-				var lateral := lerpf(bridge,1.,smoothstep(0.,apex,x))*(1.-smoothstep(apex,.205,x))
-				var volume := lerpf(.034,.107,bust)
-				p.z += waist*volume*ribs*lateral*front*(.34 if under_plate else 1.0)
-				shape += (.054+.068*bust)*ribs*front
+				# A broad lower curve and soft upper slope. The bridge of
+				# opaque fabric flattens at the sternum as the cup fills.
+				var centre := y-sternum+.016+.013*bust
+				var ribs := 1.0-smoothstep(.0,.112+.027*bust if centre<0 else .178,absf(centre))
+				var apex := .070+.01*bust
+				var lateral := lerpf(.59+.067*bust,1.,smoothstep(.0,apex,x))*(1.-smoothstep(apex,.187,x))
+				var volume := lerpf(.046,.13,bust)
+				p.z += waist*volume*ribs*lateral*front*(.30 if under_plate else 1.0)
+				shape += (.066+.091*bust)*ribs*front
 		else:
-			var ribs := 1.0-smoothstep(.014,.15,absf(y-1.193))
-			var profile := 1.0-smoothstep(.025,.13,absf(x-.077))
-			p.z += waist*.014*ribs*profile*smoothstep(.035,.095,p.z/waist)
+			var dy:=y-sternum-.017
+			var arch:=smoothstep(-.072,-.021,dy)*(1.-smoothstep(.012,.139,dy))
+			var pecs:=lerpf(.36,1.,smoothstep(.0,.042,x))*(1.-smoothstep(.097,.205,x))
+			p.z+=waist*front*(.012+.036*muscle)*arch*(pecs if exposed else .88)
+			# Separate linea alba, costal margin and the paired muscle wall
+			# with a smooth falloff. Never stamp those folds on metal or leather.
+			if exposed and y<1.17:
+				var abdomen:=smoothstep(.94,.997,y)*(1.-smoothstep(1.116,1.164,y))
+				var cross_sections:=.60-.40*cos((y-.982+.038*x)*TAU/.054)
+				var rectus:=smoothstep(.0,.030,x)*(1.-smoothstep(.044,.090,x))
+				var oblique:=1.-smoothstep(.0,.044,absf(x-.107-.16*(y-1.05)))
+				p.z+=waist*front*abdomen*(.002+.016*muscle)*(rectus*cross_sections+.47*oblique)
+		p.z+=waist*.012*thigh*muscle*front
+	elif exposed:
+		var blades:=smoothstep(.016,.083,x)*(1.-smoothstep(.109,.201,x))
+		p.z-=waist*rear*ribcage*(.008+.017*muscle)*blades
+	# Seat, hip and thigh share a single deformation envelope. Split at
+	# the two legs below the fork only, never balloon the centre seam.
+	p.z -= waist*(.033 if female else .014)*hips*rear*(.31+.69*smoothstep(.0,.073,x))
 	if under_plate and y>1.0 and y<1.33:
 		var covered := smoothstep(1.0,1.09,y)*(1.0-smoothstep(1.25,1.33,y))
-		p.x *= 1-.08*covered
-		p.z *= 1-.11*covered
-	p.x *= 1+shape+breadth+fullness*(.34*mid+.12*hips+.11*shoulders)
-	p.z *= 1+fullness*(.22*mid+.16*hips+.12*shoulders)
-	if p.z<0:
-		p.z -= (.013 if female else .006)*hips*smoothstep(.015,.11,-p.z)
+		p.x *= 1-.105*covered
+		p.z *= 1-.14*covered
+	p.x *= 1+shape+breadth+fullness*(.29*mid+.129*hips+.085*shoulders+.115*thigh)
+	p.z *= 1+fullness*(.24*mid+.15*hips+.115*shoulders+.129*thigh)+.13*(figure_axes.y-.5)*mid+.18*(figure_axes.z-.5)*hips+.75*bulk*thigh
 	return p
 
 # Raise the breastplate as a broad, convex shell. Keep the back, collar

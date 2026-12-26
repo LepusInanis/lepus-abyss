@@ -1,6 +1,13 @@
 extends RefCounted
 ## C03 has a bent, asymmetric bind pose. Keep the original skin indices and
 ## weight the sleeve across each joint along the axis of that actual limb.
+const SEGMENTS := [21,17,13,9]
+
+# Shared with the first loop of the hand. Half-edge vertices in Hands must
+# stay on this polygon at every LOD even with maximum muscle definition.
+static func wrist_radius(length:float, female:bool)->float:
+	return length/.283*(.89 if female else 1.04)*.033
+
 static func bind_skin(arrays: Array, skin: Skin, sk: Skeleton3D) -> void:
 	var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
@@ -47,7 +54,7 @@ static func bind_skin(arrays: Array, skin: Skin, sk: Skeleton3D) -> void:
 # Exposed arms must not inherit rolled cuffs or the two rigid cylinders of
 # a bracer. Sweep a connected surface down the bent C03 bind pose. Skin each
 # ring across adjacent joints. The grip mesh keeps its original wrist socket.
-static func exposed(a: Array, skin: Skin, sk: Skeleton3D, female: bool, lod: int) -> void:
+static func exposed(a: Array, skin: Skin, sk: Skeleton3D, female: bool, lod: int, cuff:bool) -> PackedVector3Array:
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
@@ -64,10 +71,11 @@ static func exposed(a: Array, skin: Skin, sk: Skeleton3D, female: bool, lod: int
 		if roundi(zone[j].x*16)==11 or bones[4*j] in [bind.lower_arm_l,bind.lower_arm_r]:
 			continue
 		for corner in 3:keep.append(ids[k+corner])
-	var sides:int = [21,17,13,9][lod]
+	var swell:=PackedVector3Array()
+	var sides:int = SEGMENTS[lod]
 	# Anatomical stations along upper arm [0,1] then forearm [1,2].
-	var stations := [-.23,-.18,-.07,.08,.27,.50,.68,.87,1.,1.15,1.32,1.53,1.79,1.96]
-	var radii := [.004,.046,.068,.074,.068,.062,.058,.05,.049,.055,.056,.049,.038,.033]
+	var stations := [-.24,-.19,-.09,.06,.22,.33,.50,.63,.77,.91,1.,1.15,1.32,1.53,1.79,1.96]
+	var radii := [.004,.046,.070,.074,.072,.069,.065,.061,.056,.050,.049,.055,.056,.049,.038,.033]
 	for suffix:String in ["_r","_l"]:
 		var shoulder := sk.get_bone_global_rest(sk.find_bone("upper_arm"+suffix)).origin
 		var elbow := sk.get_bone_global_rest(sk.find_bone("lower_arm"+suffix)).origin
@@ -75,13 +83,17 @@ static func exposed(a: Array, skin: Skin, sk: Skeleton3D, female: bool, lod: int
 		var upper := elbow-shoulder
 		var lower := wrist-elbow
 		var axis := upper.cross(lower).normalized()
-		var size := upper.length()/.283*(.89 if female else 1.04)
+		var size := upper.length()/.283*(.845 if female else 1.05)
+		radii[-1]=wrist_radius(upper.length(),female)/size
 		for i in stations.size():
 			var t:float = stations[i]
 			var f := smoothstep(.68,1.32,t)
 			var centre := shoulder+upper*minf(t,1.)+lower*maxf(t-1.,0.)
 			centre -= .057*(upper-lower)*(1.-smoothstep(0.,.27,absf(t-1.)))
-			centre.x -= shoulder.x*(.27 if female else .21)*(1.-smoothstep(-.20,.25,t))
+			centre.x -= shoulder.x*(.18 if female else .165)*(1.-smoothstep(-.22,.31,t))
+			var shoulder_peak:=1.-smoothstep(.010,.432,absf(t-.120))
+			var peak:=1.-smoothstep(.0,.379,absf(t-.538))
+			var forearm:=1.-smoothstep(.026,.49,absf(t-1.307))
 			var tangent := upper.normalized().lerp(lower.normalized(),f).normalized()
 			var hand := .47*smoothstep(1.84,2.08,t)
 			var chest := .64*(1.-smoothstep(-.15,.36,t))
@@ -92,7 +104,13 @@ static func exposed(a: Array, skin: Skin, sk: Skeleton3D, female: bool, lod: int
 				var angle := TAU*j/sides
 				var radial := axis*cos(angle)+tangent.cross(axis)*sin(angle)
 				var index := v.size()
-				v.append(centre+radial*size*radii[i])
+				var biceps:=smoothstep(.02,.85,-sin(angle))
+				var rise:=.020*shoulder_peak+.024*peak*(.45+.55*biceps)+.013*forearm
+				if cuff:
+					rise*=1.-smoothstep(.85,1.15,t)
+				var mass:=radial*size*(.46 if female else 1.)*rise
+				v.append(centre+radial*size*radii[i]+mass*(.0 if female else .215))
+				swell.append(mass)
 				normals.append((radial-tangent*slope).normalized())
 				zone.append(Vector2(11,7)/16.)
 				uv.append(Vector2(.05+.9*j/sides,.085+.39*t)/8.)
@@ -119,3 +137,4 @@ static func exposed(a: Array, skin: Skin, sk: Skeleton3D, female: bool, lod: int
 	a[Mesh.ARRAY_TEX_UV2]=zone
 	a[Mesh.ARRAY_BONES]=bones
 	a[Mesh.ARRAY_WEIGHTS]=weights
+	return swell

@@ -3,8 +3,8 @@ extends "res://studio/runtime/press.gd"
 ## function, so changing the jaw and expression doesn't detach individual parts.
 # chin to crown: elevation, transverse radius, front, rear
 const SECTION := [
-	[-4,1,81,80],[0,22,96,54],[9,40,101,17],[23,62,102,-35],
-	[42,81,103,-73],[62,94,104,-93],[83,102,105,-105],
+	[-4,1,81,80],[0,20,94,54],[9,37,100,17],[23,58,102,-35],
+	[42,78,103,-73],[62,94,104,-93],[83,102,105,-105],
 	[102,104,105,-112],[125,105,108,-115],[146,107,105,-115],
 	[170,104,96,-110],[196,95,81,-101],[217,76,63,-80],
 	[233,52,44,-57],[242,25,19,-33],[245,1,-6,-7]]
@@ -31,11 +31,11 @@ func bell(x:float,y:float)->float:
 func sculpt(x:float,y:float,section:Vector3)->float:
 	var q:=absf(x)
 	var z:=maxf(0.,1.-pow(q/section.x,2.))**.411
-	var cheek:=7.*bell((q-54.)/34.,(y-78.)/22.)
+	var cheek:=7.8*bell((q-54.)/34.,(y-78.)/22.)
 	var orbit:=6.3*bell((q-46.)/26.,(y-104.)/13.)
-	var ridge:=3.2*bell((q-41.)/38.,(y-125.)/14.)
-	var bridge:=11.7*bell(q/12.,(y-92.)/30.)
-	var tip:=16.*bell(q/12.,(y-72.)/9.)+7.5*bell((q-11.)/7.,(y-68.)/5.)
+	var ridge:=2.8*bell((q-41.)/38.,(y-125.)/14.)
+	var bridge:=11.0*bell(q/12.,(y-92.)/30.)
+	var tip:=14.8*bell(q/12.,(y-72.)/9.)+7.5*bell((q-11.)/7.,(y-68.)/5.)
 	var chin:=2.9*bell(q/17.,(y-16.)/9.)+4.*bell(q/26.,(y-44.)/15.)
 	var mid:=(section.y+section.z)*.5
 	return mid+z*(section.y-mid+cheek-orbit+ridge+bridge+tip+chin)
@@ -106,7 +106,7 @@ func eye(s:float)->void:
 	var anger:=maxf(mood,0.)
 	var softness:=maxf(-mood,0.)
 	var iris_y:=102.9+.6*softness
-	var half_h:=11.7+2.*softness-2.4*anger
+	var half_h:=12.5+1.6*softness-2.7*anger
 	region=1
 	# Sclera, lower waterline, swept upper lid, lid fold and brow.
 	for stage in 5:
@@ -117,8 +117,8 @@ func eye(s:float)->void:
 			for i in steps:
 				var t:=float(i)/(steps-1)
 				var wave:=pow(maxf(0.,sin(t*PI)),.72)
-				var x:=20.+49.*t
-				var y:=102.+(t-.5)*(4.+10.*mood)
+				var x:=19.2+51.*t
+				var y:=102.+(t-.5)*(4.6+7.8*mood)
 				var hi:=y+half_h*wave
 				var lo:=y-half_h*.76*wave
 				match stage:
@@ -126,18 +126,18 @@ func eye(s:float)->void:
 					1:patch(x*s,lo-.65*wave if not upper else lo+.55*wave,3.35,lash.lightened(.1))
 					2:
 						var wing:=smoothstep(.77,1.,t)
-						patch(s*(x+7.*wing),hi+wing*6.+(4.55*wave+1.3*t)*upper-.7*wave,4.68,lash)
+						patch(s*(x+8.1*wing),hi+wing*6.+(4.55*wave+1.3*t)*upper-.7*wave,4.68,lash)
 					3:patch(s*x,hi+5.+(upper*1.1)*wave,2.,skin_tone.darkened(.11*wave))
 					4:
-						var arch:=124.+4.1*softness+t*(2.+16.*mood)+sin(t*PI)*6.8-anger*8.
+						var arch:=125.+3.7*softness+t*(1.6+12.9*mood)+sin(t*PI)*7.4-anger*8.
 						patch(s*(19.+56.*t),arch+upper*(1.+4.8*wave+1.1*(1.-t)),2.1,ink.lightened(t*.065))
 		grid(start,steps,2,s<0)
 	region=14
 	var r:=half_h*(.84+.073*softness)
 	var x:=42.7*s
-	disc(x,iris_y,11.75,r,4.0,lash)
+	disc(x,iris_y,12.15,r,4.0,lash)
 	dye_slot=5
-	disc(x,iris_y-.38,10.,r*.9,4.8,iris)
+	disc(x,iris_y-.38,10.47,r*.9,4.8,iris)
 	dye_slot=0
 	disc(x,iris_y-3.,8.2,r*.57,5.4,iris.lightened(.15))
 	disc(x,iris_y+.65,6.26,r*.68,6.,Color("21172c"))
@@ -154,7 +154,7 @@ func eye(s:float)->void:
 
 func mouth()->void:
 	var steps:=21 if level<2 else 11
-	var rose:=skin_tone.lerp(Color("bd5361"),.67)
+	var rose:=skin_tone.lerp(Color("c64d5e"),.74)
 	for row in 3:
 		var start:=points.size()
 		for upper in 2:
@@ -162,10 +162,10 @@ func mouth()->void:
 				var u:=2.*i/(steps-1)-1.
 				var wave:=1.-u*u
 				var x:=u*(24.-mood*3.)
-				var center:=42.+(.5-6.1*mood)*u*u-.7*exp(-u*u*21.)
+				var center:=42.+(1.72-6.85*mood)*u*u-.7*exp(-u*u*21.)
 				match row:
 					0:patch(x,center+upper*wave*(6.-2.*exp(-u*u*20.)),2.+1.6*wave,rose.darkened(.14))
-					1:patch(x,center-(1.-upper)*wave*6.,2.+2.*wave,rose.lightened(.1))
+					1:patch(x,center-(1.-upper)*wave*7.,2.+2.*wave,rose.lightened(.1))
 					2:patch(x,center+(upper-.5)*(.68+1.2*wave),4.9,rose.darkened(.47))
 		grid(start,steps,2)
 

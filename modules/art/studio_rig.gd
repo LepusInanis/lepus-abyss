@@ -74,13 +74,18 @@ func build(parent: Node3D, level: int, active: String, motion: String, phase: fl
 
 # Rebuild the private skin once per rendered change, keeping animation time,
 # skeleton and equipment. Look always starts from the original C03A arrays.
-func reshape(fullness: float, tail: float, bust: float=.5) -> void:
+func reshape(fullness: float, tail: float, bust: float=.5, values:Dictionary={}) -> void:
+	var figure:=Studio.Look.Contours.figure(details)
 	var refit: bool = look.build!=fullness or details.get("bust",.5)!=bust
+	for key:String in ["muscle","waist","hips"]:
+		if values.has(key):
+			details[key]=values[key]
+	refit=refit or figure!=Studio.Look.Contours.figure(details)
 	details.bust = bust
 	look.build = fullness
 	details.tail = tail
 	var body := model.find_child("Body",true,false) as MeshInstance3D
-	Studio.Look.reshape(body,body.get_meta("morph"),fullness,tail,bust)
+	Studio.Look.reshape(body,body.get_meta("morph"),fullness,tail,bust,Studio.Look.Contours.figure(details))
 	if refit:
 		fit_layers()
 
@@ -96,6 +101,7 @@ func fit_layers() -> void:
 	var female: bool = details.get("sex","m")=="f"
 	var fullness: float = look.get("build",0.0)
 	var bust: float = details.get("bust",.5)
+	var figure:=Studio.Look.Contours.figure(details)
 	var plate := worn.has("chest")
 	for part: MeshInstance3D in sk.find_children("*","MeshInstance3D",true,false):
 		if part.name!="Worn" and part.name not in model.get_meta("worn_meshes",[]):
@@ -117,7 +123,7 @@ func fit_layers() -> void:
 			if fit.has(joints[i*stride]):
 				if female and plate:
 					normals[i] = Studio.Look.Contours.shell_normal(vertices[i],normals[i],waist,sternum,bust)
-				vertices[i] = Studio.Look.Contours.silhouette(vertices[i],waist,fullness,female,bust,sternum,false,plate)
+				vertices[i] = Studio.Look.Contours.silhouette(vertices[i],waist,fullness,female,bust,sternum,false,plate,figure)
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		var adjusted := ArrayMesh.new()

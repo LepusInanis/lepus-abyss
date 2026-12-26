@@ -33,16 +33,16 @@ func cut(arrays: Array, sk: Skeleton3D, lod: int) -> void:
 		side = sign_x
 		last_row = -1
 		# The first ring tucks under the hem even on decimated far LODs.
-		pelvis(belt+.063, .96, .72)
-		pelvis(belt, 1.14, .95)
+		pelvis(belt+.034, .935, .72)
+		pelvis(belt, 1.135, .94)
 		if lod<2:
 			pelvis(1.043, 1.25, 1.0)
-		pelvis(.989, 1.39, 1.035)
-		pelvis(.925, 1.48, 1.01, true)
+		pelvis(.989, 1.41, 1.065)
+		pelvis(.925, 1.485, 1.055, true)
 		thigh([5,3,2,2][lod])
 		if lod<2:
-			leg(.68, .895, .661, .715)
-		leg(.616, .936, .607, .643)
+			leg(.68, .89, .683, .728)
+		leg(.616, .936, .612, .681)
 		if lod==0:
 			leg(.595, .953, .557, .628, .009)
 			leg(.58, .966, .568, .643, .009)
@@ -94,7 +94,10 @@ func pelvis(y: float, across: float, deep: float, fork: bool=false) -> void:
 	for i in outer+1:
 		var a := PI*i/outer
 		var x := 0. if i==outer else width*across*sin(a)
-		point(Vector3(side*x,y,offset+depth*deep*cos(a)),i)
+		var z:=depth*deep*cos(a)
+		var rear:=smoothstep(.04,.11,-z)*(1.-smoothstep(.91,1.035,y))
+		z-=.023*rear*smoothstep(.00,.09,x)
+		point(Vector3(side*x,y,offset+z),i)
 	# Extend the last open arc down and around the inseam. The two
 	# mirrored arcs share this saddle all the way from back to front.
 	if fork:
@@ -115,10 +118,13 @@ func thigh(rows: int) -> void:
 		var f := float(k)/rows
 		for i in segments+1:
 			var origin := vertices[fork+i]/height
-			var target := oval(i,.74,.852,.713,.821)
+			var target := oval(i,.765,.813,.705,.846,.022)
 			var p := origin.lerp(target,f)
 			# A broad, gently curved yoke over the forks of both legs.
-			p.x += side*width*.055*sin(PI*f)*smoothstep(.05,.19,absf(p.x))
+			p.x += side*width*.034*sin(PI*f)*smoothstep(.05,.19,absf(p.x))
+			# Ease from the flat central fork into the quadriceps and hamstring.
+			var rise:=smoothstep(.0,.065,absf(p.x))*sin(PI*f)
+			p.z+=.011*signf(p.z)*rise
 			point(p,i)
 		join(start,segments)
 

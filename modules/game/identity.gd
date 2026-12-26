@@ -3,6 +3,7 @@ var hero_name := "Путник"
 var race := "lepus"
 var appearance := {}
 const DEFAULT_BUST := 0.5
+const PROPORTIONS := {"muscle":"Мускулатура","waist":"Талия","hips":"Бёдра"}
 const DEFAULT_STYLE := {"sex":"m","mood":"serious","tail":1.0}
 const MOODS := ["cute","neutral","serious","grim","intimidating"]
 var style := DEFAULT_STYLE.duplicate()
@@ -29,6 +30,13 @@ func restore(data: Variant) -> bool:
 	var bust: Variant = details.get("bust",DEFAULT_BUST)
 	if not (bust is float or bust is int) or not is_finite(bust) or bust<0 or bust>1:
 		return false
+	var proportions:={}
+	for key:String in PROPORTIONS:
+		if details.has(key):
+			var value:Variant=details[key]
+			if not (value is float or value is int) or not is_finite(value) or value<0 or value>1:
+				return false
+			proportions[key]=float(value)
 	var next := {}
 	if data.look:
 		var options: Dictionary = VDRaces.OPTIONS[id]
@@ -56,6 +64,7 @@ func restore(data: Variant) -> bool:
 	if details.get("layers",false)==true:style.layers = true
 	if details.has("bust"):
 		style.bust = float(bust)
+	style.merge(proportions)
 	race = data.race
 	hero_name = nickname
 	appearance = next

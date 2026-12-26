@@ -216,7 +216,7 @@ func hand(sk:Skeleton3D,sockets:Dictionary,id:String,use_grip:bool,axis:Vector3,
 	var lower:=w-elbow
 	var fore:=lower.normalized()
 	var upper:=elbow-shoulder
-	var radius:=upper.length()/.283*(.89 if female else 1.04)*.033
+	var radius:=preload("res://studio/runtime/armature.gd").wrist_radius(upper.length(),female)
 	var root_x:=upper.cross(lower).normalized()
 	var root_y:=fore.cross(root_x)
 	radial=axis if closed else Vector3.UP.slide(fore).normalized()

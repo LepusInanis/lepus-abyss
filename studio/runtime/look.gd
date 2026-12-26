@@ -68,10 +68,10 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	elif race=="draconid":
 		omit_zones(arrays,arrays[Mesh.ARRAY_TEX_UV2],[1,2,5,6,10,13,14,15])
 	Contours.refine(arrays,portrait)
-	# A second pass on the tunic alone rounds the profile at portrait distance.
-	if female and portrait and not under_plate:
-		Contours.refine(arrays,false)
 	var sk:=actor.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
+	var layered:bool = visual.get("layers",false)
+	var bare := layered and "Shirt" not in worn
+	preload("res://studio/runtime/anatomy.gd").cut(arrays,sk,lod,race,female,bare)
 	preload("res://studio/runtime/breeches.gd").new().cut(arrays,sk,lod)
 	var pos: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
@@ -83,13 +83,13 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var neutral:=[-1,56,56,57,58,15,60,skin_tile,skin_tile]
 	var base:=sk.get_bone_global_rest(sk.find_bone("head")).origin.y
 	var waist:=lerpf(sk.get_bone_global_rest(sk.find_bone("hips")).origin.y,sk.get_bone_global_rest(sk.find_bone("chest")).origin.y,.4)
-	var layered:bool = visual.get("layers",false)
-	var bare := layered and "Shirt" not in worn
 	if layered:Layers.trim(arrays,bare,"Boots" in worn,"Bracers" in worn,waist)
 	var cloth := Contours.tailor(arrays,body.skin,sk)
 	preload("res://studio/runtime/armature.gd").bind_skin(arrays,body.skin,sk)
-	if bare and "Bracers" not in worn:
-		preload("res://studio/runtime/armature.gd").exposed(arrays,body.skin,sk,female,lod)
+	var arms:=PackedVector3Array()
+	var arm_start:int=arrays[Mesh.ARRAY_VERTEX].size()
+	if bare:
+		arms=preload("res://studio/runtime/armature.gd").exposed(arrays,body.skin,sk,female,lod,"Bracers" in worn)
 		uv=arrays[Mesh.ARRAY_TEX_UV]
 		tags=arrays[Mesh.ARRAY_TEX_UV2]
 		colors.resize(tags.size())
@@ -142,6 +142,17 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			var skin:Color=dyes[7]
 			colors[i] = skin.darkened(.058*smoothstep(.72,.97,skin.get_luminance()))
 			dst = skin_tile
+			if tag==8 and dye==1 and race=="lepus":
+				var bib:=smoothstep(.079,.120,p.z/waist)*(1.-smoothstep(.053,.151,absf(p.x)/waist))
+				colors[i]=colors[i].lerp(dyes[8],.54*bib)
+			if tag==8 and dye==1 and not female:
+				var ridge:=absf(p.x/waist)
+				var dy:=p.y/waist-sternum
+				var center:=1.-smoothstep(.0,.026,ridge)
+				var crease:=1.-smoothstep(.0,.037,absf(dy+.056-.70*ridge*ridge))
+				var front:=smoothstep(.050,.10,p.z/waist)
+				var relief:=.082*center+.167*crease
+				colors[i]=colors[i].darkened(relief*front)
 			if tag==11 and dye!=7:
 				p.z *= .93
 				p.x *= .968
@@ -225,10 +236,11 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	arrays[Mesh.ARRAY_COLOR]=colors
 	arrays[Mesh.ARRAY_VERTEX]=pos
 	arrays[Mesh.ARRAY_TEX_UV]=uv
+	var anchors:={}
 	if female and race=="human":
 		preload("res://studio/runtime/portrait.gd").new().fit(arrays,body.skin,base,look,dyes,brow,lod)
 	elif race=="draconid":
-		tail_ids=preload("res://studio/runtime/drake.gd").new().fit(arrays,body.skin,base,look,dyes,brow,lod,female)
+		tail_ids=preload("res://studio/runtime/drake.gd").new().fit(arrays,body.skin,base,look,dyes,brow,lod,female,anchors)
 	var hip:=sk.get_bone_global_rest(sk.find_bone("hips")).origin.y
 	if race=="draconid" or bare:
 		var wrap:=preload("res://studio/runtime/wrap.gd").new()
@@ -249,21 +261,27 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 		# responds to sliders without reallocating every UV and bone stream.
 		lining=Layers.seams(arrays,hip,waist,female,Color("454058").lerp(dyes[1],.22),race=="draconid")
 		torso_ids.append_array(PackedInt32Array(range(start,start+lining.size())))
-	var morph := {"lining":lining,"first":start,"cloth":cloth,"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
+	var morph := {"anchors":anchors,"arms":arms,"arm_start":arm_start,"exposed":bare and not under_plate,"lining":lining,"first":start,"cloth":cloth,"female":female,"arrays":arrays,"torso":torso_ids,"tail":tail_ids,"waist":waist,
 		"anchor":anchor,"lepus":race=="lepus","material":surface,"under_plate":under_plate,
 		"sternum":sternum}
 	if visual.get("editing",false):
 		body.set_meta("morph",morph)
-	reshape(body,morph,fullness,visual.get("tail",1.0),visual.get("bust",.5))
+	reshape(body,morph,fullness,visual.get("tail",1.0),visual.get("bust",.5),Contours.figure(visual))
 
 # A drag only changes a few hundred vertices. Keep editor and field on the
 # same path without another skeleton, material or full recolour per frame.
-static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, width: float, bust: float) -> void:
+static func reshape(body: MeshInstance3D, base: Dictionary, fullness: float, width: float, bust: float, figure:=Vector3(.5,.5,.5)) -> void:
 	var arrays: Array = base.arrays.duplicate()
 	arrays[Mesh.ARRAY_NORMAL]=arrays[Mesh.ARRAY_NORMAL].duplicate()
 	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 	for i: int in base.torso:
-		pos[i] = Contours.silhouette(pos[i],base.waist,fullness,base.female,bust,base.sternum,base.under_plate)
+		pos[i] = Contours.silhouette(pos[i],base.waist,fullness,base.female,bust,base.sternum,base.under_plate,false,figure,base.exposed)
+	for i in base.arms.size():
+		pos[base.arm_start+i]+=base.arms[i]*(figure.x+fullness*.37)
+	for i:int in base.anchors:
+		var j:int=base.anchors[i]-base.arm_start
+		if j>=0 and j<base.arms.size():
+			pos[i]+=base.arms[j]*(figure.x+fullness*.37)
 	var size := clampf(width,0.75,1.26)
 	var anchor: Vector3 = base.anchor
 	for i: int in base.tail:
