@@ -126,7 +126,7 @@ const CORE := {
 	"scout":{"track":"adventure","name":"Разведка","type":"key","cap":1,"routes":[["forage"]],"effect":"За каждые два новых участка даётся 2 опыта вместо 1."},
 	# nature
 	"watch":{"track":"nature","name":"Полевой бинокль","type":"passive","cap":1,"routes":[],"effect":"Замечайте зверей на 3 м дальше. По-прежнему требуется прямая видимость."},
-	"steps":{"track":"nature","name":"Тихий шаг","type":"passive","cap":1,"routes":[],"effect":"Пугливые травоядные замечают вас на 1,2 м ближе."},
+	"steps":{"track":"nature","name":"Тихий шаг","type":"passive","cap":1,"routes":[],"effect":"Травоядные замечают вас на 1,2 м ближе. В сводах бег слышен часовым с 3,74 вместо 4,54 м."},
 	"night_eye":{"track":"nature","name":"Сумерки","type":"passive","cap":1,"routes":[["watch"]],"effect":"Ночью +2 м к дальности наблюдения."},
 	"caution":{"track":"nature","name":"Следопыт","type":"passive","cap":1,"routes":[["steps"]],"effect":"Радиус защиты территории волком и кабаном сокращается с 5 до 4 м."},
 	"study":{"track":"nature","name":"Дневник","type":"passive","cap":1,"routes":[["night_eye"]],"effect":"За впервые встреченный вид ещё 5 опыта натуралиста."},

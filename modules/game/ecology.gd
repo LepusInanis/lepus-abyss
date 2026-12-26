@@ -532,7 +532,7 @@ func track(a:Creature,hero:Vector2,site:Site)->int:
 		if goal.distance_to(a.pos)>.4:
 			follow(a,goal,2.38 if a.instance else 3.14,"hunt",site)
 		else:
-			a.dir=a.dir.rotated(.57)
+			a.dir=a.dir.rotated(.57).normalized()
 			halt(a,"alert")
 		return 2
 	if a.watched:
@@ -548,7 +548,9 @@ func track(a:Creature,hero:Vector2,site:Site)->int:
 
 func sentry(a:Creature,site:Site)->void:
 	if a.route.is_empty():
-		a.dir=a.dir.rotated(.063)
+		# Avoid cumulative float32 drift during a long sentry watch.
+		# Save validation expects a unit direction on every room entry.
+		a.dir=a.dir.rotated(.063).normalized()
 		halt(a,"idle")
 		return
 	var goal:=a.route[a.post]
