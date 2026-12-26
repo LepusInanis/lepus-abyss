@@ -900,9 +900,13 @@ func refresh_field() -> void:
 		var lod:=tree_tier(detail_tier,range_m,spec[3])
 		# Keep branches and cast shadow stable throughout a pan. Promote
 		# just before the silhouette enters the frame and retire only offscreen.
+		# A more detailed mesh remains valid until retirement. The draw
+		# window is strictly bounded, so spinning across a screen edge
+		# never alternates two different canopy envelopes in memory.
+		lod=mini(lod,spec[3])
 		if gap<2.8 and detail_tier>0:
 			lod=mini(lod,mini(spec[3],1))
-			if detail_tier==3 and range_m<15.:lod=0
+			if detail_tier==3 and range_m<14.:lod=0
 		if lod==spec[3]:continue
 		if updates>=2:
 			field_busy=true
