@@ -183,8 +183,18 @@ func check_fixture(id: String) -> void:
 	for k: String in raw:
 		if k=="version" or (k in ["position","visit"] and raw.visit):
 			continue
+		if k=="cargo" and Save.VERSION>=14:
+			# Schema 9 has one active knife and no extra copies or worn armour.
+			# The new sparse record table must therefore be empty.
+			var expected: Dictionary=raw.cargo.duplicate(true)
+			expected.pieces={}
+			assert(updated.cargo==expected,id+" changed cargo or fabricated wear")
+			continue
 		if k=="skills":
-			for part in ["record","xp","visited"]:assert(raw.skills[part]==updated.skills[part])
+			for part in ["record","visited"]:assert(raw.skills[part]==updated.skills[part])
+			var xp: Dictionary=raw.skills.xp.duplicate()
+			if Save.VERSION>=14:xp.alchemy=0.0
+			assert(xp==updated.skills.xp,id+" changed practical experience")
 			for part in raw.skills.rpg:
 				if part!="schema":assert(raw.skills.rpg[part]==updated.skills.rpg[part])
 			assert(g.skills.rpg.level()==1+floori(sqrt(raw.skills.rpg.xp/20.0)))
