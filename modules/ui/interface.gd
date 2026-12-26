@@ -1038,6 +1038,20 @@ func anchor_prompt(b: Button, camera: Camera3D, at: Vector3, avoid: Rect2=Rect2(
 			break
 	b.position=location
 
+# A moving courier may pass between the player and the camera. Reserve
+# the *projected* actor, accounting for height, camera lag and stair level.
+func dialogue_bounds(camera:Camera3D, game:Journey)->Rect2:
+	if not camera.is_inside_tree():return Rect2()
+	var at:=game.position
+	var base:=Vector3(at.x,game.island.land.QUAY+game.town.walk.elevation,at.y)
+	if camera.is_position_behind(base):return Rect2()
+	var stature:=float(game.identity.appearance.get("height",1.0))
+	var high:=stature*(1.93 if game.identity.race=="human" else 2.43)
+	var heel:=camera.unproject_position(base)-frame.global_position
+	var crown:=camera.unproject_position(base+Vector3.UP*high)-frame.global_position
+	var margin:=clampf(heel.distance_to(camera.unproject_position(base+camera.global_basis.x*.45)-frame.global_position),18.,80.)
+	return Rect2(heel,Vector2.ZERO).expand(crown).grow_individual(margin,margin*.42,margin,6.)
+
 func project_actions(camera: Camera3D) -> void:
 	if is_instance_valid(lanes) and lanes.state:
 		lanes.lens=camera
@@ -1055,6 +1069,8 @@ func project_actions(camera: Camera3D) -> void:
 		clear_zone=Rect2(frame.size*.5-Vector2(76,92),Vector2(152,140))
 	elif focus_key.begins_with("inspect/"):
 		clear_zone=Rect2(frame.size*.5-Vector2(96,116),Vector2(192,190))
+	if nearest_action in ["news","speak","public","market"] and is_instance_valid(lanes) and lanes.state:
+		clear_zone=dialogue_bounds(camera,lanes.state)
 	anchor_prompt(nearby,camera,target_at,clear_zone)
 	anchor_prompt(use,camera,harvest_at,nearby.get_rect() if nearby.visible else Rect2())
 
