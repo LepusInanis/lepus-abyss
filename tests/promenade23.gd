@@ -27,6 +27,22 @@ func hold(n:int)->void:
 		if app.screen=="play":app.scene.update_view(.1,false)
 		await record()
 
+func inspect_now()->void:
+	app.refresh_hud()
+	var id:=g.contracts.field_near(g)
+	var job:=g.contracts.field_case(g,id)
+	assert(job and g.contracts.rows[id].stage==job.stage)
+	assert(app.ui.focus_key=="inspect/"+id)
+	app.command("nearby")
+	assert(app.screen=="orders")
+	await hold(13)
+	app.command("inspection/%s/%d/%d"%[id,job.stage,(job.solution+1)%3])
+	assert(g.contracts.rows[id].stage==job.stage)
+	await hold(6)
+	app.command("inspection/%s/%d/%d"%[id,job.stage,job.solution])
+	assert(g.contracts.rows[id].stage==job.stage+1 and app.screen=="play")
+	await hold(7)
+
 func walk_to(p:Vector2)->void:
 	for i in 180:
 		if g.position.distance_to(p)<.045:break
@@ -117,6 +133,7 @@ func run()->void:
 	await tailor(5.5)
 	await walk_to(coast.CITY+Vector2(-13,0))
 	await walk_to(coast.WEST)
+	await inspect_now()
 	assert(g.contracts.ready(g,"lantern"))
 	await hold(6)
 	await walk_to(coast.CITY+Vector2(-27,0))

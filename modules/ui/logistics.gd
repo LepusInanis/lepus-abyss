@@ -850,3 +850,19 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	elif not controls_note:
 		controls_note="Договор оплачен" if status==board.DONE else "Для возобновления вернитесь к заказчику"
 	text(body,controls_note,Rect2(13,238,509,55),16,GOLD).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+
+func field_inspection(job:Dictionary,note:String="")->void:
+	client=""
+	highlighted_order=job.id
+	var card:=dialog("",504)
+	card.position.x-=98
+	card.size.x=660
+	text(card,job.title,Rect2(16,12,548,54),26,GOLD)
+	button(card,"×","back",Rect2(576,12,60,54))
+	var clue:=text(card,job.clue,Rect2(28,78,604,128),21)
+	clue.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	for i in job.actions.size():
+		button(card,job.actions[i],"inspection/%s/%d/%d"%[job.id,job.stage,i],Rect2(32,220+71*i,596,60))
+	var help:=text(card,note,Rect2(20,432,620,60),17,JADE)
+	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART

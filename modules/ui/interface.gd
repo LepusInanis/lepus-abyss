@@ -857,6 +857,11 @@ func paint_prompt(b: Button, key: String, title: String) -> void:
 		fade.tween_callback(b.hide)
 
 func context(g: Journey) -> Dictionary:
+	var objective:=g.contracts.field_near(g)
+	if objective:
+		var goal:=g.contracts.site(g,objective)
+		return {"id":objective,"kind":"inspect","key":"inspect/"+objective,"title":g.contracts.field_title(objective),
+			"at":g.island.point(goal.at)+Vector3.UP*1.35}
 	var person:=g.contracts.neighbor(g)
 	if person:
 		var board:=person=="notice"

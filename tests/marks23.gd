@@ -101,7 +101,7 @@ func close_book()->void:
 
 func run()->void:
 	app.slot=Main.SaveSlot.new("user://marks23.json")
-	g=Main.Journey.new("Лебедь",6,true)
+	g=Main.Journey.new("Лебедь",7,true)
 	coast=g.island.land
 	g.guide.configure(false)
 	g.vitals.mode=0
@@ -154,6 +154,8 @@ func run()->void:
 	await step_to(coast.TURN,10)
 	await step_to(coast.JUNCTION,18)
 	for i in 3:await step_to(coast.streets[i],11)
+	await inspect_now()
+	await inspect_now()
 	assert(g.contracts.ready(g,"lantern") and g.contracts.rows.survey.stage==1)
 	await hold(4)
 	logbook()
@@ -166,6 +168,7 @@ func run()->void:
 	for i in range(3,5):await step_to(coast.streets[i],10)
 	await step_to(coast.spurs[1],11)
 	await step_to(coast.RUIN,5)
+	await inspect_now()
 	assert(g.contracts.ready(g,"survey"))
 	print("RUINS ",frames," · ",g.position," · ",g.clock)
 	await hold(7)

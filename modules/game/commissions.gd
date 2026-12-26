@@ -51,20 +51,24 @@ const OFFERS := {
 const ROTATION := {
 	"dispatch":[
 		["notice","pilot","Вести с рейда","",1,11,0,"Отнесите Рену в рыбный дом сводку с рейда."],
-		["notice","herbalist","Запись лекаря","",1,8,0,"Передайте Нею в доме травника письмо от лекаря."]],
+		["notice","herbalist","Запись лекаря","",1,8,0,"Передайте Нею в доме травника письмо от лекаря."],
+		["notice","joiner","Шаблоны для пирса","",1,10,0,"Отнесите Ивару чертежи причала. Его стол в мастерской."]],
 	"trail":[
 		["notice","warden","Лисий след","",1,18,0,"Добудьте лису вне города. Следы видели в отмеченной области. Вернитесь к Сай."],
 		["notice","warden","Патруль дороги","",1,27,0,"Победите волка на поверхности. Найдите стаю по следам. Отчёт принимает Сай."],
 		["notice","warden","Разрытый склон","",1,29,0,"Победите кабана на поверхности. Избегайте его разгона. Отчёт принимает Сай."]],
 	"timber":[
 		["warden","warden","Каменный порог","stone",5,17,0,"Соберите камни вне охраняемой зоны. Отнесите Сай."],
-		["warden","warden","Для пристани","wood",6,23,0,"Гильдия ищет древесину для ремонта настила. Поставки можно разделить."]],
+		["warden","warden","Для пристани","wood",6,23,0,"Гильдия ищет древесину для ремонта настила. Поставки можно разделить."],
+		["warden","warden","Ясеневые сваи","ash",2,22,0,"Сай ищет ясень для подводных опор. Первое дерево к югу от тракта."]],
 	"vein":[
 		["smith","smith","Красный металл","copper_ore",1,16,0,"Керн ищет образец медной руды у западной переправы."],
-		["smith","smith","Заказ кузницы","ore",3,25,0,"Для новой партии клинков принесите Керну железную руду."]],
+		["smith","smith","Заказ кузницы","ore",3,25,0,"Для новой партии клинков принесите Керну железную руду."],
+		["smith","smith","Размол шамота","stone",4,14,0,"Керн заменяет под печи. Нужен свежий камень, руда не подойдёт."]],
 	"joint":[
 		["joiner","joiner","Балка для лодки","board",2,22,60,"После принятия изготовьте брус на верстаке. Качество от 60%."],
-		["joiner","joiner","Парные рукояти","handle",2,31,65,"Выточите на верстаке две рукояти. Качество от 65%."]],
+		["joiner","joiner","Парные рукояти","handle",2,31,65,"Выточите на верстаке две рукояти. Качество от 65%."],
+		["joiner","joiner","Брус на киль","board",1,29,81,"Ивар примет только новый брус без сучков. Нужна точная обработка от 81%."]],
 	"catch":[
 		["host","host","Пробная уха","perch",1,12,0,"Принесите Ладе окуня. За снастями и советом зайдите к Рену."],
 		["host","host","Званый ужин","perch",3,30,0,"Поймайте окуней для гостей трактира. Можно сдавать по одному."]],
@@ -102,11 +106,6 @@ func interval(g:RefCounted) -> float:
 
 func advance(g:RefCounted,delta:float) -> void:
 	if delta<=0:return
-	for id:String in ["lantern","survey"]:
-		if state(id)==ACCEPTED and rows[id].stage<2:
-			var goal:=site(g,id)
-			if goal and g.position.distance_to(goal.at)<1.9:
-				rows[id].stage+=1
 	if not supply_in:supply_in=interval(g)
 	supply_in-=delta
 	while supply_in<=0:
@@ -118,6 +117,71 @@ func advance(g:RefCounted,delta:float) -> void:
 			# the next issue. Payment unlocks another offer only on rotation.
 			if state(id)==AVAILABLE and (rows[id].given or rows[id].proof):continue
 			rows.erase(id)
+
+# No proximity triggers. The field panel and the final button both verify
+# the *current* objective. No UI coordinates or puzzle answers enter a save.
+const GLYPHS:=["Волна","Лист","Звезда"]
+const FAULTS:=[
+	["Масло есть. Пламя высокое, дым коптит стекло. После порыва ветра горелка гаснет.","Загасить и подрезать фитиль","Фитиль укорочен. Пламя ровное, копоть исчезла."],
+	["Масляная чаша сухая. В канале под чашей шевелится песок. Запасной кувшин цел.","Прочистить канал и долить масло","Канал чист. Масло доходит до горелки."],
+	["Стекло чистое, чаша полна. При закрытии дверцы пламя синеет и гаснет. Решётка в саже.","Очистить отверстия для воздуха","Тяга восстановлена. Огонь не гаснет при закрытой дверце."]
+]
+
+func field_near(g:RefCounted)->String:
+	if g.depths.active or g.vitals.health<=0:return ""
+	for id:String in (["survey","lantern"] if tracking=="survey" else ["lantern","survey"]):
+		if state(id)!=ACCEPTED or rows[id].stage>=2:continue
+		var goal:=site(g,id)
+		if goal and g.position.distance_to(goal.at)<1.9:return id
+	return ""
+
+func field_title(id:String)->String:
+	if id=="lantern":return "Проверить огонь"
+	return "Снять оттиск" if rows[id].stage else "Сверить засечки"
+
+func field_case(g:RefCounted,id:String)->Dictionary:
+	if not id or field_near(g)!=id:return {}
+	var land:RefCounted=g.island.land
+	var stage:int=rows[id].stage
+	var job:={"id":id,"stage":stage,"title":field_title(id),"actions":[]}
+	if id=="lantern":
+		var fault:=mini(2,int(3*g.island.sample(9,int(rows[id].far),2490)))
+		job.clue="Ключ подходит. В ящике у опоры есть ветошь, масло и ножницы. "+FAULTS[fault][0]
+		for row:Array in FAULTS:job.actions.append(row[1])
+		job.solution=fault
+		job.receipt=FAULTS[fault][2]+" Доложите Сай."
+		job.hint="Сначала проверьте цвет пламени, подачу масла и приток воздуха."
+	else:
+		var delta:Vector2=land.RUIN-land.GATE
+		var west:=absi(roundi(delta.x))
+		var north:=absi(roundi(delta.y))
+		var mark:=posmod(west+north,3)
+		if not stage:
+			# Bearings are distances to the actual seeded ruin.
+			job.clue="Картограф ставил на столбах по зарубке на каждые десять шагов. Западная грань — %d, северная — %d. Куда положить конец мерной нити?"%[roundi(west/10.),roundi(north/10.)]
+			var answer:="%d на запад, %d на север"%[west,north]
+			job.solution=mark
+			job.actions=["%d на восток, %d на север"%[west,north],"%d на запад, %d на юг"%[west,north]]
+			job.actions.insert(mark,answer)
+			job.receipt="На карте появилась область поиска. В кольце сравните метки."
+			job.hint="Отсчёт начинается от поста. Сторона столба указывает направление."
+		else:
+			var first:=posmod(mark+2,3)
+			var second:=posmod(mark+1,3)
+			job.clue="На пластине с поста %s, затем %s. В центре кольца эти знаки тоже стоят рядом. Снимите углём оттиск следующего знака по ходу нити."%[GLYPHS[first],GLYPHS[second]]
+			job.actions=GLYPHS.duplicate()
+			job.solution=mark
+			job.receipt="Знак «%s» перенесён на бумагу. Покажите оттиск Сай."%GLYPHS[mark]
+			job.hint="Три камня образуют кольцо. Выберите знак, которого нет на пластине."
+	return job
+
+func inspect_field(g:RefCounted,id:String,stage:int,index:int)->Dictionary:
+	var job:=field_case(g,id)
+	if not job or job.stage!=stage or index<0 or index>=job.actions.size():return {}
+	if index!=job.solution:return {"ok":false,"note":job.hint}
+	rows[id].stage+=1
+	tracking=id
+	return {"ok":true,"note":job.receipt}
 
 func hunt(g:RefCounted,kind:String) -> bool:
 	if state("trail")!=ACCEPTED or g.depths.active or not g.encounter.mode:return false
@@ -481,11 +545,11 @@ func instructions(id:String)->String:
 	var stage:int=rows[id].stage
 	if rows[id].state==DONE:return "Приёмка завершена. Оплата внесена в кошелёк."
 	if stage==2:return "Вернитесь с отчётом к Сай." if id not in PROJECTS else "Верните оба образца заказчику. Доплата за качество уже включена в указанную сумму."
-	if id=="survey":return "Сверьте отметки между башнями у поста на тракте." if not stage else "В круге ищите развалины. Вход с юга. Дойдите до центра кольца из камней."
+	if id=="survey":return "Сверьте отметки между башнями у поста на тракте." if not stage else "В круге ищите развалины. Вход с юга. Снимите оттиск в центре кольца."
 	if not stage:
 		if id=="lantern":return "Заберите ключ у Рена в рыбном дворе." if rows[id].far else "Заберите ключ у Симы в доме портной, к югу от западных ворот."
 		return OFFERS[id][7]
-	if id=="lantern":return "Дальний пост за мостом. Проверьте свет между башнями у тракта." if rows[id].far else "Пройдите между башнями западных ворот города. Сверьте огни."
+	if id=="lantern":return "Дальний пост за мостом. Осмотрите фонарь между башнями." if rows[id].far else "Осмотрите фонарь между башнями западных ворот города."
 	if id=="rigging":return "На своём верстаке сделайте рукоять и брус от 60%. За оба от 85% ещё 12 монет."
 	return "В лаборатории сварите «Прилив сил» и «Светоч». За два густых ещё 14 монет."
 

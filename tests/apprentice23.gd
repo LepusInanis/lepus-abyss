@@ -128,11 +128,14 @@ func play(defend:=false)->void:
 	walk(coast.TURN)
 	walk(coast.JUNCTION)
 	for i in 3:walk(coast.streets[i])
+	inspect_now()
+	inspect_now()
 	check(g.contracts.ready(g,"lantern"),"inspection")
 	check(g.contracts.target(g,"survey").get("radius",0.)==20.,"search envelope")
 	for i in range(3,5):walk(coast.streets[i])
 	walk(coast.spurs[1])
 	walk(coast.RUIN)
+	inspect_now()
 	check(g.contracts.ready(g,"survey"),"ring")
 	walk(coast.spurs[1])
 	for i in range(4,-1,-1):
@@ -165,3 +168,11 @@ func play(defend:=false)->void:
 		check(earned==72+g.contracts.offer("rigging")[5],"payout")
 		check(not g.contracts.act(g,"deliver","rigging","joiner").is_empty(),"duplicate")
 		print("Cases23 · ",roundi(travel)," m · ",earned," coins in 3 payouts · rotations ",g.contracts.batch)
+
+func inspect_now()->void:
+	var id:=g.contracts.field_near(g)
+	var job:=g.contracts.field_case(g,id)
+	check(not g.contracts.inspect_field(g,id,job.stage+1,job.solution),"stale field step")
+	check(not g.contracts.inspect_field(g,id,job.stage,(job.solution+1)%3).ok,"wrong diagnosis")
+	check(g.contracts.inspect_field(g,id,job.stage,job.solution).ok,"survey operation")
+	check(not g.contracts.inspect_field(g,id,job.stage,job.solution),"inspection replay")

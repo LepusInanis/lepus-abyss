@@ -1457,6 +1457,12 @@ func execute(action: String) -> void:
 			if screen!="play" or ui.focus_key!=ui.context(game).key:
 				return
 			match ui.nearest_action:
+				"inspect":
+					var job:=game.contracts.field_case(game,ui.source_id)
+					if not job:return
+					controls.reset()
+					screen="orders"
+					ui.field_inspection(job)
 				"depth":
 					var id:=ui.source_id
 					if write_game("threshold")!=OK:
@@ -2867,6 +2873,20 @@ func finish_fishing(note: String) -> void:
 	toast(persist(note))
 
 func handle_orders(action:String) -> void:
+	if action.begins_with("inspection/"):
+		var key:=action.get_slice("/",1)
+		if key!=ui.highlighted_order:return
+		var result:=game.contracts.inspect_field(game,key,action.get_slice("/",2).to_int(),action.get_slice("/",3).to_int())
+		if not result:
+			resume()
+		elif not result.ok:
+			ui.field_inspection(game.contracts.field_case(game,key),result.note)
+		else:
+			resume()
+			scene.traveler.act(&"interact")
+			sound.cue("pickup")
+			toast(persist(result.note))
+		return
 	if action=="back":
 		back()
 		return
