@@ -152,6 +152,13 @@ func expedition(id:String,amount:int)->void:
 	assert(g.depths.active==key and not g.contracts.ready(g,id))
 	if key=="amber":
 		locate(base+g.depths.CACHE[key])
+		assert(not g.depths.interact_now(g,"cache"))
+		# This job is about discovery, not clearing a room. Wait out the
+		# nearby sentry's pass and work the latch on the blind side.
+		locate(base)
+		for n in 72:g.advance_time(.05,false)
+		locate(base+g.depths.CACHE[key]+Vector2.LEFT*1.4)
+		for n in 27:g.advance_time(.05,false)
 		assert(g.depths.interact_now(g,"cache") and g.depths.report(key).found)
 		assert(not g.depths.report(key).clear and not g.depths.interact_now(g,"cache"))
 	else:

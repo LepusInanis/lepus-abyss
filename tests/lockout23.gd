@@ -47,10 +47,16 @@ func _initialize()->void:
 		assert(g.depths.interact_now(g,id))
 		var base:Vector2=g.position
 		g.position=base+g.depths.MACHINES[id][0]
-		assert(g.depths.interact_now(g,"machine"))
+		var guarded:=g.depths.exposed(g.position)
+		assert(g.depths.interact_now(g,"machine")!=guarded)
 		reload()
-		assert(g.ecology.animals.back().silenced and not g.depths.interact_now(g,"machine"))
+		assert(g.ecology.animals.back().silenced!=guarded and not g.depths.interact_now(g,"machine"))
 		clear_room(id,spot,true)
+		if guarded:
+			g.position=base+g.depths.MACHINES[id][0]
+			assert(g.depths.interact_now(g,"machine"))
+			reload()
+			assert(g.ecology.animals.back().silenced and not g.depths.interact_now(g,"machine"))
 		g.position=base+g.depths.CACHE[id]
 		assert(g.depths.interact_now(g,"cache"))
 		reload()
