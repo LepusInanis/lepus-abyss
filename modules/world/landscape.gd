@@ -84,13 +84,25 @@ func field_mesh(land: Facets) -> ArrayMesh:
 		if not layers.has(p):
 			var patch := island.noise(p/3.4,40)
 			var base := VDZone.floor_color(zone(p),patch)
-			var color := base.lerp(Color("dae5ec"),smoothstep(4.4,5.8,v.y))
+			# Derive boundary normals from the world, not just this chunk.
+			var x:=roundi(v.x)
+			var z:=roundi(v.z)
+			var dx:=island.vertex(Vector2i(x-1,z))-island.vertex(Vector2i(x+1,z))
+			var dz:=island.vertex(Vector2i(x,z-1))-island.vertex(Vector2i(x,z+1))
+			var normal:=Vector3(dx,2.,dz).normalized()
+			var slope:=1.-normal.y
+			var belt:=smoothstep(1.65,4.8,v.y+patch*.65)
+			var snow:=smoothstep(5.25,7.6,v.y+patch*1.14-slope*7.)
+			var color := base.lerp(Color("75836e"),belt*.71).lerp(Color("d4e4ed"),snow)
+			color=color.lerp(Color("b9a875"),.32*(1.-smoothstep(.2,.82,v.y)))
 			var sand := 1.0-smoothstep(0.16,0.55,v.y)
 			# Exposed stone and scree underneath the snow line.
-			var rock := smoothstep(1.72,2.75,v.y)*(1.0-smoothstep(4.2,5.35,v.y))
+			var rock := smoothstep(1.72,4.4,v.y+patch*.8)*(1.-snow)
+			rock=clampf(rock*(.41+patch*.29)+slope*2.,0.,1.)
 			color = color.lerp(Color("b6885b"),1.0-smoothstep(0.85,1.95,island.land.road(p)))
-			layers[p] = [color,Vector2(0.42*patch,sand),Vector2(rock,1.0-smoothstep(-0.08,0.22,v.y))]
+			layers[p] = [color,Vector2(0.42*patch,sand),Vector2(rock,1.0-smoothstep(-0.10,0.28,v.y)),normal]
 		land.colors[i] = layers[p][0]
+		land.normals[i]=land.normals[i].lerp(layers[p][3],.84).normalized()
 		uv.append(layers[p][1])
 		uv2.append(layers[p][2])
 	var arrays := []
@@ -212,12 +224,17 @@ func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
 			if rect.has_point(p):
 				return 0.0
 		var h := source.ground(p)
-		if h < 0.25 or h > 2.5 or p.length_squared() < (9 if species == &"bush_round" else 1):
+		if island.land.covered(p) or (h>2.45 and island.land.obstruction(p,.12)):return 0.
+		if h < 0.23 or h > 6.2 or p.length_squared() < (9 if species == &"bush_round" else 1):
 			return 0.0
 		if source.version>=3:
 			if source.prepared and p.length()<6:
 				return 0.0 if species==&"bush_round" else 0.22
-			return 0.45 if species==&"bush_round" else 0.74
+			var density:=.45 if species==&"bush_round" else .74
+			if h>2.45:
+				if species!=&"grass_tuft":density*=.53
+				density*=1.-smoothstep(2.6,6.2,h)
+			return density
 		return 1.0
 	batch.fixed_density = true
 	batch.add_rule(&"grass_tuft",TUFTS[detail_tier],{"max_variants":1,"y_offset":-0.025})
@@ -245,11 +262,18 @@ func mark_material(node:Node3D, key:String) -> void:
 	if key=="ash":
 		for i in 3:m.lump(Vector3(0,1.7+i*0.22,0),Vector3(0.31,0.11,0.31),c)
 	else:
-		for i in 6:
-			var base:=Vector3(0.47,0.16,0).rotated(Vector3.UP,i*TAU/6)
-			var tip:=base*1.32+Vector3.UP*(0.43+0.19*(i%3))
-			m.taper(base,tip,Vector2.ONE*0.17,Vector2.ONE*0.09,c)
-			m.taper(tip,tip+Vector3.UP*0.15,Vector2.ONE*0.09,Vector2.ZERO,c.lightened(0.4))
+		# Roots start inside the smallest rock variant. Previously long,
+		# evenly spaced vertical crystals visibly floated beside some rocks.
+		for i in 7:
+			var dir:=Vector3.RIGHT.rotated(Vector3.UP,i*2.38)
+			var root:=dir*.17+Vector3.UP*.17
+			var end:=dir*(.49+.07*(i%3))+Vector3.UP*(.33+.14*(i%4))
+			var width:=.16 if i%2 else .105
+			m.taper(root,end,Vector2.ONE*width*1.45,Vector2(width,width*.81),c.darkened(.13 if i%2 else 0.),5)
+			if key=="moonstone":
+				m.taper(end,end+(end-root)*.35,Vector2(width,width*.81),Vector2.ZERO,c.lightened(.42),5)
+			else:
+				m.lump(end,Vector3(width,width*.82,width*.94),c.lightened(.17),5)
 	kit.cache[cache_id] = m.mesh()
 	if key!="ash":
 		kit.cache[cache_id].set_meta("strike_faces",m.vertices)
@@ -263,6 +287,7 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 	# connecting span ends at the *edges* of both decks, never beneath
 	# a coplanar board. A recessed bed fills the narrow plank seams.
 	var coast:=island.land
+	if coast.grottos.has(cell):vault(m,cell)
 	for z:float in [0.,coast.TURN.y]:
 		if cell.y!=floori(z/12.):continue
 		var limit:=coast.WEST.x if z else -16.
@@ -360,3 +385,48 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 				m.box(base+Vector3.UP*(0.46*i+0.19),size if long_x else Vector3(size.z,size.y,size.x),stone.lerp(Color("507957") if i==level-1 else Color("b6ada6"),0.32))
 			if j==0 and wall.position.y< -20:m.taper(base,base+Vector3.UP*3.9,Vector2.ONE*0.71,Vector2.ONE*0.43,stone,8)
 	if not m.vertices.is_empty():node.add_child(kit.instance(m.mesh()))
+
+# Face the opening along +Z. One shared draw surface with local landmarks;
+# dark undersides and overlapping eroded courses, never a light or alpha pass.
+func vault(m:Facets,cell:Vector2i)->void:
+	var base:=island.point(island.land.grottos[cell])
+	var palette:=[Color("5b6373"),Color("796c68"),Color("766782")]
+	var tint:Color=palette[posmod(cell.x+cell.y,3)]
+	m.box(base+Vector3(0,1.43,-1.69),Vector3(5.89,3.55,.61),tint.darkened(.68))
+	for k in island.land.PARTS.size():
+		var bed:Rect2=island.land.PARTS[k]
+		var count:=6 if not k else 2
+		for i in count:
+			var x:=bed.position.x+bed.size.x*(i+.5)/count
+			var axis:=base+Vector3(x,-.44,bed.get_center().y)
+			var r0:=Vector2(.67 if not k else .62,bed.size.y*.62)
+			var step:=.73+island.sample(cell.x*7+k,cell.y-i,2644)*.19
+			for layer in 5:
+				var seed:=island.sample(cell.x*6+i,cell.y*5+layer,2645)
+				var end:=axis+Vector3(seed*.29-.146,step,-.085)
+				if k and layer<3:
+					var direction:=Vector3(0,0,1.19)
+					var lip:=axis.lerp(end,.53)+direction*(.64+.24*seed)
+					m.lump(lip,Vector3(.58+seed*.19,.45+seed*.19,.61+seed*.22),tint.darkened(.06+.31*(1.-seed)),6)
+				if layer==0 and k:
+					for j in 5:
+						var offset:=Vector3(0,.52,1.62)+Vector3(cos(j)*.41,0,sin(j)*.25)
+						var r:=.29+.17*cos(j*2.4)
+						m.lump(axis+offset,Vector3(r,.8*r,r*.91),tint.lerp(Color("a9aba3"),.17*j),6)
+				var color:=tint.lerp(Color("d4d7de"),seed*.22)
+				if layer==4:color=color.lerp(Color("91a069") if base.y<4.3 else Color("d0e7eb"),.58)
+				if not k and layer<4:color=color.darkened(.42)
+				m.taper(axis,end,r0*(.92+seed*.12),r0*(1.-seed*.14),color,7)
+				axis=end-Vector3.UP*.042
+	# Tilted lintel beds leave the entrance and its mineral vein in view.
+	for i in 4:
+		var x:=(i-1.5)*1.32
+		var c:=base+Vector3(x,3.39+.32*cos(i*2.),-1.11)
+		m.lump(c,Vector3(1.27+.12*(i%2),.49,1.68),tint.lerp(Color("dad7da"),.04*i))
+		m.lump(c+Vector3.UP*.46,Vector3(1.05,.46+.24*(i%2),1.31),Color("95a486") if base.y<4.3 else Color("c6d9df"))
+	# Small quartz fans flank the seam on the shaded back wall.
+	for i in 10:
+		var a:=base+Vector3(-1.3+i*.27,.33+sin(i*1.1)*.21,-1.13)
+		var b:=a+Vector3(.32*cos(i),1.2,.6)*(.25+.26*island.sample(cell.y,i,2652))
+		m.taper(a,b,Vector2(.11,.12),Vector2(.074,.08),Color("638baf"),5)
+		m.taper(b,b+(b-a)*.44,Vector2(.074,.08),Vector2.ZERO,Color("afe9ea"),5)

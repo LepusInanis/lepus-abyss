@@ -63,6 +63,38 @@ func _init(w:RefCounted=null) -> void:
 	for x:float in [-68.,-75.,-82.]:
 		verge.append(Vector2(x,1.52))
 
+	if w.version>=7:survey_shelters(w)
+
+# Natural shallow shelters. Store only a small index of dry mountain
+# sites. Rock meshes, ore, plants and visibility stay chunk-owned.
+var grottos:Dictionary[Vector2i,Vector2]={}
+const PARTS:=[Rect2(-3.4,-2.62,6.8,1.4),Rect2(-3.4,-1.22,1.94,2.4),Rect2(1.46,-1.22,1.94,2.4)]
+
+func survey_shelters(w:RefCounted)->void:
+	for u in range(-85,-20,8):
+		for v in range(-39,38,7):
+			var cell:=Vector2i(u+int(w.sample(u,v,2640)*4),v+int(w.sample(u,v,2641)*4))
+			var c:=Vector2(cell)*12.+Vector2.ONE*6.
+			if not region(c) in [4,5] or height(w,c)<2.05 or c.distance_to(RUIN)<48:continue
+			var foot:=height(w,c+Vector2.DOWN*4.)
+			if foot<.65 or foot-height(w,c)>1.:continue
+			grottos[cell]=c
+
+func covered(p:Vector2)->bool:
+	var cell:=Vector2i((p/12.).floor())
+	return grottos.has(cell) and Rect2(-1.45,-1.2,2.9,1.96).has_point(p-grottos[cell])
+
+func passage(p:Vector2,q:Vector2)->bool:
+	if not grottos:return true
+	for point:Vector2 in [p,q]:
+		var cell:=Vector2i((point/12.).floor())
+		if not grottos.has(cell):continue
+		var c:=grottos[cell]
+		for stone:Rect2 in PARTS:
+			var a:=stone.position+c
+			if AABB(Vector3(a.x,-1,a.y),Vector3(stone.size.x,2,stone.size.y)).intersects_segment(Vector3(p.x,0,p.y),Vector3(q.x,0,q.y))!=null:return false
+	return true
+
 func region(p:Vector2) -> int:
 	if not modern:return Old.region(p)
 	if PATROL.has_point(p):return 2
@@ -105,6 +137,11 @@ func protected(p:Vector2) -> bool:
 
 func obstruction(p:Vector2,radius:float) -> bool:
 	if not modern:return Old.obstruction(p,radius)
+	if grottos:
+		var cell:=Vector2i((p/12.).floor())
+		if grottos.has(cell):
+			for stone:Rect2 in PARTS:
+				if stone.grow(radius).has_point(p-grottos[cell]):return true
 	if PATROL.has_point(p):
 		return Old.obstruction(p-CITY+Old.CITY,radius)
 	if p.distance_squared_to(RUIN)<170:
@@ -131,6 +168,13 @@ func height(w:RefCounted,p:Vector2) -> float:
 		var ledge:=1.0-absf(2.*s-1.)
 		var gully:=1.-smoothstep(.04,.31,neck)
 		h+=strength*(1.9*ledge*ledge*smoothstep(.31,.77,n)-gully*minf(3.6,maxf(0,h-.68)))
+	if grottos:
+		var cell:=Vector2i((p/12.).floor())
+		if grottos.has(cell):
+			var d:=p-grottos[cell]
+			# The vault sits on the same level as the centre sample.
+			var level:float=height(w,grottos[cell]) if d!=Vector2.ZERO else h
+			h=lerpf(level,h,smoothstep(3.55,5.92,maxf(absf(d.x),absf(d.y))))
 	h=minf(h,beach)
 	h=lerpf(.58,h,smoothstep(1.35,4.,road(p)))
 	# Graded uplands keep their altitude. The trail is passable even when
@@ -145,4 +189,7 @@ func height(w:RefCounted,p:Vector2) -> float:
 	return h
 
 func deposits(w:RefCounted,cell:Vector2i) -> Array:
+	if grottos.has(cell):
+		var c:=grottos[cell]
+		return [[c+Vector2(-1.8,2.79),"stone",.81],[c+Vector2(1.56,2.62),"ore" if w.sample(cell.x,cell.y,2642)<.68 else "copper_ore",.74]]
 	return Old.deposits(w,cell)

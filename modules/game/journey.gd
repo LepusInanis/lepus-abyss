@@ -108,6 +108,7 @@ func _init(world_key: String, version: int = Island.VERSION, clearing: bool=fals
 	regions.land=island.land
 	regions.depths=depths
 	site.walls=island.land.WALLS
+	site.geology=island.land
 	depths.configure(island)
 	island.populate()
 	regions.zones.append({"bounds":island.land.PATROL,"denied":["gather","attack","build"]})
@@ -649,6 +650,7 @@ func tend(action: String) -> String:
 	return ""
 
 func sheltered() -> bool:
+	if island.land.covered(position):return true
 	if town.walk.room or by_fire() or site.closest(position, ["camp"]) >= 0 or Yard.roof(self,position):
 		return true
 	for p in camps:

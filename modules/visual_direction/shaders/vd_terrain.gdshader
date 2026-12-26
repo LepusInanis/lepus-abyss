@@ -39,9 +39,11 @@ void fragment() {
 		vec4 big = texture(detail, v_wp.xz * detail_scale);
 		vec4 fine = texture(detail, v_wp.xz * detail_scale * 4.3 + vec2(0.37, 0.11));
 		float n = big.r - 0.5;
+		float bed = v_wp.y * 1.72 + dot(v_wp.xz, vec2(0.16, -0.09)) + n * 0.21 + (fine.r - 0.5) * 0.12;
+		float readable = 1.0 - smoothstep(0.05, 0.25, fwidth(bed));
 		float m = fine.r - 0.5;
-		float edge = n * 0.75 + (fine.g - 0.5) * 0.30;
-		w.xyz = smoothstep(vec3(0.36), vec3(0.62), w.xyz + edge * (1.0 - abs(w.xyz * 2.0 - 1.0)));
+		float edge = n * 0.48 + (fine.g - 0.5) * 0.21;
+		w.xyz = smoothstep(vec3(0.32), vec3(0.69), w.xyz + edge * (1.0 - abs(w.xyz * 2.0 - 1.0)));
 		float d = detail_strength;
 		g *= 1.0 + d * (n * 1.5 + (fine.g - 0.5) * 1.5);
 		g = mix(g, g * vec3(1.12, 1.04, 0.80), smoothstep(0.08, 0.30, n) * d * 2.0 * smoothstep(0.0, 0.2, g.g - g.b));      // dry patches (not on snow)
@@ -53,17 +55,22 @@ void fragment() {
 		// Tilted bedding follows world height across chunk boundaries.
 		if (v_wp.y > 1.45) {
 			float slope = smoothstep(0.04, 0.27, v_steep);
-			float bed = v_wp.y * 1.42 + dot(v_wp.xz, vec2(0.23, -0.15)) + n * 0.29;
 			float seam = fract(bed);
-			vec3 granite = mix(vec3(0.40, 0.42, 0.52), vec3(0.71, 0.69, 0.66), smoothstep(-0.32, 0.33, n - m * 0.45));
+			// Suppress fine bedding below a screen pixel. The large value
+			// from the existing lookup gives veins an irregular footprint.
+			float seam_mask = (1.0 - smoothstep(0.0,0.14,min(seam,1.0-seam))) * readable;
+			vec3 granite = mix(vec3(0.39, 0.42, 0.49), vec3(0.59, 0.57, 0.54), smoothstep(-0.35, 0.39, n - m * 0.29));
 			k = mix(k, granite, 0.80);
-			k *= 1.0 - (1.0 - smoothstep(0.0,0.13,seam)) * (0.09 + slope * 0.24)
-				+ smoothstep(0.83,1.0,seam) * (0.05 + 0.16*slope);
+			k *= 1.0 - seam_mask * (0.18 + slope * 0.26)
+				+ smoothstep(0.64,0.89,seam) * (0.06 + 0.11*slope) * readable;
 			k *= mix(vec3(1.0), vec3(0.68,0.76,0.86), slope);
 			w.z = max(w.z, slope * smoothstep(1.45, 2.15, v_wp.y));
-			k = mix(k, vec3(0.81,0.88,0.90), (1.0-slope) * smoothstep(3.65,5.5,v_wp.y + 0.8*n));
+			k = mix(k, vec3(0.81,0.88,0.90), (1.0-slope) * smoothstep(5.45,7.7,v_wp.y + 1.4*n));
 		}
-		k *= 1.0 + d * (n * 0.95 + m * 0.80);
+		k *= 1.0 + d * (n * 0.61 + m * 0.67);
+		float lichen = smoothstep(0.57,0.76,big.g + 0.3*m) * (1.0 - smoothstep(4.5,6.3,v_wp.y));
+		k = mix(k,k*vec3(0.70,0.95,0.58),lichen);
+		s *= 1.0 - 0.24*smoothstep(0.52,0.69,big.b+0.11*m) * smoothstep(0.1,0.42,w.w);
 	} else {
 		w.xyz = smoothstep(vec3(0.30), vec3(0.70), w.xyz);
 		e = mix(e, path.rgb, smoothstep(0.55, 1.0, UV.x));

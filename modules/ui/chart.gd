@@ -317,6 +317,11 @@ func _draw()->void:
 		var at:=project(p)
 		draw_circle(at,3 if mini else 6,GOLD)
 		if not mini and zoom>2.0:label(at,PLACES[i],GOLD)
+	for c:Vector2 in game.island.land.grottos.values():
+		var cave:=project(c)
+		if not Rect2(Vector2.ZERO,size).has_point(cave) or not found(c):continue
+		draw_arc(cave,4 if mini else 6,PI,TAU,8,MINT,2)
+		if not mini and zoom>3.:label(cave,"Грот · укрытие",MINT)
 	for record:Array in game.island.landmarks.values():
 		if objective and not objective.radius and record[1].is_equal_approx(objective.at):continue
 		var at:=project(record[1])

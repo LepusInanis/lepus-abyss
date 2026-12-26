@@ -297,7 +297,17 @@ static func tree_tier(quality:int,distance:float,prev:int=-1) -> int:
 func field_resource(obj: Dictionary) -> Node3D:
 	var zone := terrain.zone(obj.at)
 	var tree: bool = obj.kind=="tree"
-	var kind := VDZone.pick_tree(zone,obj.style) if tree else &"boulder"
+	# Species/age were tied to yield. That discarded both veteran
+	# silhouettes and made every large forest tree the same species.
+	var variant:=0
+	var kind:=&"boulder"
+	if tree:
+		var x:=floori(obj.at.x)
+		var z:=floori(obj.at.y)
+		kind=VDZone.pick_tree(zone,game.island.sample(x,z,2661))
+		var roll:=int(game.island.sample(x,z,2662)*16)
+		variant=VDTrees.pick_variant(roll)
+		if obj.style>.73 and not variant:variant=4
 	var mesh := MeshInstance3D.new()
 	var lod: int = climate.atmosphere.preset.lod
 	if tree:
@@ -305,12 +315,12 @@ func field_resource(obj: Dictionary) -> Node3D:
 		lod=tree_tier(detail_tier,game.position.distance_to(obj.at))
 	if log_event.is_valid():
 		log_event.call("lod",("tree/" if tree else "stone/")+str(lod))
-	mesh.mesh = VDZone.mesh(zone,kind,int(obj.style*4)%4,lod) if tree else terrain.strata.boulder(zone,int(obj.style*12)%12,lod)
+	mesh.mesh = VDZone.mesh(zone,kind,variant,lod) if tree else terrain.strata.boulder(zone,int(obj.style*12)%12,lod)
 	# Every tree uses the shared opaque material until it crosses the
 	# camera-to-player corridor. Only nearby occluders enter the alpha pass.
 	var holder := Node3D.new()
 	holder.add_child(mesh)
-	if tree:holder.set_meta("tree_render",[zone,kind,int(obj.style*4)%4,lod])
+	if tree:holder.set_meta("tree_render",[zone,kind,variant,lod])
 	return holder
 
 func fade_tree(id: String) -> void:

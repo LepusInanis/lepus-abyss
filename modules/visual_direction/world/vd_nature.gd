@@ -199,8 +199,9 @@ static func _skirt(m: VDMesh, base: Vector3, radius: float, height: float, pts: 
 	for i in n:
 		var a := phase + TAU * i / n
 		var outer := i % 2 == 0
-		var rr := radius * (1.0 if outer else 0.72)
-		var droop := -height * (0.22 if outer else 0.08)
+		var bend:=sin(phase*7.+i*2.35)
+		var rr := radius * (1.08 if outer else 0.62) * (1.+bend*.13)
+		var droop := -height * (.21+.15*bend if outer else .02)
 		var p := base + Vector3(cos(a) * rr, droop, sin(a) * rr)
 		var nn := Vector3(cos(a) * 0.7, 0.75, sin(a) * 0.7).normalized()
 		var cc := c_tip if outer else c_low
@@ -209,8 +210,9 @@ static func _skirt(m: VDMesh, base: Vector3, radius: float, height: float, pts: 
 	for i in n:
 		var a2: int = rim[i]
 		var b2: int = rim[(i + 1) % n]
-		m.tri(apex, b2, a2)
-		m.tri(under, a2, b2)
+		# Clockwise top surface. Inverted cones lit their undersides.
+		m.tri(apex, a2, b2)
+		m.tri(under, b2, a2)
 
 
 static func _birch(bark: VDMesh, leaves: VDMesh, style: StringName, sh: Dictionary, v: int, lod: int) -> void:

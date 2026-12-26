@@ -152,9 +152,11 @@ static func bark_tube(m: VDMesh, pts: Array, rs: Array, sides: int, c_dark: Colo
 			fl = flare * (1.0 if i == 0 else (0.38 if i == 1 else 0.0))
 		var ring := []
 		for s in sides:
-			var a := TAU * s / sides
+			var a := TAU * s / sides + .17*t + .055*sin(t*4.5+ph)
 			var off := side * cos(a) + up * sin(a)
-			var groove := (s + i) % 2 == 1
+			# Fissures run along the grain. Alternating both row and column
+			# produced a checkerboard that read as scales on every trunk.
+			var groove := s % 2 == 1
 			var rr := float(rs[i]) * (1.0 - (grooves * 0.16 if groove else 0.0))
 			rr *= 1.0 + 0.05 * VDMesh.noise3(off * 2.0 + p, 1.7)
 			if fl > 0.0:
@@ -200,11 +202,12 @@ static func plate(m: VDMesh, c: Vector3, n: Vector3, radius: float, k: int, col_
 	for i in cnt:
 		var a := ph + TAU * i / cnt
 		var outer := i % 2 == 0
-		var rr := radius * (1.0 if outer else 0.76) * m.rng.randf_range(0.86, 1.12)
+		var rr := radius * (1.0 if outer else 0.61) * m.rng.randf_range(0.82, 1.14)
 		var p := c + (t1 * cos(a) + t2 * sin(a)) * rr - n * radius * (0.1 if outer else 0.0)
 		p.y -= radius * droop * (1.0 if outer else 0.35)
 		var nn := ((p - crown_c).normalized() * 0.65 + n * 0.35).normalized()
-		var cc := col_out if outer else col_in.lerp(col_out, 0.45)
+		var cc := col_out if outer else col_in.lerp(col_out, 0.37)
+		if outer:cc=cc.lightened(.055*(1.+cos(ph+3.*a)))
 		cc.a = lerpf(ao_in, 1.0, 0.75 if outer else 0.4)
 		rim.append(m._add(p, nn, cc, sway_out if outer else lerpf(sway_in, sway_out, 0.55)))
 	for i in cnt:
@@ -227,15 +230,17 @@ static func spray(m: VDMesh, start: Vector3, dir: Vector3, length: float, width:
 		var t := float(i) / segs
 		var sp := start + dir * length * t + up * (length * 0.05 * sin(PI * t))
 		sp.y += length * (0.12 * t * t * t - droop * t * (1.0 - t))
-		var w := width * pow(sin(PI * clampf(t * 0.9 + 0.1, 0.0, 1.0)), 0.6) * (1.14 if i % 2 == 1 else 0.86)
+		# Avoid an inverted final sample at sin(PI)~=0. Alternate
+		# asymmetrical needle fans with long drooping branch tips.
+		var w := width * pow(maxf(0.,sin(PI * clampf(t * .93 + .07, 0., 1.))), .67) * (1.15 if i % 2 else .78)
 		var cc := c_base.lerp(c_tip, smoothstep(0.0, 1.0, t))
 		cc.a = lerpf(ao0, 1.0, t)
 		var ce := cc.darkened(0.12)
 		ce.a = cc.a * 0.9
 		var sw := lerpf(s0, s1, t)
 		var ic := m._add(sp + up * w * 0.1, (up + dir * 0.1).normalized(), cc, sw)
-		var il := m._add(sp - side * w - up * w * 0.42, (up - side * 0.7).normalized(), ce, sw + 0.1)
-		var ir := m._add(sp + side * w - up * w * 0.42, (up + side * 0.7).normalized(), ce, sw + 0.1)
+		var il := m._add(sp - side * w - up * w * 0.50 + dir * w * .16, (up - side * 0.7).normalized(), ce, sw + 0.1)
+		var ir := m._add(sp + side * w - up * w * 0.39 - dir * w * .13, (up + side * 0.7).normalized(), ce, sw + 0.1)
 		if i > 0:
 			m.tri(pc, pl, il)
 			m.tri(pc, il, ic)
@@ -265,8 +270,11 @@ static func clump(ctx: Dictionary, c: Vector3, radius: float, plates: int, k: in
 		var d := Vector3(r.randf_range(-1, 1), r.randf_range(-0.3 - hang, 1.0 - hang), r.randf_range(-1, 1))
 		if d.length_squared() < 0.01:
 			d = Vector3.UP
-		d = (d.normalized() + (c - crown_c).normalized() * 0.35).normalized()
-		var pc := c + d * radius * r.randf_range(0.36, 0.6)
+		# Tilt each rosette toward the branch tip and keep a reader-facing
+		# upper spray. This fills the crown without new draw calls.
+		if i==0:d=Vector3(d.x*.27,1.,d.z*.27)
+		d = (d.normalized() + (c - crown_c).normalized() * 0.49).normalized()
+		var pc := c + d * radius * r.randf_range(0.33, 0.54)
 		var up := smoothstep(-0.4, 0.9, d.y)
 		var lit := clampf(rel * 0.55 + up * 0.3 + outward * 0.25, 0.0, 1.0)
 		var col_in := c_dark.lerp(c_mid, lit * 0.5) + warm
@@ -331,7 +339,7 @@ static func _emit_crown(ctx: Dictionary, sk: Dictionary, crown_c: Vector3, crown
 		var ext := 0.0
 		for t: Dictionary in g:
 			ext = maxf(ext, (t.pos as Vector3).distance_to(avg))
-		var rad := ext * 0.85 + clump_r
+		var rad := ext * .96 + clump_r * 1.04
 		if lod == 1:
 			clump(ctx, avg, rad * 0.92, 5, 4, 0, crown_c, crown_r, cols, sw, hang)
 		else:
@@ -469,9 +477,9 @@ static func _pine(ctx: Dictionary) -> void:
 	for t in 6:
 		var f := float(t)/5.
 		var y := lerpf(y0,y1-h*.037,f)
-		var rad := lerpf(.24,.05,f)*h*(.79 if young else 1.)
+		var rad := lerpf(.23,.05,f)*h*(.79 if young else 1.)
 		var at := _along(pts,y/(top_h*.9))
-		VDNature._skirt(ctx.leaves, at, rad*(1. if lod==2 else .78),
+		VDNature._skirt(ctx.leaves, at, rad*(1. if lod==2 else .71),
 			h*lerpf(.195,.155,f),6,c0.lerp(c1,f*.32),c1.lerp(c2,.1+f*.39),t*2.4)
 	if lod==2:return
 	# dead stubs on the bare lower trunk of old trees
@@ -508,7 +516,7 @@ static func _pine(ctx: Dictionary) -> void:
 			var shift := r.randf_range(-0.04, 0.04)
 			cb = VDMesh._shade(cb, shift)
 			ct = VDMesh._shade(ct, shift)
-			var start := at + d * tr * (1.0 - f) * 0.6
+			var start := at + d * tr * (1.0 - f) * 0.42
 			if lod == 0 and f < 0.55:
 				var dc := _bark_cols(style)
 				bark_tube(ctx.bark, [start, start + d * L * 0.55 + Vector3(0, -droop * L * 0.12, 0)], [tr * 0.14, tr * 0.05], 3,
