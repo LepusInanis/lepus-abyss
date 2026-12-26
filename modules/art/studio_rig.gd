@@ -34,9 +34,9 @@ static func pose(active: String, motion: String) -> String:
 		return motion+"_free"
 	if motion!="idle" or active=="fists":
 		return motion
-	if active=="spear":
+	if Studio.Arsenal.family(active)=="spear":
 		return "stance_spear"
-	if active=="bow":
+	if Studio.Arsenal.family(active)=="bow":
 		return "stance_bow"
 	return "stance_2h" if active in Studio.SHAFT else "stance_1h"
 

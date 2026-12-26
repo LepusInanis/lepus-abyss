@@ -41,9 +41,17 @@ func shape(xy: Array, tint: Color) -> void:
 func _draw() -> void:
 	fallback = false
 	symbol()
-	if grade in [0,1,2]:
+	var rare:=Catalogue.rarity(key,grade)
+	draw_set_transform(size/2,0,Vector2.ONE*minf(size.x,size.y)/48.0)
+	if rare:
+		draw_arc(Vector2.ZERO,22,0,TAU,32,Catalogue.INK[rare],2.,true)
+		for i in rare:disk(Vector2(-16+6*i,-13),2.3,Catalogue.INK[rare])
+	var tier:=grade+1
+	if key in Catalogue.Arsenal.LIFE:tier=Catalogue.Arsenal.WEAPONS[key].tier
+	if key in Catalogue.TEXTILES:tier=Catalogue.TEXTILES[key][1]
+	if tier in [1,2,3,4]:
 		draw_set_transform(size/2,0,Vector2.ONE*minf(size.x,size.y)/48.0)
-		var title: String = ["I","II","III"][grade]
+		var title: String = ["I","II","III","IV"][tier-1]
 		draw_string_outline(ThemeDB.fallback_font,Vector2(2,18),title,HORIZONTAL_ALIGNMENT_RIGHT,19,15,5,SEA)
 		draw_string(ThemeDB.fallback_font,Vector2(2,18),title,HORIZONTAL_ALIGNMENT_RIGHT,19,15,WHITE)
 
@@ -55,7 +63,30 @@ func symbol() -> void:
 	var o := Vector2.ZERO
 	disk(o,23,SEA)
 	draw_arc(o,22,0,TAU,36,Color("3d6571"),1.3,true)
+	if key in Catalogue.Arsenal.LIFE and key not in ["sword","club","dagger","bow","shield","battleaxe","maul","spear"]:
+		edge()
+		return
 	match key:
+		"seal_tide","seal_amber","seal_roost":
+			disk(o,15,{"seal_tide":MINT,"seal_amber":SAND,"seal_roost":CORAL}[key])
+			shape([-10,-8,0,-5,10,-8,0,11],SEA)
+			disk(o,3,WHITE)
+		"armor.cap","armor.helm":
+			draw_arc(o,12,PI,TAU,18,STEEL if key=="armor.helm" else MINT,7,true)
+			line(Vector2(-15,0),Vector2(15,0),SAND,4)
+			if key=="armor.helm":line(Vector2(0,-14),Vector2(0,9),WHITE,5)
+		"armor.scale","armor.mail","armor.gambeson":
+			var cloth:Color={"armor.scale":MINT,"armor.mail":STEEL,"armor.gambeson":SAND}[key]
+			shape([-8,-14,0,-8,8,-14,16,-8,11,-2,10,12,0,15,-10,12,-11,-2,-16,-8],cloth)
+			for y in [-4,2,8]:
+				for x in [-6,0,6]:draw_arc(Vector2(x,y),3,0,PI,6,SEA,1.6,true)
+		"armor.gauntlets","armor.sandals","armor.sabatons":
+			var tint:=OAK if key=="armor.sandals" else STEEL
+			for i in [-1,1]:
+				line(Vector2(6*i,-13),Vector2(6*i,7),tint,9)
+				if key=="armor.gauntlets":disk(Vector2(6*i,9),6,WHITE)
+				else:line(Vector2(6*i,7),Vector2(15*i,12),tint,8)
+				line(Vector2(2*i,-5),Vector2(10*i,-5),SAND,3)
 		"letter":
 			shape([-17,-11,17,-11,17,11,-17,11],SAND)
 			shape([-17,11,-2,-1,2,-1,17,11],WHITE.darkened(.1))
@@ -406,3 +437,34 @@ func symbol() -> void:
 				unseen[key] = true
 			poly([Vector2(5,-15),Vector2(7,6),Vector2(-5,15),Vector2(-7,-6)],MINT)
 			disk(o,3,SEA)
+
+const Catalogue := preload("res://modules/game/catalog.gd")
+
+func edge() -> void:
+	var w:Dictionary=Catalogue.Arsenal.WEAPONS[key]
+	var kind:=Catalogue.Arsenal.family(key)
+	var ink: Color={"медь":CORAL,"кость":SAND,"камень":Color("858599"),"железо":STEEL}.get(w.material,WHITE)
+	if key in Catalogue.Arsenal.RELICS:ink=MINT
+	if kind=="bow":
+		draw_arc(Vector2(-11,0),18,-1.47,1.47,14,SAND,4,true)
+		line(Vector2(-10,-18),Vector2(-10,18),WHITE,2)
+		line(Vector2(-14,0),Vector2(16,0),WHITE,2)
+		shape([16,0,9,-4,9,4],CORAL)
+	elif kind=="shield":
+		shape([-12,-16,12,-16,11,8,0,18,-11,8],SAND)
+		shape([-9,-13,9,-13,8,7,0,14,-8,7],OAK)
+		line(Vector2(0,-14),Vector2(0,14),SAND,3)
+		disk(Vector2(0,-2),5,WHITE)
+	else:
+		line(Vector2(-14,14),Vector2(8,-8),OAK,5)
+		match kind:
+			"warpick":shape([-5,-16,8,-14,17,-4,16,6,9,-3,1,-9,-8,-10],ink)
+			"maul":shape([0,-19,18,-2,10,7,-9,-10],ink)
+			"spear":shape([1,-3,5,-12,16,-16,12,-5,3,-1],ink)
+			"sabre":
+				shape([-8,3,7,-6,16,-16,15,-5,8,2,-4,8],ink)
+				draw_arc(Vector2(-6,7),7,-.36,2.1,10,SAND,2,true)
+			"dirk":shape([-10,2,9,-11,3,5,-3,8],ink)
+			_:shape([-8,4,10,-15,16,-16,14,-10,-3,9],ink)
+		if kind in ["sabre","dirk","sword"]:line(Vector2(-12,1),Vector2(0,13),SAND)
+		line(Vector2(-14,14),Vector2(-10,10),SAND,2)

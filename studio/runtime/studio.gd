@@ -5,15 +5,18 @@ const Hands := preload("res://studio/runtime/hands.gd")
 const Look = preload("res://studio/runtime/look.gd")
 const Wardrobe=preload("res://studio/runtime/wardrobe.gd")
 const Grip = preload("res://studio/runtime/grip.gd")
-const WEAPONS := ["sword","club","dagger","spear","battleaxe","maul","bow","shield"]
+const Arsenal := preload("res://modules/game/arsenal.gd")
+const EXTRA := ["copper_sword","steel_sword","copper_spear","steel_spear","stone_maul","steel_maul","copper_warpick","warpick","steel_warpick","bone_dirk","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","longbow","tower","tide_sabre","roost_spear","amber_maul"]
+const WEAPONS := ["copper_sword","steel_sword","copper_spear","steel_spear","stone_maul","steel_maul","copper_warpick","warpick","steel_warpick","bone_dirk","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","longbow","tower","tide_sabre","roost_spear","amber_maul","sword","club","dagger","spear","battleaxe","maul","bow","shield"]
 const TOOLS := ["axe","pick","hoe","spade","rod","skinning_knife","seed_pouch","watering_can","hammer"]
-const SHAFT := ["spear","battleaxe","maul","axe","pick","hoe","spade","rod"]
+const SHAFT := ["copper_spear","steel_spear","stone_maul","steel_maul","roost_spear","amber_maul","spear","battleaxe","maul","axe","pick","hoe","spade","rod"]
 const GEAR := {
+	"armor.cap":"Hood","armor.helm":"Hood","armor.gauntlets":"Bracers","armor.sabatons":"Boots","armor.sandals":"Boots","armor.gambeson":"Cuirass","armor.mail":"Mail","armor.scale":"Plate",
 	"bag.field":"Field","bag.frame":"Frame","bag.pouch":"Pouch","bag.satchel":"Satchel","bag.creel":"Creel",
 	"armor.hood":"Hood","armor.pauldrons_leather":"Pauldrons","armor.cuirass_leather":"Cuirass",
 	"armor.bracers":"Bracers","armor.greaves_iron":"Greaves","armor.cloak":"Cloak","boots":"Boots",
 	"armor.cuirass_iron":"Plate"}
-const SLOTS := {"back":["bag.field","bag.frame"],"belt_l":["bag.pouch"],"extra":["bag.satchel"],"profession":["bag.creel"],"head":["armor.hood"],"shoulders":["armor.pauldrons_leather"],"chest":["armor.cuirass_leather","armor.cuirass_iron"],"arms":["armor.bracers"],"legs":["armor.greaves_iron"],"cloak":["armor.cloak"],"feet":["boots"]}
+const SLOTS := {"back":["bag.field","bag.frame"],"belt_l":["bag.pouch"],"extra":["bag.satchel"],"profession":["bag.creel"],"head":["armor.helm","armor.cap","armor.hood"],"shoulders":["armor.pauldrons_leather"],"chest":["armor.scale","armor.mail","armor.gambeson","armor.cuirass_leather","armor.cuirass_iron"],"arms":["armor.gauntlets","armor.bracers"],"legs":["armor.greaves_iron"],"cloak":["armor.cloak"],"feet":["armor.sandals","armor.sabatons","boots"]}
 const PREVIEW := {"traveler":["Pouch","Daypack"],"light":["Cuirass","Bracers","Hood","Field"],"medium":["Mail","Greaves","Pauldrons","Satchel"],"heavy":["Plate","Greaves","Bracers","Pauldrons","Boots","Frame"],"smith":["Apron","Bracers","Pouch"],"fisher":["Waders","Creel","Hood"]}
 const ANIMALS := ["deer","wolf","fox","boar","rabbit"]
 const MONSTERS := ["sentinel","elder","borer","ooze","revenant"]
@@ -31,6 +34,7 @@ static func asset(id: String,lod: int) -> Node3D:
 
 static func create_weapon(id: StringName,lod:=0) -> Node3D:
 	var key: String=ALIAS.get(str(id),str(id))
+	if key in EXTRA:return preload("res://modules/art/forged.gd").create(key,lod)
 	if key in WEAPONS or key in TOOLS:return asset(key,lod)
 	return null
 
@@ -55,7 +59,7 @@ static func pose_hands(model: Node3D, active: String, clip: String) -> void:
 	var key := "open"
 	if active in SHAFT:
 		key = "shaft"
-	elif active in ["shield","bow"]:
+	elif Arsenal.family(active) in ["shield","bow"]:
 		key = "left"
 	elif active!="fists":
 		key = "right"
@@ -77,7 +81,7 @@ static func mount(model: Node3D,id: String,lod: int) -> bool:
 	var prop:=create_weapon(&"skinning_knife" if id=="dagger" else StringName(id),lod)
 	if not prop:return false
 	var sk:=skeleton(model)
-	var joint:="grip_l" if id in ["bow","shield"] else "grip_r"
+	var joint:="grip_l" if Arsenal.family(id) in ["bow","shield"] else "grip_r"
 	var socket:=Grip.new()
 	socket.name="Mount_"+id
 	sk.add_child(socket)
@@ -86,14 +90,14 @@ static func mount(model: Node3D,id: String,lod: int) -> bool:
 	var axis:=Vector3.UP
 	if id in SHAFT:
 		axis=sk.get_bone_global_rest(socket.bone_idx).affine_inverse()*sk.get_bone_global_rest(sk.find_bone("grip_l")).origin
-	elif id=="shield":
+	elif Arsenal.family(id)=="shield":
 		axis=Vector3.UP
-	elif id!="bow":
+	elif Arsenal.family(id)!="bow":
 		axis=Vector3(.13,.87,.48)
 	prop.basis=Basis(Quaternion(Vector3.UP,axis.normalized()))
-	if id=="shield":prop.rotation.y=PI
-	if id=="bow":prop.rotation.y=-PI*.5
-	socket.bind(sk,prop,model.find_child("AnimationPlayer",true,false),id in SHAFT,model.get_meta("pack",false),id=="bow")
+	if Arsenal.family(id)=="shield":prop.rotation.y=PI
+	if Arsenal.family(id)=="bow":prop.rotation.y=-PI*.5
+	socket.bind(sk,prop,model.find_child("AnimationPlayer",true,false),id in SHAFT,model.get_meta("pack",false),Arsenal.family(id)=="bow")
 	return true
 
 static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
@@ -141,9 +145,9 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	id=ALIAS.get(id,id)
 	var off:=str(d.get("offhand",""))
 	if off=="fists":off=""
-	if off!="" and (off!="shield" or id in SHAFT or id in ["bow","shield"]):return null
+	if off!="" and (off!="shield" or id in SHAFT or Arsenal.family(id) in ["bow","shield"]):return null
 	if clip=="idle" and id!="fists":
-		clip="stance_spear" if id=="spear" else "stance_2h" if id in SHAFT else "stance_bow" if id=="bow" else "stance_1h"
+		clip="stance_spear" if Arsenal.family(id)=="spear" else "stance_2h" if id in SHAFT else "stance_bow" if Arsenal.family(id)=="bow" else "stance_1h"
 	if clip in ["run","walk"] and id=="fists" and off=="":clip+="_free"
 	if id in SHAFT and clip not in SHAFT_CLIPS and not clip.begins_with("draw_") and not clip.begins_with("sheathe_"):return null
 	var model:=asset(race+"_"+sex,lod)
@@ -152,6 +156,11 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	for ob in model.find_children("*","MeshInstance3D",true,false):
 		ob.visible=ob.name=="Body" or (str(ob.name) in nodes and ob.name!="Boots")
 	model.set_meta("worn_meshes",nodes.duplicate())
+	if not creation:
+		for piece: String in d.worn.values():
+			if piece in GEAR:model.set_meta("pattern_"+str(GEAR[piece]),piece)
+			if piece in ["armor.sandals","armor.sabatons"]:nodes.append(piece)
+		model.set_meta("worn_meshes",nodes.duplicate())
 	Look.apply(model,look,visual)
 	Wardrobe.combine(model, race)
 	var body := model.find_child("Body",true,false) as MeshInstance3D

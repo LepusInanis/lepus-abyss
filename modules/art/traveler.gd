@@ -159,7 +159,7 @@ func move(pos: Vector3, direction: Vector2, delta: float, moving: bool) -> void:
 				stride_rate = clampf(speed*rig.player.get_animation(gait).length/travel,.25,3.4)
 			return
 		if not moving and is_instance_valid(attachment):
-			armed("stance_"+str(POSE.get(held_weapon,"1h")))
+			armed("stance_"+str(POSE.get(Rig.Studio.Arsenal.family(held_weapon),"1h")))
 		else:
 			actor.set_locomotion(speed)
 
@@ -214,7 +214,7 @@ func tick(delta: float, reel: bool) -> void:
 				stop()
 
 const POSE := {"spear":"spear","bow":"bow","maul":"2h","battleaxe":"2h"}
-const STRIKE := {"spear":"thrust_spear","bow":"bow_release","maul":"smash_2h","battleaxe":"swing_2h",
+const STRIKE := {"warpick":"chop_1h","dirk":"stab","sabre":"slash_1h","spear":"thrust_spear","bow":"bow_release","maul":"smash_2h","battleaxe":"swing_2h",
 	"club":"chop_1h","dagger":"stab","sword":"slash_1h","shield":"block_hit","fists":"punch_1"}
 
 func armed(clip: String, duration: float=0) -> void:
@@ -241,9 +241,10 @@ var held_weapon := ""
 
 func attach_weapon(id: String) -> void:
 	held_weapon = id
-	var skin := StringName(WEAPON_SKINS[id])
+	var family:=Rig.Studio.Arsenal.family(id)
+	var skin := StringName(WEAPON_SKINS.get(family,"weapon.sword_iron"))
 	var spec: Array = VDGear.WEAPONS[skin]
-	var anchor := "forearm_l" if id=="shield" else ("hand_l" if id=="bow" else "hand_r")
+	var anchor := "forearm_l" if family=="shield" else ("hand_l" if family=="bow" else "hand_r")
 	var socket: Array = WLCombat.SOCKETS[anchor]
 	attachment = BoneAttachment3D.new()
 	attachment.bone_name = socket[0]
@@ -252,7 +253,9 @@ func attach_weapon(id: String) -> void:
 	holder.transform = socket[1]
 	attachment.add_child(holder)
 	var prop: Node3D
-	if id=="spear":
+	if id in Rig.Studio.EXTRA:
+		prop=Rig.Studio.create_weapon(id)
+	elif id=="spear":
 		prop = preload("res://studio/studio_view.gd").create_weapon(&"spear")
 	if not prop:
 		prop = WeaponLibrary.create(spec[0],spec[1],spec[2])
@@ -332,7 +335,7 @@ func combat_clip(id: String, motion: String, aim: Vector2, duration: float) -> v
 	if rig:
 		if aim:
 			root.rotation.y = atan2(aim.x,aim.y)
-		var clip: String = STRIKE[id]
+		var clip: String = STRIKE[Rig.Studio.Arsenal.family(id)]
 		if motion=="block":
 			clip = Rig.pose(id,"idle") if id in Rig.Studio.SHAFT else "block"
 		keep_moving = true
@@ -347,11 +350,11 @@ func combat_clip(id: String, motion: String, aim: Vector2, duration: float) -> v
 	if Arms.provider and Arms.provider.has_method("play_weapon"):
 		if Arms.provider.call("play_weapon",actor,StringName(id),StringName(motion),duration)==true:
 			return
-	armed("block" if motion=="block" else STRIKE[id],duration)
+	armed("block" if motion=="block" else STRIKE[Rig.Studio.Arsenal.family(id)],duration)
 
 func attack(id: String, aim: Vector2, delay: float) -> void:
 	# C03 bow release occurs at phase .29. Contact of a melee strike is at .50.
-	combat_clip(id,"strike",aim,delay/0.29 if rig and id=="bow" else delay*2.0)
+	combat_clip(id,"strike",aim,delay/0.29 if rig and Rig.Studio.Arsenal.family(id)=="bow" else delay*2.0)
 
 func defend(id: String, duration: float=0.45) -> void:
 	combat_clip(id,"block",Vector2.ZERO,duration)

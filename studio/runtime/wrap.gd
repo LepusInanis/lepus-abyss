@@ -85,11 +85,11 @@ func cut(a:Array,skin:Skin,race:String,under:bool,worn:Array,lod:int,is_female:b
 		if not under:
 			silk=Color("206677").lerp(dyes[1],.4)
 			slate=Color("152234").lerp(dyes[2],.18)
-		if not under:collar(not under,"Plate" in worn or "Cuirass" in worn)
+		if not under:collar(not under,"Plate" in worn or "Cuirass" in worn or "Mail" in worn)
 	else:
 		slate=Color("2f293e")
 		silk=Color("645673").lerp(dyes[1],.28)
 		brass=Color("af8f7f")
-	if under and "Plate" not in worn and "Cuirass" not in worn:sash()
+	if under and "Plate" not in worn and "Cuirass" not in worn and "Mail" not in worn:sash()
 	end(a)
 	return PackedInt32Array(range(start,points.size()))

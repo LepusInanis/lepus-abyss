@@ -81,9 +81,10 @@ func fit(a: Array, sk: Skeleton3D, skin: Skin, species: String, dyes: Array, bar
 		for i in range(next,v.size()):
 			cloth.weld[i]=i-int((i-next)%(count+1)==count)*count
 		cloth.faces.append_array(tris.slice(seam_start))
-		if boots:
-			tile=57
-			shoe(ankle,dyes[3],dyes[4])
+		if boots and "armor.sandals" not in worn:
+			var metal:bool="armor.sabatons" in worn
+			tile=30 if metal else 57
+			shoe(ankle,Color("c2d0db") if metal else dyes[3],dyes[4],metal)
 			continue
 		row(.332,.061,-.064+ankle*.31,.069+ankle*.31,tint)
 		row(.277,.050,-.064+ankle*.68,.048+ankle*.68,tint)
@@ -100,15 +101,29 @@ func fit(a: Array, sk: Skeleton3D, skin: Skin, species: String, dyes: Array, bar
 			row(.164,.033,-.055,.037,coat)
 			row(.13,.039,-.057,.049,coat)
 			row(.11,.042,-.064,.064,coat)
+		var sandals:bool="armor.sandals" in worn
+		if sandals:
+			tile=57
+			row(.107,.055,-.065,.104,dyes[3])
+			row(.096,.055,-.062,.116,dyes[4])
+			tile=skin_tile
 		var ball:=.164*reach
 		var heel:=-.042 if drake else -.078
 		row(.085,.045,heel+.009,ball*.65,coat)
 		row(.064,.052,heel,ball*.86,coat)
 		var pad:=coat.lerp(light,.34 if lepus else .16)
 		row(.044,.064,heel,ball,pad)
-		row(.025,.063,heel+.003,ball*1.04,pad)
-		row(.009,.052,heel+.012,ball*.96,pad)
-		row(.002,.036,heel+.026,ball*.89,pad.darkened(.07))
+		if sandals:
+			tile=57
+			pad=Color("805037")
+			row(.026,.077,heel-.003,ball+.086,dyes[4])
+			row(.015,.078,heel-.003,ball+.09,pad)
+			row(.002,.076,heel,ball+.088,pad.darkened(.2))
+			tile=skin_tile
+		else:
+			row(.025,.063,heel+.003,ball*1.04,pad)
+			row(.009,.052,heel+.012,ball*.96,pad)
+			row(.002,.036,heel+.026,ball*.89,pad.darkened(.07))
 		cap()
 		var digits:=3 if drake else 4 if lepus else 5
 		for toe in digits:
@@ -240,8 +255,8 @@ func digit(index:int,digits:int,ball:float)->void:
 	for i in range(1,loops-1):
 		tris.append_array(PackedInt32Array([prev,prev+i+int(side>0),prev+i+int(side<0)]))
 
-func shoe(ankle:float,leather:Color,trim:Color)->void:
-	var hide:=leather.lerp(Color("914931"),.46)
+func shoe(ankle:float,leather:Color,trim:Color,metal:bool)->void:
+	var hide:=leather if metal else leather.lerp(Color("914931"),.46)
 	var border:=hide.lerp(trim,.85)
 	var welt:=hide.darkened(.46)
 	var cuff:=.322 if drake else .348 if lepus else .34
@@ -262,6 +277,10 @@ func shoe(ankle:float,leather:Color,trim:Color)->void:
 	var end:=.237*reach
 	row(.131,.054,heel,.089,hide)
 	row(.100,.061,heel,.148*reach,hide,true)
+	if metal:
+		row(.091,.072,heel,end*.817,border,true)
+		row(.084,.071,heel,end*.896,welt,true)
+		end*=1.08
 	row(.081,.067,heel,end*.908,hide,true)
 	row(.057,.073,heel,end,hide.darkened(.10),true)
 	row(.035,.073,heel,end,hide.darkened(.24),true)

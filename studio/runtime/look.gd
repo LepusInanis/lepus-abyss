@@ -62,7 +62,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var portrait := lod==0
 	var female: bool = visual.get("sex","m")=="f"
 	var worn: Array = actor.get_meta("worn_meshes",[])
-	var under_plate := "Plate" in worn or "Cuirass" in worn
+	var under_plate := "Plate" in worn or "Cuirass" in worn or "Mail" in worn
 	if female and race=="human":
 		omit_zones(arrays,arrays[Mesh.ARRAY_TEX_UV2],[1,2,13,14])
 	elif race=="draconid":

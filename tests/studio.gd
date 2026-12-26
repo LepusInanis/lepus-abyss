@@ -14,10 +14,12 @@ func grip(r: Rig, expected: String) -> void:
 		assert(not r.mount and sockets.is_empty())
 		return
 	assert(sockets.size()==1 and sockets[0]==r.mount)
-	assert(r.mount.bone_name==("grip_l" if expected in ["shield","bow"] else "grip_r"))
+	assert(r.mount.bone_name==("grip_l" if Studio.Arsenal.family(expected) in ["shield","bow"] else "grip_r"))
 	var prop := r.mount.get_child(0) as Node3D
 	var resource_id := "skinning_knife" if expected=="dagger" else expected
-	assert(prop.scene_file_path.ends_with("/%s_%d.glb"%[resource_id,mini(2,r.lod)]))
+	if expected in Studio.EXTRA:
+		assert(prop.get_child(0).mesh is ArrayMesh and prop.get_child(0).mesh.get_aabb().size.y>.22)
+	else:assert(prop.scene_file_path.ends_with("/%s_%d.glb"%[resource_id,mini(2,r.lod)]))
 	if expected in Studio.SHAFT:
 		var sk := Studio.skeleton(r.model)
 		for phase: float in [0.12,0.5,0.91]:
@@ -50,7 +52,7 @@ func check_race(race: StringName, sex: String) -> void:
 		t.hold(id,grade)
 		if grade<0:
 			t.attack(id,Vector2.RIGHT,0.23)
-			assert(r.clip==Traveler.STRIKE[id])
+			assert(r.clip==Traveler.STRIKE[Studio.Arsenal.family(id)])
 			grip(r,id)
 			t.tick(3,false)
 		assert(r.model==start and r.player.speed_scale==1.0)
