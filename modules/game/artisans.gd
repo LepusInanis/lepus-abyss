@@ -184,3 +184,38 @@ func restore(g:RefCounted,data:Variant)->bool:
 	route=data.get("route","")
 	if route and not route in pending:return false
 	return not serial or serial in seen
+
+# Paid maintenance is immediate and per physical copy. An old dialog may
+# neither repair a replacement nor charge twice for the same missing uses.
+const REPAIRS:={"smith":"forge","joiner":"bench","pilot":"bench"}
+func mending(g:RefCounted,master:String)->Array[Dictionary]:
+	var list:Array[Dictionary]=[]
+	if master not in REPAIRS or g.visit or g.contracts.neighbor(g)!=master:return list
+	g.cargo.sync(g.inventory,g.workshop.tools)
+	for row:Array in g.cargo.cells.values():
+		var key:String=row[0]
+		if key not in g.Data.TOOLS:continue
+		if master=="pilot" and key!="rod":continue
+		var t:Dictionary=g.workshop.instance(row)
+		if not t or (master=="joiner" and t.grade>1):continue
+		var cap:int=g.Crafting.capacity(t)
+		var loss:int=cap-t.left
+		if loss<=0:continue
+		var fee:int=g.Yard.repair_fee(g,REPAIRS[master],t.grade,loss)
+		var no:int=t.get("serial",0)
+		list.append({"tool":key,"id":no,"left":t.left,"cap":cap,"grade":t.grade,"fee":fee,"row":row,
+			"token":"%s-%s-%d-%d-%d"%[master,key,no,loss,fee]})
+	return list
+
+func mend(g:RefCounted,master:String,token:String)->String:
+	if g.techniques.Card.locked(g):return "Завершите действие"
+	for offer:Dictionary in mending(g,master):
+		if token!=offer.token:continue
+		if g.market.purse<offer.fee:return "Не хватает монет"
+		if g.market.stalls[master].funds>100000000-offer.fee:return "Касса заполнена"
+		var t:Dictionary=g.workshop.instance(offer.row)
+		g.market.purse-=offer.fee
+		g.market.stalls[master].funds+=offer.fee
+		t.left=offer.cap
+		return ""
+	return "Этот экземпляр больше не нуждается в ремонте"

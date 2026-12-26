@@ -5,6 +5,12 @@ const MINT := Color("a5edd7")
 const GOLD := Color("ffce87")
 var buttons := {}
 var active := ""
+var lane_selected:=false
+var deviation:=0.
+
+func lane_score(plan:RefCounted)->float:
+	return clampf(1.-maxf(0.,deviation-plan.precision*.5)/49.,.35,1.)
+
 var finger := -9
 
 func chip(b: Control, id: String, msg: String, box: Rect2, tint: Color=MINT) -> void:
@@ -67,6 +73,8 @@ func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 					b.motion.lane_start=at
 					b.motion.stroke=0.
 					b.plan.form.state.mode=id.right(1).to_int()
+					lane_selected=true
+					deviation=absf(at.y-(92.+60*b.plan.form.state.mode))
 					b.stamp=""
 					b.refresh()
 				finger=idx
@@ -75,6 +83,7 @@ func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 	if idx!=finger:return true
 	if active.begins_with("lane"):
 		var delta:Vector2=at-b.motion.lane_start
+		deviation=maxf(deviation,absf(at.y-(92.+60*b.plan.form.state.mode)))
 		if absf(delta.x)>10:
 			b.motion.stroke=clampf(at.x,94,554)
 			b.plan.form.state.grain=int(delta.x>0)
@@ -85,7 +94,7 @@ func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 			if absf(delta.y)>51 or not Rect2(0,0,660,348).has_point(at):
 				b.tip.text="Ведите рубанком вдоль одной полосы."
 				return true
-			b.plan.cut_score=1.
+			b.plan.cut_score=lane_score(b.plan)
 			b.ui.command.emit("work/act")
 			return true
 		if not move and not down:b.motion.stroke=0.
@@ -103,7 +112,10 @@ func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 	match active:
 		"lane0","lane1","lane2":d.mode=active.right(1).to_int()
 		"slice_wood":
-			w.cut_score=1
+			if not lane_selected:
+				b.tip.text="Выберите полосу и направление по волокнам или проведите рубанком."
+				return true
+			w.cut_score=lane_score(w)
 			b.ui.command.emit("work/act")
 			return true
 		"mode":d.mode=(int(d.mode)+1)%3

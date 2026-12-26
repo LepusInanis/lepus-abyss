@@ -47,7 +47,7 @@ func book_shell() -> void:
 	elif page=="craft":
 		menu = {"craft":"Ручное создание","gear":"Снаряжение","build":"Стройка"}
 	if page=="craft" and station!="hand":
-		menu = {"gear":"Снаряжение","build":"Стройка"}
+		menu = {"craft":"Ремесло","gear":"Снаряжение","build":"Стройка"}
 	if page=="gear":
 		menu = HERO
 		hero = true
@@ -55,6 +55,7 @@ func book_shell() -> void:
 	var x := 22
 	for key: String in menu:
 		var action := ("hero/" if hero else "tab/")+key
+		if key=="craft" and page=="craft" and station!="hand":action="station/"+station
 		var tab_button := button(panel,menu[key],action,Rect2(x,18,stride-7,62),page==key or page=="gear" and key=="equipment")
 		if page==key:
 			tab_button.grab_focus()
@@ -206,7 +207,7 @@ func inventory_page(game: Journey) -> void:
 		if game.inventory[item]<=0:
 			continue
 		var group := 1
-		if item in ["meat","supper","stew"] or item in game.garden.CROPS or item in game.line.SPECIES:
+		if item in ["meat","supper","stew","broth"] or item in game.garden.CROPS or item in game.line.SPECIES:
 			group = 2
 		elif Journey.Data.gear_group(item):
 			group = 3
@@ -290,7 +291,7 @@ func inventory_page(game: Journey) -> void:
 	elif selected in Journey.ITEMS:
 		var recipes := PackedStringArray()
 		for id: String in game.workshop.recipes:
-			if selected in game.workshop.recipes[id][0]:
+			if selected in game.workshop.recipes[id][0] and not game.missing_print(id):
 				recipes.append(game.workshop.label(id))
 		var usage := "В рюкзаке   × %d" % game.inventory[selected]
 		if selected=="wood":
@@ -305,7 +306,7 @@ func inventory_page(game: Journey) -> void:
 			if selected=="perch":
 				act("Наживка · ручное создание","recipe/roe",1)
 			return
-		if selected in ["supper","stew"]:
+		if selected in ["supper","stew","broth"]:
 			act("Съесть   ·   +1 к трём добычам", "eat", 1)
 		act("К рецептам", "uses/" + selected if recipes else "tab/craft")
 	elif selected in Journey.Data.TOOLS:
@@ -459,13 +460,15 @@ func craft_page(game: Journey) -> void:
 		if station!="lab":info+="\n"+Journey.Data.Folio.SHEETS[selected][5]
 	var rarity := Journey.Data.rarity(result,int(recipe[4]) if recipe.size()==5 else 0)
 	describe(heading+" · "+Journey.Data.RARITY[rarity],info,offset+12)
-	if details.get_theme_font("font").get_multiline_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,554,18).y>109:
+	var body_size:=details.get_theme_font("font").get_multiline_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,545,18)
+	if body_size.y>96:
 		var sc:=ScrollContainer.new()
 		place(panel,sc,Vector2.ZERO,Rect2(415,172+inset,575,116))
 		sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 		details.reparent(sc,false)
-		details.custom_minimum_size=Vector2(550,0)
+		details.custom_minimum_size=Vector2(545,body_size.y+10)
 		details.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+		details.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 		sc.add_child(Swipe.new())
 	var reason := game.craft_problem(selected)
 	var verb := "К заготовке" if selected in game.jobs else str(job.verb)

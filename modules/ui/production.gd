@@ -141,6 +141,7 @@ func refresh() -> void:
 		if textile.supported(plan):textile.prepare(self)
 		detail.setup(self)
 		jig.finger=-9
+		jig.lane_selected=false
 		jig.buttons.clear()
 	var state := str([id,plan.heating,plan.ready(),plan.corrected,plan.second_fix,help,chosen,plan.form.state.stress])
 	if state!=stamp:

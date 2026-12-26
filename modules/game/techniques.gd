@@ -115,6 +115,7 @@ func invoke(g:RefCounted,key:String)->String:
 	if key.begins_with("elixir.") and g.elixirs.power(key.get_slice(".",1)):
 		var data:Array=g.elixirs.describe_active(key.get_slice(".",1))
 		changes.insert(0,data[0]+" · "+data[1])
+	if key=="broth":changes.insert(0,"+3 силы/с в покое на 90 с")
 	if key=="cross_step":changes.insert(0,"Уклон готов")
 	if key=="brace_again":changes.insert(0,"Блок готов")
 	last_note=title(g,key)+" · "+"  ".join(changes.slice(0,2))

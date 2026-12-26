@@ -123,6 +123,12 @@ func service()->void:
 	g.cargo.limit=limit
 	assert(not g.artisans.collect(g,owner,number))
 	assert(g.workshop.tools.pick.form.quality==quote.quality)
+	var repairs:=g.artisans.mending(g,owner)
+	assert(repairs.size()==1)
+	before=g.market.purse
+	assert(not g.artisans.mend(g,owner,repairs[0].token))
+	assert(g.artisans.mend(g,owner,repairs[0].token) and g.market.purse==before-repairs[0].fee)
+	assert(g.workshop.tools.pick.left==repairs[0].cap)
 	var count:=g.workshop.counter
 	reload_game()
 	assert(g.artisans.collect(g,owner,number) and g.workshop.counter==count)

@@ -1703,7 +1703,7 @@ func break_action(key: String) -> void:
 				toast(persist("Раны перевязаны"))
 				return
 		"eat":
-			for item: String in ["supper","stew","radish","berry"]:
+			for item: String in ["supper","stew","broth","radish","berry"]:
 				if game.eat(item):
 					resume()
 					scene.traveler.act(&"interact")
@@ -2969,6 +2969,16 @@ func handle_orders(action:String) -> void:
 		var arg:=action.get_slice("/",2)
 		var note:=""
 		match op:
+			"repair","mend":
+				if master not in game.artisans.REPAIRS:return
+				if op=="mend":
+					note=game.artisans.mend(game,master,arg)
+					if not note:
+						learn("repair")
+						note=persist("Инструмент восстановлен")
+						sound.cue("ok")
+				ui.master_repair(game,note)
+				return
 			"open":
 				ui.own_parts=false
 				ui.product_key=game.artisans.HOUSES[master][3][0]

@@ -856,6 +856,8 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	card.size.x=914
 	var title:="Заказы Прилива" if not who else "%s   ·   %s"%[board.PEOPLE[who][0],board.PEOPLE[who][1]]
 	text(card,title,Rect2(24,14,568,50),25,GOLD).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if merchant and who in g.artisans.REPAIRS:
+		button(card,"Ремонт","artisan/repair",Rect2(308,12,157,54)).add_theme_font_size_override("font_size",18)
 	if merchant:button(card,"Торговать","counter",Rect2(622,12,184,54),true)
 	button(card,"×","back",Rect2(830,12,60,54))
 	text(card,"%d мон."%g.market.purse,Rect2(474,12,144,54),16,JADE)
@@ -1030,6 +1032,7 @@ func master_table(g:Journey,note:String="")->void:
 	if q and not work:heading=heading.replace("%d%%"%q,"%d–%d%%"%[q,q+9])
 	text(panel_box,heading,Rect2(100,47,544,33),17,Journey.Data.INK[Card.rank_of(sample)]).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	var about:=Card.details(g,sample,false)
+	if sample.n>1:about="На порцию · "+about
 	if not work and q:about="При нижней границе качества\n"+about
 	notes(panel_box,about,Rect2(23,89,632,111))
 	var inputs:=PackedStringArray()
@@ -1059,3 +1062,33 @@ func master_table(g:Journey,note:String="")->void:
 	var msg:=text(card,note,Rect2(24,482,646,73),17,GOLD)
 	msg.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	msg.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+
+func master_repair(g:Journey,note:String="")->void:
+	clear()
+	var card:=Panel.new()
+	card.add_theme_stylebox_override("panel",VDUI.box(VDUI.PANEL,20))
+	place(frame,card,Vector2(.5,.5),Rect2(-382,-231,764,462))
+	var title:String="Ремонт   ·   "+g.contracts.PEOPLE[client][0]
+	text(card,title,Rect2(23,14,452,52),23,GOLD).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	text(card,"%d мон."%g.market.purse,Rect2(495,15,162,50),18,JADE)
+	button(card,"×","artisan/close",Rect2(682,12,60,55))
+	var scroll:=ScrollContainer.new()
+	place(card,scroll,Vector2.ZERO,Rect2(24,82,720,294))
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	var rows:=VBoxContainer.new()
+	scroll.add_child(rows)
+	scroll.add_child(Swipe.new())
+	var jobs:=g.artisans.mending(g,client)
+	if not jobs:
+		var specialty:String={"smith":"ремонт любых инструментов","pilot":"ремонт удочек","joiner":"ремонт инструментов I–II ступени"}[client]
+		text(card,"Нет подходящих вещей с износом.\nЗдесь доступен "+specialty+".",Rect2(30,132,700,140),19).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	for offer:Dictionary in jobs:
+		var row:=Panel.new()
+		row.custom_minimum_size=Vector2(686,86)
+		row.add_theme_stylebox_override("panel",style(Color("252130"),12))
+		rows.add_child(row)
+		place(row,Emblem.new(offer.tool+":"+str(offer.grade)),Vector2.ZERO,Rect2(15,13,58,58))
+		var label:="%s %s  ·  №%d\nПрочность %d → %d"%[Cargo.label(offer.tool),["I","II","III"][offer.grade],offer.id,offer.left,offer.cap]
+		text(row,label,Rect2(92,6,320,74),18).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		button(row,"Починить  ·  %d мон."%offer.fee,"artisan/mend/"+offer.token,Rect2(408,11,266,64),true).disabled=offer.fee>g.market.purse
+	text(card,note if note else "Оплата сразу за один инструмент. Качество сохранится.",Rect2(18,380,724,67),17,JADE)
