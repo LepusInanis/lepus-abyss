@@ -87,6 +87,7 @@ func apply_settings() -> void:
 
 func show_world(state: Journey) -> void:
 	pending_strike.clear()
+	attack_pointer=-1
 	history.reset_field()
 	history.event("prepare_world",{"menu":game==null,"quality":settings.quality,"detailed":settings.detailed})
 	if scene:
@@ -496,8 +497,9 @@ func command(action: String) -> void:
 		var slot_index:=action.get_slice("/",1).to_int()
 		if slot_index>=0 and slot_index<3:field_action(slot_index)
 		return
+	if attack_pointer!=-1:stop_charge()
 	if action!="block" and game and game.encounter.held:lower_guard()
-	if action not in ["block","strike","evade","collect"] and not action.begins_with("hand/"):orbit.clear()
+	if action not in ["block","strike","heavy","evade","collect"] and not action.begins_with("hand/"):orbit.clear()
 	if pending_strike:
 		if action in ["collect","confirm"]:
 			return
@@ -1299,7 +1301,7 @@ func execute(action: String) -> void:
 	if action.begins_with("rule/") and screen=="new":
 		ui.change_rule(action.get_slice("/",1))
 		return
-	if action in ["strike","evade","block"] and screen=="play":
+	if action in ["strike","heavy","evade","block"] and screen=="play":
 		fight(action)
 		return
 	if action=="break/open" and screen=="pack" and ui.page=="skills":
@@ -1477,6 +1479,10 @@ func execute(action: String) -> void:
 					ui.field_inspection(job)
 				"depth":
 					var id:=ui.source_id
+					var reason:=game.depths.impediment(game,id)
+					if reason:
+						toast(reason+" · подкрадитесь на полшага")
+						return
 					if write_game("threshold")!=OK:
 						toast("Ошибка записи · переход отменён")
 						return
@@ -1659,7 +1665,7 @@ func fight(action: String) -> void:
 		else:
 			toast("Передышка перед уклонением")
 	else:
-		var reason := combat.strike(game.ecology,game.site,game.position,game.vitals,game.direction)
+		var reason := combat.strike(game.ecology,game.site,game.position,game.vitals,game.direction,action=="heavy")
 		if reason:
 			toast(reason)
 			return
@@ -1667,7 +1673,7 @@ func fight(action: String) -> void:
 		game.direction = aim.normalized() if aim else game.direction
 		sound.danger()
 		sound.cue("blade" if combat.weapon!="fists" else "cloth")
-		scene.traveler.attack(combat.weapon,aim,combat.delay)
+		scene.traveler.attack(combat.weapon,aim,combat.delay,combat.heavy)
 	refresh_hud()
 
 func break_action(key: String) -> void:
@@ -2188,6 +2194,7 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		orbit.clear()
+		stop_charge()
 		lower_guard()
 		controls.reset()
 		if orbit.dirty:settings.write()
@@ -2212,6 +2219,27 @@ func _notification(what: int) -> void:
 			if screen not in ["applying","death"] and (screen == "play" or error != OK):
 				pause_game("" if error == OK else "Ошибка сохранения")
 
+# Keep the pressing finger for its whole gesture, including drags off the
+# button. This never borrows the stick, orbit or ability pointers.
+var attack_pointer:=-1
+
+func stop_charge(fire:=false)->void:
+	var use:=attack_pointer!=-1 and fire and game and screen=="play"
+	attack_pointer=-1
+	if not game:return
+	var heavy:=game.encounter.draw_time>=game.encounter.HOLD
+	game.encounter.draw_time=0.
+	if is_instance_valid(ui.attack):ui.attack.queue_redraw()
+	if use:command("heavy" if heavy else "strike")
+
+func begin_charge(id:int)->void:
+	var combat:=game.encounter
+	if attack_pointer!=-1 or not combat.mode or combat.recovery>0 or combat.evade>0 or combat.target>=0:return
+	if game.guide.explaining or game.guide.protected_intro() or game.hand in Journey.Data.TOOLS:return
+	attack_pointer=id
+	combat.draw_time=.001
+	if combat.held:lower_guard()
+
 var guard_pointer:=-1
 func lower_guard()->void:
 	guard_pointer=-1
@@ -2225,7 +2253,11 @@ func _input(event: InputEvent) -> void:
 		command("field/"+str(event.keycode-KEY_F1))
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventScreenDrag and field_pointers.has(event.index):
+	if attack_pointer==-3 and event.is_action_released("strike"):
+		stop_charge(true)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventScreenDrag and (event.index==attack_pointer or event.index==guard_pointer or field_pointers.has(event.index)):
 		get_viewport().set_input_as_handled()
 		return
 	if guard_pointer==-3 and event.is_action_released("block"):
@@ -2248,6 +2280,14 @@ func _input(event: InputEvent) -> void:
 				else:command("field/"+str(ui.belt.cells[slot_id][4]))
 				get_viewport().set_input_as_handled()
 				return
+		if not event.pressed and attack_pointer==id:
+			stop_charge(not event.canceled)
+			get_viewport().set_input_as_handled()
+			return
+		if screen=="play" and event.pressed and is_instance_valid(ui.attack) and ui.attack.is_visible_in_tree() and ui.attack.get_global_rect().has_point(event.position):
+			if event.device!=InputEvent.DEVICE_ID_EMULATION:begin_charge(id)
+			get_viewport().set_input_as_handled()
+			return
 		if not event.pressed and guard_pointer==id:
 			lower_guard()
 			get_viewport().set_input_as_handled()
@@ -2307,8 +2347,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			guard_pointer=-3
 			command("block")
 			return
-		if event.is_action_pressed("strike") or event.is_action_pressed("evade"):
-			command("strike" if event.is_action_pressed("strike") else "evade")
+		if event.is_action_pressed("strike"):
+			begin_charge(-3)
+			return
+		if event.is_action_pressed("evade"):
+			command("evade")
 			return
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
 		back()
@@ -2566,6 +2609,10 @@ func _physics_process(delta: float) -> void:
 	var axis := controls.movement(view.get_mouse_position() - view.get_visible_rect().size / 2)
 	var previous := game.position
 	var combat := game.encounter
+	if attack_pointer!=-1:
+		combat.draw_time=minf(combat.HOLD,combat.draw_time+delta)
+		ui.attack.queue_redraw()
+	if Input.is_key_pressed(KEY_CTRL):axis=axis.limit_length(.42)
 	if combat.evade>0:
 		for i in 2:
 			game.walk(combat.dash,delta)

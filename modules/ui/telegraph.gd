@@ -37,6 +37,7 @@ func _draw() -> void:
 		draw_polyline(arrow,Color("221c31"),6,true)
 		draw_colored_polygon(arrow,Color("e2beff"))
 		draw_polyline(arrow,Color("fff5fa"),1.5,true)
+	draw_cues()
 	for z:Dictionary in state.encounter.pending.values():
 		var points:=PackedVector2Array()
 		var o:Vector2=z.origin
@@ -64,3 +65,50 @@ func _draw() -> void:
 				draw_line(project(o+from),project(o+from.rotated(.21)),Color("93edca"),3,true)
 		var center:=project(o)
 		draw_arc(center,14,-PI*.5,TAU*(1-z.time/z.total)-PI*.5,30,color,4,true)
+
+func has_cues()->bool:
+	var c:=state.encounter
+	return c.pending.size()>0 or c.target>=0 or c.flash>0 or c.guard>0 or (state.depths.active and c.mode==2)
+
+func sector(origin:Vector2,axis:Vector2,length:float,width:float,tint:Color)->void:
+	var arc:=PackedVector2Array([project(origin)])
+	for i in 13:arc.append(project(origin+axis.rotated(lerpf(-width,width,i/12.))*length))
+	arc.append(arc[0])
+	draw_polyline(arc,tint,2,true)
+
+func draw_cues()->void:
+	var c:=state.encounter
+	if state.depths.active and c.mode==2:
+		var patrol:=state.ecology
+		for a in patrol.animals:
+			if a.retired or a.absent or a.winding or state.position.distance_squared_to(a.pos)>85:continue
+			if not patrol.passage(state.position,a.pos):continue
+			if a.alarm>0:
+				var p:=project(a.pos)+Vector2.UP*33
+				var tint:=Color("ff8368") if a.search<.1 else Color("efbd89")
+				draw_line(p,p+Vector2.UP*8,tint,3,true)
+				draw_circle(p+Vector2.DOWN*5,1.85,tint)
+			else:
+				# Small facing wedge even while moving. On a quiet approach,
+				# draw the full sector clipped against dungeon walls.
+				var path:=PackedVector2Array([project(a.pos)])
+				var arc:=acos(patrol.VISION)
+				for i in 11:
+					var direction:=a.dir.rotated(lerpf(-arc,arc,i/10.))
+					var length:=.87
+					if patrol.noise<.16:
+						while length<patrol.sight(a)-.24 and state.island.clear_at(a.pos+direction*(length+.24),.03):
+							length+=.24
+					path.append(project(a.pos+direction*length))
+				path.append(path[0])
+				draw_polyline(path,Color("f7c581ad"),1.7,true)
+	if c.guard>0 and c.facing_guard:
+		sector(state.position,c.facing_guard,1.04,acos(.12 if c.Arsenal.family(c.weapon)=="shield" else .46),Color("83edc7"))
+	if c.target>=0:
+		sector(state.position,c.aim,c.reach,acos(c.sector),Color("ffda77") if c.heavy else Color("a6cfff"))
+	if c.flash>0:
+		var burst:=project(c.last_spot)+Vector2.UP*29
+		var t:=c.flash/.145
+		for i in 7:
+			var dir:=Vector2.RIGHT.rotated(TAU*i/7.)
+			draw_line(burst+dir*(18-15*t),burst+dir*(24-6*t),Color(1,.86,.54,t),2.5,true)

@@ -164,6 +164,17 @@ func walk(axis: Vector2, delta: float) -> void:
 	var v := axis.limit_length().rotated(-PI / 4)
 	direction = v.normalized()
 	var step := v * minf(delta, 0.05) * 3.7 * vitals.pace()
+	if encounter.evade<=0:
+		if encounter.held:step*=.69
+		if encounter.draw_time>0:step*=.68
+		if encounter.heavy and encounter.recovery>0:step*=.62 if encounter.recovery>.4 else .83
+		if encounter.pressure>0 and encounter.mode and not guide.protected_intro():
+			# Short, controlled steps recover breath. Running backwards and
+			# circling at full speed under pressure have a finite cost.
+			if v.length()>.72:
+				vitals.exert(delta*(2.5+1.9*vitals.load_factor))
+			elif v.length()<=.53 and not vitals.exertion and vitals.mode:
+				vitals.stamina=minf(vitals.max_stamina,vitals.stamina+delta*4*vitals.regen())
 	if skills.rpg.rank("pass") and not depths.active and not encounter.pending and encounter.target<0 and island.ground(position)>=3:step*=1.07
 	if island.land.PORT.has_point(position) and island.land.PORT.has_point(position+step):
 		coastal_step(step)
@@ -690,6 +701,11 @@ func equip(key: String) -> bool:
 			return false
 	elif key!="fists" and (not encounter.mode or not Data.Arsenal.WEAPONS.has(key) or inventory.get(key,0)<=0):
 		return false
+	if key!=hand and (encounter.pending or encounter.pressure>0):
+		var mass:=maxf(Data.Arsenal.WEAPONS[encounter.weapon].kg,Data.Arsenal.WEAPONS.get(key,{}).get("kg",0.))
+		if mass>=2.4:
+			encounter.lockout=.18+mass*.095
+			encounter.recovery=maxf(encounter.recovery,encounter.lockout)
 	hand = key
 	encounter.weapon = "fists" if key in Data.TOOLS else key
 	return true

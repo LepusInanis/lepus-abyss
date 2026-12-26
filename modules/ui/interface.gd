@@ -695,6 +695,7 @@ func play(settings: Settings=Settings.new()) -> void:
 	var edge := Vector2.DOWN if left else Vector2.ONE
 	var dir := 1 if left else -1
 	attack = button(frame,"","strike",Rect2(0,0,84,84),false,Vector2.ZERO,"strike")
+	attack.draw.connect(draw_strike)
 	guard = button(frame,"","block",Rect2(0,0,68,68),false,Vector2.ZERO,"block")
 	dodge = button(frame,"","evade",Rect2(0,0,68,68),false,Vector2.ZERO,"evade")
 	group_at("use",attack,edge,Vector2(dir*38,-40))
@@ -745,6 +746,28 @@ func play(settings: Settings=Settings.new()) -> void:
 		meter = Meter.new()
 		place(frame, meter, Vector2.ZERO, Rect2(24, 153, 300, 86))
 
+func draw_strike()->void:
+	if not is_instance_valid(lanes) or not lanes.state or not attack.visible:return
+	var g:Journey=lanes.state
+	var fight:=g.encounter
+	var charging:=fight.draw_time>0
+	var fraction:=fight.draw_time/fight.HOLD if charging else minf(1.,fight.recovery/1.5)
+	var tint:=Color("d4b8ff") if not charging else Color("fdb463")
+	var center:=attack.size*.5
+	if fight.opening>0 and not charging:
+		fraction=minf(1.,fight.opening/1.8)
+		tint=Color("78ffd4")
+	if fraction>0:attack.draw_arc(center,center.x-3,-PI*.5,TAU*fraction-PI*.5,40,tint,3.8,true)
+	if charging:
+		var radius:float=fight.Arsenal.WEAPONS[fight.weapon].reach
+		if fight.Arsenal.family(fight.weapon)=="bow" and fight.perks.has("archery"):radius+=2.
+		var aim:=fight.select(g.ecology,g.site,g.position,g.direction,radius)
+		var fee:=fight.energy(g.vitals,fight.draw_time>=fight.HOLD,g.ecology.animals[aim] if aim>=0 else null)
+		var label:="−%d"%ceili(fee)
+		var offset:=Vector2(center.x-20,attack.size.y-6)
+		attack.draw_string_outline(ThemeDB.fallback_font,offset,label,HORIZONTAL_ALIGNMENT_CENTER,40,16,5,Color("221930"))
+		attack.draw_string(ThemeDB.fallback_font,offset,label,HORIZONTAL_ALIGNMENT_CENTER,40,16,Color("ff8188") if g.vitals.stamina<fee else tint)
+
 func refresh(game: Journey) -> void:
 	lanes.state=game
 	mini.bind(game,true)
@@ -769,10 +792,11 @@ func refresh(game: Journey) -> void:
 	attack.visible = fighting and game.hand not in Journey.Data.TOOLS
 	dodge.visible = fighting
 	guard.visible = attack.visible
-	guard.modulate=Color("89ffc9") if fight.held else Color.WHITE
+	guard.modulate=Color("ffd982") if fight.parry_time>0 else (Color("89ffc9") if fight.held else Color.WHITE)
 	guard.disabled = not fight.held and (fight.guard_wait>0 or fight.evade>0 or v.stamina<7)
 	guard.tooltip_text = "Защита" if fight.guard>0 else "Блок"
-	attack.tooltip_text = "Ответ" if fight.opening>0 else ("Выстрел" if fight.weapon=="bow" else "Удар")
+	attack.tooltip_text = "Ответ" if fight.opening>0 else "Отпустите для удара · удержите для тяжёлого"
+	attack.queue_redraw()
 	attack.disabled = fight.recovery>0 or fight.evade>0 or (fight.guard>0 and not fight.held)
 	dodge.disabled = fight.cooldown>0
 	danger.visible = fight.warning>=0 or not v.warning().is_empty()
@@ -993,7 +1017,7 @@ func project_actions(camera: Camera3D) -> void:
 	if is_instance_valid(lanes) and lanes.state:
 		lanes.lens=camera
 		lanes.covered=lanes.behind_house()
-		lanes.visible=lanes.covered or not lanes.state.encounter.pending.is_empty()
+		lanes.visible=lanes.covered or lanes.has_cues()
 		if lanes.visible:lanes.queue_redraw()
 	if probe=="labels":
 		return

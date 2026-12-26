@@ -52,6 +52,14 @@ const PACK := {
 	"mine":[["ooze",8.8,.0],["borer",11,7],["borer",16,8.5],["borer",23,8.5]],
 	"crypt":[["revenant",0,-8],["ooze",-6,-11],["revenant",8,-12],["sentinel",10,2]]
 }
+# Paired patrol routes visit the junction and the access passage. No
+# point is an invisible lock. Each cache can be reached from a blind side.
+const WATCH:={
+	"mine":[[[12.5,1.9],[12.5,-1],[9.2,-1.7],[8.65,1.6]],[[11,5.9],[11,8],[8.8,8]],[[13.8,8],[18.6,8]]],
+	"crypt":[[[2.9,-12],[.2,-12],[0,-7]], [[-8,-6],[-8,-12],[-4,-12]], [[10,-7],[10,-12],[6,-12]]],
+	"amber":[[[-9.5,-6],[-10,1],[-6,1]], [[-10,9],[-6,9],[-10,9],[-10,4]], [[-6,-12],[-10,-12],[-10,-8]]],
+	"roost":[[[.5,-12],[.5,-7],[3.6,-7]], [[14,-7],[14,-12],[14,-7],[9.5,-7]], [[6,-17],[.5,-17],[.5,-13]]],
+	"tide":[[[-9,3],[-9,-4]], [[-16,-7],[-16,0],[-16,-7],[-11,-7]], [[-16,3],[-16,6],[-11,6]]]}
 var active := ""
 var known := {}
 var runs := {}
@@ -62,6 +70,9 @@ var floor_cells := {}
 const Gallery:=preload("res://modules/game/galleries.gd")
 var galleries:Dictionary[String,Gallery]={}
 var notice:=""
+var refuge:=Vector2.INF
+var quiet_time:=0.
+const LATCH:=1.15
 
 func shows(cell:Vector2i)->bool:
 	return floor_cells[active][cell] is bool or runs[active].get("survey",false)
@@ -101,7 +112,11 @@ func snapshot() -> void:
 	if not active:return
 	var rows:Array=[]
 	for a in live.animals:
-		rows.append([a.pos.x,a.pos.y,0 if a.retired else a.health,a.sequence])
+		var row:=[a.pos.x,a.pos.y,0 if a.retired else a.health,a.sequence]
+		if not a.retired:
+			var last:=a.last_seen if a.watched and a.alarm>0 else a.pos
+			row.append_array([a.post,a.dir.x,a.dir.y,a.alarm if a.watched else 0.,last.x,last.y,a.search])
+		rows.append(row)
 	runs[active].rows=rows
 
 func report(id:String) -> Dictionary:
@@ -120,7 +135,32 @@ func status(id:String) -> String:
 	if r.remaining<=0:return result+" · обновится после выхода"
 	return "%s · %02d:%02d"%[result,int(r.remaining/60.),int(r.remaining)%60]
 
+# Operate a latch from cover, never in the middle of an incoming blow.
+# A local alarm follows the witness. Other rooms and the exit stay free.
+func exposed(p:Vector2)->bool:
+	for a in live.animals:
+		if a.absent or a.retired:continue
+		var distance:=p.distance_squared_to(a.pos)
+		if distance>64:continue
+		if a.winding or (a.alarm>0 and (distance<6.25 or live.passage(a.pos,p))):return true
+		if live.aggression==2 and live.notices(a,p) and live.passage(a.pos,p):return true
+	return false
+
+func impediment(g:RefCounted,id:String)->String:
+	if not active or not g.encounter.mode or id not in ["machine","cache"]:return ""
+	if exposed(g.position):return "Тревога · уйдите из виду"
+	if id=="cache" and quiet_time<LATCH:
+		var lookout:=live.animals[0 if active=="mine" else 1]
+		if not lookout.retired and not lookout.absent:
+			return "Не двигайтесь · %.1f с"%(LATCH-quiet_time)
+	return ""
+
 func advance(dt:float,p:Vector2) -> void:
+	if active and not runs[active].found:
+		if p.distance_to(BASE[active]+CACHE[active])>1.65 or p.distance_to(refuge)>.065 or exposed(p):
+			quiet_time=0.
+			refuge=p
+		else:quiet_time=minf(LATCH,quiet_time+dt)
 	for key:String in doors:
 		if p.distance_to(doors[key])<7:known[key]=true
 		var r:Dictionary=runs[key]
@@ -162,6 +202,9 @@ func prompt(g:RefCounted) -> Dictionary:
 	if id=="cache":
 		p+=CACHE[active]
 		title="Открыть тайник"
+	if id in ["machine","cache"]:
+		var warning:=impediment(g,id)
+		if warning:title=warning
 	if id.begins_with("hall"):
 		var idx:=id.right(1).to_int()
 		p+=galleries[active].points[idx]
@@ -171,6 +214,7 @@ func prompt(g:RefCounted) -> Dictionary:
 
 func interact_now(g:RefCounted,id:String) -> bool:
 	if id=="" or id!=interact(g) or g.vitals.health<=0 or g.encounter.target>=0:return false
+	if impediment(g,id):return false
 	if id=="machine":
 		runs[active].machine=true
 		live.animals.back().silenced=true
@@ -201,6 +245,10 @@ func creature(id:String,index:int) -> Ecology.Creature:
 	a.instance=true
 	a.home=BASE[id]+Vector2(spec[1],spec[2])
 	a.pos=a.home
+	if index<3 and modern:
+		for mark:Array in WATCH[id][index]:
+			a.route.append(BASE[id]+Vector2(mark[0],mark[1]))
+		a.dir=a.pos.direction_to(a.route[0])
 	a.elite=index>=2
 	if index==PACK[id].size()-1:
 		a.boss=id
@@ -221,6 +269,10 @@ func attach(g:RefCounted,key:String,p:Vector2) -> void:
 	g.island.room_floor=floor_cells[key]
 	known[key]=true
 	live=Ecology.new(g.island,true)
+	live.aggression=g.encounter.mode
+	live.last_step=p
+	refuge=Vector2.INF
+	quiet_time=0.
 	g.ecology=live
 	var r:Dictionary=runs[key]
 	if not r.visited:
@@ -232,6 +284,13 @@ func attach(g:RefCounted,key:String,p:Vector2) -> void:
 			var row:Array=r.rows[i]
 			a.pos=Vector2(row[0],row[1])
 			a.sequence=int(row[3])
+			if row.size()==11:
+				a.post=int(row[4])
+				a.dir=Vector2(row[5],row[6])
+				a.alarm=row[7]
+				if a.alarm:
+					a.witness(Vector2(row[8],row[9]))
+					a.search=row[10]
 			if row[2]==0:
 				a.retired=true
 				a.absent=145
@@ -279,8 +338,13 @@ func restore(g:RefCounted,d:Variant)->bool:
 		if r.rows.size()!=(PACK[key].size() if r.visited else 0) or (not r.visited and (r.found or r.remaining)):return false
 		for i in r.rows.size():
 			var row:Variant=r.rows[i]
-			if not row is Array or row.size()!=4:return false
+			if not row is Array or row.size() not in [4,11]:return false
 			var a:=creature(key,i)
+			if row.size()==11:
+				if not Ecology.bounded(row[4],0,maxi(0,a.route.size()-1)) or floorf(row[4])!=row[4]:return false
+				if not Ecology.bounded(row[5],-1,1) or not Ecology.bounded(row[6],-1,1) or not is_equal_approx(Vector2(row[5],row[6]).length(),1.):return false
+				if not Ecology.bounded(row[7],0,10) or not Ecology.bounded(row[10],0,10):return false
+				if not Ecology.bounded(row[8],450,1068) or not Ecology.bounded(row[9],-30,30) or not walkable(key,Vector2(row[8],row[9]),0.):return false
 			if not Ecology.bounded(row[0],450,1068) or not Ecology.bounded(row[1],-30,30) or not walkable(key,Vector2(row[0],row[1]),a.radius):return false
 			if not Ecology.bounded(row[2],0,a.max_health()) or not Ecology.bounded(row[3],0,1e9) or floorf(row[2])!=row[2] or floorf(row[3])!=row[3]:return false
 		if r.get("script",0)==5 and r.rows.back()[2]>0:return false

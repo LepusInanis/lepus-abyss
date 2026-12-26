@@ -44,7 +44,15 @@ class Creature:
 
 	var boss := ""
 	var sequence := 0
-	# Combat-only memory. Never persisted, never consults player input.
+	# Sight and position belong to the simulation, not to the render LOD.
+	var route:=PackedVector2Array()
+	var post:=0
+	var anchor:=Vector2.INF
+	var last_heading:=Vector2.ZERO
+	var search:=0.
+	var returning:=false
+	var route_age:=0.
+	var turn:=Vector2.ZERO
 	var chase := 0.0
 	var last_seen := Vector2.ZERO
 	var watched := false
@@ -54,14 +62,20 @@ class Creature:
 	var surge := 0.0
 
 	func witness(hero:Vector2) -> void:
+		if not watched:anchor=home if regional else pos
 		if watched:
-			var retreat := (hero-last_seen).dot(pos.direction_to(hero))
+			last_heading=(hero-last_seen).limit_length(.8)
+			var retreat := last_heading.dot(pos.direction_to(hero))
 			chase=clampf(chase+clampf(retreat,-.55,.55)-.06,0,1.8)
 		watched=true
+		search=0.
+		returning=false
 		last_seen=hero
 
 	func forget() -> void:
 		watched=false
+		last_heading=Vector2.ZERO
+		search=0.
 		chase=0
 		misses=0
 		repels=0
@@ -105,6 +119,10 @@ class Creature:
 		flight = snappedf(flight,0.000001)
 		speed = snappedf(speed,0.000001)
 
+var last_step:=Vector2.INF
+var quiet:=false
+var noise:=0.
+var plans:=0
 var underworld:=false
 var expanded := false
 var nightfall := false
@@ -253,6 +271,8 @@ func restore_range(data:Dictionary)->bool:
 	return true
 
 func allowed(a: Creature, p: Vector2, site: Site = null) -> bool:
+	if a.instance:
+		return p.distance_squared_to(a.home)<(64. if a.boss else 215.) and world.clear_at(p,a.radius)
 	if a.regional:
 		return p.distance_squared_to(a.home)<144 and not world.land.protected(p) and world.clear_at(p,a.radius) and (site==null or not site.blocked(p,a.radius))
 	if absf(p.x) >= world.extent*Island.SIDE:
@@ -337,6 +357,13 @@ func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
 	while elapsed >= STEP:
 		elapsed -= STEP
 		ticks += 1
+		plans=0
+		# Measure actual displacement between simulation ticks. Discard
+		# teleports (entrance, fast travel) instead of hearing them as a run.
+		var step:=hero.distance_to(last_step)
+		noise=clampf((step-.37)*3.9,0,1) if step<2.1 else 0.
+		quiet=step>.005 and step<.375
+		last_step=hero
 		near_count = 0
 		far_count = 0
 		for a in animals:
@@ -361,10 +388,13 @@ func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
 				far_count += 1
 			else:
 				continue
-			if a.regional and not near:
+			if a.regional and not near and not a.instance:
 				# Keep unloaded territories quiet. Timers still run without
 				# generating terrain, resource chunks or distant actors.
 				a.alarm = maxf(0,a.alarm-STEP*10)
+				if not a.alarm and a.watched:
+					a.forget()
+					a.returning=true
 				halt(a,"idle")
 			elif a.regional and a.kind in Frontier.ROLES:
 				patrol(a,hero,site)
@@ -379,7 +409,8 @@ func halt(a: Creature, state: String) -> void:
 func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
 	if not mode or world.land.protected(hero) or world.land.protected(a.pos):
 		return false
-	if a.instance:return a.alarm>0 or (mode==2 and a.pos.distance_to(hero)<(7 if a.boss else 5))
+	if a.instance:return a.alarm>0 or (mode==2 and notices(a,hero))
+	if a.watched and a.alarm>0 and not a.regional and a.kind in ["boar","wolf"]:return true
 	if a.kind=="deer":return a.alarm>0 and a.pos.distance_to(hero)<1.55
 	if a.regional and (a.kind in Frontier.ROLES or a.elite):
 		if a.kind in ["crane","marmot"]:return false
@@ -393,32 +424,139 @@ func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
 	var awareness:=journal.awareness(a,perks,self,4. if perks.has("caution") else 5.)
 	return a.alarm>0 or (mode==2 and a.pos.distance_squared_to(hero)<awareness*awareness)
 
-func passage(origin:Vector2,goal:Vector2)->bool:
-	var n:=ceili(origin.distance_to(goal)/.16)
+const VISION:=.49 # 121° forward
+func sight(a:Creature)->float:
+	return 7. if a.boss else (6.45 if a.elite else 5.85)
+
+func notices(a:Creature,hero:Vector2)->bool:
+	var delta:=hero-a.pos
+	var reach:=sight(a)
+	if delta.length_squared()>reach*reach:return false
+	var hearing:=1.26+noise*(3.28 if not perks.has("steps") else 2.48)
+	return delta.length_squared()<=hearing*hearing or a.dir.dot(delta.normalized())>=VISION
+
+func passage(origin:Vector2,goal:Vector2,site:Site=null,radius:=.04)->bool:
+	var n:=ceili(origin.distance_to(goal)/.19)
 	for i in range(1,n):
-		if not world.clear_at(origin.lerp(goal,float(i)/n),.04):return false
+		var mid:=origin.lerp(goal,float(i)/n)
+		if not world.clear_at(mid,radius) or (site and site.blocked(mid,radius)):return false
 	return true
 
-# Only pursue through an open dungeon corridor. Local breadth first
-# search is bounded independently of dungeon size (4 guards, 5 Hz).
-func turn_corner(origin:Vector2,goal:Vector2)->Vector2:
-	var start:=Vector2i((origin-world.room_base).floor())
-	var end:=Vector2i((goal-world.room_base).floor())
-	var steps:Array[Vector2i]=[start]
-	var first:={start:start}
-	for index in 128:
-		if index>=steps.size():break
-		var cell:=steps[index]
-		if cell==end:return Vector2(first[cell])+Vector2(.5,.5)+world.room_base-origin
+# Seek with short, bounded plans. In a vault floor cells are the walk graph
+# (including stairs). Outside use local half-metre cells around a real
+# obstruction, never route long-distance or create regions to simulate AI.
+func detour(a:Creature,goal:Vector2,site:Site)->Vector2:
+	if a.route_age>0. and a.turn.distance_to(a.pos)>.27 and passage(a.pos,a.turn,site,a.radius):
+		a.route_age-=STEP
+		return a.turn-a.pos
+	var vault:=a.instance
+	if plans>=(3 if vault else 1):return Vector2.ZERO
+	plans+=1
+	var spacing:=1. if vault else .6
+	var origin:=world.room_base+Vector2(.5,.5) if vault else a.pos
+	var start:=Vector2i(((a.pos-origin)/spacing).round())
+	var finish:=Vector2i(((goal-origin)/spacing).round())
+	var queue:Array[Vector2i]=[start]
+	var parent:={start:start}
+	var best:=start
+	var left:=start.distance_squared_to(finish)
+	for index in (376 if vault else 55):
+		if index>=queue.size():break
+		var cell:=queue[index]
+		if cell.distance_squared_to(finish)<left:
+			best=cell
+			left=best.distance_squared_to(finish)
+		if left==0:break
 		for delta:Vector2i in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
 			var next:=cell+delta
-			if next in first or next not in world.room_floor:continue
-			first[next]=next if cell==start else first[cell]
-			steps.append(next)
+			if next in parent:continue
+			if vault:
+				if next not in world.room_floor:continue
+			elif not allowed(a,origin+Vector2(next)*spacing,site):continue
+			parent[next]=cell
+			queue.append(next)
+	while best!=start:
+		var point:=origin+Vector2(best)*spacing
+		if passage(a.pos,point,site,a.radius):
+			a.turn=point
+			a.route_age=.47
+			return point-a.pos
+		best=parent[best]
 	return Vector2.ZERO
 
-# One neighbouring animal per decision, outside combat. Only query the
-# bounded near simulation, never relocate fauna or generate extra loot.
+func follow(a:Creature,goal:Vector2,speed:float,state:String,site:Site)->void:
+	var path:=goal-a.pos
+	if not passage(a.pos,goal,site,a.radius):path=detour(a,goal,site)
+	if path.length_squared()<.015:
+		halt(a,"alert" if a.alarm>0 else "idle")
+		return
+	move_to(a,path,minf(path.length()/STEP,speed),state,STEP,site)
+
+# Only the first witness can warn ONE neighbour in earshot. A neighbour
+# receives the reported position, not a pointer to the hero.
+func signal_watch(a:Creature,hero:Vector2,site:Site)->void:
+	if a.boss or (not a.instance and a.kind not in ["wolf","hyena","bandit"]):return
+	var nearest:Creature
+	var limit:=7.4*7.4
+	for mate in animals:
+		if mate==a or mate.boss or mate.absent or mate.alarm or mate.retired or mate.winding:continue
+		if not a.instance and mate.kind!=a.kind:continue
+		var r:=a.pos.distance_squared_to(mate.pos)
+		if r>=limit or not passage(a.pos,mate.pos,site):continue
+		nearest=mate
+		limit=r
+	if nearest:
+		nearest.witness(hero)
+		nearest.alarm=3.6
+
+# Return 0 for normal behaviour, 1 for visual contact, 2 if search or
+# return movement has consumed this tick. Memory is limited in time and
+# by the territory, even against a visible target.
+func track(a:Creature,hero:Vector2,site:Site)->int:
+	var radius:=7. if a.boss else (14. if a.instance else (11.5 if a.regional else 13.))
+	var enabled:=aggression>0 and not world.land.protected(hero) and not world.land.protected(a.pos)
+	var post:=a.anchor if a.watched and not a.regional else (a.home if a.regional else a.pos)
+	var range_ok:=hero.distance_squared_to(post)<radius*radius
+	if enabled and range_ok and hostile(a,hero,aggression) and a.pos.distance_squared_to(hero)<121. and passage(a.pos,hero,site):
+		if not a.watched and aggression==2:signal_watch(a,hero,site)
+		a.witness(hero)
+		a.alarm=6.4 if a.instance else (4.4 if a.kind in ["wolf","bandit","hyena"] else 2.6)
+		return 1
+	if a.watched and a.alarm>0 and enabled and range_ok:
+		a.search+=STEP
+		# Check the last observed corner, not the current player coordinates.
+		var goal:=a.last_seen
+		if a.search<1.6:
+			var predicted:=goal+a.last_heading*1.35
+			if allowed(a,predicted,site):goal=predicted
+		if goal.distance_to(a.pos)>.4:
+			follow(a,goal,2.38 if a.instance else 3.14,"hunt",site)
+		else:
+			a.dir=a.dir.rotated(.57)
+			halt(a,"alert")
+		return 2
+	if a.watched:
+		a.alarm=0.
+		a.returning=true
+		a.forget()
+	if a.returning:
+		if a.pos.distance_to(post if not a.anchor.is_finite() else a.anchor)<.49:a.returning=false
+		else:
+			follow(a,post if not a.anchor.is_finite() else a.anchor,1.56,"walk",site)
+			return 2
+	return 0
+
+func sentry(a:Creature,site:Site)->void:
+	if a.route.is_empty():
+		a.dir=a.dir.rotated(.063)
+		halt(a,"idle")
+		return
+	var goal:=a.route[a.post]
+	if a.pos.distance_to(goal)<.28:
+		a.post=(a.post+1)%a.route.size()
+		goal=a.route[a.post]
+	follow(a,goal,.92,"walk",site)
+
 const SHY:=["crane","heron","marmot","marten","ibex"]
 const RIVALS:=["lynx","hyena","wolf","gale"]
 func neighbour_action(a:Creature,site:Site,phase:int)->bool:
@@ -461,11 +599,16 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 	var style:String=role.get("style","")
 	a.braced = (a.kind=="bandit" or style=="brace") and dist<2.5 and (phase%15<4 or a.surge>0) and not a.winding
 	if a.winding:
+		if a.watched and a.pos.distance_squared_to(hero)<81. and passage(a.pos,hero,site):a.witness(hero)
 		halt(a,"alert")
 		return
-	if not hostile(a,hero,aggression):
+	var pursuit:=track(a,hero,site)
+	if pursuit==2:return
+	if not pursuit:
 		a.forget()
-		if style=="flee" and dist<4:
+		if a.instance:
+			sentry(a,site)
+		elif style=="flee" and dist<4:
 			move_to(a,-offset,role.speed,"flee",STEP,site)
 		elif a.kind in ["lynx","moth","revenant"] and not nightfall:
 			halt(a,"sleep")
@@ -482,15 +625,10 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 		else:
 			halt(a,"idle")
 		return
-	a.witness(hero)
 	if dist>0.001:
 		a.dir = offset.normalized()
-	if style=="pack" and dist<3 and aggression==2:
-		for mate in animals:
-			if mate.kind==a.kind and mate!=a and mate.pos.distance_to(a.pos)<7:mate.alarm=maxf(mate.alarm,1.8)
-	if a.instance and dist<7. and not passage(a.pos,hero):
-		var path:=turn_corner(a.pos,hero)
-		move_to(a,path if path else a.home-a.pos,1.9,"hunt",STEP,site)
+	if a.instance and dist>1.5 and not passage(a.pos,hero,site,a.radius):
+		follow(a,hero,maxf(1.7,role.speed),"hunt",site)
 	elif a.kind=="bandit" and (a.chase>.5 or a.misses) and dist>1.3:
 		move_to(a,offset.rotated(.21 if a.id%2 else -.21),3.7,"hunt",STEP,site)
 	elif a.kind=="bandit" and a.braced:
@@ -515,6 +653,8 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 		var speed: float = role.speed
 		if a.kind=="borer" and phase%10<6:
 			speed = .63
+		if a.instance and not a.boss and dist>3 and (a.misses or a.chase>.5):
+			speed=maxf(speed,2.53 if style in ["brace","sweep"] else 3.16)
 		move_to(a,offset,speed,"hunt",STEP,site)
 
 func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near: bool) -> void:
@@ -548,9 +688,11 @@ func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near
 				closest = d
 	var phase := ticks + a.id*37
 	if a.winding:
+		if a.watched and a.pos.distance_squared_to(hero)<81. and passage(a.pos,hero,site):a.witness(hero)
 		halt(a,"alert")
-	elif hostile(a,hero,aggression):
-		a.witness(hero)
+	elif near and a.kind in ["wolf","boar"] and track(a,hero,site)==2:
+		return
+	elif (a.kind not in ["wolf","boar"] and hostile(a,hero,aggression)) or (near and a.watched and a.alarm>0):
 		var path:=hero-a.pos
 		if a.kind=="wolf":
 			var closing:=a.chase>.45 or a.misses>0
@@ -619,6 +761,7 @@ func move_to(a: Creature, aim: Vector2, speed: float, state: String, dt: float, 
 		var next := a.pos+dir*step
 		if not allowed(a,next,site):
 			continue
+		if state=="hunt" and crowded(a,next):continue
 		if step>0.3 and allowed(a,a.pos,site):
 			if not allowed(a,a.pos.lerp(next,0.5),site):
 				continue
@@ -631,8 +774,18 @@ func move_to(a: Creature, aim: Vector2, speed: float, state: String, dt: float, 
 		return
 	halt(a,"idle")
 
+func crowded(a:Creature,next:Vector2)->bool:
+	for b in animals:
+		if b==a or b.absent or b.bird or b.fish:continue
+		if a.pos.distance_squared_to(b.pos)>3.:continue
+		var space:=a.radius+b.radius+.23
+		var d:=next.distance_squared_to(b.pos)
+		if d<space*space and d<a.pos.distance_squared_to(b.pos):return true
+	return false
+
 func encode() -> Dictionary:
 	var rows := []
+	var trails:=[]
 	for a in animals:
 		if territories.has(a.id) and a.retired:
 			rows.append(null)
@@ -641,7 +794,10 @@ func encode() -> Dictionary:
 		if a.regional:
 			row.append_array([a.variant,a.elite,a.retired])
 		rows.append(row)
+		if a.watched and a.alarm>0 and not a.absent:
+			trails.append([a.id,a.last_seen.x,a.last_seen.y,a.search,a.anchor.x,a.anchor.y])
 	var data := {"ticks":ticks,"elapsed":elapsed,"rows":rows}
+	if trails:data.trails=trails
 	if journal.last_position.is_finite():data.notebook=journal.encode()
 	if expanded:
 		data.frontier = 1
@@ -683,7 +839,7 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 			a.retired = r[15]
 		var limit := 1068 if a.regional else 48
 		for i in [1,2,3,4,6,7,8,9,10,11,12]:
-			if not bounded(r[i],-limit if i<=4 else 0,[0,limit,limit,1,1,0,4,1,1,180,10,2,a.old_cap() if legacy else a.max_health()][i]):
+			if not bounded(r[i],-limit if i<=4 else 0,[0,limit,limit,1,1,0,5,1,1,180,10,2,a.old_cap() if legacy else a.max_health()][i]):
 				return false
 		a.pos = Vector2(r[1],r[2])
 		a.dir = Vector2(r[3],r[4])
@@ -707,4 +863,15 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 		a.flight = r[11]
 		a.health = maxi(1,roundi(r[12]*a.max_health()/a.old_cap())) if legacy else int(r[12])
 		a.normalize()
+	if data.has("trails"):
+		if not data.trails is Array or data.trails.size()>animals.size():return false
+		for row:Variant in data.trails:
+			if not row is Array or row.size()!=6 or not bounded(row[0],0,animals.size()-1) or floorf(row[0])!=row[0]:return false
+			if not bounded(row[1],-1068,1068) or not bounded(row[2],-1068,1068) or not bounded(row[3],0,10):return false
+			var actor:=animals[int(row[0])]
+			if actor.watched or not actor.alarm or actor.absent:return false
+			actor.witness(Vector2(row[1],row[2]))
+			actor.search=row[3]
+			if not bounded(row[4],-1068,1068) or not bounded(row[5],-1068,1068):return false
+			actor.anchor=Vector2(row[4],row[5])
 	return true
