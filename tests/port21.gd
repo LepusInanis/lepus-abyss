@@ -53,7 +53,7 @@ func enter(id:String)->void:
 		app.command("counter")
 		assert(app.screen=="shop")
 		for key:String in g.market.shelves(g):
-			assert(key in g.Data.TOOLS or key in g.Data.ITEMS)
+			assert(g.market.base(key) in g.Data.TOOLS or key in g.Data.ITEMS)
 			assert(g.market.price(g,key,true)>g.market.price(g,key,false))
 	app.command("back")
 	assert(app.screen=="play")

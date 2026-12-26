@@ -1,24 +1,78 @@
 extends RefCounted
 ## Port supply, in world seconds. A different ledger per counter. Columns: initial quantity, ask, bid.
 const Data:=preload("res://modules/game/catalog.gd")
-# No buyback of instanced tools. Products with zero baseline are demand only,
+# Gear sold for salvage is dismantled. A zero baseline is demand only,
 # unless explicitly supplied as a specialty. There is no passive rare loot.
 const EXTRAS:={"axe":[3,8,0],"pick":[3,8,0],"rod":[3,8,0],"bag.pouch":[4,6,2],
 	"bag.satchel":[3,10,4],"bag.creel":[3,9,3],"armor.hood":[3,9,3],"armor.bracers":[2,12,4],
 	"supper":[4,7,2],"meat":[3,5,2],"club":[2,12,0],"dagger":[2,16,0],"fiber":[6,4,1]}
+const ARRIVALS := {
+	"elixir.tide":[3,13,6],
+	"elixir.tide.prime":[0,19,9],
+	"elixir.hearth":[2,17,9],
+	"elixir.hearth.prime":[0,25,13],
+	"elixir.edge":[2,24,12],
+	"elixir.edge.prime":[0,36,18],
+	"elixir.sap":[1,26,13],
+	"elixir.sap.prime":[0,39,19],
+	"elixir.moon":[0,47,27],
+	"elixir.moon.prime":[0,70,40],
+	"steel":[0,31,16],
+	"heartwood":[1,15,7],
+	"fat":[2,8,4],
+	"scale":[2,6,3],
+	"copper_sword":[1,24,8],
+	"steel_sword":[0,127,42],
+	"copper_spear":[1,24,8],
+	"steel_spear":[0,127,42],
+	"stone_maul":[1,24,8],
+	"steel_maul":[0,162,54],
+	"copper_warpick":[1,24,8],
+	"warpick":[1,51,17],
+	"steel_warpick":[0,127,42],
+	"bone_dirk":[1,24,8],
+	"dirk":[1,51,17],
+	"steel_dirk":[0,127,42],
+	"copper_sabre":[1,24,8],
+	"sabre":[1,51,17],
+	"steel_sabre":[0,127,42],
+	"longbow":[0,127,42],
+	"tower":[0,127,42],
+	"tide_sabre":[0,180,60],
+	"roost_spear":[0,180,60],
+	"amber_maul":[0,180,60],
+	"armor.gambeson":[1,21,7],
+	"armor.mail":[1,61,20],
+	"armor.scale":[0,136,45],
+	"armor.cap":[1,21,7],
+	"armor.helm":[1,61,20],
+	"armor.gauntlets":[0,136,45],
+	"armor.sandals":[1,21,7],
+	"armor.sabatons":[1,61,20],
+	"battleaxe":[1,53,18],
+	"maul":[1,53,18],
+	"armor.greaves_iron":[1,53,18],
+	"armor.pauldrons_leather":[1,53,18],
+	"axe1":[1,24,9],
+	"axe2":[0,69,26],
+	"pick1":[1,24,9],
+	"pick2":[0,69,26],
+	"rod1":[1,24,9],
+	"rod2":[0,69,26],
+}
 const STORES:={
-	"smith":["axe","pick","sword","shield","spear","club","dagger","ore","ingot","copper_ore","copper","armor.bracers"],
-	"pilot":["rod","bait","spinner","bag.creel","perch","mullet","trout","moonfish"],
-	"tailor":["shirt","boots","bag.pouch","bag.satchel","bag.field","armor.cuirass_leather","armor.hood","armor.cloak","hide","white_hide"],
-	"joiner":["bow","wood","ash","handle","board","fiber"],
-	"herbalist":["wrap","bait","berry","resin","wheat","radish","quartz"],
+	"smith":["steel","copper_sword","steel_sword","copper_spear","steel_spear","steel_maul","copper_warpick","warpick","steel_warpick","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","tower","tide_sabre","roost_spear","amber_maul","armor.mail","armor.scale","armor.helm","armor.gauntlets","armor.sabatons","battleaxe","maul","armor.greaves_iron","armor.pauldrons_leather","axe1","axe2","pick1","pick2","axe","pick","sword","shield","spear","club","dagger","ore","ingot","copper_ore","copper","armor.bracers"],
+	"pilot":["rod1","rod2","rod","bait","spinner","bag.creel","perch","mullet","trout","moonfish"],
+	"tailor":["armor.gambeson","armor.cap","armor.sandals","shirt","boots","bag.pouch","bag.satchel","bag.field","armor.cuirass_leather","armor.hood","armor.cloak","hide","white_hide"],
+	"joiner":["heartwood","stone_maul","bone_dirk","longbow","bow","wood","ash","handle","board","fiber"],
+	"herbalist":["elixir.tide","elixir.tide.prime","elixir.hearth","elixir.hearth.prime","elixir.edge","elixir.edge.prime","elixir.sap","elixir.sap.prime","elixir.moon","elixir.moon.prime","fat","scale","wrap","bait","berry","resin","wheat","radish","quartz"],
 	"host":["stew","flask","supper","meat","perch","radish","wheat","berry"],
 	"seller":["shirt","boots","bag.field","armor.cuirass_leather","perch","trout","mullet","moonfish","flask","stew","stone","ore","ingot","copper","wood","wheat","resin","quartz","moonstone","heart_shard"]}
 const SUPPLY:={"sword":[1,42,0],"shield":[1,23,0],"spear":[1,31,0],"bow":[1,28,0],
 	"wrap":[5,5,1],"flask":[3,6,2],"armor.cloak":[1,19,7]}
 # One specialty is unloaded per ship in addition to ordinary provisions.
-const SPECIAL:={"smith":["spear","shield","armor.bracers"], "pilot":["spinner","bag.creel"],
-	"tailor":["armor.cloak","bag.satchel","armor.hood"], "joiner":["bow","ash"],
+const SPECIAL:={"smith":["spear","shield","armor.bracers","steel_sword","steel_warpick","steel_maul","steel_spear","tower","armor.gauntlets","steel_dirk","axe2","pick2"], "pilot":["spinner","bag.creel","rod2"],
+	"tailor":["armor.cloak","bag.satchel","armor.hood"], "joiner":["bow","ash","longbow"],
 	"herbalist":["resin","radish","berry"], "host":["supper","meat"],
 	"seller":["copper","quartz","resin"], "square":["board","spinner","ash","copper"]}
 const NEW_STOCK := {"shirt":[4,8,3],"boots":[3,8,3],"bag.field":[3,12,5],
@@ -29,7 +83,7 @@ const GOODS := {"ingot":[4,14,7],"ore":[8,5,2],"copper_ore":[8,5,2],"copper":[5,
 	"hide":[0,9,5],"white_hide":[0,56,32],"heart_shard":[0,41,22],"moonstone":[0,39,21],
 	"resin":[0,7,4],"quartz":[0,12,6],"wheat":[0,7,4],"radish":[0,6,3],"berry":[0,5,2]}
 const DAY := 480.0
-var goods:=GOODS.merged(NEW_STOCK).merged(EXTRAS).merged(SUPPLY)
+var goods:=GOODS.merged(NEW_STOCK).merged(EXTRAS).merged(SUPPLY).merged(ARRIVALS)
 var purse:=0
 var budget:=180
 var stock:={}
@@ -93,7 +147,34 @@ func counter(g:RefCounted)->String:
 func funds(id:String)->int:
 	return budget if id=="square" else stalls[id].funds
 
-func price(g:RefCounted,key:String,buy:bool)->int:
+const Parcel := preload("res://modules/game/parcel.gd")
+const Cargo := Parcel.Cargo
+const Crafting := preload("res://modules/game/crafting.gd")
+
+# A tool recipe is an offer key only. Inventory receives the base type
+# and a serialised grade, never an "axe2" material.
+static func base(key: String) -> String:
+	return key.left(-1) if key.left(-1) in Data.TOOLS else key
+
+static func sample(key: String) -> Dictionary:
+	var item:=base(key)
+	var p:={"id":item,"n":1}
+	if item in Data.TOOLS:
+		p.grade=key.right(1).to_int()
+		p.left=Data.GRADES[p.grade].uses
+	elif Cargo.limit_of(item):p.left=Cargo.limit_of(item)
+	return p
+
+static func copies(g: RefCounted, key: String) -> Array[String]:
+	var result: Array[String]=[]
+	var p:=sample(key)
+	for addr: String in g.cargo.cells:
+		if g.cargo.cells[addr][0]!=p.id:continue
+		if "grade" in p and Parcel.packet(g,addr).grade!=p.grade:continue
+		result.append(addr)
+	return result
+
+func price(g:RefCounted,key:String,buy:bool,addr:String="")->int:
 	var row:Array=goods[key]
 	var r: RefCounted = g.skills.rpg
 	var bid := int(row[2])
@@ -104,8 +185,16 @@ func price(g:RefCounted,key:String,buy:bool)->int:
 	if key in ["wheat","radish","berry"]: bid += int(r.rank("harvest_fair"))
 	if key in ["hide","white_hide"]: bid += 2*int(r.rank("furrier"))
 	if key in ["moonstone","heart_shard","moonfish"]: bid += 3*int(r.rank("auction"))
-	# Always keep the spread positive even across free talent refunds.
-	# Conservative min ask for each product also bounds bids with no perks.
+	if not buy and Cargo.stack(base(key))==1:
+		var list:=copies(g,key)
+		if addr and addr not in list:return 0
+		if not list:return 0
+		var p:=Parcel.packet(g,addr if addr else list[0])
+		if "left" in p:
+			var cap:=Crafting.capacity(p) if "grade" in p else Cargo.limit_of(p.id)
+			var quality: int=p.get("temper",p.get("form",{}).get("quality",50))
+			var fair:=bid if bid else floori(row[1]*.38)
+			bid=maxi(1,roundi(fair*(.2+.8*p.left/cap)*(.67+.0066*quality)))
 	var ceiling := maxi(row[2]+1,floori(row[1]*0.8))
 	bid = mini(bid,ceiling-1)
 	return maxi(bid+1,ask) if buy else bid
@@ -115,38 +204,53 @@ func shelves(g:RefCounted)->Array:
 	if shop in STORES:return STORES[shop]
 	return NEW_STOCK.keys()+GOODS.keys()
 
-func trade(g:RefCounted,key:String,buy:bool,n:int)->String:
+func trade(g:RefCounted,key:String,buy:bool,n:int,addr:String="")->String:
 	if not g.at_market():return "Подойдите к торговцу"
 	if key not in shelves(g) or n<1 or n>99:return "Уточните количество"
+	var item:=base(key)
+	if buy and item in Data.Arsenal.LIFE and not g.encounter.mode:return "Охота отключена"
+	var single:=Cargo.stack(item)==1
+	if single and n!=1:return "Снаряжение · по одной вещи"
 	var id:=counter(g)
 	var items:Dictionary=stalls[id].items
 	var cash:=funds(id)
-	var total:=price(g,key,buy)*n
+	g.cargo.sync(g.inventory,g.workshop.tools)
+	var total:=price(g,key,buy,addr)*n
 	var signum:=1 if buy else -1
-	var tool:=key in Data.TOOLS
-	if tool and (not buy or n!=1 or key in g.workshop.tools):return "Только первый инструмент · по одной штуке"
 	if buy and cash>100000000-total:return "Касса заполнена"
 	if not buy and (purse>100000000-total or items[key]>10000000-n):return "Нет места в кошельке или на складе"
 	if buy:
 		if n>items[key]:return "Недостаточно товара"
 		if total>purse:return "Не хватает монет"
-		var why:=""
-		if tool:
-			var planned:Dictionary=g.workshop.tools.duplicate()
-			planned[key]={"grade":0,"left":Data.GRADES[0].uses}
-			why=g.cargo.problem(g.inventory,planned)
-		else:why=g.room(key,n)
-		if why:return why
+		if single:
+			var p:=sample(key)
+			var txn:=Parcel.new(g)
+			if "grade" in p:
+				txn.reserved+=1
+				if txn.reserved>1000000000:return "Исчерпан запас номеров"
+				p.serial=txn.reserved
+			var why:=txn.receive(p)
+			if not why:why=txn.commit(g,true)
+			if why:return why
+			if "grade" in p:g.offer_slot(item)
+		else:
+			var why:String=g.room(key,n)
+			if why:return why
 	else:
-		if n>g.inventory.get(key,0)-int(key in g.cargo.worn.values()):return "Нет такого количества в сумках"
-		if total<=0:return "Нет спроса на этот товар"
+		if total<=0:return "Выберите свободный экземпляр в сумке"
 		if total>cash:return "У торговца не хватает монет"
-	if tool:
-		g.workshop.tools[key]={"grade":0,"left":Data.GRADES[0].uses}
-		g.offer_slot(key)
-	else:g.inventory[key]=g.inventory.get(key,0)+signum*n
+		if single:
+			if not addr:addr=copies(g,key)[0]
+			var txn:=Parcel.new(g)
+			if not txn.remove(addr,Parcel.packet(g,addr)):return "Предмет недоступен"
+			var why:=txn.commit(g,false)
+			if why:return why
+		elif n>g.inventory.get(key,0):return "Нет такого количества в сумках"
+	if not single:g.inventory[key]=g.inventory.get(key,0)+signum*n
 	g.cargo.sync(g.inventory,g.workshop.tools)
-	items[key]-=signum*n
+	# Smiths salvage gear. A sale never converts a worn rare item into
+	# pristine stock, and cannot bypass a specialty's shipment.
+	if buy or not single:items[key]-=signum*n
 	purse-=signum*total
 	if id=="square":budget+=signum*total
 	else:stalls[id].funds+=signum*total
@@ -169,11 +273,12 @@ func encode()->Dictionary:
 func valid(v:Variant, cap:int)->bool:
 	return v is float and is_finite(v) and v>=0 and v<=cap and v==floorf(v)
 
-func restore(row:Variant,legacy:bool=false,required:bool=false)->bool:
+func restore(row:Variant,legacy:bool=false,required:bool=false,current:bool=false)->bool:
 	if not row is Dictionary or not row.get("goods") is Dictionary:return false
 	if not valid(row.get("coins"),100000000) or not valid(row.get("budget"),100000000) or not valid(row.get("xp"),12):return false
 	if not row.get("left") is float or not is_finite(row.left) or row.left<=0 or row.left>DAY:return false
 	for key:String in goods:
+		if not current and key in ARRIVALS and key not in row.goods:continue
 		if not required and (key in EXTRAS or key in SUPPLY or (legacy and key in NEW_STOCK)) and key not in row.goods:continue
 		if not valid(row.goods.get(key),10000000):return false
 		stock[key]=int(row.goods[key])
@@ -204,9 +309,12 @@ func restore(row:Variant,legacy:bool=false,required:bool=false)->bool:
 		due=minf(due,remaining)
 		if id=="square":continue
 		if not valid(record.get("cash"),100000000) or not record.get("goods") is Dictionary:return false
-		if record.goods.size()!=shop.items.size():return false
+		if current and record.goods.size()!=shop.items.size():return false
+		for old: String in record.goods:
+			if old not in shop.items:return false
 		shop.funds=int(record.cash)
 		for item:String in shop.items:
+			if not current and item in ARRIVALS and item not in record.goods:continue
 			if not valid(record.goods.get(item),10000000):return false
 			shop.items[item]=int(record.goods[item])
 	return true

@@ -10,7 +10,7 @@ func _initialize()->void:
 		arrivals[m.stalls[id].arrival]=true
 		var shop:Dictionary=m.stalls[id]
 		if id!="square":assert(shop.items.keys()==m.STORES[id])
-		for key:String in shop.items:assert(key in Market.Data.ITEMS or key in Market.Data.TOOLS)
+		for key:String in shop.items:assert(key in Market.Data.ITEMS or m.base(key) in Market.Data.TOOLS)
 	assert(arrivals.size()>=6)
 	m.stalls.pilot.items.bait=0
 	m.stalls.pilot.funds=12
