@@ -755,7 +755,7 @@ func draw_defence(control:Button)->void:
 	if control==guard and fight.held:return
 	var left:=maxf(fight.lockout,fight.guard_wait if control==guard else fight.cooldown)
 	var center:=control.size*.5
-	var fee:=fight.brace_cost(g.vitals) if control==guard else fight.sidestep_cost(g.vitals)
+	var fee:float=fight.brace_cost(g.vitals) if control==guard else fight.sidestep_cost(g.vitals)
 	var label:=""
 	var tint:=Color("d4b8ff")
 	if left>.04:
