@@ -1025,18 +1025,30 @@ func anchor_prompt(b: Button, camera: Camera3D, at: Vector3, avoid: Rect2=Rect2(
 	if avoid.has_area():occupied.append(avoid)
 	for banner:Label in [danger,enemy,message]:
 		if banner.visible:occupied.append(banner.get_rect())
-	for offset in [0,1,-1,2,-2,3,-3]:
-		var test:=Rect2(location+Vector2.DOWN*offset*(b.size.y+6),b.size)
-		if test.position.y<84 or test.position.y>limit.y:continue
+	b.position=prompt_position(location,b.size,limit.y,occupied)
+
+static func prompt_position(origin:Vector2,extent:Vector2,bottom:float,occupied:Array[Rect2])->Vector2:
+	# Use the actual edges, not fixed 60 px jumps. At 16:9 the jump
+	# missed the gap above a cache toast by one pixel, hiding Open.
+	var slots:=PackedFloat32Array([origin.y])
+	for rect in occupied:
+		slots.append(rect.position.y-extent.y-6)
+		slots.append(rect.end.y+6)
+	var nearest:=origin
+	var distance:=INF
+	for y in slots:
+		if y<84. or y>bottom or absf(y-origin.y)>=distance:continue
+		var candidate:=Rect2(Vector2(origin.x,y),extent)
 		var free:=true
-		for rect:Rect2 in occupied:
-			if test.intersects(rect.grow(3)):
+		for rect in occupied:
+			if candidate.intersects(rect.grow(3)):
 				free=false
 				break
 		if free:
-			location=test.position
-			break
-	b.position=location
+			nearest=candidate.position
+			distance=absf(y-origin.y)
+	return nearest
+
 
 # A moving courier may pass between the player and the camera. Reserve
 # the *projected* actor, accounting for height, camera lag and stair level.
