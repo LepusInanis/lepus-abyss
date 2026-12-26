@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 15
+const VERSION := 16
 var path: String
 var recovered: bool = false
 var checked_path := ""
@@ -56,10 +56,11 @@ func write(game: Journey) -> Error:
 	if error != OK or FileAccess.get_file_as_string(tmp) != data:
 		return ERR_FILE_CANT_WRITE
 	var source:=path+".bak" if recovered else path
-	var backup:=path+".pre15"
+	var backup:=path+".pre16"
 	if (checked_path!=path or recovered) and FileAccess.file_exists(source):
 		var previous:=read_text(source)
 		var prev:Variant=JSON.parse_string(previous)
+		if prev is Dictionary and number(prev.get("version")) and prev.version==14:backup=path+".pre15"
 		if prev is Dictionary and number(prev.get("version")) and prev.version==13:backup=path+".pre14"
 		if prev is Dictionary and number(prev.get("version")) and prev.version==12:backup=path+".pre13"
 		if prev is Dictionary and number(prev.get("version")) and prev.version<12:backup=path+(".pre10" if prev.version<10 else (".pre11" if prev.version==10 else ".pre12"))
