@@ -2,6 +2,10 @@
 
 ## TASK-024 · 0.6.0-dev.3
 
+**[Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51995111540/artifacts/17930835395)** · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51995111540) · [Игра 2a67165](https://github.com/LepusInanis/lepus-abyss/commit/2a671650229152619b66a55c03e967fa93fcca95) · [Доставка 9bde052](https://github.com/LepusInanis/lepus-abyss/commit/9bde052e2dfe53f22f0e3e0b26a2d73710d31da4)
+
+Сборка 23, формат 16. После 2a67165 в этой поставке изменялись только проверки и отчёт. Сверяйте актуальный HEAD ветки. Артефакт доступен до 09.01.2027, 19:12 UTC.
+
 База 7d12fb2. Рынок, очередь и перекрытия — 1218f89, c9eecfb, 3609508, c63b0c8. Запись пауз и камера — a893b29, 5d695c7. Карта — 31dc850, 7e1edcb. Бой, видимость и тревога — 0e7c62c, 8e4405b, 6a64934, 662ca35. Свитки и заказ — e87b7ab. Ручная помощь — 64d18a1. Персонажи — 9c99b04, dacf46b, 50853c6. Длительные тесты и ретроспектива в [отчёте](TASK024.md). Физическая приёмка всех затронутых систем открыта.
 
 ## TASK-023 COMPLETION · 0.6.0-dev.2

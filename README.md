@@ -2,6 +2,9 @@
 
 Офлайн sandbox RPG для Android и Windows на Godot 4.7.2 stable.
 **0.6.0-dev.3 · Living World & Combat**. Кандидат для проверки на телефоне. [Матрица, маршрут владельца и ограничения](docs/TASK024.md) · [Рукописи и заказы](docs/MASTERY24.md) · [Профиль города](docs/BENCH24.md)
+
+**[Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51995111540/artifacts/17930835395)** · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51995111540) · [Игра 2a67165](https://github.com/LepusInanis/lepus-abyss/commit/2a671650229152619b66a55c03e967fa93fcca95) · [Доставка 9bde052](https://github.com/LepusInanis/lepus-abyss/commit/9bde052e2dfe53f22f0e3e0b26a2d73710d31da4) · [Бой](docs/COMBAT24.md) · [Сравнение персонажей](docs/FORM24.md)
+
 После обновления или сбоя до входа в мир откройте **Настройки → Диагностика → ZIP · журнал + стек Android**. Сохраните архив в новом файле и передавайте только приватно. При наличии системного отчёта он может включать данные из памяти приложения. [Проверка на телефоне](docs/STABILITY19.md).
 
 Охота и выживание добровольны. Финальная графика и приёмка ещё впереди.

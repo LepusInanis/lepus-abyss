@@ -2,6 +2,10 @@
 
 ## 0.6.0-dev.3 · Living World & Combat
 
+**[Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51995111540/artifacts/17930835395)** · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51995111540) · [Игра 2a67165](https://github.com/LepusInanis/lepus-abyss/commit/2a671650229152619b66a55c03e967fa93fcca95) · [Доставка 9bde052](https://github.com/LepusInanis/lepus-abyss/commit/9bde052e2dfe53f22f0e3e0b26a2d73710d31da4)
+
+Сборка 23, формат 16. После 2a67165 в этой поставке изменялись только проверки и отчёт. Сверяйте актуальный HEAD ветки. Артефакт доступен до 09.01.2027, 19:12 UTC.
+
 [Читать сначала](../TASK024.md) · [Воспроизведение](../TESTING.md) · [Улицы и память](../BENCH24.md) · [Цены и пороги](../MASTERY24.md). База dev.2 под PR №15. После обновления от владельца нужны только результаты по новым мирам. Не считать старые версии, художественную часть или производительность принятыми без его решения.
 
 1. Зафиксируйте фактический HEAD и код сборки. Не откатывайте `frame_history`, границы PCM, архив tombstone, G01.2, четыре живых пресета или старые поколения. Код 23, идентификатор org.lepusinanis.abyss. Сохранение 16. Не писать поверх повреждённого источника и .pre16.
