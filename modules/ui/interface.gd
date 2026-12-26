@@ -755,11 +755,12 @@ func refresh(game: Journey) -> void:
 	var fighting := fight.mode!=0 and not game.guide.protected_intro()
 	attack.visible = fighting and game.hand not in Journey.Data.TOOLS
 	dodge.visible = fighting
-	guard.visible = attack.visible and v.stamina>=9
-	guard.disabled = fight.guard_wait>0 or fight.evade>0
+	guard.visible = attack.visible
+	guard.modulate=Color("89ffc9") if fight.held else Color.WHITE
+	guard.disabled = not fight.held and (fight.guard_wait>0 or fight.evade>0 or v.stamina<7)
 	guard.tooltip_text = "Защита" if fight.guard>0 else "Блок"
 	attack.tooltip_text = "Ответ" if fight.opening>0 else ("Выстрел" if fight.weapon=="bow" else "Удар")
-	attack.disabled = fight.recovery>0 or fight.evade>0 or fight.guard>0
+	attack.disabled = fight.recovery>0 or fight.evade>0 or (fight.guard>0 and not fight.held)
 	dodge.disabled = fight.cooldown>0
 	danger.visible = fight.warning>=0 or not v.warning().is_empty()
 	if fight.warning<0 and danger.visible:

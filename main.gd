@@ -468,6 +468,7 @@ func permitted(action: String) -> bool:
 	return false
 
 func command(action: String) -> void:
+	if action!="block" and game and game.encounter.held:lower_guard()
 	if not action.begins_with("hand/"):orbit.clear()
 	if pending_strike:
 		if action in ["collect","confirm"]:
@@ -1484,7 +1485,7 @@ func fight(action: String) -> void:
 		toast("Уберите инструмент или возьмите оружие")
 		return
 	if action=="block":
-		if combat.block(game.vitals):
+		if combat.block(game.vitals,guard_pointer!=-1,game.direction):
 			sound.cue("cloth",.8,.82)
 			combat.guard += 0.25*game.skills.rpg.rank("parry")
 			learn("guard")
@@ -2029,6 +2030,7 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		orbit.clear()
+		lower_guard()
 		controls.reset()
 		if orbit.dirty:settings.write()
 		if game:
@@ -2052,7 +2054,29 @@ func _notification(what: int) -> void:
 			if screen not in ["applying","death"] and (screen == "play" or error != OK):
 				pause_game("" if error == OK else "Ошибка сохранения")
 
+var guard_pointer:=-1
+func lower_guard()->void:
+	guard_pointer=-1
+	if game and game.encounter.held:
+		game.encounter.release()
+		if scene:scene.traveler.stop()
+
 func _input(event: InputEvent) -> void:
+	if guard_pointer==-3 and event.is_action_released("block"):
+		lower_guard()
+		return
+	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
+		var id:int=event.index if event is InputEventScreenTouch else -2
+		if not event.pressed and guard_pointer==id:
+			lower_guard()
+			get_viewport().set_input_as_handled()
+			return
+		if screen=="play" and event.pressed and is_instance_valid(ui.guard) and ui.guard.is_visible_in_tree() and ui.guard.get_global_rect().has_point(event.position):
+			if guard_pointer==-1 and not ui.guard.disabled:
+				guard_pointer=id
+				command("block")
+			get_viewport().set_input_as_handled()
+			return
 	if screen=="arrange" and ui.drag_layout(settings,event):
 		get_viewport().set_input_as_handled()
 		return
@@ -2098,6 +2122,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if screen=="play" and game.encounter.mode:
 		if event.is_action_pressed("block"):
+			guard_pointer=-3
 			command("block")
 			return
 		if event.is_action_pressed("strike") or event.is_action_pressed("evade"):
@@ -2376,8 +2401,13 @@ func _physics_process(delta: float) -> void:
 		combat.grace = 1
 		combat.warning = -1
 	var opening := combat.opening
+	if combat.held:
+		combat.facing_guard=game.direction
+		scene.traveler.keep_moving=true
+		scene.traveler.root.rotation.y=atan2(game.direction.x,game.direction.y)
+		if scene.traveler.remaining<.14:scene.traveler.defend(combat.weapon,.84)
 	var result := combat.advance(delta,game.ecology,game.site,game.position,game.vitals,game.inventory)
-	if combat.opening>opening and combat.evade<=0:
+	if result.begins_with("Блок") or result.begins_with("Защита пробита") or (combat.opening>opening and combat.evade<=0):
 		sound.cue("block")
 	if combat.broken:
 		if not game.inventory[combat.broken]:
