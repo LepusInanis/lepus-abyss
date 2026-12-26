@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Retain generator 1 for existing islands. Samples depend only on global coordinates, seed and stream.
-const VERSION := 6
+const VERSION := 7
 const Coast:=preload("res://modules/world/coast.gd")
 var land:Coast
 const LIMITS := {"tree":155,"stone":49}

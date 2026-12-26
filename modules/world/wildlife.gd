@@ -57,7 +57,7 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 	if visible_ids.size()>CAPS[level]:
 		visible_ids.resize(CAPS[level])
 	for id in actors.keys():
-		if not id in visible_ids:
+		if not id in visible_ids or actors[id].get_meta("den",Vector2.INF)!=e.animals[id].home:
 			actors[id].hide()
 			actors[id].queue_free()
 			actors.erase(id)
@@ -87,6 +87,7 @@ func refresh(e: Ecology, focus: Vector2) -> void:
 			if level == 0:
 				for mesh in animal.lod_meshes:
 					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not actors[id].has_meta("den"):actors[id].set_meta("den",a.home)
 		if players.has(id):
 			var clip := motion(a)
 			if players[id].current_animation!=clip:

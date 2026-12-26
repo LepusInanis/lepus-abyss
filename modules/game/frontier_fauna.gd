@@ -138,6 +138,7 @@ static func sites(world: RefCounted) -> Array:
 		if kind=="bandit" and world.sample(id,1,811)>=BANDIT_CHANCE:
 			continue
 		var anchor: Vector2 = sites[id][1]
+		if world.version>=7 and kind=="sentinel":anchor=world.land.RUIN+Vector2(0,3)
 		for i in 36:
 			var p := anchor+Vector2.RIGHT.rotated(world.sample(id,i,812)*TAU)*(.45+.16*i)
 			# Home selection cannot depend on which resource chunks are loaded.

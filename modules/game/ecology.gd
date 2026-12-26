@@ -105,6 +105,7 @@ class Creature:
 		flight = snappedf(flight,0.000001)
 		speed = snappedf(speed,0.000001)
 
+var underworld:=false
 var expanded := false
 var nightfall := false
 var world: Island
@@ -120,6 +121,7 @@ var perks := {}
 
 func _init(source: Island, cavern:bool=false) -> void:
 	world = source
+	underworld=cavern
 	if cavern:return
 	var groups := GROUPS
 	if world.version>=3:
@@ -178,6 +180,76 @@ func open_frontier() -> void:
 		a.health = a.max_health()
 		a.radius = .35 if a.kind in Frontier.ROLES or a.kind=="deer" else .21
 		animals.append(a)
+
+# 5x5 ring. On a continuous approach every reused slot has been outside
+# combat AND rendering distance for >40 metres. Never compact the array.
+const RangeSites:=preload("res://modules/game/range_sites.gd")
+var range_start:=-1
+var range_center:=RangeSites.UNSET
+var territories:Dictionary[int,int]={}
+var recoveries:Dictionary[int,Array]={}
+
+func stream_range(cell:Vector2i,site:Site=null)->void:
+	if cell==range_center:return
+	range_center=cell
+	if range_start<0:
+		range_start=animals.size()
+		for offset in RangeSites.COUNT:animals.append(Creature.new())
+	for key:int in recoveries.keys():
+		if recoveries[key][0]<=ticks:recoveries.erase(key)
+	for x in range(cell.x-2,cell.x+3):
+		for z in range(cell.y-2,cell.y+3):
+			var tile:=Vector2i(x,z)
+			for i in 2:
+				var id:=range_start+RangeSites.slot(tile,i)
+				var key:=RangeSites.key(tile,i)
+				if territories.get(id,-1)==key:continue
+				var old:=animals[id]
+				if territories.has(id) and not old.retired and (old.absent>0 or old.health<old.max_health()):
+					# Wounds heal off screen. Death uses the original respawn
+					# interval, so crossing a sector cannot reset a hunt.
+					var wait:=ceili(old.absent/STEP) if old.absent>0 else 300
+					recoveries[territories[id]]=[ticks+wait,0 if old.absent>0 else old.health]
+				territories[id]=key
+				var a:=Creature.new()
+				animals[id]=a
+				a.id=id
+				a.leader=id
+				a.regional=true
+				var found:=RangeSites.find(world,tile,i,animals,range_start)
+				if not found:
+					a.retired=true
+					a.absent=180
+					continue
+				a.kind=found[0]
+				a.pos=found[1]
+				a.home=a.pos
+				a.elite=found[2]
+				a.health=a.max_health()
+				a.radius=.35 if a.kind in Frontier.ROLES or a.kind=="deer" else .21
+				if recoveries.has(key):
+					var row:=recoveries[key]
+					if row[1]==0:a.absent=(row[0]-ticks)*STEP
+					else:a.health=mini(a.health,row[1])
+					recoveries.erase(key)
+				if site and site.blocked(a.home,a.radius):a.absent=maxf(5.,a.absent)
+
+func restore_range(data:Dictionary)->bool:
+	var info:Variant=data.get("range")
+	if world.version<7 or not expanded or not info is Array or info.size()!=3 or not info[2] is Array:return false
+	for i in 2:
+		if not bounded(info[i],-51,25) or info[i]!=floorf(info[i]):return false
+	var cell:=Vector2i(info[0],info[1])
+	if not RangeSites.LAND.BOUNDS.grow(65).intersects(Rect2(Vector2(cell)*RangeSites.SIZE,Vector2.ONE*RangeSites.SIZE)):return false
+	stream_range(cell)
+	for r:Variant in info[2]:
+		if not r is Array or r.size()!=3:return false
+		for i in 3:
+			if not bounded(r[i],0,[32768,ticks+900,100][i]) or r[i]!=floorf(r[i]):return false
+		var key:=int(r[0])
+		if recoveries.has(key) or territories.values().has(key) or r[1]<=ticks:return false
+		recoveries[key]=[int(r[1]),int(r[2])]
+	return true
 
 func allowed(a: Creature, p: Vector2, site: Site = null) -> bool:
 	if a.regional:
@@ -248,8 +320,9 @@ func water_source(p: Vector2) -> Vector2:
 	return best
 
 func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
-	if not expanded and hero.x< -50:
-		open_frontier()
+	if not underworld and RangeSites.LAND.BOUNDS.grow(13).has_point(hero):
+		if not expanded:open_frontier()
+		if world.version>=7:stream_range(RangeSites.position(hero),site)
 	nightfall = clock<.23 or clock>.79
 	elapsed += delta
 	while elapsed >= STEP:
@@ -261,7 +334,7 @@ func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
 			if a.retired:
 				continue
 			if a.absent > 0:
-				if a.absent<=STEP and a.regional and a.home.distance_to(hero)<22:continue
+				if a.absent<=STEP and a.regional and (a.home.distance_to(hero)<22 or (site and site.blocked(a.home,a.radius))):continue
 				a.absent = maxf(0,a.absent-STEP)
 				a.normalize()
 				if a.absent == 0:
@@ -513,6 +586,9 @@ func move_to(a: Creature, aim: Vector2, speed: float, state: String, dt: float, 
 func encode() -> Dictionary:
 	var rows := []
 	for a in animals:
+		if territories.has(a.id) and a.retired:
+			rows.append(null)
+			continue
 		var row := [a.kind,a.pos.x,a.pos.y,a.dir.x,a.dir.y,a.state,a.speed,a.hunger,a.thirst,a.absent,a.alarm,a.flight,a.health]
 		if a.regional:
 			row.append_array([a.variant,a.elite,a.retired])
@@ -520,6 +596,12 @@ func encode() -> Dictionary:
 	var data := {"ticks":ticks,"elapsed":elapsed,"rows":rows}
 	if expanded:
 		data.frontier = 1
+	if range_start>=0:
+		var pending:=[]
+		for key:int in recoveries:
+			var r:=recoveries[key]
+			if r[0]>ticks:pending.append([key,r[0],r[1]])
+		data["range"]=[range_center.x,range_center.y,pending]
 	return data
 
 static func bounded(v: Variant, lo: float, hi: float) -> bool:
@@ -532,14 +614,17 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 		if data.frontier!=1:
 			return false
 		open_frontier()
-	if data.rows.size()!=animals.size():
-		return false
 	if not bounded(data.get("ticks"),0,1e12) or data.ticks!=floorf(data.ticks) or not bounded(data.get("elapsed"),0,STEP):
 		return false
 	ticks = int(data.ticks)
 	elapsed = data.elapsed
+	if data.has("range") and not restore_range(data):return false
+	if data.rows.size()!=animals.size():return false
 	for a in animals:
 		var r: Variant = data.rows[a.id]
+		if territories.has(a.id) and a.retired:
+			if r!=null:return false
+			continue
 		if not r is Array or r.size()!=(16 if a.regional else 13) or not r[0] is String or r[0]!=a.kind or not r[5] is String or not r[5] in MODES:
 			return false
 		if a.regional:

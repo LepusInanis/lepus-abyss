@@ -12,6 +12,7 @@ const BELTS:={
 	"lake":[Vector2(-78,25),Vector2(-128,25)],
 	"wood":[Vector2(-134,68),Vector2(-202,68)],
 	"high":[Vector2(-86,-150),Vector2(-149,-150)]}
+var routes:=BELTS
 var skips:={}
 var slots:=0
 var valid:=0
@@ -73,19 +74,22 @@ func audit(g:J)->void:
 	if kept!=expected.size():errors+=1
 
 func dry(g:J,p:Vector2)->Vector2:
-	for i in 700:
+	for i in 12000:
 		var q:Vector2=(p+Vector2.RIGHT.rotated(i*2.39996)*sqrt(i)*.45).snapped(Vector2(.5,.5))
 		if g.island.clear_at(q,.61) and not g.site.blocked(q,.61):return q
 	return Vector2.INF
 
 func run_belt(g:J,name_id:String,day:float,wild:Wildlife)->void:
 	g.clock=day
-	var from:=dry(g,BELTS[name_id][0])
-	var to:=dry(g,BELTS[name_id][1])
+	var from:=dry(g,routes[name_id][0])
+	var to:=dry(g,routes[name_id][1])
 	g.position=from
 	g.town.align(from)
 	g.island.stream_around(from)
 	var targets:=Path.route(g,to)
+	if not targets and name_id in ["east","west","north","south"]:
+		targets=Path.route(g,to,80,true)
+		if targets and targets[-1].distance_to(to)>38.:targets.clear()
 	# On seed 7 a nearly 30 m wide mountain lake cuts the search strip
 	# in both generators. Plan via the northern bank, then walk both legs.
 	if not targets and name_id=="high":
@@ -141,11 +145,11 @@ func run_belt(g:J,name_id:String,day:float,wild:Wildlife)->void:
 					continue
 				var actor:Node3D=wild.actors[a.id]
 				if lens.is_position_in_frustum(actor.global_position+Vector3.UP*.38):
-					projected[a.id]=true
+					projected[a.home]=true
 					if first_frame<0:first_frame=elapsed
-				if a.id in observed:continue
+				if a.home in observed:continue
 				if first<0:first=elapsed
-				observed[a.id]=true
+				observed[a.home]=true
 				if g.ecology.hostile(a,a.pos+Vector2.RIGHT,2):threats+=1
 				species[a.kind]=1+species.get(a.kind,0)
 				if g.ecology.hostile(a,a.pos,0):errors+=1
@@ -155,6 +159,7 @@ func run_belt(g:J,name_id:String,day:float,wild:Wildlife)->void:
 			print("BLOCKED ",g.island.key," ",name_id," ",g.position," to ",target)
 			errors+=1
 			return
+	if g.island.version>=7 and name_id in ["east","west","north","south"] and (not projected or length<90.):errors+=1
 	var key:="%d-%s"%[g.island.version,"day" if day==.42 else "night"]
 	var sum:Array=totals.get(key,[0.,0,0,0,0,0,0,0])
 	sum[0]+=length

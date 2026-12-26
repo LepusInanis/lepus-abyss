@@ -123,6 +123,14 @@ func height(w:RefCounted,p:Vector2) -> float:
 	var low:=smoothstep(limits.y-56,limits.y+53,p.y)
 	var ponds:=smoothstep(.62-.24*low,.93-.26*low,w.noise(p/54,608))*4.6
 	var h:=.38+1.5*n+s*.39+6*upland*smoothstep(.32,.88,n)-ponds*smoothstep(130,180,p.length())
+	if w.version>=7 and upland>0:
+		# Folded ridges cut by wandering, continuous stream ravines. Suppress
+		# the relief at approach trails rather than making them impassable.
+		var strength:=upland*smoothstep(2.,11.,spur(p))*smoothstep(3.,16.,shelf)
+		var neck:=absf(sin(.039*p.x+.021*p.y+5.*n+limits.z))
+		var ledge:=1.0-absf(2.*s-1.)
+		var gully:=1.-smoothstep(.04,.31,neck)
+		h+=strength*(1.9*ledge*ledge*smoothstep(.31,.77,n)-gully*minf(3.6,maxf(0,h-.68)))
 	h=minf(h,beach)
 	h=lerpf(.58,h,smoothstep(1.35,4.,road(p)))
 	# Graded uplands keep their altitude. The trail is passable even when

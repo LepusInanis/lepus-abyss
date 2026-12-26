@@ -91,6 +91,9 @@ static func deposits(w: RefCounted,cell: Vector2i) -> Array:
 		# and the guaranteed veins outside this distribution entirely.
 		if w.version>=5 and cluster<.29 and biome in [3,4,5]:
 			places=0
+	if w.version>=7 and biome in [4,5]:
+		# Sparse scree in bare cols, productive pockets on wooded ledges.
+		places=0 if cluster<.19 else maxi(places,2)
 	for i in places:
 		var p := origin+Vector2(1.55,1.55)+8.9*Vector2(w.sample(cell.x,cell.y,610+i),w.sample(cell.x,cell.y,620+i))
 		if resolved.road(p)<2.1 or resolved.spur(p)<1.65 or resolved.bridge(p) or resolved.protected(p) or p.distance_to(resolved.RUIN)<12 or p.x> -63 or w.ground(p)<0.34:continue
@@ -102,6 +105,20 @@ static func deposits(w: RefCounted,cell: Vector2i) -> Array:
 		var roll:float=w.sample(cell.x,cell.y,i+648)
 		var rock := biome in [4,5] or (vein<0.19 and biome!=3)
 		if w.version>=4 and biome==2:rock=w.noise(p/19,670)>.65
+		if w.version>=7 and biome in [4,5]:
+			if roll>.69:continue
+			var height:float=w.ground(p)
+			var sheltered:=1.0-smoothstep(3.2,6.6,height)
+			var woods:=smoothstep(.19,.76,w.noise(p/26,2394))
+			var item:="stone"
+			if w.sample(cell.x,cell.y,i+2380)<sheltered*(.21+.53*woods):
+				item="ash" if biome==4 and vein>.78 else "wood"
+			elif vein<.017 and biome==5 and i==0:
+				item="moonstone"
+			elif w.sample(cell.x,cell.y,i+2370)<.09+.49*smoothstep(.57,.84,cluster):
+				item="copper_ore" if biome==4 else "ore"
+			entries.append([p,item,.31+w.sample(cell.x,cell.y,640+i)*.68])
+			continue
 		if roll>(0.89 if biome==3 else 0.55):continue
 		var item := "wood"
 		if rock:
