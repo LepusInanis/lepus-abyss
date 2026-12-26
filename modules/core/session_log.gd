@@ -224,14 +224,58 @@ static func process_memory() -> Dictionary:
 	fd.close()
 	return result
 
+# Callback gaps in an occupied room, not GPU timestamps. Bounded by actual
+# room/floor pairs × four detail tiers. No extra RenderingServer sync or IO.
+var interiors:Dictionary={}
+var last_room:=""
+var last_floor:=-1
+var last_tier:=-1
+var inside_row:Dictionary={}
+
+func measure_room(room:String,level:int,tier:int,gap:int)->void:
+	if not room:
+		if last_room:
+			inside_row={}
+			last_room=""
+		return
+	if room!=last_room or level!=last_floor or tier!=last_tier:
+		last_room=room
+		last_floor=level
+		last_tier=tier
+		var id:="%s/%d/%d"%[room,level,tier]
+		if id not in interiors:
+			if interiors.size()>=64:
+				inside_row={}
+				return
+			interiors[id]={"visits":0,"entry_max_ms":0,"frames":0,"ms":0,"max_ms":0,
+				"over_33":0,"over_66":0,"over_150":0,"interrupted":0}
+		inside_row=interiors[id]
+		inside_row.visits+=1
+		if gap>0 and gap<=2000:inside_row.entry_max_ms=maxi(inside_row.entry_max_ms,gap)
+		return
+	if not inside_row or gap<=0:return
+	if gap>2000:
+		inside_row.interrupted+=1
+		return
+	inside_row.frames+=1
+	inside_row.ms+=gap
+	inside_row.max_ms=maxi(inside_row.max_ms,gap)
+	if gap>33:inside_row.over_33+=1
+	if gap>66:inside_row.over_66+=1
+	if gap>150:inside_row.over_150+=1
+
 func tick(app: Node) -> void:
 	if not enabled:
 		return
 	var now := Time.get_ticks_msec()
 	if last_draw:
 		largest_gap=maxi(largest_gap,now-last_draw)
-	last_draw=now
 	var screen: String = app.screen
+	if screen=="play" and app.game and is_instance_valid(app.scene) and app.ui.probe!="minimal":
+		var walk:RefCounted=app.game.town.walk
+		measure_room(walk.room,walk.level,app.scene.detail_tier,now-last_draw if last_draw and screen==last_screen else 0)
+	elif last_room:measure_room("",0,0,0)
+	last_draw=now
 	if screen!=last_screen:
 		last_screen=screen
 		event("screen",{"screen":screen,"wall_ms":int(Time.get_unix_time_from_system()*1000)})
@@ -290,6 +334,10 @@ func tick(app: Node) -> void:
 		row.pedestrians=scene.residents.neighbours.size()
 		row.room=g.town.walk.room
 		row.floor=g.town.walk.level
+		if inside_row:
+			row.interior=inside_row
+			row.staff_lod=scene.residents.current_lod
+			row.lights_near=scene.local_lights.size()
 		row.occluded_coast=scene.covered_quay
 		row.render_calls=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		row.primitives=Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
@@ -335,7 +383,7 @@ func report() -> Dictionary:
 		var log := read_session(id)
 		if log:
 			sessions.append(log)
-	return {"format":1,"interrupted":sessions,"active":read_session(session) if session else {},
+	return {"format":1,"interiors":interiors.duplicate(true),"interrupted":sessions,"active":read_session(session) if session else {},
 		"total_pending":archived.size(),"io_failure":io_failed}
 
 func remove_files(key: String) -> bool:
