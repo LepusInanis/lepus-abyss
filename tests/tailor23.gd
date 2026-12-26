@@ -65,6 +65,21 @@ func run()->void:
 								f.player.advance(.23)
 						for id:String in ["echo_shield","iron_battleaxe","oak_battleaxe","iron_maul","rim_shield"]:
 							assert(f.select(id,"idle"))
+			if path and "profiles" in OS.get_cmdline_user_args() and idx==0:
+				# Same actor, skeleton, light and camera as the dev.2 sheet.
+				# Restore the saved axes before the original comparison views.
+				for form:Array in [
+					["left",-PI*.5,0.,.5,.5,.5,.5],["right",PI*.5,0.,.5,.5,.5,.5],
+					["slim",-.62,0.,0.,.0,.0,.0],["mid",-.62,.5,.5,.5,.5,.5],
+					["broad",-.62,1.,1.,1.,1.,1.],["base",-.62,0.,.5,.5,.5,.5]
+				]:
+					for f:Rig in crew:
+						f.model.rotation.y=form[1]
+						f.reshape(form[2],1.,form[3],{"muscle":form[4],"waist":form[5],"hips":form[6]})
+					await process_frame
+					await RenderingServer.frame_post_draw
+					var photo:=root.get_texture().get_image()
+					assert(photo.save_jpg(path.path_join(form[0]+".jpg"),.94)==OK)
 			if path:
 				for i in 3:
 					for f:Rig in crew:
