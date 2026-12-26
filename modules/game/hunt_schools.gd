@@ -62,3 +62,18 @@ const NODES := {
 	"p_tail":{"track":"process","name":"Мягкий хвост","type":"passive","cap":1,"routes":[["p_rack"],["lard"]],"effect":"Если сначала снять шкуру волка или гиены, останется дополнительное мясо на кости."},
 	"p_ration":{"track":"process","name":"В дорогу","type":"key","cap":1,"routes":[["p_tail","p_marrow"]],"effect":"После разделки мяса крупного зверя вторым надрезом восстановите 3 силы за счёт освоенной техники."},
 }
+
+const ART := {
+	"h_sling":"leather","h_rebind":"weapon_shield_wood","h_wing":"feather","h_redoubt":"weapon_shield_iron",
+	"h_duel":"weapon_sword_iron","h_finish":"need_stamina","h_escort":"armor_bracers","h_buffer":"weapon_shield_iron",
+	"h_slip":"action_evade","h_flow":"action_rotate","h_ribs":"weapon_dagger_copper","h_circle":"action_evade",
+	"h_reel":"rope","h_short":"handle","h_stop":"weapon_spear_iron","h_bash":"weapon_shield_wood",
+	"h_first":"bag_quiver","h_anchor":"weapon_bow_wood","h_kite":"feather","h_snipe":"action_shoot",
+	"h_crook":"handle","h_ox":"weapon_axe_iron","h_hook":"action_attack","h_heave":"tool_hammer",
+	"p_brace":"handle","p_shear":"weapon_dagger_copper","p_tendon":"sinew","p_back":"ingot_iron",
+	"p_fine":"pelt_fox","p_cord":"thread","p_lining":"hide_deer","p_roll":"cloth",
+	"p_flies":"action_fish","p_gut":"sinew","p_hook":"bone","p_river":"perch",
+	"p_lamella":"shell","p_plate":"armor_greaves_iron","p_wax":"resin","p_lamp":"gear_lantern",
+	"p_point":"bone","p_glue":"antler","p_spur":"weapon_dagger_copper","p_shank":"bone",
+	"p_rack":"antler","p_marrow":"bone","p_tail":"meat","p_ration":"need_stamina",
+}
