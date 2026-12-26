@@ -42,6 +42,8 @@ func run()->void:
 	print("Approach ",app.ui.source_id," ",g.depths.impediment(g,"cache"))
 	app.command("nearby")
 	await tick(4)
+	assert(app.ui.nearby.visible and app.ui.message.visible)
+	assert(not app.ui.nearby.get_rect().intersects(app.ui.message.get_rect()))
 	app.command("nearby")
 	await tick(4)
 	if app.screen=="loot":app.command("take/all")
