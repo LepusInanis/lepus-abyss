@@ -1165,10 +1165,7 @@ func build_cost(kind: String) -> Dictionary:
 	if kind=="lab" and skills.rpg.rank("stone_sink") and site.closest(position,["furnace"])>=0:price.wood-=1
 	return price
 
-func construct(kind: String, p: Vector2, turn: int) -> String:
-	if depths.active:return "Под землёй нельзя строить"
-	if garden.conflict(kind,p,turn):
-		return "Здесь грядка"
+func effort_at(kind:String,p:Vector2)->float:
 	var cost := labor("building","",6.0 if kind in ["base","forge","furnace"] else 3.0)
 	if kind=="base" and skills.rpg.rank("corner") and site.closest(p,["base"],2.01)>=0:cost*=.5
 	if kind in ["window","wall"] and skills.rpg.rank("stiles") and site.closest(p,["base"],1.01)>=0:cost*=.5
@@ -1176,6 +1173,13 @@ func construct(kind: String, p: Vector2, turn: int) -> String:
 	if kind=="floor" and skills.rpg.rank("paving") or kind=="fence" and skills.rpg.rank("railway") and site.closest(p,["fence"],2.01)>=0:cost=labor("building","",1)
 	if kind=="roof" and skills.rpg.rank("crane"):
 		cost = 0
+	return cost
+
+func construct(kind: String, p: Vector2, turn: int) -> String:
+	if depths.active:return "Под землёй нельзя строить"
+	if garden.conflict(kind,p,turn):
+		return "Здесь грядка"
+	var cost:=effort_at(kind,p)
 	if breath(cost):
 		return breath(cost)
 	var reason := site.place(island, position, inventory, kind, p, turn, build_range(), build_cost(kind))

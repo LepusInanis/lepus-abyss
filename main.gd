@@ -2793,8 +2793,10 @@ func refresh_ghost() -> void:
 	for item: String in data[1]:
 		if game.inventory.get(item,0) < data[1][item]:
 			reason = "Не хватает материалов"
+	var effort:=game.effort_at(build_kind,point)
+	if not reason:reason=game.breath(effort)
 	scene.preview(build_kind, point, turn, reason == "")
-	ui.details.text = "%s   ·   %d°   ·   %s\n%s" % [data[0],turn * 90,ui.costs(game.inventory,data[1]),"Ведите пальцем по земле" if not reason else reason]
+	ui.details.text = "%s   ·   %d°   ·   %s\n%s" % [data[0],turn * 90,ui.costs(game.inventory,data[1]),"%.1f сил · Ведите по земле"%effort if not reason else reason]
 	ui.primary.disabled = reason != ""
 	ui.mode.text = "Свободно" if free_mode else "Сетка"
 
