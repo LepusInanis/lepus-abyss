@@ -41,6 +41,7 @@ func break_menu(game: Journey, note: String, section: String="stats") -> void:
 			return
 		"effects":
 			var effects := PackedStringArray()
+			if "elixirs" in game and game.elixirs.status():effects.append(game.elixirs.status())
 			if v.mode:
 				if v.warning():effects.append(v.warning())
 				effects.append("Намокание %d%%   ·   холод %d%%   ·   жара %d%%"%[100*v.wet,100*v.chill,100*v.heat])
@@ -326,7 +327,7 @@ func focus_path(game: Journey, key: String) -> void:
 const TRACK_ICONS := {"gather":"pick","smith":"forge","nature":"berry","logistics":"bag.field","engineer":"bench",
 	"adventure":"sword","process":"hide","hunt":"bow","builder":"camp","farmer":"radish","angler":"rod",
 	"mage":"quartz","alchemist":"potion_heal","merchant":"chest","cook":"fire"}
-# Use stable perk IDs. Only the eight textures of the selected graph load.
+# Use stable perk IDs. Only the textures of the selected graph load.
 const PERK_ART := {
 	# gather
 	"pack":"bag_field","stroke":"need_stamina","timber":"wood","streak":"ore_iron",
@@ -370,6 +371,7 @@ var graph: TalentView
 var talent_id := ""
 var talent_pane: Panel
 var talent_query := ""
+var graph_cameras:={}
 var filter_state := -1
 var filter_type := ""
 
@@ -403,11 +405,21 @@ func talent_page(g: Journey, note: String) -> void:
 			ranks.append({"cost":1,"requires":{"any":links}})
 		rows.append({"id":id,"title":t.name,"tags":["keystone" if t.type=="key" else t.type],"topic":t.track,"ranks":ranks,"icon_id":PERK_ART.get(id,TRACK_ICONS.get(t.track,""))})
 		var n := rows.size()-1
-		positions[id] = [floori(n/2.0)*170,(n%2)*142]
+		# Four rays on either side of the main branches. First pair of
+		# roots in the middle, tier-dependent distance, flanking electives.
+		var path:=n%8
+		var x:=(float(path/2)-1.5)*183.
+		var y:=(-1. if path%2==0 else 1.)*(86.+absf(x)*.15)
+		if n>=8:
+			x+=(45. if path<4 else -45.)
+			y*=2.38
+		positions[id]=[x,y]
 	graph = TalentView.new()
 	graph.rpg = r
 	place(panel,graph,Vector2.ZERO,Rect2(20,153,652,385))
 	graph.load_track({"talents":rows,"layout":{"topics":topics,"positions":positions},"progress":r.ranks})
+	graph.tree_exiting.connect(store_graph.bind(graph,path_id))
+	if path_id in graph_cameras:graph.call_deferred("resume_camera",graph_cameras[path_id])
 	var search := LineEdit.new()
 	search.placeholder_text = "Поиск талантов"
 	search.text = talent_query
@@ -457,6 +469,9 @@ func talent_page(g: Journey, note: String) -> void:
 	if note:
 		talent_detail(g,selected_i,note)
 	button(panel,"Сбросить все деревья","refund",Rect2(684,500,330,54)).disabled = r.ranks.is_empty()
+
+func store_graph(view:TalentView,key:String)->void:
+	if is_instance_valid(view):graph_cameras[key]=[view.zoom,view.offset]
 
 func talent_detail(g: Journey, i: int, note: String) -> void:
 	if is_instance_valid(talent_pane):

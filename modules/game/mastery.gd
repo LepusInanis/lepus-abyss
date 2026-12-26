@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SKILLS := {
+	"alchemy":["Алхимия","Изучайте настои в лаборатории. Практика повышает оценку чистоты."],
 	"logging":["Лесное дело", "Добывайте древесину. Уровень увеличивает шанс дополнительной древесины."],
 	"mining":["Горное дело", "Разбивайте камни. Повышается шанс дополнительного камня."],
 	"building":["Строительство", "Расширяйте поселение. Новый рекорд числа модулей увеличивает опыт. Растёт радиус стройки."],
@@ -36,19 +37,21 @@ func award(key: String, amount: int, track: String="", result: String="") -> voi
 	rpg.earn(track if track else rpg.PRACTICE[key],amount,result if result else SKILLS[key][0],key)
 
 func completed(recipe: String, station: String, quality: float, steps: int, title: String) -> int:
-	var route: String = {"forge":"smith","fire":"cook","furnace":"smith"}.get(station,"engineer")
+	var route: String = {"lab":"alchemist","forge":"smith","fire":"cook","furnace":"smith"}.get(station,"engineer")
 	var reward := 3
-	if station=="forge" or steps>=6:
+	if station in ["forge","lab"] or steps>=6:
 		reward += 2+int(steps>=8)
-	if quality>=0.9 and station in ["fire","forge","furnace","bench"]:
+	if quality>=0.9 and station in ["lab","fire","forge","furnace","bench"]:
 		reward += 1
-	if recent.count(recipe)>=3 and steps<=4:
-		reward = 1
+	if recent.count(recipe)>=3:
+		reward = 0 if steps<=4 and station=="hand" else (2 if steps>=6 and quality>=.9 else 1)
+	elif recent.count(recipe)>=2:
+		reward=maxi(1,reward/2)
 	elif recent.size()==4 and recipe not in recent:
 		reward += 1
 	recent.append(recipe)
 	if recent.size()>4:recent.pop_front()
-	award("craft",reward,route,title)
+	award("alchemy" if station=="lab" else "craft",reward,route,title)
 	return reward
 
 func level(key: String) -> int:
@@ -83,7 +86,7 @@ func encode() -> Dictionary:
 	return {"origins":origins,"recent":recent,"rpg":rpg.encode(),"xp":xp, "record":record, "visited":visited.keys()}
 
 func restore(data: Variant) -> bool:
-	if not data is Dictionary or not data.has_all(["xp","record","visited"]):
+	if not data is Dictionary or not data.get("rpg",{}) is Dictionary or not data.has_all(["xp","record","visited"]):
 		return false
 	if not data.visited is Array or data.visited.size() > 65536 or not data.xp is Dictionary:
 		return false
@@ -101,7 +104,7 @@ func restore(data: Variant) -> bool:
 		if not n is float or n < 0 or n > 1e15 or n != floorf(n):
 			return false
 		xp[key] = int(n)
-		if not rpg.Pace.migrate(origins,key,int(n),data.get("origins")):return false
+		if not rpg.Pace.migrate(origins,key,int(n),data.get("origins"),data.get("rpg",{}).get("schema",1)==2):return false
 	if not data.get("recent",[]) is Array or data.get("recent",[]).size()>4:return false
 	for key: Variant in data.get("recent",[]):
 		if not key is String or key.length()>64:return false
@@ -116,6 +119,7 @@ func benefit(key: String, advance: int=0) -> String:
 		"mining","logging":
 			return "+%.1f%% к находке, +%d силы"%[100*value*preload("res://modules/game/balance.gd").BONUS_CHANCE,floori(value*3)]
 		"building": return "+%.2f м к радиусу"%[value*1.8]
+		"alchemy":return "+%.1f п.п. к чистоте"%(value*4.2)
 		"craft": return "%.1f%% без износа"%[value*25]
 		"farm": return "+%.1f%% к росту"%[value*40]
 		"fish": return "+%.2f%% к зоне"%[value*8]

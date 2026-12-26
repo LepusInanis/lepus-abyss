@@ -56,11 +56,12 @@ func apply(g: RefCounted, id: String) -> String:
 	var v: RefCounted = g.vitals
 	if kind=="tide":
 		if v.stamina>=v.max_stamina:return "Силы восстановлены"
+		v.fatigue=maxf(0,v.fatigue-5*r.rank("moonrise"))
 		v.stamina=minf(v.max_stamina,v.stamina+[26,40][prime]+5*r.rank("quicksilver"))
 	elif kind=="moon":
 		if v.health>=v.max_health:return "Нет ран"
 		if v.treatment>0:return "Дождитесь окончания перевязки"
-		v.health=minf(v.max_health,v.health+[18,28][prime])
+		v.health=minf(v.max_health,v.health+[18,28][prime]+6*r.rank("herb"))
 		v.treatment=15
 	else:
 		if kind=="hearth" and not v.mode:return "В этом мире холод не опасен"
@@ -69,7 +70,9 @@ func apply(g: RefCounted, id: String) -> String:
 		var potency := 1+prime
 		var duration: float= (90.0 if prime else 60.0)*(1.0+.1*r.rank("catalyst"))
 		if kind=="edge":duration+=10*r.rank("oiling")
-		if kind=="hearth":potency+=r.rank("sparks")
+		if kind=="hearth":
+			potency+=r.rank("sparks")
+			v.chill=maxf(0,v.chill-.10*r.rank("reserve"))
 		active[kind]=[duration,potency]
 	cooldown=maxf(14,20-2*r.rank("distill"))
 	g.inventory[id]-=1

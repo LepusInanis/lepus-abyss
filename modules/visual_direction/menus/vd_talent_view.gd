@@ -421,6 +421,16 @@ func fit_all() -> void:
 
 
 ## Centres the view on the selected talent (or shows everything when nothing is selected).
+func resume_camera(state:Array)->void:
+	if not is_inside_tree() or not count:return
+	_goal=[]
+	_overview=false
+	_needs_fit=false
+	zoom=clampf(state[0],MIN_ZOOM,MAX_ZOOM)
+	offset=state[1]
+	_clamp_view()
+	_view_changed()
+
 func center_selected() -> void:
 	if selected < 0:
 		fit_all()

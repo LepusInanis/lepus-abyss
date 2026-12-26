@@ -83,6 +83,7 @@ func block(v: Vitals, sustained:=false, direction:=Vector2.ZERO) -> bool:
 	grip=weapon
 	facing_guard=direction.normalized()
 	parry_time=(.29 if style in ["sword","sabre"] else .21)+(.09 if perks.has("riposte") else 0.)
+	if style=="shield" and perks.has("buckler"):parry_time+=.09
 	guard=.8 if style=="shield" else (.55 if style in ["sword","sabre"] else .38)
 	guard_wait=.68 if style=="shield" and perks.has("shield") else .92
 	return true
@@ -124,13 +125,13 @@ func facing(at: Vector2, axis: Vector2) -> bool:
 	return axis.is_zero_approx() or at.is_zero_approx() or axis.dot(at.normalized())>=0.33
 
 func select(e: Ecology, site: Site, p: Vector2, axis: Vector2, radius: float) -> int:
-	if Ecology.Frontier.Land.protected(p):
+	if e.world.land.protected(p):
 		return -1
 	var chosen := -1
 	var best := INF
 	for a in e.animals:
 		var delta := a.pos-p
-		if Ecology.Frontier.Land.protected(a.pos) or a.absent>0 or a.fish or a.bird or delta.length()>radius or not facing(delta,axis):
+		if e.world.land.protected(a.pos) or a.absent>0 or a.fish or a.bird or delta.length()>radius or not facing(delta,axis):
 			continue
 		var score := delta.length()+0.45*(1-axis.dot(delta.normalized()))
 		if score<best and clear_path(e,site,p,a.pos):
@@ -141,7 +142,7 @@ func select(e: Ecology, site: Site, p: Vector2, axis: Vector2, radius: float) ->
 func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2.ZERO) -> String:
 	if not mode:
 		return "Охота отключена при создании мира"
-	if Ecology.Frontier.Land.protected(p):
+	if e.world.land.protected(p):
 		return "Городская стража запрещает охоту"
 	if target>=0 or recovery>0 or evade>0 or guard>0:
 		return "Дождитесь конца движения"
@@ -180,6 +181,7 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
 	var weight: float = Arsenal.WEAPONS[weapon].kg
 	var debit:=cost(12+weight-(4 if perks.has("breathe") else 0),v)
+	if weight<=1.3 and perks.has("sidestep"):debit=maxf(3,debit-3)
 	if not mode or stagger or cooldown>0 or v.stamina<debit or not can_cancel():
 		return false
 	target = -1
@@ -191,10 +193,10 @@ func dodge(axis: Vector2, facing: Vector2, v: Vitals) -> bool:
 	v.exert(debit)
 	return true
 
-func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
+func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=null) -> String:
 	var a := e.animals[target]
 	target = -1
-	if not mode or Ecology.Frontier.Land.protected(p) or Ecology.Frontier.Land.protected(a.pos):
+	if not mode or e.world.land.protected(p) or e.world.land.protected(a.pos):
 		return "Охота запрещена"
 	var family:=Arsenal.family(weapon)
 	var close:=p.distance_to(a.pos)
@@ -207,13 +209,18 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary) -> String:
 	var resist:Vector3=RESIST.get(a.kind,Vector3.ZERO)
 	var reduction:float=resist[w.type]
 	if family=="spear":
-		if close<1.38:damage=maxi(1,roundi(damage*.42))
+		if close<1.38:damage=maxi(1,roundi(damage*(.62 if perks.has("haft") else .42)))
 		if not point_fits(e,site,p,aim):reduction+=.23
-		if close>=2.4 and not misaligned:damage+=1
+		if close>=2.4 and not misaligned:
+			damage+=1
+			if perks.has("skewer") and breath:breath.stamina=minf(breath.max_stamina,breath.stamina+4)
+	elif family=="bow" and close>=5 and perks.has("quiver"):damage+=2
 	elif family=="bow" and close<1.55:damage=maxi(1,damage/2)
 	elif family=="dirk" and (charged or aim.dot(a.dir)>.5):damage+=3
 	elif family=="warpick":reduction*=.32
 	elif family=="sabre" and charged:recovery*=.54
+	if w.type==0 and a.health*3<a.max_health() and perks.has("blade"):damage+=2
+	if w.kg>=2.5 and perks.has("cleave"):recovery=maxf(.22,recovery-.15)
 	if a.braced and not charged and w.kg<2.5:reduction+=.48
 	if w.material=="железо":reduction-=.035*w.tier
 	damage=maxi(1,roundi(damage*(1-clampf(reduction,0,.8))))
@@ -272,8 +279,8 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 	if target>=0:
 		delay -= dt
 		if delay<=0:
-			result = resolve(e,site,p,bag)
-	if Ecology.Frontier.Land.protected(p):
+			result = resolve(e,site,p,bag,v)
+	if e.world.land.protected(p):
 		stop_windup()
 		return result
 	if grace>0:
@@ -433,6 +440,7 @@ func impact(z: Dictionary, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: D
 			notice=break_guard()+" · "
 		else:
 			var loss:=0.0 if shield else (.14 if family in ["sword","sabre"] else (.82 if family in ["fists","bow"] else .38))
+			if perfect and perks.has("pivot"):cooldown=0
 			if perfect:loss*=.35
 			if loss:v.hurt(ceilf(z.damage*loss*(1-v.plating[z.type]/100.)),Vitals.CAUSES[7])
 			if perfect or not held:
@@ -456,7 +464,7 @@ func threats(dt:float, e:Ecology, site:Site, p:Vector2, v:Vitals, bag:Dictionary
 	for id:int in pending.keys():
 		var z:Dictionary=pending[id]
 		var a:Ecology.Creature=z.actor
-		if a.absent or Ecology.Frontier.Land.protected(a.pos):
+		if a.absent or e.world.land.protected(a.pos):
 			interrupt(id,1)
 			continue
 		z.time-=dt

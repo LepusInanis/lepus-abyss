@@ -156,7 +156,7 @@ func open_frontier() -> void:
 
 func allowed(a: Creature, p: Vector2, site: Site = null) -> bool:
 	if a.regional:
-		return p.distance_squared_to(a.home)<144 and not Frontier.Land.protected(p) and world.clear_at(p,a.radius) and (site==null or not site.blocked(p,a.radius))
+		return p.distance_squared_to(a.home)<144 and not world.land.protected(p) and world.clear_at(p,a.radius) and (site==null or not site.blocked(p,a.radius))
 	if absf(p.x) >= world.extent*Island.SIDE:
 		return false
 	if absf(p.y) >= world.extent*Island.SIDE:
@@ -269,7 +269,7 @@ func halt(a: Creature, state: String) -> void:
 	a.speed = 0
 
 func hostile(a: Creature, hero: Vector2, mode: int) -> bool:
-	if not mode or Frontier.Land.protected(hero) or Frontier.Land.protected(a.pos):
+	if not mode or world.land.protected(hero) or world.land.protected(a.pos):
 		return false
 	if a.instance:return a.alarm>0 or (mode==2 and a.pos.distance_to(hero)<(7 if a.boss else 5))
 	if a.kind=="deer":return a.alarm>0 and a.pos.distance_to(hero)<1.55
@@ -333,6 +333,8 @@ func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near
 		flight_distance -= 1.5
 	elif not a.fish and not predator and not a.bird and perks.has("steps"):
 		flight_distance -= 1.2
+	if a.kind=="rabbit" and perks.has("burrows"):flight_distance-=1.
+	if a.kind=="deer" and perks.has("bough"):flight_distance-=.8
 	var danger := hero
 	var flee := a.alarm>0 or a.pos.distance_to(hero)<flight_distance
 	var prey: Creature
@@ -468,7 +470,7 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 		if not is_equal_approx(a.dir.length(),1.0) or r[12]!=floorf(r[12]) or r[12]<1:
 			return false
 		if a.regional:
-			if a.pos.distance_squared_to(a.home)>144.001 or Frontier.Land.protected(a.pos) or Frontier.Land.obstruction(a.pos,a.radius):
+			if a.pos.distance_squared_to(a.home)>144.001 or world.land.protected(a.pos) or world.land.obstruction(a.pos,a.radius):
 				return false
 			if a.retired and (a.variant!="unique" or r[9]<=0):
 				return false

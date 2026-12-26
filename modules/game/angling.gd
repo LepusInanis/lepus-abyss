@@ -74,7 +74,7 @@ func place_name() -> String:
 	return "Западное озеро" if lake else ("Залив" if gulf else "Морской берег")
 
 func reach(grade: int) -> float:
-	return 4.4+0.7*grade+skill*1.8
+	return 4.4+0.7*grade+skill*1.8+.8*int(perks.has("castline"))
 
 # The local pool remembers the released representative of a species until
 # removed. Its biography survives a restart. No GPS coordinates are exposed.
@@ -193,12 +193,12 @@ func approach(dt: float, reel: bool) -> void:
 			travel = minf(1.0,travel+dt/3.0)
 		else:
 			pause += dt
-			if pause>=(.62 if layer==3 and deep else .32):
+			if pause>=((.42 if perks.has("floorline") else .62) if layer==3 and deep else .32):
 				# Spamming and holding forever do not count as short pulls.
-				if streak>=0.36 and streak<=1.65: pulses += 1
+				if streak>=(.22 if perks.has("spoon") else .36) and streak<=1.65: pulses += 1
 				streak = 0
 		held = reel
-	trailing = elapsed>delay*0.55 and (coached or threshold<interest()+0.16)
+	trailing = elapsed>delay*(.33 if perks.has("beacon") and rig=="spinner" else .55) and (coached or threshold<interest()+0.16)
 
 # 1 = landed and waiting for an explicit decision, -1 = escaped, 0 = active.
 func step(delta: float, reel: bool, angle: float=0) -> int:
@@ -234,26 +234,27 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 	match fish:
 		"trout","moonfish":
 			burst = surge>0.72
-			force = 0.32*surge
+			force = (.21 if fish=="trout" and perks.has("surge") else .32)*surge
 			target -= 0.11*surge
 			direction = sin(fight*2.7)
 		"mullet":
 			direction = 1.0 if fmod(fight,5.0)<2.5 else -1.0
 			var tendency := 0.25+steer*direction*0.65-(0.43 if reel else 0.0)
+			if tendency<0 and perks.has("gill"):tendency*=1.6
 			if tendency>0 and perks.has("current"): tendency *= 0.5
 			escape = maxf(0,escape+delta*tendency)
 	var counter := -steer*direction
 	tension = clampf(tension + delta * ((0.635 if held else -0.49)+force+counter*0.14),0,1)
 	var inside := absf(tension-target)<=margin
 	slack = slack+delta if tension<0.035 else 0.0
-	progress = clampf(progress + delta * ((0.24+0.07*counter) if inside else -0.052),0,1)
+	progress = clampf(progress + delta * ((0.24+0.07*counter) if inside else (-.026 if perks.has("silk") else -.052)),0,1)
 	if tension>=1:
 		why = "Обрыв · натяжение предельное, отпустите подмотку при рывке"
 	elif slack>(2.5 if perks.has("slack") else 1.65):
 		why = "Сход · слишком долго провисала леска"
 	elif escape>=1:
 		why = "Рыба ушла в укрытие · отклоняйте удилище против рывка"
-	elif fight>=18:
+	elif fight>=(23 if fish=="moonfish" and perks.has("longfight") else 18):
 		why = "Рыба устала бороться и освободилась · удерживайте натяжение"
 	elif progress>=1 and pulls>=2:
 		phase = "landed"

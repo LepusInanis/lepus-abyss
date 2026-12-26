@@ -42,7 +42,8 @@ func second_wind() -> bool:
 	var r := skills.rpg
 	if not r.rank("wind") or r.cooldown>0 or vitals.stamina>=vitals.max_stamina or vitals.health<=0:
 		return false
-	vitals.stamina = minf(vitals.max_stamina,vitals.stamina+30+15*r.rank("spring"))
+	vitals.stamina = minf(vitals.max_stamina,vitals.stamina+30+15*r.rank("spring")+(16*r.rank("brink") if vitals.stamina<20 else 0))
+	vitals.fatigue=maxf(0,vitals.fatigue-8*r.rank("ascent"))
 	r.cooldown = 90-30*r.rank("olympus")
 	return true
 
@@ -408,6 +409,17 @@ func cut(id: String, part: String="skin", careful: bool=false) -> String:
 			items.bone += 1
 		if r.rank("sinew") and "sinew" in items:
 			items.sinew += 1
+	if not legacy:
+		if part=="skin":
+			if source.species=="fox" and r.rank("brush"):items.fiber=1
+			if preserve and r.rank("awl"):items.bone=1
+			if source.species=="rabbit" and not body.meat and r.rank("hare"):items.hide+=1
+			if source.species=="boar" and r.rank("sole"):items.sinew=1
+		else:
+			if source.species=="boar":items.fat+=r.rank("lard")
+			if source.species=="wolf":items.fang+=r.rank("hound")
+			if source.species=="deer":items.horn+=r.rank("antler")
+			if not large and not body.skin:items.meat+=r.rank("fillet")
 	if preserve:
 		for key: String in ["meat","hide","feather","scale"]:
 			if key in items:
@@ -443,6 +455,8 @@ func labor(skill: String, tool: String, effort: float) -> float:
 		economy *= 2.0/3
 	elif skill=="farm" and skills.rpg.rank("furrow"):
 		economy *= 0.5
+	if skill=="logging" and meals and skills.rpg.rank("logger"):economy*=.75
+	if skill=="mining" and (clock<.25 or clock>=.75) and skills.rpg.rank("coldrock"):economy*=.8
 	if active.has("form"):
 		economy *= 1.04-.08*active.form.quality/100.0-active.form.trim*.0007
 	var demand := (effort+mass)*shape*economy*(1-0.12*grade)*(1-0.3*skills.effect(skill))
@@ -512,6 +526,13 @@ func gather() -> String:
 			items.fiber = 1
 		if item=="stone" and size==2 and skills.rpg.rank("geode"):
 			items.quartz = items.get("quartz",0)+1
+		var r:=skills.rpg
+		if tree and size==1 and r.rank("kindling"):items.wood=items.get("wood",0)+1
+		if tree and size==2 and r.rank("wedges"):items.fiber=items.get("fiber",0)+1
+		if item=="ash" and r.rank("sapwood"):items.resin=items.get("resin",0)+1
+		if item=="stone" and size==1:items.stone+=r.rank("shale")
+		if item=="copper_ore" and size==2:items.copper_ore+=r.rank("seam")
+		if item=="ore" and r.rank("vein"):items.stone=items.get("stone",0)+1
 		encounter.loot.drop(island.objects[id].at,items)
 	else:
 		inventory[item] = inventory.get(item,0)+amount
@@ -692,7 +713,7 @@ func restore_jobs(data: Variant) -> bool:
 
 func make_order(key: String, joinery: bool, simmer: bool) -> Production:
 	var r: Array = workshop.recipes[key]
-	var piece := Production.new(key,r,skills.effect("craft"),skills.rpg.stat("mind"),-1,
+	var piece := Production.new(key,r,skills.effect("alchemy" if r[1]=="lab" else "craft"),skills.rpg.stat("mind"),-1,
 		skills.rpg.rank("temper") if r[1] in ["forge","furnace"] else 0,joinery,simmer)
 	piece.perks = skills.rpg.ranks
 	piece.precision += skills.rpg.stat("aim")*16
@@ -1014,6 +1035,10 @@ func build_cost(kind: String) -> Dictionary:
 	if skill and skills.rpg.rank(skill):
 		var key := "stone" if kind in ["base","forge"] else "wood"
 		price[key] -= 1
+	var trade:String={"roof":"lath","door":"lintel","fence":"walling","chest":"rack","lab":"glass","press":"screw","furnace":"stove","bench":"joints"}.get(kind,"")
+	if trade and skills.rpg.rank(trade):
+		var material:="stone" if kind in ["lab","furnace"] else ("board" if kind=="press" else "wood")
+		price[material]-=1
 	return price
 
 func construct(kind: String, p: Vector2, turn: int) -> String:
@@ -1053,12 +1078,18 @@ func eat(item: String) -> bool:
 		vitals.water = minf(100,vitals.water+12*r.rank("stock"))
 		vitals.stamina = minf(vitals.max_stamina,vitals.stamina+30*r.rank("carbs"))
 		if item=="supper":
+			meals+=r.rank("smoke")
+			vitals.fatigue=maxf(0,vitals.fatigue-7*r.rank("salt"))
 			vitals.health = minf(vitals.max_health,vitals.health+12*r.rank("fish_broth"))
 		else:
+			vitals.water=minf(100,vitals.water+8*r.rank("porridge"))
+			vitals.chill=maxf(0,vitals.chill-.12*r.rank("bouillon"))
 			vitals.fatigue = maxf(0,vitals.fatigue-12*r.rank("stewpot"))
 	else:
 		vitals.food = minf(100,vitals.food+10*r.rank("snack"))
+		if item=="radish":vitals.stamina=minf(vitals.max_stamina,vitals.stamina+8*r.rank("pickle"))
 		if item=="berry":
+			vitals.heat=maxf(0,vitals.heat-.09*r.rank("sorbet"))
 			vitals.water = minf(100,vitals.water+12*r.rank("tea"))
 	vitals.health = minf(vitals.max_health,vitals.health+skills.rpg.bonus("vitality"))
 	return true
@@ -1083,7 +1114,7 @@ func drink() -> bool:
 		if cargo.problem(plan,workshop.tools):return false
 		inventory.spring -= 1
 		inventory.flask = inventory.get("flask",0)+1
-		vitals.water = minf(100,vitals.water+65)
+		vitals.water = minf(100,vitals.water+65+20*skills.rpg.rank("cork"))
 		return true
 	return false
 
@@ -1091,10 +1122,11 @@ func bandage() -> String:
 	if vitals.health<=0 or vitals.health>=vitals.max_health:return "Нет ран"
 	if not inventory.get("wrap",0):return "Нужна повязка · шнур и ягоды"
 	if vitals.treatment>0:return "Следующая перевязка через %d с"%ceili(vitals.treatment)
+	var critical:=vitals.health<30
 	inventory.wrap -= 1
-	vitals.health = minf(vitals.max_health,vitals.health+26)
-	vitals.treatment = 15
-	vitals.exert(4)
+	vitals.health = minf(vitals.max_health,vitals.health+26+7*skills.rpg.rank("linen"))
+	vitals.treatment = 11 if critical and skills.rpg.rank("knots") else 15
+	vitals.exert(4-3*skills.rpg.rank("restitch"))
 	return ""
 
 func advance_time(delta: float, moving: bool) -> void:
@@ -1104,6 +1136,8 @@ func advance_time(delta: float, moving: bool) -> void:
 	vitals.exertion = maxf(0,vitals.exertion-delta)
 	if not moving and not vitals.exertion and vitals.health>0:
 		var regen := skills.rpg.bonus("endurance")+2*skills.rpg.rank("stride")
+		if "feet" not in cargo.worn:regen+=1.5*skills.rpg.rank("tread")
+		if depths.active:regen+=2*skills.rpg.rank("bivouac")
 		if (not vitals.mode or guide.protected_intro()) and not encounter.mode:
 			regen += 9.0
 		elif guide.protected_intro() and vitals.mode:

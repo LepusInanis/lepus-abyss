@@ -39,7 +39,7 @@ func legacy() -> void:
 		g.cancel_order()
 	assert(s.xp.craft==0)
 	for i in 5:assert(not Steps.craft(g,"fiber"))
-	assert(s.xp.craft==11 and s.rpg.events.size()==6)
+	assert(s.xp.craft==7 and s.rpg.events.size()==4)
 
 # Accelerated field model on a replenished test stand. No XP injection, menus
 # or sleeping. Fixed 8 s to fell/approach the next node, 12 s per two-part

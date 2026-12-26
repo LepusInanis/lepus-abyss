@@ -9,14 +9,14 @@ func _initialize() -> void:
 	var r := g.skills.rpg
 	assert(r.valid_graph(r.TREE))
 	for path: String in r.SOURCES:
-		r.earn(path,r.threshold(12,path))
+		r.earn(path,r.threshold(16,path))
 		var points := r.available(path)
 		var n := 0
 		for id: String in r.TREE:
 			if r.TREE[id].track==path:
 				assert(r.invest(id),id)
 				n+=1
-		assert(n==8 and r.available(path)==points-8)
+		assert(n==16 and r.available(path)==points-16)
 	g.apply_stats()
 	assert(g.build_cost("base").stone==2 and g.build_cost("wall").wood==1)
 	assert(g.make_order("sword",false,false).precision>30)
@@ -26,7 +26,7 @@ func _initialize() -> void:
 	g.vitals.stamina=30
 	assert(g.eat("stew") and g.vitals.fatigue==38 and g.vitals.stamina==60 and g.meals==4)
 	g.vitals.stamina=10
-	assert(g.second_wind() and g.vitals.stamina==55 and r.cooldown==60)
+	assert(g.second_wind() and g.vitals.stamina==71 and r.cooldown==60)
 	var rates := {}
 	for product: String in g.market.GOODS:
 		rates[product]=g.market.price(g,product,true)
@@ -36,9 +36,9 @@ func _initialize() -> void:
 	r.ranks.clear()
 	for item: String in rates:
 		assert(g.market.price(g,item,false)<rates[item],item)
-	assert(r.available("engineer")==12 and g.build_cost("wall").wood==2)
+	assert(r.available("engineer")==16 and g.build_cost("wall").wood==2)
 	var raw: Dictionary = JSON.parse_string(Save.serialize(copy))
 	raw.skills.rpg.talents.erase("line")
 	assert(not Save.new().decode_text(JSON.stringify(raw)))
-	print("Talents20 OK · 12 paths × 8 reachable, independent budgets, multi-path save, forged, cook, builder, adventurer, market")
+	print("Talents20 OK · 13 paths × 16 reachable, independent budgets, multi-path save, forged, cook, builder, adventurer, market")
 	quit()

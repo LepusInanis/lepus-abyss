@@ -38,8 +38,11 @@ func soil(world: Island, site: Site, p: Vector2) -> bool:
 	return true
 
 func till(p: Vector2, vigor: int) -> void:
+	if vigor==1 and perks.has("soilbed"):vigor=2
 	plots.append({"at":p, "crop":"", "water":0.75 if perks.has("mulch") else 0.4, "growth":0.0, "traits":{"vigor":vigor}})
 	revision += 1
+
+	if perks.has("winter"):plots.back().water=.90
 
 func plant(i: int, crop: String) -> bool:
 	if i < 0 or not CROPS.has(crop) or seeds[crop] < 1 or plots[i].crop != "":
@@ -63,6 +66,7 @@ func stage(plot: Dictionary) -> int:
 func speed(plot: Dictionary, sunlight: float) -> float:
 	var crop: Array = CROPS[plot.crop]
 	var light := 1.0 - absf(sunlight - crop[2]) * 0.63
+	if plot.crop=="berry" and perks.has("canopy"):light=1.
 	return light * (1 + 0.12 * plot.traits.vigor) * minf(1.0, plot.water * 4) / crop[0]
 
 func detail(plot: Dictionary, clock: float, skill: float) -> String:
@@ -82,12 +86,13 @@ func advance(delta: float, clock: float, world: Island) -> void:
 		var old := stage(plot)
 		var wet: bool = plot.water > 0.2
 		plot.growth = minf(1,plot.growth+delta*speed(plot,sunlight))
-		plot.water = maxf(0, plot.water - delta * crop[1] * (0.5 if moist else 1.0) * (0.6 + sunlight * 0.4))
+		plot.water = maxf(0, plot.water - delta * crop[1]*(.5 if moist and perks.has("coast") else 1.)*(.5 if sunlight<.1 and perks.has("dew") else 1.) * (0.5 if moist else 1.0) * (0.6 + sunlight * 0.4))
 		if stage(plot) != old or wet != (plot.water > 0.2):
 			revision += 1
 
 func yield_size(plot: Dictionary) -> int:
 	var extra: bool = (plot.crop=="wheat" and perks.has("sickle")) or (plot.crop=="berry" and perks.has("berries"))
+	if plot.crop=="radish" and plot.water>.4 and perks.has("roots"):extra=true
 	return 2+int(plot.traits.vigor>=3)+int(extra)
 
 func harvest(i: int, bag: Dictionary) -> bool:
@@ -96,6 +101,8 @@ func harvest(i: int, bag: Dictionary) -> bool:
 	var crop: String = plots[i].crop
 	bag[crop] = bag.get(crop,0) + yield_size(plots[i])
 	seeds[crop] += 2+int(perks.has("seeds"))
+	if crop=="wheat" and plots[i].traits.vigor>=3 and perks.has("grain"):seeds[crop]+=2
+	if crop=="berry" and perks.has("perennial"):plots[i].water=maxf(.6,plots[i].water)
 	plots[i].crop = ""
 	plots[i].growth = 0.0
 	revision += 1
@@ -132,6 +139,7 @@ func restore(data: Variant, world: Island, site: Site) -> bool:
 		if not soil(world,site,p):
 			return false
 		till(p, int(v))
+		plots.back().traits.vigor=int(v)
 		plots.back().crop = row[2]
 		plots.back().water = row[3]
 		plots.back().growth = row[4]

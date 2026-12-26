@@ -285,10 +285,10 @@ func tick(seconds: float) -> void:
 	if heating:
 		var flow: float = [.53,1.0,1.65][form.state.air]
 		form.state.fuel+=seconds*flow
-		var ceiling := ideal if assisted else ideal*1.2
+		var ceiling := ideal if assisted or (station=="furnace" and perks.has("crucible")) else ideal*1.2
 		heat = minf(ceiling,heat+seconds*ideal*0.46*(1+boost)*flow)
 	elif not assisted:
-		heat = maxf(25,heat-seconds*ideal*0.031*(1-skill))
+		heat = maxf(25,heat-seconds*ideal*(.0155 if station=="forge" and perks.has("banked") else .031)*(1-skill))
 
 func turned() -> bool:
 	return "flip" in steps.slice(0,index)
@@ -305,12 +305,23 @@ func effort(id: String) -> float:
 	elif id=="correct":cost = 2
 	elif id in ["saw","split","haft"]:cost = 1.7 if form.state.cut else 1.2
 	elif id=="reheat":cost = 1.5
+	if station=="forge":
+		if id=="reheat" and perks.has("evenheat"):return 0
+		if id.begins_with("shape/") and form.state.force>=2 and perks.has("anvil"):cost*=.75
+		if id=="correct" and perks.has("mandrel"):cost*=.5
+	if id=="fixture" and perks.has("vise"):cost*=.5
+	if id=="saw" and perks.has("bladeguide"):cost*=.67
+	if id=="haft" and perks.has("bending"):cost*=.5
 	return snappedf(cost*(1-.32*skill),.1)
 
 func salvage_fiber() -> bool:
-	return not current() and "cut" in steps and paid.get("fiber",0)>=3 and form.state.prep==1 and finish()>=.91
+	return not current() and "cut" in steps and paid.get("fiber",0)>=3 and form.state.prep==1 and finish()>=(.81 if perks.has("warp") else .91)
 
 func loss() -> int:
+	if station=="fire" and perks.has("potluck") and finish()>=.6:return 0
+	if station=="furnace" and perks.has("ladle") and finish()>=.6:return 0
+	if recipe=="glue" and perks.has("glueline"):return 0
+	if recipe in ["handle","ash_haft"] and perks.has("lathe") and finish()>=.58:return 0
 	if amount<2 or finish()>=.72:return 0
 	return int(station in ["furnace","fire"] or recipe in ["board","handle","ash_haft","glue"])
 
@@ -381,9 +392,10 @@ func act(id: String) -> bool:
 		# cutting across both panels. Ordinary single cuts are more forgiving.
 		score=clampf(1-(1-score)*1.35,0,1)
 	if id=="stitch" and form.state.joint!=int("hide" in paid) and not perks.get("cask",0):
-		score*=.65+.38*skill
+		score*=.825+.19*skill if perks.has("stitcher") and "hide" in paid else .65+.38*skill
 	if id in ["mix","simmer"] and form.state.prep!=int("meat" in paid or "berry" in paid):
-		score*=.72+.25*skill
+		score*=maxf(.90 if station=="fire" and perks.has("ember") else 0.,.72+.25*skill)
+	if id=="join" and station=="bench" and perks.has("mortise"):score=maxf(.5,score)
 	marks.append(score)
 	if id=="strike": heat = maxf(25,heat-(10.0 if perks.has("hammer") else 28.0))
 	if id in ["quench","cool","mold"]: heat = 25
@@ -397,7 +409,12 @@ func finish() -> float:
 	for mark in marks:
 		total += mark
 	var result := 0.55*total/marks.size()+0.45*float(marks.min()) if marks else 1.0
-	if station=="forge" and index>=3:result-=form.penalty(skill)
+	if station=="forge" and index>=3:
+		var factor:=1.
+		if recipe.begins_with("armor.") and perks.has("apron"):factor=.67
+		if recipe.ends_with("sword") or recipe.ends_with("sabre") or recipe.ends_with("dirk"):
+			if perks.has("pattern"):factor-=.25
+		result-=form.penalty(skill)*factor
 	if station=="lab":result+=.025*purity()+.10*skill
 	if station=="forge":
 		result+=.04*float("steel" in paid)+.025*float("heartwood" in paid)

@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 13
+const VERSION := 14
 var path: String
 var recovered: bool = false
 var checked_path := ""
@@ -56,10 +56,11 @@ func write(game: Journey) -> Error:
 	if error != OK or FileAccess.get_file_as_string(tmp) != data:
 		return ERR_FILE_CANT_WRITE
 	var source:=path+".bak" if recovered else path
-	var backup:=path+".pre13"
+	var backup:=path+".pre14"
 	if (checked_path!=path or recovered) and FileAccess.file_exists(source) and not FileAccess.file_exists(backup):
 		var previous:=read_text(source)
 		var prev:Variant=JSON.parse_string(previous)
+		if prev is Dictionary and number(prev.get("version")) and prev.version==12:backup=path+".pre13"
 		if prev is Dictionary and number(prev.get("version")) and prev.version<12:backup=path+(".pre10" if prev.version<10 else (".pre11" if prev.version==10 else ".pre12"))
 		if prev is Dictionary and number(prev.get("version")) and prev.version<VERSION and not FileAccess.file_exists(backup):
 			if DirAccess.copy_absolute(source,backup+".tmp")!=OK or read_text(backup+".tmp")!=previous:return ERR_FILE_CANT_WRITE
@@ -285,7 +286,7 @@ func decode_text(data: String) -> Journey:
 	game.town.align(game.position)
 	game.contracts.mark(game)
 	if d.version>=10:
-		if not game.market.restore(d.get("market"),d.version<11,d.version>=13):return null
+		if not game.market.restore(d.get("market"),d.version<11,d.version>=13,d.version>=14):return null
 		if not d.get("areas") is Array or d.areas.size()>Journey.Island.Land.NAMES.size():return null
 		for key:Variant in d.areas:
 			if not key is String or str(key.to_int())!=key or key.to_int()<0 or key.to_int()>=Journey.Island.Land.NAMES.size():return null

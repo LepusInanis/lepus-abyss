@@ -195,6 +195,15 @@ func price(g:RefCounted,key:String,buy:bool,addr:String="")->int:
 			var quality: int=p.get("temper",p.get("form",{}).get("quality",50))
 			var fair:=bid if bid else floori(row[1]*.38)
 			bid=maxi(1,roundi(fair*(.2+.8*p.left/cap)*(.67+.0066*quality)))
+	if key.begins_with("bag."):ask-=r.rank("bales")
+	if key in ["armor.mail","armor.scale","armor.greaves_iron"]:ask-=4*r.rank("wholesale")
+	if key.begins_with("elixir."):
+		ask-=2*r.rank("stickers")
+		if key.ends_with(".prime"):bid+=3*r.rank("apothecary")
+	if key in ["handle","board"]:ask-=r.rank("carter")
+	if key=="wrap":ask-=r.rank("firstaid")
+	if bid and key.begins_with("steel_"):bid+=6*r.rank("ironprice")
+	if bid and key in ["tide_sabre","amber_maul","roost_spear"]:bid+=12*r.rank("relics")
 	var ceiling := maxi(row[2]+1,floori(row[1]*0.8))
 	bid = mini(bid,ceiling-1)
 	return maxi(bid+1,ask) if buy else bid

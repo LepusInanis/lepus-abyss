@@ -78,14 +78,14 @@ static func sites(world: RefCounted) -> Array:
 		for i in 36:
 			var p := anchor+Vector2.RIGHT.rotated(world.sample(id,i,812)*TAU)*(.45+.16*i)
 			# Home selection cannot depend on which resource chunks are loaded.
-			if Land.protected(p) or Land.obstruction(p,.45) or world.ground(p)<.34 or Land.region(p)!=Land.region(anchor):
+			if world.land.protected(p) or world.land.obstruction(p,.45) or world.ground(p)<.34 or world.land.region(p)!=world.land.region(anchor):
 				continue
 			# For the new habitats only, test the deterministic resource
 			# positions without forcing or pinning a streaming chunk.
 			if id>=TERRITORIES.size()+TRAILS.size():
-				if Land.road(p)<2.6:continue
+				if world.land.road(p)<2.6:continue
 				var blocked := false
-				for row:Array in Land.deposits(world,world.chunk_at(p)):
+				for row:Array in world.land.deposits(world,world.chunk_at(p)):
 					if p.distance_squared_to(row[0])<1.3:blocked=true
 				for other:Array in result:
 					if p.distance_squared_to(other[1])<2.25:blocked=true
