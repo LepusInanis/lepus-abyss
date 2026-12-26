@@ -41,6 +41,7 @@ func repair(tool: String, bag: Dictionary, copy: Dictionary={}) -> String:
 	return ""
 
 func label(key: String) -> String:
+	if key in Data.Folio.SHEETS:return Data.Folio.SHEETS[key][1]
 	var r: Array = recipes[key]
 	if key in Schools.NODES:
 		var output: String=Data.TOOLS[r[2]] if r.size()==5 else Data.ITEMS[r[2]]

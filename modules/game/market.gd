@@ -81,12 +81,12 @@ const ARRIVALS := {
 	"rod2":[0,69,26],
 }
 const STORES:={
-	"smith":["rim_shield","iron_battleaxe","iron_maul","nameless_sword","armor.aegis","fault_warpick","echo_shield","fine_iron","steel","copper_sword","steel_sword","copper_spear","steel_spear","steel_maul","copper_warpick","warpick","steel_warpick","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","tower","tide_sabre","roost_spear","amber_maul","armor.mail","armor.scale","armor.helm","armor.gauntlets","armor.sabatons","battleaxe","maul","armor.greaves_iron","armor.pauldrons_leather","axe1","axe2","pick1","pick2","axe","pick","sword","shield","spear","club","dagger","ore","ingot","copper_ore","copper","armor.bracers"],
-	"pilot":["rod1","rod2","rod","bait","spinner","bag.creel","perch","mullet","trout","moonfish"],
-	"tailor":["armor.angler","armor.scout","armor.apron","armor.gloves","armor.laces","armor.strap","armor.sash","armor.mantle","armor.gambeson","armor.cap","armor.sandals","shirt","boots","bag.pouch","bag.satchel","bag.field","armor.cuirass_leather","armor.hood","armor.cloak","hide","white_hide"],
-	"joiner":["barbed_bow","oak_battleaxe","heartwood","stone_maul","bone_dirk","longbow","bow","wood","ash","handle","board","fiber"],
-	"herbalist":["elixir.tide","elixir.tide.prime","elixir.hearth","elixir.hearth.prime","elixir.edge","elixir.edge.prime","elixir.sap","elixir.sap.prime","elixir.moon","elixir.moon.prime","fat","scale","wrap","bait","berry","resin","wheat","radish","quartz"],
-	"host":["stew","flask","supper","meat","perch","radish","wheat","berry"],
+	"smith":["rim_shield","iron_battleaxe","iron_maul","nameless_sword","armor.aegis","fault_warpick","echo_shield","fine_iron","steel","copper_sword","steel_sword","copper_spear","steel_spear","steel_maul","copper_warpick","warpick","steel_warpick","dirk","steel_dirk","copper_sabre","sabre","steel_sabre","tower","tide_sabre","roost_spear","amber_maul","armor.mail","armor.scale","armor.helm","armor.gauntlets","armor.sabatons","battleaxe","maul","armor.greaves_iron","armor.pauldrons_leather","axe1","axe2","pick1","pick2","axe","pick","sword","shield","spear","club","dagger","ore","ingot","copper_ore","copper","armor.bracers","print.saber","print.reed","print.pick","print.oath","print.shell"],
+	"pilot":["rod1","rod2","rod","bait","spinner","bag.creel","perch","mullet","trout","moonfish","print.line"],
+	"tailor":["armor.angler","armor.scout","armor.apron","armor.gloves","armor.laces","armor.strap","armor.sash","armor.mantle","armor.gambeson","armor.cap","armor.sandals","shirt","boots","bag.pouch","bag.satchel","bag.field","armor.cuirass_leather","armor.hood","armor.cloak","hide","white_hide","print.pack","print.cloak"],
+	"joiner":["barbed_bow","oak_battleaxe","heartwood","stone_maul","bone_dirk","longbow","bow","wood","ash","handle","board","fiber","print.beam","print.rule"],
+	"herbalist":["elixir.tide","elixir.tide.prime","elixir.hearth","elixir.hearth.prime","elixir.edge","elixir.edge.prime","elixir.sap","elixir.sap.prime","elixir.moon","elixir.moon.prime","fat","scale","wrap","bait","berry","resin","wheat","radish","quartz","print.focus"],
+	"host":["stew","flask","supper","meat","perch","radish","wheat","berry","print.broth"],
 	"seller":["shirt","boots","bag.field","armor.cuirass_leather","perch","trout","mullet","moonfish","flask","stew","stone","ore","ingot","copper","wood","wheat","resin","quartz","moonstone","heart_shard"]}
 const SUPPLY:={"sword":[1,42,0],"shield":[1,23,0],"spear":[1,31,0],"bow":[1,28,0],
 	"wrap":[5,5,1],"flask":[3,6,2],"armor.cloak":[1,19,7]}
@@ -103,7 +103,7 @@ const GOODS := {"ingot":[4,14,7],"ore":[8,5,2],"copper_ore":[8,5,2],"copper":[5,
 	"hide":[0,9,5],"white_hide":[0,56,32],"heart_shard":[0,41,22],"moonstone":[0,39,21],
 	"resin":[0,7,4],"quartz":[0,12,6],"wheat":[0,7,4],"radish":[0,6,3],"berry":[0,5,2]}
 const DAY := 480.0
-var goods:=GOODS.merged(NEW_STOCK).merged(EXTRAS).merged(SUPPLY).merged(ARRIVALS).merged(SPECIALISTS)
+var goods:=GOODS.merged(NEW_STOCK).merged(EXTRAS).merged(SUPPLY).merged(ARRIVALS).merged(SPECIALISTS).merged(Data.Folio.GOODS)
 var purse:=0
 var budget:=180
 var stock:={}
@@ -164,6 +164,11 @@ func advance(dt:float)->void:
 			var feature:String=offers[((origin+id).hash()+shop.turn)%offers.size()]
 			for key:String in shop.items:
 				var target:int=goods[key][0]
+				if key.begins_with("print."):
+					# Merchant copies are seasonal. A guild/cipher manuscript
+					# may be sold to its specialist but is never reprinted.
+					if key in ["print.cloak","print.reed"]:target=int(shop.turn%3==1)
+					elif target:target=int((shop.turn+key.hash())%3!=0)
 				if key in offers:target=maxi(1,target+1) if feature==key else 0
 				if key=="rod2" and feature==key and perks.has("broker"):target+=1
 				target+=order_extra(key,shop.turn)
@@ -310,6 +315,7 @@ func trade(g:RefCounted,key:String,buy:bool,n:int,addr:String="")->String:
 	purse-=signum*total
 	if id=="square":budget+=signum*total
 	else:stalls[id].funds+=signum*total
+	if key in Data.Folio.GOODS:return ""
 	var xp:=mini(credit,mini(n,total)+g.skills.rpg.rank("account"))
 	credit-=xp
 	g.skills.rpg.earn("merchant",xp)
@@ -329,11 +335,12 @@ func encode()->Dictionary:
 func valid(v:Variant, cap:int)->bool:
 	return v is float and is_finite(v) and v>=0 and v<=cap and v==floorf(v)
 
-func restore(row:Variant,legacy:bool=false,required:bool=false,current:bool=false,modern:bool=false)->bool:
+func restore(row:Variant,legacy:bool=false,required:bool=false,current:bool=false,modern:bool=false,folios:bool=false)->bool:
 	if not row is Dictionary or not row.get("goods") is Dictionary:return false
 	if not valid(row.get("coins"),100000000) or not valid(row.get("budget"),100000000) or not valid(row.get("xp"),12):return false
 	if not row.get("left") is float or not is_finite(row.left) or row.left<=0 or row.left>DAY:return false
 	for key:String in goods:
+		if not folios and key in Data.Folio.GOODS and key not in row.goods:continue
 		if not modern and key in SPECIALISTS and key not in row.goods:continue
 		if not current and key in ARRIVALS and key not in row.goods:continue
 		if not required and (key in EXTRAS or key in SUPPLY or (legacy and key in NEW_STOCK)) and key not in row.goods:continue
@@ -366,11 +373,12 @@ func restore(row:Variant,legacy:bool=false,required:bool=false,current:bool=fals
 		due=minf(due,remaining)
 		if id=="square":continue
 		if not valid(record.get("cash"),100000000) or not record.get("goods") is Dictionary:return false
-		if modern and record.goods.size()!=shop.items.size():return false
+		if folios and record.goods.size()!=shop.items.size():return false
 		for old: String in record.goods:
 			if old not in shop.items:return false
 		shop.funds=int(record.cash)
 		for item:String in shop.items:
+			if not folios and item in Data.Folio.GOODS and item not in record.goods:continue
 			if not modern and item in SPECIALISTS and item not in record.goods:continue
 			if not current and item in ARRIVALS and item not in record.goods:continue
 			if not valid(record.goods.get(item),10000000):return false

@@ -33,7 +33,7 @@ var warm := false
 var treatment := 0.0
 var cause := ""
 const CAUSES := ["","Голод","Обезвоживание","Истощение","Переохлаждение","Перегрев","Несколько причин","Атака противника"]
-const NUTRITION := {"berry":[10,16,1],"radish":[22,9,3],"stew":[68,14,12],"supper":[55,24,15]}
+const NUTRITION := {"broth":[62,37,8],"berry":[10,16,1],"radish":[22,9,3],"stew":[68,14,12],"supper":[55,24,15]}
 const CLOTH := {
 	"armor.angler":[0.045,1,1,0],
 	"armor.scout":[0.115,4,3,2],

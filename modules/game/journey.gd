@@ -6,6 +6,7 @@ var depths := preload("res://modules/game/depths.gd").new()
 var guide := preload("res://modules/game/guide.gd").new()
 var contracts := preload("res://modules/game/commissions.gd").new()
 var origin := preload("res://modules/game/origin.gd").new()
+var artisans:=preload("res://modules/game/artisans.gd").new()
 var market:=preload("res://modules/game/market.gd").new()
 var regions := preload("res://modules/game/regions.gd").new()
 var observed: Array[String] = []
@@ -804,6 +805,7 @@ func make_order(key: String, joinery: bool, simmer: bool) -> Production:
 		if piece.perks.has("al_mirror") and elixirs.records[piece.solution]>=95:
 			piece.form.state.mode=piece.profile()[2]
 	piece.precision += skills.rpg.stat("aim")*16
+	if piece.station=="bench" and piece.yard_grade>=2 and inventory.get("rule",0):piece.precision+=7
 	if piece.station=="forge":
 		piece.precision += 12*skills.rpg.rank("jig")
 	if piece.station=="bench":
@@ -911,9 +913,16 @@ func output_problem(key: String, pending: bool) -> String:
 		if pending and jobs[key].salvage_fiber():plan.fiber=plan.get("fiber",0)+1
 	return cargo.problem(plan,tools)
 
+func learn_print(id:String)->String:
+	return Data.Folio.study(self,id)
+
+func missing_print(key:String)->bool:
+	return key in Data.Folio.SHEETS and key not in artisans.known
+
 func craft_problem(key: String) -> String:
 	if key not in workshop.recipes:
 		return "Рецепт неизвестен"
+	if missing_print(key):return "Не изучено · "+Data.Folio.SHEETS[key][1]
 	if key in Crafting.Schools.NODES and not skills.rpg.rank(key):
 		return "Талант · "+Crafting.Schools.NODES[key].name
 	var recipe: Array = workshop.recipes[key]
@@ -1225,7 +1234,7 @@ func update_temperature(weather: int) -> void:
 
 func eat(item: String) -> bool:
 	if preload("res://modules/game/appraisal.gd").locked(self):return false
-	var cooked := item in ["supper","stew"]
+	var cooked := item in ["supper","stew","broth"]
 	if not (cooked or item in ["radish","berry"]) or inventory.get(item,0)<=0:
 		return false
 	inventory[item] -= 1
@@ -1233,6 +1242,7 @@ func eat(item: String) -> bool:
 		meals += 3+skills.rpg.rank("ration")
 		apply_stats()
 	vitals.eat(cooked,item)
+	if item=="broth":artisans.fed=90.
 	var r := skills.rpg
 	if cooked:
 		vitals.water = minf(100,vitals.water+12*r.rank("stock"))
@@ -1310,9 +1320,10 @@ func advance_time(delta: float, moving: bool) -> void:
 		apply_stats()
 	elixirs.advance(delta)
 	skills.rpg.cooldown = maxf(0,skills.rpg.cooldown-delta)
-	vitals.exertion = maxf(0,vitals.exertion-delta)
+	vitals.exertion = maxf(0,vitals.exertion-delta*[1.,1.15,1.25][elixirs.power("focus")])
 	if not moving and not vitals.exertion and vitals.health>0:
 		var regen := skills.rpg.bonus("endurance")+2*skills.rpg.rank("stride")
+		if artisans.fed:regen+=3.
 		if "feet" not in cargo.worn:regen+=1.5*skills.rpg.rank("tread")
 		if depths.active:regen+=2*skills.rpg.rank("bivouac")
 		if vitals.warm:
@@ -1326,6 +1337,7 @@ func advance_time(delta: float, moving: bool) -> void:
 	depths.advance(delta,position)
 	contracts.advance(self,delta)
 	market.advance(delta)
+	artisans.advance(self,delta)
 	encounter.loot.advance(delta)
 	for part in site.parts:
 		if part.lit:

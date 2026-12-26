@@ -248,7 +248,7 @@ static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 	if key=="en_hook":return ["seat","fit","wind","join"]
 	if key in ["armor.angler","armor.scout","armor.apron","armor.laces","armor.gloves","armor.strap","armor.sash","armor.mantle","en_twist"]:return ["cut","stitch"]
 	if key=="en_tower":return ["saw","cut","stitch","join"]
-	if key in ["spinner","an_pitch"]:
+	if key in ["spinner","an_pitch","cork_spinner"]:
 		return ["bind","join"]
 	if key=="moon_rod":
 		return ["staff","fit","wind","join"]
@@ -258,8 +258,9 @@ static func plan(key: String, r: Array, joinery: bool=false) -> Array:
 		return [handle,"knap" if r[4]==1 else "carve","wind" if long_handle else "bind"]
 	var bench := ["clamp"] if joinery else ["clamp","mark"]
 	match key:
-		"board","en_planks": return bench+["split","saw"]
+		"press_board","board","en_planks": return bench+["split","saw"]
 		"handle","wood_handle","ash_haft","heartwood","en_split","en_haft": return bench+["haft","fit"]
+		"bench_rule":return bench+["saw","fit","join"]
 		"glue": return bench+["split","saw","join"]
 		"flask":return ["saw","carve","join"]
 		"wrap":return ["cut","bind"]
@@ -280,7 +281,7 @@ static func category(key: String, r: Array) -> String:
 	if "hide" in r[0] and r[1]=="bench":return "Кожевенное дело"
 	if r[1]=="furnace": return "Литьё" if r[2]=="copper_ring" else "Плавка"
 	if r[1]=="forge": return "Ковка"
-	if key in ["en_split","en_haft","en_planks","barbed_bow","rim_shield","oak_battleaxe","board","handle","wood_handle","ash_haft","glue","club","heartwood","longbow","tower","bow","shield"]: return "Деревообработка"
+	if key in ["bench_rule","press_board","en_split","en_haft","en_planks","barbed_bow","rim_shield","oak_battleaxe","board","handle","wood_handle","ash_haft","glue","club","heartwood","longbow","tower","bow","shield"]: return "Деревообработка"
 	if key in ["fiber","bag.pouch","boots"] or key.begins_with("armor."): return "Шитьё"
 	if r[1]=="fire": return "Кулинария"
 	if r[2]=="bait": return "Наживка"
@@ -433,7 +434,7 @@ func salvage_fiber() -> bool:
 
 func loss() -> int:
 	if amount<2 or finish()>=yield_floor():return 0
-	return int(station in ["furnace","fire"] or recipe in ["board","handle","ash_haft","glue","en_planks","en_split","en_haft"])
+	return int(station in ["furnace","fire"] or recipe in ["press_board","board","handle","ash_haft","glue","en_planks","en_split","en_haft"])
 
 func profile_penalty()->float:
 	var factor:=.8 if "fine_iron" in paid else 1.

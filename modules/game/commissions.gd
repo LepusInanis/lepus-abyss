@@ -441,6 +441,17 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 	if id=="trail" and not ready(g,id):return "Сначала завершите охоту"
 	if run and not rows[id].get("confirmed",false) and not run.get(GOALS[id],false):return "Цель вылазки ещё не выполнена"
 	if id in FILES and not ready(g,id):return instructions(id)
+	var scroll:String=g.Data.Folio.REWARD.get(id,"")
+	# The first completed professional project can also teach the player.
+	# Reserve the page slot before consuming the turn-in. Repeats pay coins.
+	if scroll and (g.Data.Folio.route(scroll) in g.artisans.known or g.inventory.get(scroll,0)):scroll=""
+	if scroll and (id in PROJECTS or rows[id].given+mini(1 if op=="one" else job[4],g.inventory.get(job[3],0))>=job[4]):
+		var plan:Dictionary=g.inventory.duplicate()
+		if id in PROJECTS:
+			for part:String in consignment(g,id):plan[part]=maxi(0,plan.get(part,0)-1)
+		else:plan[job[3]]-=job[4]-rows[id].given
+		plan[scroll]=1
+		if g.cargo.problem(plan,g.workshop.tools):return "Освободите место для наградного свитка"
 	var row:Dictionary=rows[id]
 	if id in PROJECTS:
 		if g.market.purse>100000000-job[5]:return "Освободите кошелёк"
@@ -467,6 +478,9 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 		if tracking==id:tracking=""
 		row.erase("confirmed")
 		g.market.purse+=job[5]
+		if scroll:
+			g.inventory[scroll]=1
+			g.cargo.sync(g.inventory,g.workshop.tools)
 		var award:=merit(g,job[5])
 		g.skills.rpg.reputation("harbour",award.x)
 		g.skills.rpg.reputation("npc/"+person,award.y)

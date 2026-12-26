@@ -2,6 +2,20 @@ extends RefCounted
 
 const Arsenal := preload("res://modules/game/arsenal.gd")
 const ITEMS := {
+	"print.broth":"Свиток · Семь вёсел",
+	"print.focus":"Свиток · Сосновый шаг",
+	"print.saber":"Свиток · Линия киля",
+	"print.beam":"Свиток · Брус в распор",
+	"print.line":"Свиток · Шлейф пера",
+	"print.pack":"Свиток · Стяжка по спине",
+	"print.rule":"Свиток · amber",
+	"print.pick":"Свиток · roost",
+	"print.cloak":"Свиток · crypt",
+	"print.reed":"Свиток · Подвижная кромка",
+	"print.oath":"Свиток · tide",
+	"print.shell":"Свиток · Броня прилива",
+	"broth":"Семь вёсел","rule":"Лекало шпангоута",
+	"elixir.focus":"Сосновый шаг","elixir.focus.prime":"Сосновый шаг · густой",
 	"barbed_bow":"Сучковый лук",
 	"rim_shield":"Круглый щит",
 	"oak_battleaxe":"Дубовый секач",
@@ -107,7 +121,12 @@ const INK := [Color("c3c4ce"),Color("82e0aa"),Color("7dc8ff"),Color("d9a8ff"),Co
 
 # Rarity is a provenance class. The same recipe with a different finish
 # never changes class. No random roll on load, trade or partial pickup.
+const Folio:=preload("res://modules/game/folio.gd")
 static func rarity(id: String, grade: int=0) -> int:
+	if id.begins_with("print."):
+		var key:=Folio.route(id)
+		return Folio.SHEETS[key][4] if key else 0
+	if id in ["broth","rule","elixir.focus"]:return 1
 	if id in Arsenal.HEIRLOOMS:return 4
 	if id in Arsenal.RELICS or id in ["nameless_sword","armor.aegis"]:return 3
 	if id in ["armor.mantle","moonstone","moonfish","heart_shard","white_hide","steel_sabre","armor.scale","elixir.moon"] or id.ends_with(".prime"):
@@ -186,4 +205,5 @@ static func recipes() -> Dictionary:
 	result.merge(RECIPES.duplicate(true))
 	for fish: String in preload("res://modules/game/angling.gd").SPECIES:
 		result["soup_" + fish] = [{fish:1},"fire","supper",2 if fish == "moonfish" else 1]
+	result.merge(Folio.ROUTES.duplicate(true))
 	return result

@@ -222,6 +222,7 @@ func interact_now(g:RefCounted,id:String) -> bool:
 	elif id=="cache":
 		runs[active].found=true
 		var items:Dictionary=CONTENT[active].duplicate()
+		items[g.Data.Folio.CACHES[active]]=1
 		g.encounter.loot.drop(BASE[active]+CACHE[active],items,"cache")
 	elif id.begins_with("hall"):
 		runs[active].survey=true

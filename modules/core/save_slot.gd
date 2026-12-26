@@ -22,6 +22,7 @@ static func serialize(game: Journey) -> String:
 		"contracts":game.contracts.encode(),
 		"origin":game.origin.encode(),
 		"market":game.market.encode(),
+		"artisans":game.artisans.encode(),
 		"tool_high":game.workshop.counter,
 		"areas":game.island.discoveries.keys(),
 		"pins":game.island.flags.map(func(point:Vector2)->Array:return [point.x,point.y]),
@@ -290,11 +291,16 @@ func decode_text(data: String) -> Journey:
 	game.town.align(game.position)
 	game.contracts.mark(game)
 	if d.version>=10:
-		if not game.market.restore(d.get("market"),d.version<11,d.version>=13,d.version>=14,d.version>=15):return null
+		if not game.market.restore(d.get("market"),d.version<11,d.version>=13,d.version>=14,d.version>=15,d.has("artisans")):return null
 		if not d.get("areas") is Array or d.areas.size()>Journey.Island.Land.NAMES.size():return null
 		for key:Variant in d.areas:
 			if not key is String or str(key.to_int())!=key or key.to_int()<0 or key.to_int()>=Journey.Island.Land.NAMES.size():return null
 			game.island.discoveries[key]=true
+	if d.has("artisans"):
+		if not game.artisans.restore(game,d.artisans):return null
+	elif d.version>=16:return null
+	else:
+		for key:String in Journey.Data.Folio.INHERITED:game.artisans.known[key]=true
 	if d.has("pins"):
 		if not d.pins is Array or d.pins.size()>32:return null
 		for pin:Variant in d.pins:

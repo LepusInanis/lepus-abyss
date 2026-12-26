@@ -1,13 +1,13 @@
 extends RefCounted
 ## Only fictional essences. Batch quality is represented by two compatible
 ## stock grades, never by a mean that changes when a stack is split or sold.
-const KINDS := ["tide","hearth","edge","sap","moon"]
-const NAMES := ["Прилив сил","Светоч","Масло","Глаз мастера","Слёзы луны"]
-const COLOR := ["70e7c9","ff9e67","e6cd6f","a4caff","d7a4ff"]
+const KINDS := ["tide","hearth","edge","sap","moon","focus"]
+const NAMES := ["Прилив сил","Светоч","Масло","Глаз мастера","Слёзы луны","Сосновый шаг"]
+const COLOR := ["70e7c9","ff9e67","e6cd6f","a4caff","d7a4ff","89dec0"]
 const PROFILES := {
 	# Dominant component, optimal strength, coarseness of the filter.
 	"tide":[0,1,0], "hearth":[1,2,1], "edge":[1,3,2],
-	"sap":[0,2,2], "moon":[1,1,1]
+	"sap":[0,2,2], "moon":[1,1,1],"focus":[0,3,1]
 }
 const RANKS := ["clarify","decant","macerate","essence","conserve","distill","catalyst","bloom","water","oiling","quicksilver","sparks","cask"]
 const MESH := ["Шёлк","Сетка","Сито"]
@@ -37,6 +37,7 @@ static func describe(key: String) -> String:
 	var strong := int(key.ends_with(".prime"))
 	var n: int = [60,90][strong]
 	match key.get_slice(".",1):
+		"focus":return "Восстановление начинается быстрее · спад утомления +%d%% на %d с"%[[15,25][strong],n]
 		"tide":return "+%d сил сейчас · перерыв 20 с"%[26,40][strong]
 		"hearth":return "+%d° в холод на %d с · перерыв 20 с"%[[7,11][strong],n]
 		"edge":return "Труд −%d%% сил на %d с · перерыв 20 с"%[[16,24][strong],n]
@@ -65,7 +66,7 @@ func apply(g: RefCounted, id: String) -> String:
 		v.treatment=15
 	else:
 		if kind=="hearth" and not v.mode:return "В этом мире холод не опасен"
-		if power(kind) or kind!="edge" and (power("hearth") or power("sap")):
+		if power(kind) or kind!="edge" and (power("hearth") or power("sap") or power("focus")):
 			return "Уже действует · "+status()
 		var potency := 1+prime
 		var duration: float= (90.0 if prime else 60.0)*(1.0+.1*r.rank("catalyst"))
@@ -86,7 +87,7 @@ func encode() -> Dictionary:
 func restore(data: Variant) -> bool:
 	if not data is Dictionary or not data.get("records") is Dictionary or not data.get("active") is Dictionary:return false
 	if not data.get("cooldown") is float or not is_finite(data.cooldown) or data.cooldown<0 or data.cooldown>20:return false
-	if data.active.has_all(["hearth","sap"]):return false
+	if int(data.active.has("hearth"))+int(data.active.has("sap"))+int(data.active.has("focus"))>1:return false
 	cooldown=data.cooldown
 	for key: String in data.records:
 		var q: Variant=data.records[key]
@@ -94,7 +95,7 @@ func restore(data: Variant) -> bool:
 		records[key]=int(q)
 	for key: String in data.active:
 		var row: Variant=data.active[key]
-		if key not in ["hearth","edge","sap"] or not row is Array or row.size()!=2:return false
+		if key not in ["hearth","edge","sap","focus"] or not row is Array or row.size()!=2:return false
 		for n: Variant in row:
 			if not n is float or not is_finite(n) or n<=0:return false
 		if row[0]>(147 if key=="edge" else 117) or row[1]!=floorf(row[1]) or row[1]>(4 if key=="hearth" else 2):return false
@@ -104,6 +105,7 @@ func restore(data: Variant) -> bool:
 func describe_active(kind:String)->Array:
 	var amount:=power(kind)
 	match kind:
+		"focus":return ["Спад утомления +%d%%"%(5+10*amount),"%d с"%ceili(active[kind][0])]
 		"edge":return ["Труд с инструментом −%d%% сил"%(8+8*amount),"%d с"%ceili(active[kind][0])]
 		"sap":return ["Точность реза +%d п.п."%(4+8*amount),"%d с"%ceili(active[kind][0])]
 		"hearth":return ["В холод +%d° до 16°"%(3+4*amount),"%d с"%ceili(active[kind][0])]
@@ -114,6 +116,7 @@ static func preview(id:String,r:RefCounted)->String:
 	var seconds:=ceili((90 if prime else 60)*(1.+.1*r.rank("catalyst")))
 	var suffix:=" · перерыв %d с"%maxi(14,20-2*r.rank("distill"))
 	match id.get_slice(".",1):
+		"focus":return "Спад утомления +%d%% на %d с"%[[15,25][prime],seconds]+suffix
 		"tide":return "+%d сил, −%d усталости"%[[26,40][prime]+5*r.rank("quicksilver"),5*r.rank("moonrise")]+suffix
 		"moon":return "+%d ОЗ, лечение занято 15 с"%([18,28][prime]+6*r.rank("herb"))+suffix
 		"edge":return "Труд с инструментом −%d%% сил на %d с"%[[16,24][prime],seconds+10*r.rank("oiling")]+suffix

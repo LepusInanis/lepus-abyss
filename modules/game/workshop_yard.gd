@@ -58,6 +58,7 @@ static func repair(g: RefCounted, station: String, key: String) -> String:
 
 static func supplies(g: RefCounted, key: String, commit: bool) -> String:
 	if key not in g.workshop.recipes or key in g.jobs or g.order:return "Не нужна поставка"
+	if g.missing_print(key):return "Сначала изучите свиток"
 	var r: Array=g.workshop.recipes[key]
 	if r[1]=="hand" or not g.station_ready(r[1]):return "Сначала подойдите к своей станции"
 	var chest: int=g.site.closest(g.position,["chest"])

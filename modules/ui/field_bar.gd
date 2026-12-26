@@ -42,7 +42,7 @@ func rebuild(g:RefCounted,force_now:=false)->void:
 			if not key:continue
 			var icon:String=t.ARTS.get(key,key)
 			if key.begins_with("elixir."):
-				icon={"tide":"need_stamina","moon":"need_health","edge":"action_chop","sap":"skill_craft","hearth":"action_camp"}[key.get_slice(".",1)]
+				icon={"tide":"need_stamina","moon":"need_health","edge":"action_chop","sap":"skill_craft","hearth":"action_camp","focus":"need_stamina"}[key.get_slice(".",1)]
 			if key=="wrap":icon="need_health"
 			if key=="spring":icon="action_drink"
 			var seconds:=ceili(t.wait_time(g,key))

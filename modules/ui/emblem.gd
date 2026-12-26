@@ -63,6 +63,18 @@ func symbol() -> void:
 	var o := Vector2.ZERO
 	disk(o,23,SEA)
 	draw_arc(o,22,0,TAU,36,Color("3d6571"),1.3,true)
+	if key.begins_with("print."):
+		shape([-11,-15,12,-15,11,11,6,16,-14,16,-11,11],SAND)
+		line(Vector2(-14,-14),Vector2(12,-14),WHITE,5)
+		for y in [-7,-2,3]:line(Vector2(-7,y),Vector2(5,y),OAK,1.7)
+		disk(Vector2(7,8),6,CORAL)
+		disk(Vector2(7,8),2.7,SAND)
+		return
+	if key=="rule":
+		shape([-14,-14,14,14,-14,14],SAND)
+		shape([-8,0,0,8,-8,8],SEA)
+		for x in [-5,1,7]:line(Vector2(x,11),Vector2(x,14),OAK,1.7)
+		return
 	if key in Catalogue.Arsenal.LIFE and key not in ["sword","club","dagger","bow","shield","battleaxe","maul","spear"]:
 		edge()
 		return
@@ -395,7 +407,7 @@ func symbol() -> void:
 			line(Vector2(-12,12),Vector2(12,8),OAK,5)
 			poly([Vector2(0,-16),Vector2(11,3),Vector2(5,10),Vector2(-7,10),Vector2(-10,1)],CORAL)
 			disk(Vector2(0,5),5,SAND)
-		"lab","elixir.tide","elixir.tide.prime","elixir.hearth","elixir.hearth.prime","elixir.edge","elixir.edge.prime","elixir.sap","elixir.sap.prime","elixir.moon","elixir.moon.prime":
+		"lab","elixir.focus","elixir.focus.prime","elixir.tide","elixir.tide.prime","elixir.hearth","elixir.hearth.prime","elixir.edge","elixir.edge.prime","elixir.sap","elixir.sap.prime","elixir.moon","elixir.moon.prime":
 			const Liquid := preload("res://modules/game/alembic.gd")
 			var c := MINT if key=="lab" else Color(Liquid.COLOR[Liquid.KINDS.find(key.get_slice(".",1))])
 			line(Vector2(0,-14),Vector2(0,0),STEEL,10)
@@ -453,7 +465,7 @@ func symbol() -> void:
 				poly([Vector2(-16,-2),Vector2(0,-16),Vector2(16,-2)],CORAL)
 			if key in ["chest","storage"]:
 				draw_rect(Rect2(-4,-3,8,8),SAND)
-		"supper","stew":
+		"supper","stew","broth":
 			if key=="supper":
 				shape([7,-5,15,-14,15,-3],MINT)
 			draw_arc(o,12,0,PI,18,CORAL,6,true)

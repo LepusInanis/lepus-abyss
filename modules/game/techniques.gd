@@ -2,7 +2,7 @@ extends RefCounted
 ## Slots reference identifiers only. No cloned inventory, item state or extra cooldown clock.
 const Card:=preload("res://modules/game/appraisal.gd")
 const ARTS:={"wind":"need_stamina","cross_step":"action_evade","brace_again":"action_block","poultice":"need_health"}
-const SUPPLIES:=["wrap","spring","berry","radish","stew","supper"]
+const SUPPLIES:=["wrap","spring","berry","radish","stew","supper","broth"]
 var slots:Array[String]=["","",""]
 var last_note:=""
 
@@ -69,10 +69,10 @@ func reason(g:RefCounted,key:String)->String:
 			if v.health>=v.max_health:return "Нет ран"
 			if key=="poultice" and not g.inventory.get("berry",0):return "Нужны ягоды"
 			if key=="wrap" and v.stamina<4-3*g.skills.rpg.rank("restitch"):return "Мало сил для перевязки"
-		"elixir.hearth","elixir.sap","elixir.edge":
+		"elixir.hearth","elixir.sap","elixir.edge","elixir.focus":
 			var kind:=key.get_slice(".",1)
 			if kind=="hearth" and not v.mode:return "В этом мире холод не опасен"
-			if g.elixirs.power(kind) or kind!="edge" and (g.elixirs.power("hearth") or g.elixirs.power("sap")):return "Уже действует · "+g.elixirs.status()
+			if g.elixirs.power(kind) or kind!="edge" and (g.elixirs.power("hearth") or g.elixirs.power("sap") or g.elixirs.power("focus")):return "Уже действует · "+g.elixirs.status()
 		_:
 			if Card.locked(g):return "Сначала выйдите из боя"
 			if key=="spring" and v.water>=100:return "Нет жажды"
@@ -126,12 +126,13 @@ func effects(g:RefCounted)->Array:
 	var v:RefCounted=g.vitals
 	for key:String in g.elixirs.active:
 		var data:Array=g.elixirs.describe_active(key)
-		rows.append([{"edge":"action_chop","sap":"skill_craft","hearth":"action_camp"}[key],g.elixirs.NAMES[g.elixirs.KINDS.find(key)],"Алхимия · "+data[0],data[1],false])
+		rows.append([{"edge":"action_chop","sap":"skill_craft","hearth":"action_camp","focus":"need_stamina"}[key],g.elixirs.NAMES[g.elixirs.KINDS.find(key)],"Алхимия · "+data[0],data[1],false])
 	if v.mode:
 		for a:Array in [["need_food","Голод",.19*(38-v.food)/38,"Еда"],["need_water","Жажда",.14*(32-v.water)/32,"Вода"],["need_fatigue","Усталость",.22*(v.fatigue-60)/40,"Отдых"]]:
 			if a[2]>0:rows.append([a[0],a[1],"Потребности · работа −%.1f п.п."%(100*a[2]),a[3],true])
 		if v.chill>0 or v.heat>0:rows.append(["need_temperature","Холод" if v.chill>v.heat else "Жара","Климат · работа −%.1f п.п."%(20*maxf(v.chill,v.heat)),"До нормы",true])
 		if v.wet>.01:rows.append(["action_water","Промокание","Дождь · ощущается на %.1f° холоднее"%(9*v.wet),"До сушки",true])
+	if g.artisans.fed:rows.append(["broth","Семь вёсел","Походный суп · в покое ещё 3 силы/с","%d с"%ceili(g.artisans.fed),false])
 	if g.meals:rows.append(["action_eat","Сытость","Горячее блюдо · +1 к добыче и выносливости","×%d"%g.meals,false])
 	if g.encounter.grace>0:rows.append(["action_block","Передышка","Защита после перехода · урон врагов 0","%d с"%ceili(g.encounter.grace),false])
 	if v.warm:rows.append(["action_camp","Очаг","У костра · сушка 5,5%/с, не ниже 20°","Рядом",false])

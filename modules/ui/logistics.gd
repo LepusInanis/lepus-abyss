@@ -470,6 +470,7 @@ func kitchen(game: Journey, note: String) -> void:
 		var r: Array = game.workshop.recipes[key]
 		if r[1] not in workplaces:
 			continue
+		if game.missing_print(key):continue
 		var dish := button(stack,game.workshop.label(key)+"  ·  "+("Уже вложено" if key in game.jobs else costs(game.inventory,r[0])),"cook/"+key,Rect2())
 		var problem := game.craft_problem(key)
 		dish.disabled = not problem.is_empty()
@@ -542,6 +543,7 @@ func bazaar(g:Journey, note:String="")->void:
 		var copies:Array=m.copies(g,key) if single else []
 		var held:int=copies.size() if single else g.inventory.get(key,0)
 		var selling:=offer_copy if key==offer_key and offer_copy in copies else ""
+		if key in Journey.Data.Folio.GOODS and not held and not goods[key]:continue
 		var row:=Panel.new()
 		row.custom_minimum_size=Vector2(622,105)
 		row.add_theme_stylebox_override("panel",style(Color("39334c" if key==offer_key else "252130"),12))
@@ -759,7 +761,10 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	button(card,"×","back",Rect2(830,12,60,54))
 	text(card,"%d мон."%g.market.purse,Rect2(474,12,144,54),16,JADE)
 	var greeting:String=board.PEOPLE[who][6] if who else "◆ Текущая цель. «Следить» сменит её на обеих картах. При отказе часть поставки остаётся в зачёте. Возобновить договор можно у заказчика."
-	var lead:=text(card,greeting,Rect2(26,68,862,66),18)
+	var service:=merchant and who in g.artisans.HOUSES
+	if service:
+		button(card,"Мой заказ" if who in g.artisans.pending else "Заказать изготовление","artisan/open",Rect2(590,75,300,58),who in g.artisans.pending).add_theme_font_size_override("font_size",18)
+	var lead:=text(card,greeting,Rect2(26,68,545 if service else 862,71),16 if service else 18)
 	lead.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	lead.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	if not choices:
@@ -767,6 +772,7 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 		if merchant:
 			var offers:=PackedStringArray()
 			for key:String in g.market.shelves(g):
+				if key in Journey.Data.Folio.GOODS:continue
 				offers.append(Cargo.label(key))
 			info="В торговле\n"+" · ".join(offers)
 		text(card,info,Rect2(28,176,848,201),23,JADE).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -875,3 +881,82 @@ func field_inspection(job:Dictionary,note:String="")->void:
 		button(card,job.actions[i],"inspection/%s/%d/%d"%[job.id,job.stage,i],Rect2(32,220+71*i,596,60))
 	var help:=text(card,note,Rect2(20,432,620,60),17,JADE)
 	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+# Unlike retail stock this view describes a paid, reserved batch.
+var own_parts:=false
+var product_key:=""
+
+func master_table(g:Journey,note:String="")->void:
+	clear()
+	var book:=g.artisans
+	var master:=client
+	var house:Array=book.HOUSES[master]
+	var owner:String=g.contracts.PEOPLE[master][0]
+	var work:Dictionary=book.pending.get(master,{})
+	var card:=Panel.new()
+	card.add_theme_stylebox_override("panel",VDUI.box(VDUI.PANEL,20))
+	place(frame,card,Vector2(.5,.5),Rect2(-510,-284,1020,568))
+	text(card,"%s  ·  %s  ·  На заказ"%[owner,house[0]],Rect2(24,16,648,43),23,VDUI.ACCENT_HI).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	text(card,"%d мон.   ·   %d/3 мастеров"%[g.market.purse,book.pending.size()],Rect2(671,15,241,50),17,JADE)
+	button(card,"×","artisan/close",Rect2(936,12,65,56))
+	if work:product_key=work.key
+	if product_key not in house[3]:product_key=house[3][0]
+	var panel_box:=Panel.new()
+	panel_box.add_theme_stylebox_override("panel",style(Color("252130"),15))
+	place(card,panel_box,Vector2.ZERO,Rect2(325,82,671,391))
+	var choices:=book.offers(g,master,own_parts)
+	var current:Dictionary={}
+	for i in choices.size():
+		var quote:Dictionary=choices[i]
+		var key:String=quote.id
+		var item:=g.market.sample(key)
+		var selected_job:=key==product_key
+		if selected_job:current=quote
+		var caption:String=Cargo.label(item.id)+(" "+["I","II","III"][item.grade] if "grade" in item else "")
+		var pick:=button(card,caption,"artisan/select/"+key,Rect2(20,83+82*i,286,75),selected_job)
+		pick.disabled=not work.is_empty() and not selected_job
+		pick.add_theme_font_size_override("font_size",17)
+		pick.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		for state in ["normal","hover","pressed","disabled","focus"]:pick.get_theme_stylebox(state).content_margin_left=66
+		pick.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		place(pick,Emblem.new(item.id+(":"+str(item.grade) if "grade" in item else "")),Vector2.ZERO,Rect2(10,12,50,50))
+	var terms:Dictionary=work if work else current
+	var q:int=terms.quality if work else current.min_quality
+	var sample:=book.packet(g,product_key,q)
+	var icon:=Emblem.new(sample.id+(":"+str(sample.grade) if "grade" in sample else ""))
+	place(panel_box,icon,Vector2.ZERO,Rect2(19,14,65,65))
+	var label:=Cargo.label(sample.id)+(" ×"+str(sample.n) if sample.n>1 else "")
+	text(panel_box,label,Rect2(100,10,544,36),21,GOLD).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	var heading:=Card.heading(sample)
+	if q and not work:heading=heading.replace("%d%%"%q,"%d–%d%%"%[q,q+9])
+	text(panel_box,heading,Rect2(100,47,544,33),17,Journey.Data.INK[Card.rank_of(sample)]).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	var about:=Card.details(g,sample,false)
+	if not work and q:about="При нижней границе качества\n"+about
+	notes(panel_box,about,Rect2(23,89,632,111))
+	var inputs:=PackedStringArray()
+	for id:String in terms.materials:
+		inputs.append(Cargo.label(id)+" "+(str(g.inventory.get(id,0))+"/" if terms.own and not work else "×")+str(terms.materials[id]))
+	var materials:=("Свои материалы" if terms.own else "Материалы мастера")+" · "+", ".join(inputs)
+	var parts:=text(panel_box,materials,Rect2(22,207,629,62),17)
+	parts.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	parts.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if not work:
+		for i in 2:
+			button(panel_box,"Моё сырьё" if i else "Сырьё мастера","artisan/parts",Rect2(18+i*206,278,196,57),own_parts==bool(i)).disabled=own_parts==bool(i)
+		text(panel_box,"Срок · %d с игры"%terms.eta,Rect2(442,278,206,57),17,JADE)
+		text(panel_box,"Оплата сразу, без отмены. Забрать здесь у мастера.",Rect2(22,344,629,35),16)
+		var pay:=button(card,"Оплатить · %d мон."%terms.fee,"artisan/pay/"+terms.token,Rect2(689,486,309,62),true)
+		pay.disabled=bool(terms.issue)
+		if not note:note=terms.issue if terms.issue else "Мастер знает этот способ. Ваш рецепт и станок не нужны."
+	else:
+		var state:="Готов" if not work.left else ("Принят" if work.left==work.eta else "В работе")
+		text(panel_box,"№%d   ·   %s   ·   Оплачено %d монет"%[work.id,state,work.fee],Rect2(15,281,640,43),20,JADE)
+		text(panel_box,"Осталось %d с игрового времени. Можно уйти."%ceili(work.left) if work.left else "Заказ будет храниться до получения.",Rect2(15,332,640,39),17)
+		button(card,"Забрать заказ","artisan/take/"+str(work.id),Rect2(689,486,309,62),true).disabled=bool(work.left)
+		if not note:note="Получение · %s · %s"%[house[0],owner]
+	if master in book.collected:
+		var last:Dictionary=book.collected[master]
+		text(card,"№%d · Получено\n%s"%[last.id,Cargo.label(g.market.base(last.key))],Rect2(19,416,288,57),16,JADE)
+	var msg:=text(card,note,Rect2(24,482,646,73),17,GOLD)
+	msg.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	msg.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT

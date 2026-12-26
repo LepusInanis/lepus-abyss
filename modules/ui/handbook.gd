@@ -19,6 +19,10 @@ var primary: Button
 var mode: Button
 const HERO := {"stats":"Обзор","tracks":"Развитие","talents":"Таланты","effects":"Эффекты","standing":"Связи","statistics":"Итоги"}
 var station := "hand"
+var draft_scope:=0
+var draft_query:=""
+var search_field:LineEdit
+
 var gear_group := "tools"
 var inset := 0
 var tabs := {"build":"Стройка","craft":"Создание","farm":"Огород","fish":"Рыбалка"}
@@ -69,6 +73,9 @@ func subtabs(groups: Dictionary, active: String, prefix: String) -> void:
 
 func open_book(game: Journey, tab: String, pick: String = "", note: String = "") -> void:
 	var switch_job: bool = tab=="craft" and pick in game.workshop.recipes and station!=game.workshop.recipes[pick][1]
+	if tab=="craft" and (page!="craft" or switch_job or not pick):
+		draft_scope=0
+		draft_query=""
 	if page != tab or pick == "" or switch_job:
 		scroll_y = 0
 	elif is_instance_valid(list):
@@ -83,8 +90,18 @@ func open_book(game: Journey, tab: String, pick: String = "", note: String = "")
 	book_shell()
 	inset = 66 if page in ["gear","craft"] else 0
 	if page=="craft":
-		text(panel,Journey.Data.STATIONS[station].title,Rect2(22,89,350,57),21,GOLD)
-		text(panel,Journey.Data.STATIONS[station].purpose,Rect2(398,87,596,65),16).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var title:=text(panel,Journey.Data.STATIONS[station].title,Rect2(22,89,237,57),19,GOLD)
+		title.tooltip_text=Journey.Data.STATIONS[station].purpose
+		button(panel,["Все рецепты","Известные","Свитки","Запертые"][draft_scope]+"  ›","draft/filter",Rect2(271,89,206,57)).add_theme_font_size_override("font_size",17)
+		search_field=LineEdit.new()
+		place(panel,search_field,Vector2.ZERO,Rect2(490,90,361,55))
+		search_field.placeholder_text="Название или материал"
+		search_field.clear_button_enabled=true
+		search_field.max_length=40
+		search_field.text=draft_query
+		search_field.text_submitted.connect(func(_value:String)->void: command.emit("draft/search"))
+		button(panel,"Найти","draft/search",Rect2(862,89,148,57),true)
+
 	if page=="gear":
 		subtabs(Journey.Data.GEAR,gear_group,"gear/")
 	var paper := Panel.new()
@@ -386,15 +403,35 @@ func craft_page(game: Journey) -> void:
 		var r: Array = shop.recipes[key]
 		if r[1]!=station:
 			continue
+		var scroll:=game.missing_print(key)
+		var development:=key in Journey.Crafting.Schools.NODES and not game.skills.rpg.rank(key)
+		var learnable:=scroll and not Journey.Data.Folio.requirement(game,key)
+		if draft_scope==1 and (scroll or development):continue
+		if draft_scope==2 and not learnable:continue
+		if draft_scope==3 and not (development or scroll and not learnable):continue
+		if scroll:
+			var page_data:Array=Journey.Data.Folio.SHEETS[key]
+			var title:String="Секрет · "+str(page_data[2]) if page_data[4]>=3 else page_data[1]
+			if draft_query and title.findn(draft_query)<0:continue
+			names[key]="◇ "+title
+			icons[key]=page_data[0]
+			continue
+		var results:String=shop.label(key)+" "+Journey.Cargo.label(r[2])+" "+costs(game.inventory,r[0])
+		if draft_query and results.findn(draft_query)<0:continue
 		icons[key] = r[2]+(":"+str(r[4]) if r.size()==5 else "")
 		names[key] = ("▶ " if key in game.jobs else "")+shop.label(key)
 		if key in ["brew_edge","brew_river"] or (r.size()!=5 and r[2] not in Journey.Data.Arsenal.LIFE and station!="lab"):
 			names[key] += " · "+str(Journey.ITEMS[r[0].keys()[0]])
 	if names.is_empty():
 		selected = ""
-		describe(job.title,"В этом разделе ещё нет рецептов.")
+		describe(job.title,"Не найдено. Выберите другой фильтр или очистите строку и нажмите «Найти».")
 		return
 	choices(names)
+	if game.missing_print(selected):
+		var data:Array=Journey.Data.Folio.SHEETS[selected]
+		describe("Секретная рукопись" if data[4]>=3 else data[1],Journey.Data.Folio.page(game,selected))
+		act("Открыть сумку" if game.inventory.get(data[0],0) else "Нужно найти свиток","cargo",0,-1,game.inventory.get(data[0],0)>0)
+		return
 	var recipe: Array = shop.recipes[selected]
 	var result: String = recipe[2]
 	var info: String = job.at+"  ·  "+game.work_label(selected)+"\n"+("Материалы в заготовке №%d"%game.jobs[selected].serial if selected in game.jobs else costs(game.inventory,recipe[0]))
@@ -417,8 +454,19 @@ func craft_page(game: Journey) -> void:
 	if selected in ["steel","heartwood"]:
 		info+="\nНиже 85% выйдет "+("слиток железа" if selected=="steel" else "обычная рукоять")
 	var heading := shop.label(selected)
+	if selected in Journey.Data.Folio.SHEETS:
+		heading+=" → "+Journey.Cargo.label(result)+" ×"+str(recipe[3])
+		if station!="lab":info+="\n"+Journey.Data.Folio.SHEETS[selected][5]
 	var rarity := Journey.Data.rarity(result,int(recipe[4]) if recipe.size()==5 else 0)
 	describe(heading+" · "+Journey.Data.RARITY[rarity],info,offset+12)
+	if details.get_theme_font("font").get_multiline_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,554,18).y>109:
+		var sc:=ScrollContainer.new()
+		place(panel,sc,Vector2.ZERO,Rect2(415,172+inset,575,116))
+		sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+		details.reparent(sc,false)
+		details.custom_minimum_size=Vector2(550,0)
+		details.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+		sc.add_child(Swipe.new())
 	var reason := game.craft_problem(selected)
 	var verb := "К заготовке" if selected in game.jobs else str(job.verb)
 	act(verb if reason=="" else reason,"craft",0,-1,reason=="")

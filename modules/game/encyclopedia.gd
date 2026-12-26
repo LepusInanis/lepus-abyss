@@ -95,6 +95,8 @@ func _init(g: Journey) -> void:
 		for grade: Dictionary in g.Data.GRADES:
 			tiers.append("%s — %d применений"%[grade.name,grade.uses])
 		add("tool/"+key,"Инструменты",g.Data.TOOLS[key],tip+" Выберите в рюкзаке или на панели. Ремонт в рюкзаке стоит "+cost(g.Balance.REPAIR[g.workshop.tools.get(key,{"grade":0}).grade])+".\n"+"\n".join(tiers),key,["recipe/"+key+"0","recipe/"+key+"2"])
+	add("registry","Рецепты","Чертежи и услуги","Базовые способы доступны с начала игры. Приёмы открываются талантами. Свитки с особыми рецептами продают специалисты, выдают за профессиональную работу или оставляют в тайниках. Коснитесь свитка в сумке и нажмите «Изучить». Повтор можно продать мастеру. Фильтры станка переключаются касанием над списком.","print.broth",["recipe/broth","work","alchemy"])
+	add("masters","Рецепты","Мастера Прилива","В разговоре выберите «Заказать изготовление». Принесите ингредиенты или оплатите запас мастера. Оплата сразу. Срок идёт во время игры, вне меню. Заберите у того же мастера. При перегрузе оплаченный заказ хранится бесплатно. Одновременно доступны три мастера и одна работа у каждого. Мастер владеет своим ремеслом, заказ не учит рецепту.","forge",["registry","yard"])
 	add("refine","Рецепты","Чистота и выход","Мехи сжимают воздух для раздувания углей. Тигель держит расплав перед заливкой в форму. "+g.make_order("ingot",false,false).preview()+". "+g.make_order("batch_iron",false,false).preview()+". С камнем флюс связывает шлак. "+g.make_order("flux_iron",false,false).preview()+". Из чистого железа выкуйте топор, меч или поножи. При закалке резкое охлаждение сохраняет кромку, а мягкий отпуск снимает часть заломов.","fine_iron",["recipe/flux_iron","recipe/batch_iron","recipe/fine_axe","recipe/fine_sword","recipe/fine_greaves"])
 	add("work","Рецепты","Руда, литьё и ковка","Добудьте руду киркой за западным мостом или купите в городе. Уберите серые камни из лотка с рудой, загрузите тигель и добавьте полено. Уберите огонь у метки. Удерживайте тигель до заполнения формы. У наковальни раздайте участки с плюсом и вытяните с минусом. Касайтесь пяти зон. Правьте заломы, переверните деталь через «Далее». Щипцами переверните деталь, при сборке совместите риски. Слишком горячо — уберите огонь, остыло — подогрейте. Точная температура повышает начальную прочность. Вложенные материалы остаются в работе до продолжения.","forge",["item/ore","recipe/ingot","recipe/dagger","talent/temper"])
 	add("control/work","Рецепты","Оснастка мастерской","«Помощь» показывает движение золотым кольцом. Время идёт, жар регулируйте сами. На верстаке коснитесь полосы без сучка и следуйте волокнам. Скол экономит силы. На чистом железе тонкая струя помогает получить сталь. Для клинка с заломами выберите мягкий отпуск. Для твёрдого ясеня нужен рубанок. Топорище тяжелее, зато меньше износ. Клин крепче, вязка легче. У готового инструмента в сумке видны масса, качество и прочность.","handle",["recipe/ash_haft","recipe/socket_axe","recipe/ash_axe","work"])
@@ -105,6 +107,10 @@ func _init(g: Journey) -> void:
 	for key: String in g.workshop.recipes:
 		var r: Array = g.workshop.recipes[key]
 		var links := []
+		if g.missing_print(key):
+			var sheet:Array=Journey.Data.Folio.SHEETS[key]
+			add("recipe/"+key,"Рецепты","Секрет · "+str(sheet[2]) if sheet[4]>=3 else sheet[1],Journey.Data.Folio.page(g,key),sheet[0],["registry","item/"+sheet[0]])
+			continue
 		var reason := g.craft_problem(key)
 		if key in g.Crafting.Schools.NODES:links.append("talent/"+key)
 		var steps := PackedStringArray()
@@ -124,6 +130,7 @@ func _init(g: Journey) -> void:
 		var links := []
 		var uses := PackedStringArray()
 		for id: String in g.workshop.recipes:
+			if g.missing_print(id):continue
 			var r: Array = g.workshop.recipes[id]
 			if key in r[0] or key==r[2]:
 				links.append("recipe/"+id)
@@ -137,6 +144,10 @@ func _init(g: Journey) -> void:
 		if key in g.Data.Arsenal.WEAPONS:
 			links.push_front("arms/"+key)
 		var note := "В рюкзаке ×%d · %s"%[g.inventory.get(key,0),g.Data.RARITY[g.Data.rarity(key)]]
+		if key in g.Data.Folio.GOODS:
+			var ref:=g.Data.Folio.route(key)
+			links.push_front("recipe/"+ref)
+			note+="\n"+g.Data.Folio.page(g,ref)
 		if key.begins_with("elixir."):
 			links.push_front("alchemy")
 			note+="\n"+g.elixirs.describe(key)

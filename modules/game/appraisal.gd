@@ -43,6 +43,7 @@ static func wear(p: Dictionary) -> String:
 	return "Прочность %d/%d"%[p.get("left",cap),cap] if cap else ""
 
 static func use_label(g: RefCounted, key: String) -> String:
+	if key in Data.Folio.GOODS:return "Изучить"
 	if key in g.vitals.NUTRITION:return "Съесть"
 	if key=="spring":return "Выпить"
 	if key=="wrap":return "Перевязать"
@@ -56,6 +57,7 @@ static func locked(g: RefCounted) -> bool:
 static func consume(g: RefCounted,key: String) -> String:
 	if not g.inventory.get(key,0):return "Нет в сумке"
 	if locked(g):return "Сначала выйдите из боя и завершите действие"
+	if key in Data.Folio.GOODS:return g.learn_print(key)
 	if key.begins_with("elixir.") and g.has_method("drink_elixir"):return g.drink_elixir(key)
 	if key=="wrap":return g.bandage()
 	var v:RefCounted=g.vitals
@@ -71,24 +73,27 @@ static func consume(g: RefCounted,key: String) -> String:
 		g.flask_effects()
 		return ""
 	if key in v.NUTRITION:
-		if v.food>=100 and v.health>=v.max_health and v.water>=100 and key not in ["supper","stew"]:
+		if v.food>=100 and v.health>=v.max_health and v.water>=100 and key not in ["supper","stew","broth"]:
 			var extra:=meal_details(g.skills.rpg,key)
 			if not ((v.stamina<v.max_stamina and extra.stamina) or (v.fatigue and extra.fatigue) or (v.heat and extra.heat)):return "Вы сыты"
 		if g.eat(key):return ""
 	return "Сейчас нельзя применить"
 
 static func meal_details(r:RefCounted,key:String)->Dictionary:
-	var cooked:=key in ["supper","stew"]
+	var cooked:=key in ["supper","stew","broth"]
 	return {
 		"stamina":30*r.rank("carbs") if cooked else (8*r.rank("pickle") if key=="radish" else 6*r.rank("ck_water")),
-		"fatigue":{"supper":7*r.rank("salt"),"stew":12*r.rank("stewpot"),"radish":4*r.rank("ck_wilt")}.get(key,0),
-		"chill":{"stew":12*r.rank("bouillon"),"supper":8*r.rank("ck_steam")}.get(key,0),
+		"fatigue":{"supper":7*r.rank("salt"),"broth":12*r.rank("stewpot"),"stew":12*r.rank("stewpot"),"radish":4*r.rank("ck_wilt")}.get(key,0),
+		"chill":{"broth":12*r.rank("bouillon"),"stew":12*r.rank("bouillon"),"supper":8*r.rank("ck_steam")}.get(key,0),
 		"heat":9*r.rank("sorbet") if key=="berry" else 0
 	}
 
 static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 	var key: String=p.id
 	var s:="%.2f кг   %s"%[Cargo.tool_grams(key,p)*p.get("n",1)*.001,wear(p)]
+	if key in Data.Folio.GOODS:return s+"\n"+Data.Folio.page(g,Data.Folio.route(key),true)
+	if key=="rule":return s+"\n"+Data.Folio.SHEETS.bench_rule[5]
+	if key=="broth":s+="\n"+Data.Folio.SHEETS.broth[5]
 	var r:RefCounted=g.skills.rpg
 	if key in Data.Arsenal.LIFE:
 		var w:Dictionary=Data.Arsenal.WEAPONS[key]
@@ -120,7 +125,7 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 	elif key in g.vitals.NUTRITION:
 		var a:Array=g.vitals.NUTRITION[key].duplicate()
 		a[2]+=r.bonus("vitality")
-		if key in ["supper","stew"]:
+		if key in ["supper","stew","broth"]:
 			a[1]+=12*r.rank("stock")
 			if key=="supper":a[2]+=12*r.rank("fish_broth")
 			else:

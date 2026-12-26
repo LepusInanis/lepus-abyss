@@ -928,6 +928,12 @@ func cargo_use(op: String, dest: String="") -> String:
 			scene.replace_hero(game.look)
 		"use":
 			if not row:return "Выберите расходник"
+			if key in Journey.Data.Folio.GOODS:
+				var why:=game.learn_print(key)
+				if why:return why
+				learn("read_print")
+				ui.from_slot=""
+				return persist("Изучено · "+Journey.Data.Folio.SHEETS[Journey.Data.Folio.route(key)][1])
 			var issue:=game.techniques.invoke(game,key)
 			if issue:return issue
 			if key=="spring":learn("drink")
@@ -2627,6 +2633,9 @@ func _physics_process(delta: float) -> void:
 		game.update_temperature(settings.weather)
 		next_climate = 1.0
 	game.advance_time(delta,previous!=game.position)
+	if game.artisans.notices:
+		var master:String=game.artisans.notices.pop_front()
+		toast("Заказ готов · "+game.contracts.PEOPLE[master][0]+" · "+game.artisans.HOUSES[master][0])
 	if game.guide.protected_intro():
 		combat.grace = 1
 		combat.warning = -1
@@ -2697,6 +2706,15 @@ func book_action(action: String) -> void:
 	match op:
 		"station":
 			open_station(key)
+			return
+		"draft":
+			if ui.page!="craft":return
+			ui.draft_query=ui.search_field.text.strip_edges()
+			if key=="filter":ui.draft_scope=(ui.draft_scope+1)%4
+			for r:String in game.workshop.recipes:
+				if game.workshop.recipes[r][1]==ui.station:
+					book("craft",r)
+					return
 			return
 		"workshop_supply","workshop_repair":
 			if ui.page!="craft" or ui.selected not in game.workshop.recipes:return
@@ -2944,6 +2962,32 @@ func finish_fishing(note: String) -> void:
 	toast(persist(note))
 
 func handle_orders(action:String) -> void:
+	if action.begins_with("artisan/"):
+		var master:=ui.client
+		if master not in game.artisans.HOUSES or game.contracts.neighbor(game)!=master:return
+		var op:=action.get_slice("/",1)
+		var arg:=action.get_slice("/",2)
+		var note:=""
+		match op:
+			"open":
+				ui.own_parts=false
+				ui.product_key=game.artisans.HOUSES[master][3][0]
+				learn("terms")
+			"close":
+				ui.commissions(game,master)
+				return
+			"select":ui.product_key=arg
+			"parts":ui.own_parts=not ui.own_parts
+			"pay","take":
+				var claim:=op=="take"
+				note=game.artisans.collect(game,master,arg.to_int()) if claim else game.artisans.place(game,master,arg)
+				if not note:
+					sound.cue("pickup")
+					learn("collect_goods" if claim else "reserve_goods")
+					note=persist("Получено в сумку" if claim else "Оплачено · можно уйти по делам")
+			_:return
+		ui.master_table(game,note)
+		return
 	if action.begins_with("inspection/"):
 		var key:=action.get_slice("/",1)
 		if key!=ui.highlighted_order:return
