@@ -24,6 +24,10 @@ var travel := 0.0
 var streak := 0.0
 var pause := 0.0
 var pulses := 0
+var cadence := 0.0
+var wear := 0.0
+var clean := false
+var surge_phase := 0.0
 var coached := false
 var spot := Vector2.ZERO
 var origin := Vector2.ZERO
@@ -116,6 +120,10 @@ func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, clima
 	streak = 0.0
 	pause = 0.0
 	pulses = 0
+	wear = 0
+	clean = false
+	cadence = 0
+	surge_phase = TAU*world.sample(casts,142,839)
 	trailing = false
 	var base: Dictionary = {
 		"plain":[0.22,0.18,0.09,0.05], "bait":[0.84,0.66,0.71,0.73],
@@ -123,12 +131,15 @@ func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, clima
 	attraction = base[rig][SPECIES.keys().find(fish)]
 	attraction += 0.025*grade+0.09*skill+0.04*float(pool() in released)
 	if fish=="trout" and climate==2: attraction += 0.05
+	if rig=="plain":attraction*=.6
+	if rig=="spinner":delay+=1.3
 	if layer!=0:
 		var preferred: int = {"moonfish":1,"mullet":1,"perch":2,"trout":3 if deep else 2}[fish]
 		var aligned := preferred==layer
 		attraction = clampf(attraction+(.12 if aligned else -.09),.025,.94)
 		delay += .6*(layer-1)
 		if layer==3 and rig=="spinner":delay+=.8
+	if rig=="plain":attraction=minf(.19,attraction)
 	fight = 0
 	escape = 0
 	slack = 0
@@ -183,7 +194,13 @@ func interest() -> float:
 	var chase := minf(1.0,travel*1.3)
 	# A weighted spoon at depth needs a long pause to sink into reach.
 	if layer==3 and deep and not pulses:chase*=.38
-	return attraction+0.38*chase+0.21*mini(2,pulses)+(0.12 if pulses and perks.has("twitch") else 0.0)
+	if not pulses:return attraction+0.17*chase
+	return attraction+0.22*chase+0.30*cadence+(0.12 if perks.has("twitch") else 0.0)
+
+func retrieve_hint() -> String:
+	if layer==3 and deep:return "Глубина · тяните секунду и отпускайте на 0,7 с"
+	if layer==1:return "Верх · короткие рывки и паузы по полсекунды"
+	return "Толща · чередуйте подмотку и паузы по 0,7 с"
 
 func approach(dt: float, reel: bool) -> void:
 	if rig=="spinner" and elapsed>=0.56:
@@ -195,7 +212,10 @@ func approach(dt: float, reel: bool) -> void:
 			pause += dt
 			if pause>=((.42 if perks.has("floorline") else .62) if layer==3 and deep else .32):
 				# Spamming and holding forever do not count as short pulls.
-				if streak>=(.22 if perks.has("spoon") else .36) and streak<=1.65: pulses += 1
+				if streak>=(.22 if perks.has("spoon") else .36) and streak<=1.65:
+					pulses+=1
+					var span := 1.12 if fish=="trout" and deep else (.48 if fish=="moonfish" else .73)
+					cadence=minf(2,cadence+clampf(1.37-absf(streak-span)*1.5,.20,1.0))
 				streak = 0
 		held = reel
 	trailing = elapsed>delay*(.33 if perks.has("beacon") and rig=="spinner" else .55) and (coached or threshold<interest()+0.16)
@@ -208,7 +228,7 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 	if phase=="wait":
 		approach(delta,reel)
 		if elapsed>=delay:
-			if not coached and threshold>=minf(0.96,interest()):
+			if (not coached or rig=="plain") and threshold>=minf(0.96,interest()):
 				why = "Рыба отвернулась · попробуйте другую оснастку или место"
 				if rig=="spinner" and not pulses:
 					why = "Нет погони · подтягивайте блесну коротко и делайте паузы"
@@ -226,7 +246,7 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 	held = reel
 	fight += delta
 	steer = clampf(angle,-1,1)
-	var surge := maxf(0,sin(fight*3.0))
+	var surge := maxf(0,sin(fight*3.0+surge_phase))
 	burst = false
 	target = 0.49+0.125*sin(fight*1.65)
 	direction = sin(fight*1.12)
@@ -237,6 +257,10 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 			force = (.21 if fish=="trout" and perks.has("surge") else .32)*surge
 			target -= 0.11*surge
 			direction = sin(fight*2.7)
+			if fish=="moonfish":
+				direction=sin(fight*4.4+surge_phase)
+				target+=.09*direction
+				if burst and reel:force+=.1
 		"mullet":
 			direction = 1.0 if fmod(fight,5.0)<2.5 else -1.0
 			var tendency := 0.25+steer*direction*0.65-(0.43 if reel else 0.0)
@@ -246,6 +270,8 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 	var counter := -steer*direction
 	tension = clampf(tension + delta * ((0.635 if held else -0.49)+force+counter*0.14),0,1)
 	var inside := absf(tension-target)<=margin
+	# A rough landing still yields the fish, but not the useful intact scales.
+	if not inside:wear+=delta*(2 if tension>.84 else 1)
 	slack = slack+delta if tension<0.035 else 0.0
 	progress = clampf(progress + delta * ((0.24+0.07*counter) if inside else (-.026 if perks.has("silk") else -.052)),0,1)
 	if tension>=1:
@@ -257,6 +283,7 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 	elif fight>=(23 if fish=="moonfish" and perks.has("longfight") else 18):
 		why = "Рыба устала бороться и освободилась · удерживайте натяжение"
 	elif progress>=1 and pulls>=2:
+		clean=wear<=.46 and length_cm>=LENGTH[fish]
 		phase = "landed"
 		held = false
 		return 1
@@ -264,7 +291,7 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 
 func encode() -> Dictionary:
 	var landed := [fish,length_cm,spot.x,spot.y] if phase=="landed" else []
-	return {"layer":layer,"released":released,"record":record,"landed":landed}
+	return {"clean":clean and phase=="landed","layer":layer,"released":released,"record":record,"landed":landed}
 
 func valid_size(id: String, n: Variant) -> bool:
 	return id in SPECIES and n is float and is_finite(n) and n==floorf(n) and absi(int(n)-LENGTH[id])<=4
@@ -284,7 +311,10 @@ func restore(d: Variant, world: Island, p: Vector2) -> bool:
 		if not valid_size(id,d.record[id]):
 			return false
 		record[id] = int(d.record[id])
+	if not d.get("clean",false) is bool:return false
+	clean=d.get("clean",false)
 	var l: Array = d.landed
+	if clean and not l:return false
 	if l.is_empty():
 		return true
 	if l.size()!=4 or not l[0] is String or not valid_size(l[0],l[1]) or not l[2] is float or not l[3] is float:
@@ -292,6 +322,7 @@ func restore(d: Variant, world: Island, p: Vector2) -> bool:
 	var at := Vector2(l[2],l[3])
 	if not at.is_finite() or p.distance_to(at)>7.61 or world.ground(at)>-0.07:
 		return false
+	if clean and int(l[1])<LENGTH[l[0]]:return false
 	origin = p
 	set_spot(world,at)
 	fish = l[0]

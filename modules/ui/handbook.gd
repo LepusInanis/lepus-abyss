@@ -435,7 +435,7 @@ func farm_page(game: Journey) -> void:
 	var i := garden.index(game.position)
 	var traits := {"wheat":"Любит солнце, требует мало воды.", "berry":"Растёт и в сумерках, часто просит пить.", "radish":"Быстро созревает на солнце."}
 	if i < 0:
-		describe("Под ногами", "На ровной земле вскопайте грядку мотыгой.\nРядом с водой влага уходит медленнее.\n" + traits[selected])
+		describe("Под ногами", "На ровной земле вскопайте грядку мотыгой.\nДождь насыщает почву, у берега полив нужен реже.\n" + traits[selected])
 		if game.guide.active:
 			act("Вернуться на участок","resume")
 		else:
@@ -447,7 +447,7 @@ func farm_page(game: Journey) -> void:
 	var info := "Влажность %d%%    ·    Рост %d%%" % [plot.water * 100,plot.growth * 100]
 	if plot.crop!="":
 		icons[selected] = plot.crop
-		info += "\nСтадия %d/4  ·  урожай %d  ·  семян 2"%[garden.stage(plot),2+int(plot.traits.vigor>=3)]
+		info += "\nСтадия %d/4  ·  урожай %d  ·  семян 2"%[garden.stage(plot),garden.yield_size(plot)]
 	info += "\n" + str(traits[selected if plot.crop == "" else plot.crop])
 	describe(label, info + "\nВернитесь в мир, чтобы время шло.")
 	if plot.crop == "":
@@ -472,7 +472,7 @@ func fish_page(game: Journey) -> void:
 	var water := "Подойдите к воде"
 	if line.near_water(game.island, game.position):
 		water = line.place_name()
-	describe(water, "Верх · кефаль и лунник. Толща · окунь. Глубокое дно · форель. Ягода для кефали, наживка для форели и окуня. Голый крючок клюёт редко. Для блесны чередуйте проводку и паузы до всплеска.")
+	describe(water, "Верх · кефаль и лунник. Толща · окунь. Дно · форель. Кефаль любит ягоды. Без наживки клюёт редко. За крупную рыбу без рывков получите чешую для масла.\n"+line.retrieve_hint())
 	act("Без наживки", "cast/plain", 0, 0)
 	act("С наживкой   ×%d" % game.inventory.get("bait",0), "cast/bait", 0, 1, game.inventory.get("bait",0)>0)
 	act("Ягода   ×%d"%game.inventory.get("berry",0),"cast/berry",1,0,game.inventory.get("berry",0)>0)

@@ -1027,6 +1027,13 @@ func decide_catch(keep: bool) -> String:
 			text = "Нет места · улов на берегу"
 		else:
 			inventory[kind] = inventory.get(kind,0)+1
+		if line.clean:
+			if room("scale",1):
+				encounter.loot.drop(position,{"scale":1})
+				text+=" · чешуя на берегу"
+			else:
+				inventory.scale=inventory.get("scale",0)+1
+				text+=" · чешуя +1"
 	if keep or not skills.rpg.rank("release"):
 		tool_use("rod")
 	discover(kind,"study",line.spot)
@@ -1089,6 +1096,7 @@ func construct(kind: String, p: Vector2, turn: int) -> String:
 	return reason
 
 func update_temperature(weather: int) -> void:
+	garden.forecast_mode=weather
 	vitals.outfit(cargo.worn,cargo.mass(inventory,workshop.tools)*.001)
 	if depths.active:
 		vitals.climate(.25,1,0,false,true)

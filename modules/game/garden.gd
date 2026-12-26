@@ -11,6 +11,7 @@ const CROPS := {
 var seeds := {"radish":3,"wheat":3,"berry":3}
 var plots: Array[Dictionary] = []
 var revision := 0
+var forecast_mode := 0
 var perks := {}
 
 func index(p: Vector2) -> int:
@@ -85,7 +86,10 @@ func advance(delta: float, clock: float, world: Island) -> void:
 		var moist := world.ground(plot.at) < 0.4
 		var old := stage(plot)
 		var wet: bool = plot.water > 0.2
-		plot.growth = minf(1,plot.growth+delta*speed(plot,sunlight))
+		var sky := world.forecast(plot.at,clock,forecast_mode)
+		if sky==2:plot.water=minf(1,plot.water+delta*.015)
+		var local_sun := sunlight*.6 if sky==3 else sunlight
+		plot.growth = minf(1,plot.growth+delta*speed(plot,local_sun))
 		plot.water = maxf(0, plot.water - delta * crop[1]*(.5 if moist and perks.has("coast") else 1.)*(.5 if sunlight<.1 and perks.has("dew") else 1.) * (0.5 if moist else 1.0) * (0.6 + sunlight * 0.4))
 		if stage(plot) != old or wet != (plot.water > 0.2):
 			revision += 1

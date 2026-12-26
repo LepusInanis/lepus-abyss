@@ -2629,7 +2629,7 @@ func refresh_ghost() -> void:
 		reason = "Здесь грядка"
 	var data: Array = [Journey.Settlement.PIECES[build_kind][0],game.build_cost(build_kind)]
 	for item: String in data[1]:
-		if game.inventory[item] < data[1][item]:
+		if game.inventory.get(item,0) < data[1][item]:
 			reason = "Не хватает материалов"
 	scene.preview(build_kind, point, turn, reason == "")
 	ui.details.text = "%s   ·   %d°   ·   %s\n%s" % [data[0],turn * 90,ui.costs(game.inventory,data[1]),"Ведите пальцем по земле" if not reason else reason]
