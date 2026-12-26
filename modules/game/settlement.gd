@@ -11,7 +11,18 @@ const SPAN := 3 # hops from the first supported roof. Two metres per bay.
 var parts: Array[Dictionary] = []
 var revision := 0
 var geology:RefCounted
-var walls:=Island.Land.WALLS
+var wall_area:=extent(Island.Land.WALLS)
+var walls:=Island.Land.WALLS:
+	set(value):
+		walls=value
+		wall_area=extent(value)
+
+static func extent(rows:Array)->Rect2:
+	var bounds:=Rect2()
+	if rows:
+		bounds=rows[0]
+		for box:Rect2 in rows:bounds=bounds.merge(box)
+	return bounds
 
 static func align(kind: String, p: Vector2, turn: int, free: bool) -> Vector2:
 	if kind in LOOSE:
@@ -48,8 +59,9 @@ func blocked(p: Vector2, radius: float) -> bool:
 # Same test for the prompt and the final transfer. Ignore the target door
 # itself, never a closed door between the player and a different object.
 func reachable(p: Vector2, q: Vector2, target: int=-1) -> bool:
-	if p.x< -140 or q.x< -140:
-		if geology and not geology.passage(p,q):return false
+	# Use the actual ruin perimeter, even on a coast east of the old landmark.
+	if geology and not geology.passage(p,q):return false
+	if wall_area.intersects(Rect2(p,q-p).abs(),true):
 		for box:Rect2 in walls:
 			if AABB(Vector3(box.position.x,-1,box.position.y),Vector3(box.size.x,2,box.size.y)).intersects_segment(Vector3(p.x,0,p.y),Vector3(q.x,0,q.y))!=null:return false
 	for i in parts.size():

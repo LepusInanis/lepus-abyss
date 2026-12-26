@@ -68,6 +68,7 @@ func _init(w:RefCounted=null) -> void:
 # Natural shallow shelters. Store only a small index of dry mountain
 # sites. Rock meshes, ore, plants and visibility stay chunk-owned.
 var grottos:Dictionary[Vector2i,Vector2]={}
+var shelter_extent:=Rect2()
 const PARTS:=[Rect2(-3.4,-2.62,6.8,1.4),Rect2(-3.4,-1.22,1.94,2.4),Rect2(1.46,-1.22,1.94,2.4)]
 
 func survey_shelters(w:RefCounted)->void:
@@ -78,6 +79,8 @@ func survey_shelters(w:RefCounted)->void:
 			if not region(c) in [4,5] or height(w,c)<2.05 or c.distance_to(RUIN)<48:continue
 			var foot:=height(w,c+Vector2.DOWN*4.)
 			if foot<.65 or foot-height(w,c)>1.:continue
+			var area:=Rect2(c-Vector2(3.5,2.7),Vector2(7.,4.))
+			shelter_extent=area if not grottos else shelter_extent.merge(area)
 			grottos[cell]=c
 
 func covered(p:Vector2)->bool:
@@ -85,14 +88,19 @@ func covered(p:Vector2)->bool:
 	return grottos.has(cell) and Rect2(-1.45,-1.2,2.9,1.96).has_point(p-grottos[cell])
 
 func passage(p:Vector2,q:Vector2)->bool:
-	if not grottos:return true
-	for point:Vector2 in [p,q]:
-		var cell:=Vector2i((point/12.).floor())
-		if not grottos.has(cell):continue
-		var c:=grottos[cell]
-		for stone:Rect2 in PARTS:
-			var a:=stone.position+c
-			if AABB(Vector3(a.x,-1,a.y),Vector3(stone.size.x,2,stone.size.y)).intersects_segment(Vector3(p.x,0,p.y),Vector3(q.x,0,q.y))!=null:return false
+	if not grottos or not shelter_extent.intersects(Rect2(p,q-p).abs(),true):return true
+	# All parts stay inside one 12 m cell. Include any intermediate
+	# cells for a long ray or a shot across a corner.
+	var lo:=Vector2i((p.min(q)/12.).floor())
+	var hi:=Vector2i((p.max(q)/12.).floor())
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			var cell:=Vector2i(x,z)
+			if not grottos.has(cell):continue
+			var c:=grottos[cell]
+			for stone:Rect2 in PARTS:
+				var a:=stone.position+c
+				if AABB(Vector3(a.x,-1,a.y),Vector3(stone.size.x,2,stone.size.y)).intersects_segment(Vector3(p.x,0,p.y),Vector3(q.x,0,q.y))!=null:return false
 	return true
 
 func region(p:Vector2) -> int:

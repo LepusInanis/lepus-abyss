@@ -2,6 +2,10 @@ extends SceneTree
 const Save:=preload("res://modules/core/save_slot.gd")
 const J:=Save.Journey
 func _initialize()->void:
+	var footprint:=J.Settlement.new()
+	footprint.walls=[Rect2(23.,110.,1.,4.)]
+	assert(not footprint.reachable(Vector2(22,112),Vector2(25,112)))
+	assert(footprint.reachable(Vector2(22,109),Vector2(25,109)))
 	var archive:=Save.new("user://shelter-check.json")
 	assert(not J.new("0",6,true).island.land.grottos)
 	for key:String in ["0","7","Полдень"]:
@@ -15,6 +19,7 @@ func _initialize()->void:
 			assert(not w.clear_at(c+Vector2.LEFT*2.,g.RADIUS))
 			assert(not g.site.reachable(c,c+Vector2.LEFT*4.))
 			assert(g.site.reachable(c,c+Vector2.DOWN*3.))
+			assert(not g.site.reachable(c+Vector2.LEFT*8.,c+Vector2.RIGHT*8.))
 			g.position=c
 			assert(g.sheltered())
 			g.update_temperature(2)
