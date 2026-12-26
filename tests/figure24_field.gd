@@ -15,6 +15,8 @@ func _initialize()->void:
 func take(id:StringName,sex:String,i:int)->void:
 	var g:=Main.Journey.new("Соль и дождь",Main.Journey.Island.VERSION,true)
 	g.guide.configure(false)
+	g.encounter.mode=2
+	g.vitals.mode=1
 	assert(g.origin.begin(g,"apprentice"))
 	assert(g.equip("axe"))
 	g.identity.appearance=VDRaces.default_appearance(id)
@@ -45,7 +47,9 @@ func take(id:StringName,sex:String,i:int)->void:
 			assert(g.nearest()=="oak",str([g.position,g.nearest()]))
 			app.command("collect")
 			assert(app.pending_strike and scene.traveler.rig.clip=="chop")
-		if k==26:app.command("evade")
+		if k==26:
+			app.command("evade")
+			assert(g.encounter.evade>0 and scene.traveler.rig.clip=="dodge_back")
 		for sub in 2:
 			if k in range(3,13):
 				if g.position.distance_to(oak)>1.47:
