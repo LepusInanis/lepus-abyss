@@ -84,6 +84,19 @@ func fit(a: Array, sk: Skeleton3D, skin: Skin, species: String, dyes: Array, bar
 		if boots and "armor.sandals" not in worn:
 			var metal:bool="armor.sabatons" in worn
 			tile=30 if metal else 57
+			if "armor.laces" in worn:
+				var tie:=Color("d4b070")
+				var laces:=Color("574137")
+				row(.351,.069,-.069,.082,laces)
+				for k in 4:
+					var f:=k/4.
+					var h:=.333-.032*k
+					row(h,.071-f*.024,-.071+ankle*f,.086+ankle*f-.027*f,tie)
+					row(h-.014,.069-f*.024,-.073+ankle*f,.087+ankle*f-.027*f,laces)
+				row(.198,.054,-.070+ankle,.052+ankle,tie)
+				row(.175,.052,-.066+ankle,.05+ankle,laces)
+				sole(ankle,laces,tie,laces.darkened(.4),false)
+				continue
 			shoe(ankle,Color("c2d0db") if metal else dyes[3],dyes[4],metal)
 			continue
 		row(.332,.061,-.064+ankle*.31,.069+ankle*.31,tint)
@@ -272,6 +285,9 @@ func shoe(ankle:float,leather:Color,trim:Color,metal:bool)->void:
 	row(.203,.055,-.074+ankle,.059+ankle,welt)
 	row(.194,.055,-.073+ankle,.058+ankle,border)
 	row(.174,.052,-.068+ankle,.055+ankle,welt)
+	sole(ankle,hide,border,welt,metal)
+
+func sole(ankle:float,hide:Color,border:Color,welt:Color,metal:bool)->void:
 	row(.164,.049,-.069+ankle,.057+ankle,hide)
 	var heel:=-.087 if not drake else -.095
 	var end:=.237*reach

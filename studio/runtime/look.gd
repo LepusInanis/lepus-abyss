@@ -102,7 +102,7 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 	var sternum := sk.get_bone_global_rest(sk.find_bone("chest")).origin.y/waist-.012
 	if race=="human":
 		# Tuck braids under a hood without changing the saved haircut.
-		if hair==3 or "Hood" in worn:
+		if hair==3:
 			omit(arrays,tags,3)
 		if hair==3:
 			omit(arrays,tags,7)
@@ -198,6 +198,12 @@ static func apply(actor: Node3D,look: Dictionary,visual: Dictionary) -> void:
 			var top:=maxf(0,y-.155)
 			if hair==1:p.y+=top*.39
 			if hair==2:p.z-=top*.40
+			if race=="human" and "Hood" in worn:
+				# Keep sideburns, fringe and braids. Tuck just the crown.
+				var fold:=smoothstep(.137,.25,y)
+				p.y=minf(base+.237,p.y)
+				p.x=lerpf(p.x,clampf(p.x,-.119,.119),fold)
+				p.z=lerpf(p.z,clampf(p.z,-.124,.126),fold)
 		if tag==4:
 			var ear:=int(look.get("ears",0))
 			var length:=maxf(y-.204,0)
