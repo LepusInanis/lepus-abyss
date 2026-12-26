@@ -296,11 +296,19 @@ func reputation(faction: String, change: int) -> void:
 	if faction and faction.length()<=64:
 		standing[faction] = standing.get(faction,0)+change
 
+# Fresh characters pay a one-off apprenticeship at the start of each path.
+# Schema 1–3 characters retain every level, including partially paid levels.
+var apprenticeship:=true
+func study(track:String)->int:
+	if not apprenticeship:return 0
+	return {"":70,"angler":140,"adventure":70,"gather":60,"merchant":10,"builder":15,
+		"nature":30,"hunt":40,"smith":24,"alchemist":18,"farmer":15}.get(track,25)
+
 func level(track: String="") -> int:
-	return Pace.level(tracks[track] if track else experience>>1,origins.get(track,0))
+	return Pace.level(maxi(0,(int(tracks[track]) if track else experience>>1)-study(track)),origins.get(track,0))
 
 func threshold(rank: int, track: String="") -> int:
-	return (1 if track else 2)*Pace.threshold(rank,origins.get(track,0))
+	return (1 if track else 2)*(Pace.threshold(rank,origins.get(track,0))+(study(track) if rank else 0))
 
 func available(track: String="") -> int:
 	var points := level(track)-1
@@ -453,13 +461,14 @@ static func valid_graph(graph: Dictionary) -> bool:
 	return true
 
 func encode() -> Dictionary:
-	return {"schema":3,"origins":origins,"xp":experience,"tracks":tracks,"stats":spent,"talents":ranks,"standing":standing,"cooldown":cooldown}
+	return {"schema":4 if apprenticeship else 3,"origins":origins,"xp":experience,"tracks":tracks,"stats":spent,"talents":ranks,"standing":standing,"cooldown":cooldown}
 
 func restore(data: Variant) -> bool:
-	if not data is Dictionary or (data.get("schema")!=1 and data.get("schema")!=2 and data.get("schema")!=3) or not data.has_all(["xp","tracks","stats","talents","standing","cooldown"]):
+	if not data is Dictionary or (data.get("schema")!=1 and data.get("schema")!=2 and data.get("schema")!=3 and data.get("schema")!=4) or not data.has_all(["xp","tracks","stats","talents","standing","cooldown"]):
 		return false
 	if not data.cooldown is float or data.cooldown<0 or data.cooldown>90 or not is_finite(data.cooldown):
 		return false
+	apprenticeship=data.schema==4
 	cooldown = data.cooldown
 	for group: String in ["tracks","stats","talents","standing"]:
 		var entries: Variant = data[group]
@@ -486,7 +495,7 @@ func restore(data: Variant) -> bool:
 	var anchor: Variant = null
 	if data.schema>=2:
 		anchor = data.get("origins")
-		if not anchor is Dictionary or anchor.size()>tracks.size()+1:return false
+		if not anchor is Dictionary or anchor.size()>tracks.size()+1 or (apprenticeship and anchor):return false
 	for id: String in tracks:
 		if not Pace.migrate(origins,id,tracks[id],anchor,data.schema==2):return false
 	if not Pace.migrate(origins,"",experience>>1,anchor,data.schema==2):return false

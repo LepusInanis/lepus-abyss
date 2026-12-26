@@ -62,8 +62,12 @@ func earned()->void:
 		var id:=topic if topic else "hero"
 		if not id in milestones and r.level(topic)>1:milestones[id]=ticks*DT
 
+var started:=0
 func tick()->void:
 	ticks+=1
+	if started:
+		var wait:=started+ticks*(1000/HZ)-Time.get_ticks_msec()
+		if wait>0:OS.delay_msec(wait)
 	if ticks in MARKS:mark()
 
 func menu(seconds:float)->void:
@@ -246,6 +250,7 @@ func cast()->void:
 			return
 
 func _initialize()->void:
+	if "wall" in OS.get_cmdline_user_args():started=maxi(1,Time.get_ticks_msec())
 	if "long" in OS.get_cmdline_user_args():duration=MARKS[-1]
 	no_take="release" in OS.get_cmdline_user_args()
 	basic=no_take or "plain" in OS.get_cmdline_user_args()

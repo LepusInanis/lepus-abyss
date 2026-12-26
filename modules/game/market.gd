@@ -79,7 +79,7 @@ const NEW_STOCK := {"shirt":[4,8,3],"boots":[3,8,3],"bag.field":[3,12,5],
 	"armor.cuirass_leather":[2,27,12],"bait":[18,1,0],"spinner":[3,10,3],"stew":[6,4,1]}
 const GOODS := {"ingot":[4,14,7],"ore":[8,5,2],"copper_ore":[8,5,2],"copper":[5,12,6],
 	"ash":[5,6,3],"wood":[12,3,1],"stone":[10,3,1],"board":[4,7,3],"handle":[4,6,3],
-	"perch":[0,9,5],"mullet":[0,12,7],"trout":[0,16,9],"moonfish":[0,35,20],
+	"perch":[0,9,3],"mullet":[0,12,4],"trout":[0,16,6],"moonfish":[0,35,14],
 	"hide":[0,9,5],"white_hide":[0,56,32],"heart_shard":[0,41,22],"moonstone":[0,39,21],
 	"resin":[0,7,4],"quartz":[0,12,6],"wheat":[0,7,4],"radish":[0,6,3],"berry":[0,5,2]}
 const DAY := 480.0
