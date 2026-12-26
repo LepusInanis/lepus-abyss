@@ -179,7 +179,7 @@ static func from_view(view: Dictionary,lod:=0,visual: Dictionary={}) -> Node3D:
 	hands.skeleton = body.skeleton
 	hands.transform = body.transform
 	var dyes := Look.palette(look)
-	hands.set_meta("profile",{"coat":dyes[7],"light":dyes[8],"race":race,"female":sex=="f","lod":lod})
+	hands.set_meta("profile",{"coat":dyes[7],"light":dyes[8],"race":race,"female":sex=="f","lod":lod,"glove":d.get("worn",{}).get("arms","")})
 	body.get_parent().add_child(hands)
 	pose_hands(model,id,clip)
 	Motion.install(model,hands.get_meta("profile"))

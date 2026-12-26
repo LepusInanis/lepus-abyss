@@ -13,6 +13,11 @@ var race: String
 var coat: Color
 var light: Color
 var size: float
+var palm_cover:=false
+var steel:=false
+var leather:=Color("633728")
+var shell:=Color("7e4f34")
+var border:=Color("daa067")
 
 static func remove_mittens(a: Array, skin: Skin) -> void:
 	var joints: PackedInt32Array = a[Mesh.ARRAY_BONES]
@@ -137,6 +142,14 @@ func finger(i:int,roots:PackedInt32Array)->void:
 			else:
 				tint=tint.darkened(.12*maxf(.0,-palm)*float(k%3==0))
 			var p:Vector3=mid+(radial*cos(angle)+toward*depth)*radius*factors[k]
+			if palm_cover and t<(.95 if steel else .55):
+				# Dorsal padding rolls off before the distal joints. Keep the
+				# shaft contact surface and spacing between fingers untouched.
+				var back:=maxf(0.,-palm)
+				tint=leather.lerp(shell,back)
+				var seam:=k==(7 if steel else 3)
+				if seam:tint=tint.lerp(border,back*.82)
+				p-=toward*back*back*size*(.0011 if seam else (.0025 if steel else .0016))
 			loop.append(point(p,tint))
 		connect_loops(prev,loop)
 		prev=loop
@@ -183,6 +196,7 @@ func thumb(loop:PackedInt32Array)->void:
 			if race=="draconid" and k>=9:tint=Color("b18451").lerp(Color("ffdf9c"),(k-9)*.5)
 			elif race=="lepus":tint=tint.lerp(light,.033*k)
 			elif k in [7,8] and offset.dot(inward)<-.55:tint=tint.lerp(Color("ffcfb7"),.46)
+			if palm_cover and k<=(8 if steel else 4):tint=leather.lerp(shell,maxf(0.,-offset.dot(inward)))
 			next.append(point(path[k]+offset*size*sizes[k],tint))
 		connect_loops(loop,next)
 		loop=next
@@ -243,7 +257,7 @@ func hand(sk:Skeleton3D,sockets:Dictionary,id:String,use_grip:bool,axis:Vector3,
 				var r:=root_x*cos(ring_angle)+root_y*sin(ring_angle)
 				if i%2:r=.5*(r+root_x*cos(ring_angle+delta)+root_y*sin(ring_angle+delta))
 				rims[points.size()]=(r+fore*.083).normalized()
-				loop.append(point(w-.04*lower+r*radius,coat,0.,.765))
+				loop.append(point(w-.04*lower+r*radius,leather if palm_cover else coat,0.,.765))
 				continue
 			var u:=radial_base.lerp(radial,socket).normalized()
 			var d:=flat.lerp(inward*side,socket).normalized()
@@ -271,6 +285,14 @@ func hand(sk:Skeleton3D,sockets:Dictionary,id:String,use_grip:bool,axis:Vector3,
 				p+=inward*.005*size*smoothstep(.28,.86,x)*sin(t*PI)
 			var tint:=coat.lerp(light,maxf(0.,side*y)*.15*t)
 			if race=="draconid":tint=tint.darkened(.10*float(row%2==0)*maxf(-side*y,0.))
+			if palm_cover:
+				var dorsal:=maxf(.0,-side*y)
+				tint=leather.lerp(shell,dorsal)
+				if row==1 or (row==4 and absf(x)>.72):tint=border
+				if row in [1,2]:p+=(u*x+d*y)*(.0038 if steel else .0027)*size
+				elif row>=3:
+					var outside:Vector3=(p-h).slide(radial).normalized() if closed else (-inward)
+					p+=outside*(.005 if steel else .002)*size*dorsal
 			if closed and row<3:
 				var id_point:=point(p,tint,0.,0.)
 				bones[id_point*4]=sockets["palm"+suffix]
@@ -298,7 +320,7 @@ func hand(sk:Skeleton3D,sockets:Dictionary,id:String,use_grip:bool,axis:Vector3,
 			var axis_normal:=direction*sin(.76)-inward*cos(.76)
 			mid=h+radial*x+axis_normal*(.024+(.011*size-side*y))
 		else:mid-=direction*size*(.001+.012*pow(maxf(0.,-x/width),2))
-		end.append(point(mid,coat))
+		end.append(point(mid,leather if palm_cover else coat))
 	connect_loops(loops.back(),end)
 	for i in 4:
 		var root:=PackedInt32Array()
@@ -318,6 +340,12 @@ func build(sk: Skeleton3D, skin: Skin, params: Dictionary, grip: String) -> Arra
 	race = params.race
 	coat = params.coat
 	light = params.light
+	steel=params.get("glove","")=="armor.gauntlets"
+	palm_cover=steel or params.get("glove","")=="armor.gloves"
+	if steel:
+		shell=Color("78adcd") if race!="draconid" else Color("4c7592")
+		border=Color("c4e7e7")
+		leather=Color("392734")
 	size = (1.13 if race=="draconid" else (.93 if race=="lepus" else 1.0))*(.94 if params.female else 1.0)
 	var line := (sk.get_bone_global_rest(sk.find_bone("grip_l")).origin-sk.get_bone_global_rest(sk.find_bone("grip_r")).origin).normalized()
 	var sockets := {}
