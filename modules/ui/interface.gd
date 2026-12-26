@@ -35,7 +35,7 @@ var harvest_at := Vector3.ZERO
 var hud_parts := {}
 var hud_origins := {}
 var portrait_texture: Texture2D
-var zoom_controls: Control
+var orders_badge: Label
 const Chart:=preload("res://modules/ui/chart.gd")
 var mini: Chart
 var moving := ""
@@ -394,9 +394,8 @@ func death_screen(note: String) -> void:
 func paused(note: String = "") -> void:
 	var panel := dialog("Пауза", 586)
 	button(panel, "Вернуться", "resume", Rect2(32, 86, 232, 60), true)
-	button(panel,"Карта","chart",Rect2(276,86,156,60))
-	button(panel, "Сохранить", "save", Rect2(32,160,232,60))
-	button(panel,"Заказы","orders",Rect2(276,160,156,60))
+	button(panel,"Камера","view",Rect2(276,86,156,60))
+	button(panel, "Сохранить", "save", Rect2(32,160,400,60))
 	button(panel, "Настройки", "settings", Rect2(32, 234, 400, 60))
 	button(panel, "Сохранить и выйти в меню", "leave", Rect2(32, 308, 400, 60))
 	button(panel, "Диагностика   ·   " + ("вкл" if diagnostics else "выкл"), "meter", Rect2(32, 382, 400, 60))
@@ -681,11 +680,12 @@ func play(settings: Settings=Settings.new()) -> void:
 	clock.add_theme_stylebox_override("normal",style(GLASS,24))
 	phase = Glyph.new("sun")
 	place(clock,phase,Vector2.ZERO,Rect2(7,3,40,40))
-	zoom_controls = Control.new()
-	place(frame,zoom_controls,Vector2.RIGHT,Rect2(-76,99,58,184))
-	button(zoom_controls,"↻","view",Rect2(0,0,56,56))
-	button(zoom_controls,"+","zoom_in",Rect2(0,64,56,56))
-	button(zoom_controls,"−","zoom_out",Rect2(0,128,56,56))
+	var orders:=button(frame,"","orders",Rect2(0,0,60,60),false,Vector2.ZERO,"orders")
+	orders.tooltip_text="Принятые заказы"
+	orders_badge=text(orders,"",Rect2(36,35,26,25),16,CREAM)
+	orders_badge.add_theme_stylebox_override("normal",style(Color("7048b4"),12))
+	orders_badge.mouse_filter=MOUSE_FILTER_IGNORE
+	group_at("orders",orders,Vector2.RIGHT,Vector2(-20,94))
 	var edge := Vector2.DOWN if left else Vector2.ONE
 	var dir := 1 if left else -1
 	attack = button(frame,"","strike",Rect2(0,0,84,84),false,Vector2.ZERO,"strike")
@@ -694,7 +694,7 @@ func play(settings: Settings=Settings.new()) -> void:
 	group_at("use",attack,edge,Vector2(dir*38,-40))
 	group_at("block",guard,edge,Vector2(dir*38,-154))
 	group_at("dodge",dodge,edge,Vector2(dir*152,-45))
-	for b: Button in menu.get_children()+status.find_children("*","Button",false,false)+zoom_controls.get_children():
+	for b: Button in menu.get_children()+status.find_children("*","Button",false,false)+[orders]:
 		b.focus_mode = FOCUS_NONE
 	nearby = world_button("nearby")
 	prompt_item = DropIcon.new("wood")
@@ -737,6 +737,11 @@ func play(settings: Settings=Settings.new()) -> void:
 func refresh(game: Journey) -> void:
 	lanes.state=game
 	mini.bind(game,true)
+	var count:=0
+	for key:String in game.contracts.rows:
+		if game.contracts.state(key)==game.contracts.ACCEPTED:count+=1
+	orders_badge.visible=count>0
+	orders_badge.text=str(count)
 	var v := game.vitals
 	var fight := game.encounter
 	quick_refresh(game)

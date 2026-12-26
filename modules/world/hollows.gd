@@ -101,11 +101,14 @@ func setup(g:G)->void:
 				var jitter:=seed_shape.randf_range(-.11,.11) if mine else 0.
 				box(center+Vector3.UP*(.18+.32*i)+axis*jitter,Vector3(.995,.31,.55),stone.darkened(seed_shape.randf()*.26),angle+jitter)
 			if (id.x*3+id.y*5)%7==0:
-				box(center+Vector3.UP*.86,Vector3(.43,1.92,.67),timber,angle)
+				# Seat the post inside the cap. Their two top faces used
+				# to coincide at y=1.82 across the whole visible inset.
+				box(center+Vector3.UP*.80,Vector3(.43,1.80,.67),timber,angle)
 				box(center+Vector3.UP*1.75,Vector3(.57,.14,.78),metal,angle)
 				for j in 3:
 					box(center-axis*.45+Vector3.UP*(.35+j*.15),Vector3(.18,.54,.22),metal.lightened(.09*j),angle,.4*j)
-	arch(Vector3(-1.1,0,-1.85),mine)
+	# Frame the exit behind the spawn cell rather than obstructing it.
+	arch(Vector3(0,0,2.77),mine)
 	finish()
 	begin()
 	var at:=g.island.point(d.CACHE[d.active]+d.BASE[d.active])-base

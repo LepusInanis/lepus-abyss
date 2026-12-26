@@ -35,6 +35,7 @@ var journal_grade := 0
 var guide_dirty := false
 var selecting_file := false
 var controls := Controls.new()
+var orbit:=preload("res://modules/core/orbit.gd").new()
 var sound := preload("res://modules/audio/soundscape.gd").new()
 var ui := Interface.new()
 var kit := Expedition.Landscape.Kit.new()
@@ -127,6 +128,7 @@ func show_home(note: String = "") -> void:
 	Engine.max_fps = 24
 
 func write_game(reason: String="action") -> Error:
+	if orbit.dirty and settings.write()==OK:orbit.dirty=false
 	var since := history.saving(reason)
 	var error := slot.write(game)
 	history.saved(error,since)
@@ -296,8 +298,7 @@ func back() -> void:
 			screen = "settings"
 			ui.options(settings)
 		"orders":
-			if ui.client:resume()
-			else:pause_game()
+			resume()
 		"journal":
 			resume()
 		"creator":
@@ -467,6 +468,7 @@ func permitted(action: String) -> bool:
 	return false
 
 func command(action: String) -> void:
+	if not action.begins_with("hand/"):orbit.clear()
 	if pending_strike:
 		if action in ["collect","confirm"]:
 			return
@@ -905,7 +907,8 @@ func cargo_action(action: String) -> void:
 	ui.cargo_view(game,note)
 
 func execute(action: String) -> void:
-	if action=="orders" and screen=="pause":
+	if action=="orders" and screen in ["play","pause"]:
+		controls.reset()
 		screen="orders"
 		ui.commissions(game,"")
 		return
@@ -1228,7 +1231,7 @@ func execute(action: String) -> void:
 			resume()
 		"resume": resume()
 		"view","turn_left","turn_right","lower","higher","reset_view":
-			if screen not in ["play","view"]:
+			if screen not in ["play","view","pause"]:
 				return
 			screen = "view"
 			if action in ["turn_left","turn_right"]:
@@ -2025,6 +2028,9 @@ func _notification(what: int) -> void:
 		else:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		orbit.clear()
+		controls.reset()
+		if orbit.dirty:settings.write()
 		if game:
 			if screen=="help":
 				back()
@@ -2055,6 +2061,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if screen not in ["play","visit"] or game.guide.explaining:
 		return
+	if orbit.fingers:
+		var p:=orbit.take(event,scene.profile,settings.sensitivity)
+		if p.is_finite():
+			if p.z!=scene.zoom:learn("zoom")
+			if p.x!=scene.profile.x:learn("camera")
+			settings.views[int(scene.indoor)]=p
+			get_viewport().set_input_as_handled()
+			return
 	if screen=="play" and not ((event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index==controls.finger) and ui.quick_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -2067,6 +2081,9 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if game and game.guide.explaining:
+		return
+	if screen in ["play","visit"] and orbit.begin(event):
+		get_viewport().set_input_as_handled()
 		return
 	if screen=="play" and event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode==KEY_V:

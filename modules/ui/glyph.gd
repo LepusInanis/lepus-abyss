@@ -28,6 +28,10 @@ func _draw() -> void:
 			for i in [-7,6]:
 				var at := o+Vector2(i,0)
 				draw_polyline(PackedVector2Array([at+Vector2(-5,-12),at+Vector2(6,0),at+Vector2(-5,12)]),ink,4,true)
+		"orders":
+			draw_rect(Rect2(o-Vector2(14,11),Vector2(28,22)),ink,false,2.5,true)
+			draw_polyline(PackedVector2Array([o+Vector2(-14,-10),o+Vector2(0,2),o+Vector2(14,-10)]),gold,2.5,true)
+			draw_circle(o+Vector2(0,3),4.5,ink)
 		"journal":
 			for i in [-1,1]:
 				draw_rect(Rect2(o+Vector2(mini(i*16,0),-12),Vector2(16,25)),ink,false,2.5,true)

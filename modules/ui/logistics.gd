@@ -427,8 +427,6 @@ func visit_hud(settings: Settings) -> void:
 	inn_hint.add_theme_stylebox_override("normal",style(GLASS,18))
 	door_marker = visit_tag("Выход")
 	stair_marker = visit_tag("")
-	for i in 6:
-		button(frame,["↶","↷","−","+","↗","↘"][i],["ccw","cw","down","up","tilt_up","tilt_down"][i],Rect2(-172+76*(i%2),24+76*(i/2),68,66),false,Vector2.RIGHT)
 	oven = world_button("oven")
 
 func kitchen(game: Journey, note: String) -> void:
