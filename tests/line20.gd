@@ -42,7 +42,11 @@ func _initialize() -> void:
 	assert(summary.plain<70 and summary.berry>summary.plain and summary.bait>summary.berry+45)
 	assert(summary.retrieve>summary.spinner+90 and summary.retrieve>summary.hold+32)
 	var r := g.skills.rpg
-	r.earn("angler",160)
+	# Test the third unlock at the actual apprenticeship boundary.
+	r.earn("angler",r.threshold(3,"angler")-1)
+	assert(r.available("angler")==2)
+	r.earn("angler",1)
+	assert(r.available("angler")==3)
 	assert(r.invest("line") and r.invest("release") and r.invest("twitch"))
 	assert(g.cast(false,q,0,"spinner")=="")
 	for i in 56: g.reel(.05,i%32<17)

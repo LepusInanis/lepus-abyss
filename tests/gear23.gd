@@ -34,6 +34,12 @@ func gear() -> Journey:
 	return g
 
 func craft(g: Journey,key: String) -> void:
+	if g.missing_print(key):
+		# Exercise the gate and consume a real manuscript in this gear fixture.
+		assert(not g.begin_order(key))
+		var scroll:String=g.Data.Folio.SHEETS[key][0]
+		g.inventory[scroll]=1
+		assert(g.learn_print(scroll)=="" and g.inventory[scroll]==0)
 	var r:Array=g.workshop.recipes[key]
 	if r[1]=="bench" and not g.station_ready("bench"):g.site.add("bench",Vector2(-1,-1),0)
 	for material:String in r[0]:
@@ -129,7 +135,9 @@ func archive()->void:
 	for row:Array in legacy.cargo.cells.values():
 		if row[0]=="sword":row.resize(2)
 	legacy.version=13
-	for key:String in g.market.ARRIVALS:
+	# v13 had neither separate artisan knowledge nor physical print offers.
+	legacy.erase("artisans")
+	for key:String in g.market.ARRIVALS.keys()+g.Data.Folio.GOODS.keys():
 		legacy.market.goods.erase(key)
 		for route:Dictionary in legacy.market.routes.values():
 			if "goods" in route:route.goods.erase(key)
