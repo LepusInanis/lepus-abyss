@@ -862,7 +862,7 @@ func context(g: Journey) -> Dictionary:
 	if objective:
 		var goal:=g.contracts.site(g,objective)
 		return {"id":objective,"kind":"inspect","key":"inspect/"+objective,"title":g.contracts.field_title(objective),
-			"at":g.island.point(goal.at)+Vector3.UP*1.35}
+			"at":g.island.point(goal.at)+Vector3.UP*3.2}
 	var person:=g.contracts.neighbor(g)
 	if person:
 		var board:=person=="notice"
@@ -993,7 +993,12 @@ func project_actions(camera: Camera3D) -> void:
 		if lanes.visible:lanes.queue_redraw()
 	if probe=="labels":
 		return
-	anchor_prompt(nearby,camera,target_at)
+	# The player stands directly on a survey point. Keep both the head
+	# and the engraved marks free even with a steep close camera.
+	var clear_zone:=Rect2()
+	if focus_key.begins_with("inspect/"):
+		clear_zone=Rect2(frame.size*.5-Vector2(96,116),Vector2(192,190))
+	anchor_prompt(nearby,camera,target_at,clear_zone)
 	anchor_prompt(use,camera,harvest_at,nearby.get_rect() if nearby.visible else Rect2())
 
 func short_count(value: int) -> String:
