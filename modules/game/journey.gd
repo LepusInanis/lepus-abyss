@@ -693,7 +693,9 @@ func encode_jobs() -> Dictionary:
 	var rows := {}
 	for key: String in jobs:
 		rows[key] = jobs[key].encode()
-	return {"serial":job_serial,"rows":rows,"elixirs":elixirs.encode()}
+	var data := {"serial":job_serial,"rows":rows}
+	if elixirs.records or elixirs.active or elixirs.cooldown:data.elixirs=elixirs.encode()
+	return data
 
 func restore_jobs(data: Variant) -> bool:
 	if not data is Dictionary:
@@ -1022,18 +1024,20 @@ func decide_catch(keep: bool) -> String:
 	var kind := line.fish
 	var text := "Улов" if keep else "Отпущена рыба"
 	if keep:
+		var overflow := {}
 		if room(kind,1):
-			encounter.loot.drop(position,{kind:1})
+			overflow[kind]=1
 			text = "Нет места · улов на берегу"
 		else:
 			inventory[kind] = inventory.get(kind,0)+1
 		if line.clean:
 			if room("scale",1):
-				encounter.loot.drop(position,{"scale":1})
+				overflow.scale=1
 				text+=" · чешуя на берегу"
 			else:
 				inventory.scale=inventory.get("scale",0)+1
 				text+=" · чешуя +1"
+		if overflow:encounter.loot.drop(position,overflow)
 	if keep or not skills.rpg.rank("release"):
 		tool_use("rod")
 	discover(kind,"study",line.spot)

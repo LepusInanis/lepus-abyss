@@ -291,7 +291,9 @@ func step(delta: float, reel: bool, angle: float=0) -> int:
 
 func encode() -> Dictionary:
 	var landed := [fish,length_cm,spot.x,spot.y] if phase=="landed" else []
-	return {"clean":clean and phase=="landed","layer":layer,"released":released,"record":record,"landed":landed}
+	var result := {"layer":layer,"released":released,"record":record,"landed":landed}
+	if clean and phase=="landed":result.clean=true
+	return result
 
 func valid_size(id: String, n: Variant) -> bool:
 	return id in SPECIES and n is float and is_finite(n) and n==floorf(n) and absi(int(n)-LENGTH[id])<=4
