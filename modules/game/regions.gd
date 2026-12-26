@@ -33,9 +33,17 @@ func at_station(kind: String, position: Vector2, floor_id: int=0, building: Stri
 	return false
 
 # Coarse sectors are sufficient for the island. No actor position reaches the journal.
-static func sector(at: Vector2) -> int:
-	if at.x>400:at=Vector2(-68,0) if at.x<575 else Vector2(-127,-1)
-	if at.x< -48:return 8+preload("res://modules/world/frontier.gd").region(at)
+var land:RefCounted
+var depths:RefCounted
+func sector(at: Vector2) -> int:
+	if land:
+		if at.x>400:
+			for id:String in land.doors:
+				if id in depths.BASE and at.distance_to(depths.BASE[id])<64:
+					at=land.doors[id]
+					break
+		if at.x< -48 or land.PORT.has_point(at):return 8+land.region(at)
+	elif at.x< -48:return 8+preload("res://modules/world/frontier.gd").region(at)
 	return clampi(floori((at.x+48)/32),0,2)+3*clampi(floori((at.y+48)/32),0,2)
 
 func discover(kind: String, source: String, at: Vector2) -> void:

@@ -3,8 +3,8 @@ extends RefCounted
 ## point, never a seed that would reroll the grant or relocate an existing hero.
 const CARDS := {
 	"wayfarer":["Путник","Остров • спокойно","После шторма уцелел полевой рюкзак. На вас дорожный костюм. Монет нет."],
-	"haven":["С нуля · город","Прилив • легко","Без денег и вещей, в белье. Гильдия на севере. С доски слева вручите письмо Сай за 16 монет."],
-	"lost":["С нуля · неизвестность","Тракт • трудно","Без денег и вещей, в белье. Подберите ветку у тракта или идите к рынку на севере."],
+	"haven":["С нуля · город","Прилив • легко","Без денег и вещей, в белье. Гильдия в порту. С доски слева вручите письмо Сай за 16 монет."],
+	"lost":["С нуля · неизвестность","Тракт • трудно","Без денег и вещей, в белье. Подберите ветку у тракта или идите к рынку в порту."],
 	"apprentice":["Ученик мастера","Мастерские • спокойно","Дорожный костюм, рюкзак, топор I, 2 дерева и 4 монеты. Уровни зарабатываете сами."]
 }
 const PORT := preload("res://modules/world/frontier.gd").CITY
@@ -21,11 +21,12 @@ func road(g: RefCounted) -> Vector2:
 	for i in 96:
 		var x := -66.-floorf(g.island.sample(i,144,20120)*23.)
 		var p := Vector2(x,1.25*sin((x+96)*.16))
+		if g.island.version>=6:p.y=0
 		g.island.stream_around(p)
 		if not g.island.clear_at(p,.58):continue
 		var safe := true
 		for a in g.ecology.animals:
-			if a.absent<=0 and a.kind in ["boar","wolf","borer","sentinel","revenant"] and p.distance_to(a.pos)<9:
+			if a.absent<=0 and (a.kind in ["boar","wolf","borer","sentinel","revenant"] or a.kind in g.Ecology.Frontier.ROLES or a.elite) and p.distance_to(a.pos)<9:
 				safe = false
 				break
 		if safe:return p
@@ -35,8 +36,8 @@ func begin(g: RefCounted, choice: String) -> bool:
 	if settled or choice not in CARDS or id!="legacy":return false
 	spawn = g.position
 	match choice:
-		"haven": spawn = PORT+Vector2(0,5)
-		"apprentice": spawn = PORT+Vector2(6,-4)
+		"haven": spawn = g.island.land.CITY+Vector2(0,5)
+		"apprentice": spawn = g.island.land.CITY+Vector2(6,-4)
 		"lost": spawn = road(g)
 	g.island.stream_around(spawn)
 	if not g.island.clear_at(spawn,g.RADIUS):return false

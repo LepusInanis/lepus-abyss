@@ -853,14 +853,14 @@ func context(g: Journey) -> Dictionary:
 		var title:String="Доска контрактов" if board else g.contracts.PEOPLE[person][0]+" · Диалог"
 		var height:=1.48 if board else 2.44
 		return {"id":person,"kind":"speak","key":"speak/"+person,"title":title,
-			"at":g.island.point(g.contracts.location(person))+Vector3.UP*height}
+			"at":g.island.point(g.contracts.address(person))+Vector3.UP*height}
 	var station:=g.town.nearest_station()
 	if station:
-		var point:Vector2 = station.at+g.island.Land.CITY
+		var point:Vector2 = station.at+g.island.land.CITY
 		return {"id":"","kind":"public","key":"public/"+station.kind,"title":ACTIONS[station.kind],
 			"at":Vector3(point.x,g.island.Land.QUAY+g.town.walk.elevation+1.5,point.y)}
 	if g.at_market():
-		var at:=g.island.Land.CITY+g.town.stall()
+		var at:=g.island.land.CITY+g.town.stall()
 		return {"id":"","kind":"market","key":"market","title":"Торговать","at":g.island.point(at)+Vector3.UP*2.4}
 	var i := g.site.closest(g.position,["door","chest","bench","fire","forge","furnace"])
 	var id := g.drop_near()

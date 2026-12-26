@@ -1723,10 +1723,10 @@ func mark_destination() -> void:
 	if not game.guide.active:
 		return
 	var step := game.guide.step
-	if step=="city" and Journey.Island.Land.PORT.has_point(game.position):
+	if step=="city" and game.island.land.PORT.has_point(game.position):
 		learn("city")
 		return
-	if step=="home" and game.position.x< -48 and not Journey.Island.Land.PORT.has_point(game.position):
+	if step=="home" and game.position.x< -48 and not game.island.land.PORT.has_point(game.position):
 		learn("home")
 		return
 	if step=="cross" and game.position.x<= -53:
@@ -1761,17 +1761,17 @@ func mark_destination() -> void:
 				best = d
 				point = obj.at
 	elif step in ["cross","city","ore","home","stall","inside"]:
-		const coast:=Journey.Island.Land
+		var coast:=game.island.land
 		if coast.PORT.has_point(game.position):
 			point=coast.TURN if step=="home" else coast.CITY+game.town.stall()
 			if step=="inside":
 				var entry:Vector3=game.town.transforms.tavern * Vector3(0,0,3)
 				point=coast.CITY+Vector2(entry.x,entry.z)
 		elif step=="ore" and game.position.x<= -53:
-			point=Vector2(-65,-3)
-		elif game.position.y< -80 and game.position.distance_to(coast.TURN)<8:
+			point=coast.ore
+		elif absf(game.position.y-coast.TURN.y)<3:
 			point=coast.WEST+Vector2.RIGHT*3
-		elif absf(game.position.x+54)<1.5 and game.position.y<1:
+		elif absf(game.position.x-coast.JUNCTION.x)<1.5:
 			point=coast.TURN
 		else:
 			point=coast.JUNCTION

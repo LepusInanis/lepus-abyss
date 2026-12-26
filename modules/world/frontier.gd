@@ -73,10 +73,11 @@ static func height(w: RefCounted,p: Vector2) -> float:
 
 static func deposits(w: RefCounted,cell: Vector2i) -> Array:
 	var entries := []
-	for p: Vector2 in MINES:
-		if w.chunk_at(p)==cell: entries.append([p,MINES[p],0.6])
+	var resolved:RefCounted=w.land
+	for p: Vector2 in resolved.MINES:
+		if w.chunk_at(p)==cell: entries.append([p,resolved.MINES[p],0.6])
 	var origin := Vector2(cell)*12
-	var biome := region(origin+Vector2(6,6))
+	var biome:int = resolved.region(origin+Vector2(6,6))
 	var vein: float = w.sample(cell.x,cell.y,630)
 	var places := 7 if biome==3 else 4
 	# Only new worlds. Geology/woodland is correlated across adjacent
@@ -92,7 +93,7 @@ static func deposits(w: RefCounted,cell: Vector2i) -> Array:
 			places=0
 	for i in places:
 		var p := origin+Vector2(1.55,1.55)+8.9*Vector2(w.sample(cell.x,cell.y,610+i),w.sample(cell.x,cell.y,620+i))
-		if road(p)<2.1 or bridge(p) or protected(p) or p.distance_to(RUIN)<12 or p.x> -63 or w.ground(p)<0.34:continue
+		if resolved.road(p)<2.1 or resolved.spur(p)<1.65 or resolved.bridge(p) or resolved.protected(p) or p.distance_to(resolved.RUIN)<12 or p.x> -63 or w.ground(p)<0.34:continue
 		if p.x> -85 and absf(p.y)<7:continue
 		var clear:=true
 		for e:Array in entries:
@@ -114,7 +115,7 @@ static func deposits(w: RefCounted,cell: Vector2i) -> Array:
 	# walkable centreline. Append last so IDs of mines stay stable.
 	if w.version>=4 and cell.x in [-6,-7] and cell.y in [-1,0]:
 		for x:float in [-68.,-75.,-82.]:
-			var verge:=Vector2(x,1.25*sin((x+96)*.16)+1.42)
+			var verge:Vector2=resolved.verge[roundi((-68.-x)/7)] if w.version>=6 else Vector2(x,1.25*sin((x+96)*.16)+1.42)
 			if w.chunk_at(verge)==cell: entries.append([verge,"wood",.08])
 	return entries
 

@@ -271,15 +271,16 @@ func decode_text(data: String) -> Journey:
 			var origin:=Journey.District.restore(d.visit)
 			if not origin:return null
 			if origin.walk.open_world:
-				if not origin.city or not origin.walk.room or game.position.distance_to(Journey.Island.Land.CITY+origin.point())>.0001:return null
+				if not origin.city or not origin.walk.room or game.position.distance_to(game.island.land.CITY+origin.point())>.0001:return null
+				origin.center=game.island.land.CITY
 				game.town=origin
 				game.island.town=origin
 				game.direction=origin.facing
 			else:
 				if game.guide.protected_intro() or game.vitals.health<=0:return null
-				if d.version>=10 and game.position.distance_to(Journey.Island.Land.GATE)>2.6:return null
+				if d.version>=10 and game.position.distance_to(game.island.land.GATE)>2.6:return null
 				if not game.town.migrate(origin):return null
-				game.position=Journey.Island.Land.CITY+game.town.point()
+				game.position=game.island.land.CITY+game.town.point()
 				game.direction=game.town.facing
 	game.town.align(game.position)
 	game.contracts.mark(game)

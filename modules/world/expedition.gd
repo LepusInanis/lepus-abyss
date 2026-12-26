@@ -528,7 +528,7 @@ const Inn:=preload("res://modules/world/inn.gd")
 var port: Inn
 
 func coastal_view(pos: Vector3) -> Vector3:
-	var d:Vector2=(game.position-Island.Land.CITY).abs()
+	var d:Vector2=(game.position-game.island.land.CITY).abs()
 	var near:=maxf(d.x,d.y)
 	if near>67 and port:
 		port.hide()
@@ -720,7 +720,8 @@ func stream() -> void:
 			for z in range(origin.y,end.y+1):
 				var cell := Vector2i(x,z)
 				if x< -bound or x>=bound or z< -bound or z>=bound:
-					if x>= -4 and not (x<0 and z in [-1,0]) and not (x<4 and z<= -4 and z>= -13):continue
+					var near_port:=game.island.land.PORT.grow(10).intersects(Rect2(Vector2(cell)*12.,Vector2(12,12)))
+					if x>= -4 and not (x<0 and z in [-1,0]) and not near_port:continue
 				if not chunks.has(cell):
 					pending.append(cell)
 		# Prioritise the next few metres of travel, not the NW corner.

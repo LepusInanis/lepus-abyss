@@ -11,6 +11,7 @@ var views := {}
 var transforms := {}
 var facing := Vector2.UP
 var city: bool
+var center:=Land.CITY
 
 func _init(full: bool=false, coast: bool=false) -> void:
 	walk.open_world = coast
@@ -134,7 +135,7 @@ static func restore(data: Variant) -> District:
 	return state
 
 func align(p: Vector2) -> void:
-	var local := p-Land.CITY
+	var local := p-center
 	if local.length_squared()>54*54 and not walk.approach:
 		return
 	var at := Vector3(local.x,0,local.y)
@@ -143,7 +144,7 @@ func align(p: Vector2) -> void:
 		walk.locate()
 
 func blocks(p: Vector2) -> bool:
-	var local := p-Land.CITY
+	var local := p-center
 	return walk.blocked(Vector3(local.x,0,local.y))
 
 func migrate(source: District) -> bool:

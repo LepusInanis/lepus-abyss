@@ -543,7 +543,7 @@ func chart_key()->void:
 		map_side.remove_child(node)
 		node.queue_free()
 	var g:=atlas_view.game
-	var region:String=Journey.Island.Land.NAMES[Journey.Island.Land.region(g.position)]
+	var region:String=Journey.Island.Land.NAMES[g.island.land.region(g.position)]
 	text(map_side,region,Rect2(5,9,306,43),21,GOLD)
 	map_hint=text(map_side,"Север ↑  ·  "+("Наблюдения" if field_notes else "Ваше путешествие"),Rect2(4,55,308,38),16)
 	if not field_notes:

@@ -116,13 +116,13 @@ func range_hint(g:RefCounted) -> Dictionary:
 	for animal in animals.animals:
 		if animal.regional and not frontier:continue
 		if animal.kind!=kind or animal.instance or animal.retired or animal.variant=="unique":continue
-		if animal.home.distance_squared_to(Land.CITY)<near.distance_squared_to(Land.CITY):
+		if animal.home.distance_squared_to(center)<near.distance_squared_to(center):
 			near=animal.home
 	if not near.is_finite():return {}
 	# The guild points out a broad sector. Never give the UI the individual,
 	# its position, death timer, home or a deterministic live position offset.
 	var sector:=near.snapped(Vector2(16,16))
-	return {"at":sector,"radius":25.0,"label":Land.NAMES[Land.region(near)]}
+	return {"at":sector,"radius":25.0,"label":Land.NAMES[g.island.land.region(near)]}
 
 func target(g:RefCounted,id:String="") -> Dictionary:
 	if not id:id=tracking
@@ -131,40 +131,47 @@ func target(g:RefCounted,id:String="") -> Dictionary:
 	var receiver:String=job[1]
 	if ready(g,id):
 		var verb:="Сдать" if id in GOALS or job[3] or id=="trail" else "Передать"
-		return {"at":location(receiver),"radius":0.0,"label":verb+" · "+str(PEOPLE[receiver][0])}
+		return {"at":address(receiver),"radius":0.0,"label":verb+" · "+str(PEOPLE[receiver][0])}
 	if id=="trail":return range_hint(g)
 	if id in GOALS:
 		var key:="crypt" if id.begins_with("crypt") else "mine"
 		# Accepting an expedition provides directions to its named entrance
 		# without exploring the surrounding sector or unlocking other doors.
 		var area:=id.ends_with("_boss")
-		var at:Vector2=g.depths.DOORS[key]
+		var at:Vector2=g.island.land.doors[key]
 		return {"at":at.snapped(Vector2(16,16)) if area else at,"radius":21.0 if area else 0.0,
 			"label":g.depths.TITLE[key],"dungeon":key}
-	if job[6]:return {"at":location("joiner"),"radius":0.0,"label":"Столярная мастерская"}
+	if job[6]:return {"at":address("joiner"),"radius":0.0,"label":"Столярная мастерская"}
 	if id in ["vein","timber"]:
-		return {"at":Vector2(-72,0),"radius":25.0,"label":"У западной переправы"}
-	return {"at":location(receiver),"radius":0.0,"label":"Принимает · "+str(PEOPLE[receiver][0])}
+		return {"at":g.island.land.ore,"radius":25.0,"label":"У западной переправы"}
+	return {"at":address(receiver),"radius":0.0,"label":"Принимает · "+str(PEOPLE[receiver][0])}
 
 
+var center:=Land.CITY
 static var addresses:={}
 static func location(id: String) -> Vector2:
+	return Land.CITY+offset(id)
+
+func address(id: String) -> Vector2:
+	return center+offset(id)
+
+static func offset(id: String) -> Vector2:
 	if addresses.is_empty():
 		var port:=preload("res://modules/game/district.gd").new(true,true)
 		for who:String in PEOPLE:
 			var local:Vector2=PEOPLE[who][2]
 			var at:Vector3=port.transforms[ROOMS[who]]*Vector3(local.x,0,local.y)
-			addresses[who]=Land.CITY+Vector2(at.x,at.z)
+			addresses[who]=Vector2(at.x,at.z)
 	return addresses[id]
 
 func neighbor(g: RefCounted) -> String:
-	if not Land.PORT.has_point(g.position):return ""
+	if not g.island.land.PORT.has_point(g.position):return ""
 	var walk:RefCounted=g.town.walk
 	if not walk.room or walk.climbing or walk.level!=0:return ""
 	if g.town.station("orders"):return "notice"
 	for id:String in PEOPLE:
 		if id=="notice" or ROOMS[id]!=walk.room:continue
-		var p:=location(id)
+		var p:=address(id)
 		var radius:float={"smith":1.42,"joiner":1.04}.get(id,1.8)
 		if g.position.distance_to(p)>radius:continue
 		# A sight line is narrower than a character. Applying walking clearance
@@ -236,7 +243,7 @@ func refresh(g:RefCounted)->void:
 
 func mark(g: RefCounted) -> void:
 	for id:String in met:
-		g.island.landmarks["contact/"+id]=[PEOPLE[id][0],location(id)]
+		g.island.landmarks["contact/"+id]=[PEOPLE[id][0],address(id)]
 
 func talk(g: RefCounted, person: String) -> bool:
 	if not person or neighbor(g)!=person:return false

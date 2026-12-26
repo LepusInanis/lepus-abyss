@@ -30,7 +30,7 @@ func _init(source: Island, art: Kit) -> void:
 func tint(p: Vector3) -> Color:
 	var pos := Vector2(p.x, p.z)
 	var moss := island.noise(pos / 3.4, 40)
-	if Island.Land.road(pos)<1.4:return Color("be945d")
+	if island.land.road(pos)<1.4:return Color("be945d")
 	var green := Color("569053").lerp(Color("aac75d"), moss)
 	if island.version >= 2:
 		green = green.lerp(Color("397658"),0.56 * smoothstep(0.36,0.72,island.noise(pos / 9.0,21)))
@@ -54,7 +54,7 @@ func tile(land: Facets, water: Facets, a: Vector3, b: Vector3, c: Vector3, color
 			water.normals.append(Vector3.UP)
 
 func scatter(m: Facets, x: int, z: int) -> void:
-	if Land.PORT.has_point(Vector2(x+.5,z+.5)): return
+	if island.land.PORT.has_point(Vector2(x+.5,z+.5)): return
 	var p := island.point(Vector2(x + island.sample(x, z, 10), z + island.sample(x, z, 11)))
 	if p.y < 0.25 or p.length() < 1.0 or (island.version >= 2 and p.y > 2.4):
 		return
@@ -88,7 +88,7 @@ func field_mesh(land: Facets) -> ArrayMesh:
 			var sand := 1.0-smoothstep(0.16,0.55,v.y)
 			# Exposed stone and scree underneath the snow line.
 			var rock := smoothstep(1.72,2.75,v.y)*(1.0-smoothstep(4.2,5.35,v.y))
-			color = color.lerp(Color("b6885b"),1.0-smoothstep(0.85,1.95,Island.Land.road(p)))
+			color = color.lerp(Color("b6885b"),1.0-smoothstep(0.85,1.95,island.land.road(p)))
 			layers[p] = [color,Vector2(0.42*patch,sand),Vector2(rock,1.0-smoothstep(-0.08,0.22,v.y))]
 		land.colors[i] = layers[p][0]
 		uv.append(layers[p][1])
@@ -127,7 +127,7 @@ func terrain_point(p:Vector2)->Vector3:
 	var point:=island.point(p)
 	# The port already has C02 paving. Recess only the terrain underneath
 	# to avoid coplanar flicker without changing the player's walk height.
-	if Land.PORT.grow(.01).has_point(p):point.y-=.15
+	if island.land.PORT.grow(.01).has_point(p):point.y-=.15
 	return point
 
 func chunk(at: Vector2i) -> Node3D:
@@ -150,7 +150,7 @@ func chunk(at: Vector2i) -> Node3D:
 	node.add_child(ground)
 	if detailed:
 		ground.material_override = VDMaterials.get_set(&"B").terrain
-		if at.x< -4 or at.y< -6:western_water(node,land)
+		if at.x< -4 or at.y< -6 or at.y>=4:western_water(node,land)
 		vegetation(node,at,Vector2(start))
 		if island.version>=2:
 			var shelves := Strata.escarpment(island,start,VDQuality.get_preset(VLQuality.level).lod)
@@ -164,7 +164,7 @@ func chunk(at: Vector2i) -> Node3D:
 		surface.material_override = sea
 		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(surface)
-	if at.x<0 or at.y<= -4:landmarks(node,at)
+	if at.x<0 or absi(at.y)>=4:landmarks(node,at)
 	return node
 
 # Same shader and shore depth convention as the island. Use absolute XZ and
@@ -207,7 +207,7 @@ func vegetation(node: Node3D, cell: Vector2i, origin: Vector2) -> void:
 		return source.ground(origin + Vector2(x,z))
 	batch.mask_fn = func(x: float, z: float, species: StringName) -> float:
 		var p := origin + Vector2(x,z)
-		if Island.Land.road(p)<1.6 or Island.Land.bridge(p) or Island.Land.PORT.has_point(p):return 0.0
+		if island.land.road(p)<1.6 or island.land.bridge(p) or island.land.PORT.has_point(p):return 0.0
 		for rect in clearings:
 			if rect.has_point(p):
 				return 0.0
@@ -259,47 +259,54 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 	var m:=Facets.new()
 	var wood:=Color("8c5231")
 	var stone:=Color("7b7889")
-	if cell.y==0 and cell.x>= -6:
-		for i in range(maxi(cell.x*24,-128),mini(cell.x*24+24,-32)):
-			var x:=i*0.5+0.25
-			if island.ground(Vector2(x,0))>0.39:continue
-			m.box(Vector3(x,0.22,0),Vector3(0.487,0.20,2.66),wood.lightened(0.12+0.16*island.sample(i,1,779)))
-			for k in [-1,1]:
-				if k==-1 and absf(x+54)<1.6:continue
-				m.box(Vector3(x,0.77,1.32*k),Vector3(0.5,0.083,0.085),wood)
+	# The crossing and quay each own their entire intersection. The
+	# connecting span ends at the *edges* of both decks, never beneath
+	# a coplanar board. A recessed bed fills the narrow plank seams.
+	var coast:=island.land
+	for z:float in [0.,coast.TURN.y]:
+		if cell.y!=floori(z/12.):continue
+		var limit:=coast.WEST.x if z else -16.
+		for i in range(maxi(cell.x*24,-128),mini(cell.x*24+24,int(limit*2))):
+			var x:=i*.5+.25
+			if island.ground(Vector2(x,z))>.43:continue
+			m.box(Vector3(x,.13,z),Vector3(.5,.18,2.7),wood.darkened(.3))
+			m.box(Vector3(x,.27,z),Vector3(.489,.1,2.7),wood.lightened(.12+.16*island.sample(i,1,779)))
+			for side:int in [-1,1]:
+				var direction:=coast.route_sign if not z else -coast.route_sign
+				if side==direction and absf(x-coast.JUNCTION.x)<1.6:continue
+				m.box(Vector3(x,.77,z+1.32*side),Vector3(.5,.083,.085),wood)
 				if i%4==0:
-					m.box(Vector3(x,-0.12,1.32*k),Vector3(0.19,2.34,0.19),wood)
-					m.box(Vector3(x,1.02,1.32*k),Vector3(0.22,0.12,0.22),Color("d4a450"))
-	if cell.x==-5 and cell.y<0 and cell.y>= -8:
-		for i in range(maxi(cell.y*24,-168),cell.y*24+24):
-			var z:=i*.5+.25
-			if z> -1.31:continue
-			m.box(Vector3(-54,.21,z),Vector3(2.72,.22,.486),wood.lightened(.12+.16*island.sample(i,1,779)))
-			if i%5==0:
-				for side in [-1,1]:
-					if z< -81.5:continue
-					var post:=Vector3(-54+1.35*side,.28,z)
+					m.box(Vector3(x,-.12,z+1.32*side),Vector3(.19,2.34,.19),wood)
+					m.box(Vector3(x,1.02,z+1.32*side),Vector3(.22,.12,.22),Color("d4a450"))
+	if cell.x==island.chunk_at(coast.JUNCTION).x:
+		var length:=absf(coast.TURN.y)-2.7
+		var boards:=ceili(length*2)
+		var pitch:=length/boards
+		for i in boards:
+			var z:=coast.route_sign*(1.35+(i+.5)*pitch)
+			if floori(z/12.)!=cell.y:continue
+			m.box(Vector3(coast.JUNCTION.x,.13,z),Vector3(2.7,.18,pitch),wood.darkened(.3))
+			m.box(Vector3(coast.JUNCTION.x,.27,z),Vector3(2.7,.1,pitch-.011),wood.lightened(.12+.16*island.sample(i,1,779)))
+			if i%5==1:
+				for side:int in [-1,1]:
+					var post:=Vector3(coast.JUNCTION.x+1.35*side,.28,z)
 					m.box(post,Vector3(.23,1.85,.23),wood)
 					m.box(post+Vector3.UP*.93,Vector3(.27,.1,.27),Color("d4a450"))
-		if cell.y==-7:
-			for i in range(-21,10):
-				if i in [-5,-4,-3,-2,-1] or island.ground(Vector2(-52.54+i*.5,-83))>.38:continue
-				m.box(Vector3(-52.54+i*.5,.21,-83),Vector3(.487,.22,2.7),wood.lightened(.13))
 	# Chunk-owned stone embankments with regularly spaced capstones.
-	if cell.y>= -10 and cell.y<= -4 and cell.x>= -4 and cell.x<=1:
+	if coast.PORT.intersects(Rect2(Vector2(cell)*12.,Vector2(12,12))):
 		for i in range(-33,34,2):
 			for side:int in [-1,1]:
 				for east in [false,true]:
 					if east and side<0 and absi(i)<3:continue
-					var q:=Land.CITY+Vector2(33.5*side,i) if east else Land.CITY+Vector2(i,33.5*side)
+					var q:=island.land.CITY+Vector2(33.5*side,i) if east else island.land.CITY+Vector2(i,33.5*side)
 					if island.chunk_at(q)!=cell:continue
 					var foot:=Vector3(q.x,0,q.y)
 					var size:=Vector3(.85,2.22,1.99) if east else Vector3(1.99,2.22,.85)
 					m.box(foot,size,stone.lerp(Color("aca09f"),island.sample(i,side,931)))
 					m.box(foot+Vector3.UP*1.16,size*Vector3(1.05,.09,1.05),stone.lightened(.28))
 					if (i+33)%6==0:m.box(foot+Vector3.UP*1.33,Vector3(.94,.6,.95),stone.darkened(.14))
-	if island.chunk_at(Land.GATE)==cell or island.chunk_at(Land.WEST)==cell:
-		var foot:=island.point(Land.GATE if island.chunk_at(Land.GATE)==cell else Land.WEST)
+	if island.chunk_at(island.land.GATE)==cell or island.chunk_at(island.land.WEST)==cell:
+		var foot:=island.point(island.land.GATE if island.chunk_at(island.land.GATE)==cell else island.land.WEST)
 		for k in [-1,1]:
 			var base:=foot+Vector3(0,0,2*k)
 			for i in 8:
@@ -323,8 +330,8 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 		m.box(foot+Vector3.UP*3.41,Vector3(1.37,0.14,3.3),Color("dbac60"))
 		for i in 5:
 			m.box(foot+Vector3(0.535,3.08,(i-2)*0.49),Vector3(0.06,0.16,0.17),Color("d5bc86"))
-	if island.chunk_at(Land.RUIN)==cell:
-		var center:=island.point(Land.RUIN)
+	if island.chunk_at(island.land.RUIN)==cell:
+		var center:=island.point(island.land.RUIN)
 		for i in 32:
 			var dir:=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/32.0)
 			var hue:=Color("6d6c83").lerp(Color("c3b4b2"),island.sample(i,3,733))
@@ -339,7 +346,7 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 			m.box(arch+Vector3.UP*1.56,Vector3(1.38,0.19,1.16),stone.darkened(0.18))
 			m.taper(arch+Vector3.UP*1.63,arch+Vector3.UP*2.37,Vector2.ONE*0.55,Vector2.ONE*0.26,stone,5)
 			m.lump(arch+Vector3.UP*2.66,Vector3(0.18,0.52,0.21),Color("a498e7"),5)
-	for wall:Rect2 in Land.WALLS:
+	for wall:Rect2 in island.land.WALLS:
 		if island.chunk_at(wall.get_center())!=cell:continue
 		var long_x:=wall.size.x>wall.size.y
 		var span:=maxf(wall.size.x,wall.size.y)

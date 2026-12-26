@@ -28,7 +28,7 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 	state = visit
 	api = state.api
 	walk = state.walk
-	position = Vector3(District.Land.CITY.x,District.Land.QUAY,District.Land.CITY.y) if walk.open_world else ORIGIN
+	position = Vector3(state.center.x,District.Land.QUAY,state.center.y) if walk.open_world else ORIGIN
 	detail = quality>0
 	close_detail = walk.open_world and quality>=2
 	var paint := ShaderMaterial.new()

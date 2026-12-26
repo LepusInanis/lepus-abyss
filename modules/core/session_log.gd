@@ -284,7 +284,7 @@ func tick(app: Node) -> void:
 		row.held = g.hand
 		# Count bounded runtime state only. No map coordinates, order titles,
 		# actor names, custom pins or inventory contents in this summary.
-		row.in_town = g.visit!=null or g.island.Land.PORT.has_point(g.position)
+		row.in_town = g.visit!=null or g.island.land.PORT.has_point(g.position)
 		row.inside = not g.town.walk.room.is_empty()
 		row.residents = scene.residents.actors.size()
 		row.surveyed = g.skills.surveyed.size()

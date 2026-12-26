@@ -93,11 +93,17 @@ func _init(world_key: String, version: int = Island.VERSION, clearing: bool=fals
 	island = Island.new(world_key, version, clearing)
 	market.setup(world_key)
 	island.town=town
+	town.center=island.land.CITY
+	contracts.center=town.center
+	regions.land=island.land
+	regions.depths=depths
+	site.walls=island.land.WALLS
+	if "doors" in depths:depths.set("doors",island.land.doors)
 	island.populate()
-	regions.zones.append({"bounds":Island.Land.PATROL,"denied":["gather","attack","build"]})
+	regions.zones.append({"bounds":island.land.PATROL,"denied":["gather","attack","build"]})
 	position = island.start_point
 	ecology = Ecology.new(island)
-	regions.zones.append({"bounds":Island.Land.GUARD,"denied":["gather","attack","build"]})
+	regions.zones.append({"bounds":island.land.GUARD,"denied":["gather","attack","build"]})
 	island.stream_around(position)
 
 func respawn() -> bool:
@@ -145,7 +151,7 @@ func walk(axis: Vector2, delta: float) -> void:
 	var v := axis.limit_length().rotated(-PI / 4)
 	direction = v.normalized()
 	var step := v * minf(delta, 0.05) * 3.7 * vitals.pace()
-	if Island.Land.PORT.has_point(position) and Island.Land.PORT.has_point(position+step):
+	if island.land.PORT.has_point(position) and island.land.PORT.has_point(position+step):
 		coastal_step(step)
 	else:
 		for offset: Vector2 in [Vector2(step.x, 0), Vector2(0, step.y)]:
@@ -156,7 +162,7 @@ func walk(axis: Vector2, delta: float) -> void:
 	if not depths.active:skills.explore(position)
 
 func at_gate() -> bool:
-	return not visit and not guide.protected_intro() and position.distance_to(Island.Land.GATE)<=2.25 and absf(position.y)<1.15
+	return not visit and not guide.protected_intro() and position.distance_to(island.land.GATE)<=2.25 and absf(position.y)<1.15
 
 func nearest() -> String:
 	var distance := REACH + skills.effect("explore") * 0.7 + skills.rpg.bonus("sense")
@@ -222,7 +228,7 @@ func needs_tool(id: String) -> String:
 func loot_reachable(a: Vector2,b: Vector2) -> bool:
 	if depths.active:return encounter.clear_path(ecology,site,a,b)
 	if not site.reachable(a,b):return false
-	if Island.Land.PORT.has_point(a) or Island.Land.PORT.has_point(b):
+	if island.land.PORT.has_point(a) or island.land.PORT.has_point(b):
 		for i in range(1,8):
 			if town.blocks(a.lerp(b,i/7.)):return false
 	return true
@@ -621,14 +627,14 @@ var town := District.new(true,true)
 
 func at_market() -> bool:
 	if not visit and contracts.neighbor(self) in market.STORES:return true
-	return visit.at_stall() if visit else Island.Land.PORT.has_point(position) and town.at_stall() and position.distance_to(Island.Land.CITY+town.stall())<=2.65
+	return visit.at_stall() if visit else island.land.PORT.has_point(position) and town.at_stall() and position.distance_to(island.land.CITY+town.stall())<=2.65
 
 func coastal_step(step: Vector2) -> void:
 	town.align(position)
 	var w:=town.walk
-	if not site.blocked(position+step,RADIUS) and not Island.Land.obstruction(position+step,RADIUS):
+	if not site.blocked(position+step,RADIUS) and not island.land.obstruction(position+step,RADIUS):
 		w.move(Vector3(step.x,0,step.y))
-		position=Island.Land.CITY+town.point()
+		position=island.land.CITY+town.point()
 		town.facing=direction
 
 

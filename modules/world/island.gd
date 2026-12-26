@@ -1,7 +1,9 @@
 extends RefCounted
 
 # Retain generator 1 for existing islands. Samples depend only on global coordinates, seed and stream.
-const VERSION := 5
+const VERSION := 6
+const Coast:=preload("res://modules/world/coast.gd")
+var land:Coast
 const LIMITS := {"tree":155,"stone":49}
 const MIN_SPACE := 2.55
 var town: RefCounted
@@ -35,6 +37,8 @@ func _init(world_key: String, generation: int = VERSION, clearing: bool=false) -
 	for byte in key.to_utf8_buffer():
 		salt = (salt * 131 + byte) & 0x7fffffff
 
+	land=preload("res://modules/world/coast.gd").new(self)
+
 func sample(x: int, z: int, stream: int) -> float:
 	var h := (salt + x * 73856093 + z * 19349663 + stream * 83492791) & 0x7fffffff
 	h = ((h ^ (h >> 16)) * 73244475) & 0x7fffffff
@@ -53,14 +57,14 @@ func vertex(cell: Vector2i) -> float:
 	if heights.has(cell):
 		return heights[cell]
 	var p := Vector2(cell)
-	if p.y<= -48 and p.x>= -50:
-		var local := (p-Land.CITY).abs()
+	if absf(p.y)>=48 and p.x>= -50:
+		var local := (p-land.CITY).abs()
 		var edge := maxf(local.x,local.y)
 		if edge<=35:
-			heights[cell] = Land.QUAY if edge<=34 else -.78
+			heights[cell] = land.QUAY if edge<=34 else -.78
 			return heights[cell]
 	if p.x < -48:
-		heights[cell] = snappedf(Land.height(self,p),0.001)
+		heights[cell] = snappedf(land.height(self,p),0.001)
 		return heights[cell]
 	var d := p.length()
 	var coast := 18.0 + noise(p / 6.0, 1) * 5.0 - d
@@ -135,6 +139,7 @@ func plan_regions() -> void:
 	var counts := {"tree":0,"stone":0}
 	for i in 2900:
 		var p := Vector2(sample(i,0,410)-0.5,sample(i,1,411)-0.5)*84
+		if version>=6 and p.x< -16 and absf(p.y)<1.9:continue
 		if p.length_squared()>1722 or (prepared and p.length()<8):
 			continue
 		var h := ground(p)
@@ -198,9 +203,9 @@ func clear_at(p: Vector2, radius: float) -> bool:
 		for corner:Vector2 in [Vector2(-1,-1),Vector2(1,1),Vector2(1,-1),Vector2(-1,1)]:
 			if not room_floor.has(Vector2i((p-room_base+corner*radius).floor())):return false
 		return true
-	if town and Land.PORT.has_point(p) and town.blocks(p):
+	if town and land.PORT.has_point(p) and town.blocks(p):
 		return false
-	if Land.obstruction(p,radius) or deck(p)<SHORE:
+	if land.obstruction(p,radius) or deck(p)<SHORE:
 		return false
 	for id in nearby(p, radius + 0.7):
 		var obj := objects[id]
@@ -263,8 +268,8 @@ func biome(p: Vector2) -> String:
 	if h < 0.5:
 		return "Побережье"
 	if p.x< -60:
-		if Land.region(p)==3:return "Лес"
-		if Land.region(p) in [4,5]:return "Горы"
+		if land.region(p)==3:return "Лес"
+		if land.region(p) in [4,5]:return "Горы"
 	if h > 2.4:
 		return "Горы"
 	return "Лес" if noise(p / 9.0,21) > 0.55 else "Луг"
@@ -299,7 +304,7 @@ func resource_id(cell: Vector2i,index:int) -> String:
 func ensure_region(cell:Vector2i) -> void:
 	if distant.has(cell) or not Land.valid_cell(cell):return
 	var ids:Array[String]=[]
-	var list:=Land.deposits(self,cell)
+	var list:=land.deposits(self,cell)
 	for i in list.size():
 		var id:=resource_id(cell,i)
 		if id in depleted: continue
@@ -334,9 +339,9 @@ func stream_around(p:Vector2) -> void:
 	if cell.x<= -3:
 		for x in range(cell.x-2,cell.x+3):
 			for z in range(cell.y-2,cell.y+3):ensure_region(Vector2i(x,z))
-	discoveries[str(Land.region(p))]=true
+	discoveries[str(land.region(p))]=true
 
 func deck(p:Vector2) -> float:
 	var h:=ground(p)
-	if Land.bridge(p) and h<0.32:return 0.32
+	if land.bridge(p) and h<0.32:return 0.32
 	return h

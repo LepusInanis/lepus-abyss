@@ -13,8 +13,8 @@ const FOG := Color("242638")
 const JOB := Color("e5b9ff")
 const MARK := Color("ffc468")
 const ROUTE := Color("d8ad80")
-const ANCHORS := [Land.JUNCTION,Land.TURN,Land.GATE,Land.WEST,Land.RUIN]
-const PLACES := ["Переправа","Северный настил","Западный пост","Ворота","Руины маяка"]
+var anchors:Array[Vector2]=[]
+const PLACES := ["Переправа","Портовый настил","Западный пост","Ворота","Руины маяка"]
 var game: Journey
 var sample: Journey.Island
 var mini := false
@@ -36,6 +36,8 @@ var objective := {}
 func bind(g: Journey, small: bool=false) -> void:
 	if game!=g:
 		game=g
+		var coast:=g.island.land
+		anchors=[coast.JUNCTION,coast.TURN,coast.GATE,coast.WEST,coast.RUIN]
 		sample=Journey.Island.new(g.island.key,g.island.version,g.island.prepared)
 		mini=small
 		clip_contents=true
@@ -144,8 +146,8 @@ func _gui_input(event: InputEvent)->void:
 func field(p:Vector2)->Color:
 	var edge:=Vector2(sin(p.y*.41)+sin(p.y*.23),cos(p.x*.34)+sin(p.x*.14))*1.5
 	if not known(p+edge):return FOG
-	if Land.PORT.has_point(p):return Color("807065")
-	if Land.bridge(p) or Land.road(p)<1.45:return ROUTE
+	if game.island.land.PORT.has_point(p):return Color("807065")
+	if game.island.land.bridge(p) or game.island.land.road(p)<1.45:return ROUTE
 	# One height sample per texel, no rendered map or mutation of the
 	# gameplay height cache while zooming out over previously explored land.
 	var h:=sample.vertex(Vector2i(p.round()))
@@ -153,7 +155,7 @@ func field(p:Vector2)->Color:
 	if h<.49:return Color("aca47c")
 	if h>2.6:return Color("9f9890")
 	if h>1.76:return Color("83826c")
-	return Color("315547") if Land.region(p)==3 or sample.noise(p/9,21)>.56 else Color("506e57")
+	return Color("315547") if game.island.land.region(p)==3 or sample.noise(p/9,21)>.56 else Color("506e57")
 
 func map_sheet()->void:
 	var resolution:=Vector2i(58,46) if mini else Vector2i(180,124)
@@ -196,10 +198,10 @@ func road(start:Vector2,finish:Vector2)->void:
 		draw_line(project(p-delta),project(p+delta),ROUTE,maxf(2,1.8*zoom))
 
 func town()->void:
-	if not known(Land.CITY) and not Land.PORT.grow(9).has_point(game.position):return
+	if not known(game.island.land.CITY) and not game.island.land.PORT.grow(9).has_point(game.position):return
 	for id:String in game.town.views:
 		var view:Dictionary=game.town.views[id]
-		var origin:=Land.CITY+Vector2(view.origin.x,view.origin.z)
+		var origin:=game.island.land.CITY+Vector2(view.origin.x,view.origin.z)
 		if not known(origin) or not found(origin):continue
 		var at:=project(origin)
 		var half:Vector2=view.floors[0].bounds.size*view.scale*zoom*.5
@@ -211,8 +213,8 @@ func town()->void:
 		draw_set_transform(Vector2.ZERO)
 		if not mini and zoom>5.3 and found(origin):
 			label(at+Vector2(0,-22),Home.NAMES[id],Color.WHITE)
-	if found(Land.CITY):
-		var p:=project(Land.CITY)
+	if found(game.island.land.CITY):
+		var p:=project(game.island.land.CITY)
 		draw_circle(p,maxf(3,zoom*2.2),Color("79c1d3"))
 		if not mini and zoom>2:label(p,"Площадь Прилива",Color.WHITE)
 
@@ -299,17 +301,17 @@ func _draw()->void:
 	text_boxes.append(Rect2(project(game.position)-Vector2.ONE*11,Vector2.ONE*22))
 	draw_texture_rect(raster,Rect2(Vector2.ZERO,size),false)
 	road(Vector2(-39,0),Vector2(-62,0))
-	road(Land.JUNCTION,Land.TURN)
-	road(Vector2(-63,-83),Land.WEST)
+	road(game.island.land.JUNCTION,game.island.land.TURN)
+	road(Vector2(-63,game.island.land.TURN.y),game.island.land.WEST)
 	town()
 	if not mini:habitats()
 	for key:String in d.known:
 		if objective and objective.get("dungeon","")==key and not objective.radius:continue
-		var door:=project(d.DOORS[key])
+		var door:=project(game.island.land.doors[key])
 		draw_rect(Rect2(door-Vector2.ONE*4,Vector2.ONE*8),MINT)
 		if not mini:label(door,d.TITLE[key]+" · "+d.status(key) if d.runs[key].visited else d.TITLE[key],MINT)
-	for i in ANCHORS.size():
-		var p:Vector2=ANCHORS[i]
+	for i in anchors.size():
+		var p:Vector2=anchors[i]
 		if not found(p):continue
 		var at:=project(p)
 		draw_circle(at,3 if mini else 6,GOLD)

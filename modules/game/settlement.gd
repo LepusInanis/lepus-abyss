@@ -4,12 +4,13 @@ const Island := preload("res://modules/world/island.gd")
 const PIECES := preload("res://modules/game/balance.gd").PIECES
 const TILES := ["base", "floor", "roof"]
 const EDGES := ["wall", "door", "window", "fence"]
-const LOOSE := ["camp", "bench", "fire", "chest", "forge", "furnace"]
+const LOOSE := ["camp", "bench","lab","press", "fire", "chest", "forge", "furnace"]
 const INTERACTION_RANGE := 2.45
 const LIMIT := 256
 const SPAN := 3 # hops from the first supported roof. Two metres per bay.
 var parts: Array[Dictionary] = []
 var revision := 0
+var walls:=Island.Land.WALLS
 
 static func align(kind: String, p: Vector2, turn: int, free: bool) -> Vector2:
 	if kind in LOOSE:
@@ -25,7 +26,7 @@ static func half(kind: String, turn: int) -> Vector2:
 	var r := Vector2(0.96, 0.09) if kind in EDGES else Vector2(0.46, 0.34)
 	if kind == "camp":
 		r = Vector2.ONE*0.98
-	if kind in ["bench","forge"]:
+	if kind in ["bench","lab","forge"]:
 		r = Vector2(0.61, 0.39)
 	if kind in TILES:
 		r = Vector2.ONE * 0.97
@@ -47,7 +48,7 @@ func blocked(p: Vector2, radius: float) -> bool:
 # itself, never a closed door between the player and a different object.
 func reachable(p: Vector2, q: Vector2, target: int=-1) -> bool:
 	if p.x< -140 or q.x< -140:
-		for box:Rect2 in Island.Land.WALLS:
+		for box:Rect2 in walls:
 			if AABB(Vector3(box.position.x,-1,box.position.y),Vector3(box.size.x,2,box.size.y)).intersects_segment(Vector3(p.x,0,p.y),Vector3(q.x,0,q.y))!=null:return false
 	for i in parts.size():
 		var wall := parts[i]
@@ -67,7 +68,7 @@ func closest(p: Vector2, kinds: Array, distance: float = INTERACTION_RANGE) -> i
 		if not part.kind in kinds:
 			continue
 		var d := p.distance_to(part.at)
-		if d <= distance and (not (part.kind in ["bench","fire","chest","forge","furnace","door"]) or reachable(p,part.at,i)):
+		if d <= distance and (not (part.kind in ["bench","lab","fire","chest","forge","furnace","door"]) or reachable(p,part.at,i)):
 			distance = d
 			index = i
 	return index
@@ -128,8 +129,11 @@ func supported(extra: Variant=null, exclude: int=-1) -> bool:
 	return roof.is_empty()
 
 func problem(island: Island, hero: Vector2, kind: String, p: Vector2, turn: int, loading: bool = false, reach: float = 4.5) -> String:
-	if not loading and (Island.Land.protected(p) or p.distance_to(Island.Land.RUIN)<12):
+	if not loading and (island.land.protected(p) or p.distance_to(island.land.RUIN)<12):
 		return "Строительство в охраняемой зоне и руинах запрещено"
+	if not loading and island.version>=6:
+		for door:Vector2 in island.land.doors.values():
+			if p.distance_to(door)<3.5:return "Оставьте свободный проход к входу"
 	if parts.size() >= LIMIT:
 		return "Достигнут предел построек"
 	if not loading and hero.distance_to(p) > reach:
@@ -201,7 +205,7 @@ func dismantle(index: int, bag: Dictionary, capacity: Callable=Callable()) -> St
 	for key: String in cost:
 		var amount := mini(left, cost[key])
 		if cost.size() > 1 or cost[key] > 1:
-			returned[key] += amount
+			returned[key] = returned.get(key,0)+amount
 		left -= amount
 	if capacity.is_valid():
 		var reason: String = capacity.call(returned)
