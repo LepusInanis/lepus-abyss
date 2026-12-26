@@ -1,0 +1,167 @@
+extends RefCounted
+## Peaceful game from the haven start. Commands call the production
+## controller and the same transactions as the buttons. No item, money,
+## position, phase, reputation or world-clock grants.
+const Save:=preload("res://modules/core/save_slot.gd")
+const Journey:=Save.Journey
+const Paths:=preload("res://tests/path16.gd")
+const Work:=preload("res://tests/production_steps.gd")
+const APPROACH:={"smith":Vector2(.62,1.96),"herbalist":Vector2(0,.26),"tailor":Vector2(0,1.75),"pilot":Vector2(0,1.65),"host":Vector2(0,2.3),"seller":Vector2(0,1.94),
+	"joiner":Vector2(-.46,.12),"warden":Vector2(.84,-.25),"notice":Vector2(-2.54,0)}
+var slot:=Save.new("user://cases23.json")
+var g:=Journey.new("Парус",6,true)
+var travel:=0.
+var customer:=""
+var failures:=0
+func check(ok:bool,reason:String)->void:
+	if not ok:
+		printerr("Cases23 · ",reason," at ",g.position)
+		failures+=1
+
+func walk(to:Vector2)->void:
+	if failures:return
+	for i in 2000:
+		if g.position.distance_to(to)<.048:return
+		var previous:=g.position
+		var dt:=0.
+		for j in 4:
+			var diff:=to-g.position
+			if diff.length()<.04:break
+			var step:=minf(.05,diff.length()/3.7)
+			g.walk(diff.normalized().rotated(PI/4),step)
+			dt+=step
+		g.advance_time(dt,true)
+		travel+=g.position.distance_to(previous)
+		if g.position.distance_to(previous)<.0001:break
+	check(false,"blocked to "+str(to))
+
+func route(to:Vector2)->void:
+	if failures:return
+	for point in Paths.route(g,to):walk(point)
+	walk(to)
+
+func station(house:String,at:Vector2)->Vector2:
+	var point:Vector3=g.town.transforms[house]*Vector3(at.x,0,at.y)
+	return g.town.center+Vector2(point.x,point.z)
+
+func stoop(house:String,offset:float)->Vector2:
+	return station(house,Vector2(0,g.town.walk.plans[house].depth*.5+offset))
+
+func leave()->void:
+	var house:=g.town.walk.room
+	if not house:return
+	if house=="guild":walk(station("guild",Vector2.ZERO))
+	walk(stoop(house,-.68))
+	walk(stoop(house,2.25))
+
+func speak(who:String)->void:
+	if failures:return
+	var house:String=g.contracts.ROOMS[who]
+	if g.town.walk.room!=house:
+		leave()
+		route(stoop(house,2.25))
+		walk(stoop(house,-.68))
+	if house=="guild":walk(station("guild",Vector2.ZERO))
+	walk(station(house,APPROACH[who]))
+	check(g.contracts.talk(g,who),"talk "+who)
+	customer=who
+
+func act(op:String,id:String)->void:
+	if failures:return
+	var message:=g.contracts.act(g,op,id,customer)
+	check(not message,op+" "+id+" · "+message)
+
+func reload_world()->void:
+	if failures:return
+	var copy:=slot.decode_text(slot.serialize(g))
+	check(copy!=null,"save rejected")
+	if copy:
+		check(copy.contracts.rows==g.contracts.rows and copy.contracts.batch==g.contracts.batch and is_equal_approx(copy.contracts.supply_in,g.contracts.supply_in) and copy.contracts.tracking==g.contracts.tracking,"contract state changed")
+		g=copy
+
+func bench()->void:
+	if failures:return
+	var fitted:=false
+	for k in 64:
+		var at:=g.position+Vector2.DOWN.rotated(TAU*k/64.)*1.72
+		if absf(at.y)<1.15:continue
+		if not g.construct("bench",at,0):
+			fitted=true
+			break
+	check(fitted,"flat site")
+	if failures:return
+	check(not Work.craft(g,"wood_handle"),"handle")
+	check(not g.contracts.ready(g,"rigging"),"two parts needed")
+	reload_world()
+	check(not Work.craft(g,"board"),"board")
+	print("Workshop ",g.contracts.rows.rigging)
+	check(g.contracts.ready(g,"rigging"),"workmanship")
+
+func play(defend:=false)->void:
+	g.guide.configure(false)
+	g.vitals.mode=0
+	g.encounter.mode=1 if defend else 0
+	check(g.origin.begin(g,"haven"),"start")
+	check(not g.market.purse and not g.cargo.cells,"empty start")
+	speak("notice")
+	var posted:=g.contracts.visible_orders("notice",g)
+	for key:String in (["survey","tide_clear"] if defend else ["trail","survey","tide_clear","mine_clear"]):check(not key in posted,"ineligible "+key)
+	act("accept","registry")
+	speak("warden")
+	act("deliver","registry")
+	speak("notice")
+	act("accept","survey")
+	act("far","lantern")
+	speak("joiner")
+	act("accept","rigging")
+	speak("pilot")
+	act("accept","letter")
+	speak("host")
+	act("deliver","letter")
+	speak("seller")
+	check(not g.market.trade(g,"wood",true,4),"buy wood")
+	check(not g.market.trade(g,"stone",true,1),"buy stone")
+	leave()
+	var coast:=g.island.land
+	route(coast.WEST)
+	reload_world()
+	walk(coast.TURN)
+	walk(coast.JUNCTION)
+	for i in 3:walk(coast.streets[i])
+	check(g.contracts.ready(g,"lantern"),"inspection")
+	check(g.contracts.target(g,"survey").get("radius",0.)==20.,"search envelope")
+	for i in range(3,5):walk(coast.streets[i])
+	walk(coast.spurs[1])
+	walk(coast.RUIN)
+	check(g.contracts.ready(g,"survey"),"ring")
+	walk(coast.spurs[1])
+	for i in range(4,-1,-1):
+		walk(coast.streets[i])
+		if i==3:bench()
+	walk(coast.JUNCTION)
+	walk(coast.TURN)
+	walk(coast.WEST)
+	if not failures:
+		var old:=g.contracts.offer("dispatch")
+		var edition:=g.contracts.batch
+		# Let the next hidden shipment happen at its own saved deadline.
+		for i in 470:
+			if g.contracts.batch!=edition:break
+			g.advance_time(1.,false)
+		check(g.contracts.offer("dispatch")!=old,"hidden rotation")
+		reload_world()
+		for key:String in ["rigging","survey","lantern"]:check(g.contracts.ready(g,key),"lost objective "+key)
+		var bad:Dictionary=JSON.parse_string(slot.serialize(g))
+		bad.contracts.orders.rigging.samples.erase("board")
+		check(slot.decode_text(JSON.stringify(bad))==null,"invalid completion accepted")
+		var before:=g.market.purse
+		speak("warden")
+		act("deliver","survey")
+		act("deliver","lantern")
+		speak("joiner")
+		act("deliver","rigging")
+		reload_world()
+		var earned:=g.market.purse-before
+		check(earned==72+g.contracts.offer("rigging")[5],"payout")
+		check(not g.contracts.act(g,"deliver","rigging","joiner").is_empty(),"duplicate")
+		print("Cases23 · ",roundi(travel)," m · ",earned," coins in 3 payouts · rotations ",g.contracts.batch)
