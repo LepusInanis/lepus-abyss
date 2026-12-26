@@ -111,6 +111,8 @@ func run()->void:
 		count+=graph.ids.size()
 		print("Map ",key," · ",graph.ids.size()," ",graph.stats)
 	assert(count==r.TREE.size())
+	for id:String in r.TREE:
+		assert(id in app.ui.PERK_ART)
 	await explore()
 	app.command("invest/decant")
 	await frames(6)

@@ -324,8 +324,8 @@ func focus_path(game: Journey, key: String) -> void:
 	path_id = key
 	progression(game,"tree")
 
-const TRACK_ICONS := {"gather":"pick","smith":"forge","nature":"berry","logistics":"bag.field","engineer":"bench",
-	"adventure":"sword","process":"hide","hunt":"bow","builder":"camp","farmer":"radish","angler":"rod",
+const TRACK_ICONS := {"gather":"pick","smith":"tool_hammer","nature":"berry","logistics":"bag.field","engineer":"bench",
+	"adventure":"sword","process":"hide_deer","hunt":"bow","builder":"camp","farmer":"radish","angler":"rod",
 	"mage":"quartz","alchemist":"potion_heal","merchant":"chest","cook":"fire"}
 # Use stable perk IDs. Only the textures of the selected graph load.
 const PERK_ART := {
@@ -365,6 +365,47 @@ const PERK_ART := {
 	# process
 	"carve":"hide_deer","quickcut":"weapon_dagger_copper","sinew":"sinew","anatomy":"bone",
 	"pelt":"pelt_fox","marrow":"armor_greaves_iron","paring":"ingot_iron","tallow":"meat",
+	# adventure
+	"cork":"potion_heal","linen":"cloth","tread":"armor_greaves_iron","brink":"need_health",
+	"restitch":"thread","bivouac":"action_camp","knots":"rope","ascent":"skill_explore",
+	# alchemist
+	"clarify":"shell","decant":"potion_heal","macerate":"berry","essence":"mushroom_glow",
+	"conserve":"bag_herbalist","distill":"need_temperature","catalyst":"ore_crystal","bloom":"seed_berry",
+	"water":"need_water","oiling":"resin","quicksilver":"ore_silver","sparks":"piece_fire",
+	"cask":"piece_chest","herb":"fiber","reserve":"bag_pouch","moonrise":"gem_moonstone",
+	# angler
+	"castline":"tool_rod_1","spoon":"bait","surge":"need_stamina","gill":"perch",
+	"floorline":"shell","silk":"thread","longfight":"catfish","beacon":"piece_lantern",
+	# builder
+	"lintel":"piece_door","rack":"piece_chest","lath":"board","stove":"piece_fire",
+	"joints":"nails","walling":"piece_wall_stone","glass":"piece_window","screw":"tool_hammer",
+	# cook
+	"porridge":"seed_wheat","sorbet":"berry","salt":"shell","ember":"piece_fire",
+	"bouillon":"stew","potluck":"supper","pickle":"carp","smoke":"roast_meat",
+	# engineer
+	"vise":"tool_hammer","bladeguide":"weapon_sword_iron","glueline":"resin","stitcher":"thread",
+	"bending":"weapon_bow_wood","lathe":"handle","warp":"cloth","mortise":"nails",
+	# farmer
+	"roots":"tool_hoe_1","dew":"need_water","grain":"seed_wheat","canopy":"piece_roof",
+	"soilbed":"action_till","coast":"shell","winter":"need_temperature","perennial":"seed_berry",
+	# gather
+	"kindling":"piece_fire","seam":"ore_iron","shale":"stone","sapwood":"resin",
+	"vein":"ore_silver","wedges":"handle","coldrock":"ore_crystal","logger":"skill_logging",
+	# hunt
+	"buckler":"weapon_shield_wood","sidestep":"action_evade","haft":"handle","pivot":"action_rotate",
+	"skewer":"weapon_spear_iron","quiver":"bag_quiver","cleave":"weapon_axe_iron","blade":"weapon_sword_iron",
+	# merchant
+	"bales":"cloth","ironprice":"ingot_iron","apothecary":"potion_heal","wholesale":"piece_chest",
+	"stickers":"action_quest","carter":"bag_frame","firstaid":"armor_bracers","relics":"gem_abyssite",
+	# nature
+	"den":"action_camp","banks":"action_fish","dawn":"piece_lantern","dusk":"gem_moonstone",
+	"scars":"need_health","burrows":"action_dig","bough":"fiber","oldstone":"stone",
+	# process
+	"brush":"pelt_fox","lard":"meat","awl":"thread","hound":"bone",
+	"hare":"hide_deer","antler":"antler","fillet":"carp","sole":"leather",
+	# smith
+	"banked":"ore_coal","crucible":"ingot_copper","evenheat":"piece_fire","apron":"armor_cuirass_leather",
+	"anvil":"tool_hammer","mandrel":"handle","pattern":"action_recipes","ladle":"ingot_iron",
 }
 const TalentView := preload("res://modules/visual_direction/menus/vd_talent_view.gd")
 var graph: TalentView
