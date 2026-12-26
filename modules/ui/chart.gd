@@ -114,6 +114,11 @@ func badges(offset:=Vector2.ZERO,scale_cell:=0.)->void:
 			var trial:=at+Vector2.UP.rotated((candidate%12)*TAU/12.)*(32.+(shell-1)*42.)
 			if not safe.has_point(trial) or trial.distance_squared_to(project(game.position))<900.:continue
 			var free_spot:=true
+			for box:Rect2 in text_boxes:
+				if box.grow(20).has_point(trial):
+					free_spot=false
+					break
+			if not free_spot:continue
 			for other:Vector2 in buttons.values():
 				if other.distance_squared_to(trial)<44.*44.:
 					free_spot=false
@@ -347,7 +352,7 @@ func town()->void:
 	if found(game.island.land.CITY):
 		var p:=project(game.island.land.CITY)
 		draw_circle(p,maxf(3,zoom*2.2),Color("79c1d3"))
-		if not mini and zoom>2:label(p,"Площадь Прилива",Color.WHITE)
+		if not mini and zoom>4:label(p,"Площадь Прилива",Color.WHITE)
 
 func knowledge(kind:String)->Dictionary:
 	var result:={"fact":0,"story":0}

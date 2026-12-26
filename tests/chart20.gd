@@ -23,7 +23,7 @@ func run()->void:
 	var ui:=app.ui
 	app.start(g)
 	var mini:=ui.mini
-	for button in [ui.zoom_controls,ui.hud_parts.menu,ui.clock]:
+	for button in [ui.hud_parts.status,ui.hud_parts.menu,ui.clock]:
 		assert(not mini.get_global_rect().intersects(button.get_global_rect()))
 	var prev:=g.position
 	var yaw:=app.scene.yaw

@@ -603,7 +603,7 @@ func lighting() -> void:
 	var dusk := smoothstep(0.20,0.31,absf(clock-0.5))
 	var abyss := 1.0 if active_style()=="C" else 0.0
 	if port:
-		for paint:ShaderMaterial in [port.api.shared_material,port.exterior]:
+		for paint:ShaderMaterial in [port.api.shared_material,port.exterior,port.curtain]:
 			paint.set_shader_parameter("dusk",dusk)
 			paint.set_shader_parameter("abyss",abyss)
 	if pigments:
