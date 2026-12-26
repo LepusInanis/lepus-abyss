@@ -970,7 +970,8 @@ func anchor_prompt(b: Button, camera: Camera3D, at: Vector3, avoid: Rect2=Rect2(
 func project_actions(camera: Camera3D) -> void:
 	if is_instance_valid(lanes) and lanes.state:
 		lanes.lens=camera
-		lanes.visible=not lanes.state.encounter.pending.is_empty()
+		lanes.covered=lanes.behind_house()
+		lanes.visible=lanes.covered or not lanes.state.encounter.pending.is_empty()
 		if lanes.visible:lanes.queue_redraw()
 	if probe=="labels":
 		return

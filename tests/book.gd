@@ -104,7 +104,7 @@ func run() -> void:
 	app.command("break/open")
 	app.command("hero/tracks")
 	app.command("track/gather")
-	check(app.ui.page=="tracks" and app.ui.path_id=="gather","development tab")
+	check(app.ui.page=="talents" and app.ui.path_id=="gather","development tab")
 	app.command("resume")
 	await process_frame
 	for suffix: String in ["", ".bak"]:

@@ -72,6 +72,23 @@ var zoom: float:
 var focus := Vector3.INF
 var camera_offset := CAMERA
 
+# Cut at construction seams. Keep the opaque geometry in the shadow pass,
+# and restore the original mode when the player walks out or turns away.
+var panels:Dictionary={}
+func panel_visibility(pos:Vector3)->void:
+	var head:=pos+Vector3.UP*1.15
+	var behind:=head+camera.basis.z*9.
+	for center:Vector2 in panels:
+		var row:Array=panels[center]
+		var hide_tile:=false
+		if center.distance_squared_to(game.position)<45:
+			var bounds:=AABB(game.island.point(center)+Vector3(-1,2.1,-1),Vector3(2,.97,2))
+			hide_tile=bounds.intersects_segment(head,behind)!=null or (game.position/2).round()*2==center
+		if row[0]==hide_tile:continue
+		row[0]=hide_tile
+		for node:GeometryInstance3D in row[1]:
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if hide_tile else row[1][node]
+
 func follow(pos: Vector3, dt: float, region_inside: int=-1) -> void:
 	var inside := roofs.has((game.position/2).round()*2) if region_inside<0 else bool(region_inside)
 	if indoor!=inside:
@@ -92,6 +109,7 @@ func follow(pos: Vector3, dt: float, region_inside: int=-1) -> void:
 	camera.position = focus+camera_offset
 	camera.look_at(focus)
 	camera.size = lerpf(camera.size,zoom,t)
+	if panels:panel_visibility(pos)
 
 func light_budget() -> int:
 	var limit := int(VLQuality.get_setting("max_lights"))
@@ -834,6 +852,10 @@ func sync_site() -> void:
 	seen_revision = game.site.revision
 	light_anchor = Vector2.INF
 	roofs.clear()
+	for tile: Array in panels.values():
+		if tile[0]:
+			for piece:GeometryInstance3D in tile[1]:piece.cast_shadow=tile[1][piece]
+	panels.clear()
 	# A terrain boundary may change the visible set without changing the
 	# settlement. Keep every unchanged mesh, light and particle emitter alive.
 	var next: Dictionary[Array, Node3D] = {}
@@ -855,8 +877,8 @@ func sync_site() -> void:
 		var model := visual(shape, 0)
 		model.position = game.island.point(part.at)
 		model.rotation.y = part.turn * PI/2
-		if part.kind in ["roof","wall","window","door","fence","bench","chest","forge","furnace","lab","press"]:
-			occlusion.bind(model,part.kind=="roof",true)
+		if part.kind in ["wall","window","door","fence","bench","chest","forge","furnace","lab","press"]:
+			occlusion.bind(model,false,true)
 		structures.add_child(model)
 		next[key] = model
 		if shape == "fire":
@@ -865,6 +887,14 @@ func sync_site() -> void:
 		structures.remove_child(old)
 		old.queue_free()
 	visible_parts = next
+	for key:Array in next:
+		if key[2]!="roof":continue
+		var tile:Node3D=next[key]
+		var meshes:=tile.find_children("*","GeometryInstance3D",true,false)
+		if tile is GeometryInstance3D:meshes.append(tile)
+		var modes:={}
+		for piece:GeometryInstance3D in meshes:modes[piece]=piece.cast_shadow
+		panels[key[0]]=[false,modes]
 	last_cell = Vector2.INF
 
 func aim(pixel: Vector2) -> Vector2:

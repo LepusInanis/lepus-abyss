@@ -469,7 +469,7 @@ func permitted(action: String) -> bool:
 
 func command(action: String) -> void:
 	if action!="block" and game and game.encounter.held:lower_guard()
-	if not action.begins_with("hand/"):orbit.clear()
+	if action not in ["block","strike","evade","collect"] and not action.begins_with("hand/"):orbit.clear()
 	if pending_strike:
 		if action in ["collect","confirm"]:
 			return
@@ -2188,6 +2188,7 @@ func _input(event: InputEvent) -> void:
 		controls.reset()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if screen in ["play","visit"] and event is InputEventMouseButton and event.device==InputEvent.DEVICE_ID_EMULATION:return
 	if game and game.guide.explaining:
 		return
 	if screen in ["play","visit"] and orbit.begin(event):
