@@ -7,7 +7,7 @@ extends RefCounted
 ## element inside the safe area whatever the numbers are.
 
 const ELEMENTS := {
-	&"status": "Портрет и полосы", &"menu": "Кнопки меню", &"stick": "Джойстик", &"hotbar": "Быстрая панель",
+	&"belt":"Приёмы и припасы", &"status": "Портрет и полосы", &"menu": "Кнопки меню", &"stick": "Джойстик", &"hotbar": "Быстрая панель",
 	&"use": "Главное действие", &"dodge": "Уклонение", &"block": "Блок", &"pickup": "Подобрать",
 	&"interact": "Взаимодействие", &"chart": "Мини-карта", &"orders": "Заказы",
 }

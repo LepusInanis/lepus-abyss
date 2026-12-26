@@ -40,22 +40,7 @@ func break_menu(game: Journey, note: String, section: String="stats") -> void:
 				y += 72
 			return
 		"effects":
-			var effects := PackedStringArray()
-			if "elixirs" in game and game.elixirs.status():effects.append(game.elixirs.status())
-			if v.mode:
-				if v.warning():effects.append(v.warning())
-				effects.append("Намокание %d%%   ·   холод %d%%   ·   жара %d%%"%[100*v.wet,100*v.chill,100*v.heat])
-				effects.append("Работа %d%%   ·   восстановление сил %d%%"%[100*v.efficiency(),100*v.regen()])
-			if game.meals:
-				effects.append("Сытость  ·  +1 к добыче ещё %d раз"%game.meals)
-			if game.encounter.grace>0:
-				effects.append("Защита  ·  %d с"%ceili(game.encounter.grace))
-			if game.sheltered():
-				effects.append("Укрытие  ·  доступен сон")
-			if game.by_fire():
-				effects.append("Тепло костра")
-			text(card,"Действующие эффекты",Rect2(20,110,816,72),26,GOLD)
-			text(card,"\n".join(effects) if effects else "Сейчас эффектов нет",Rect2(20,182,816,308),21)
+			effect_cards(card,game)
 			return
 	overview(game,note)
 
@@ -540,7 +525,76 @@ func talent_detail(g: Journey, i: int, note: String) -> void:
 	var req := "Требуется "+r.requires(talent_id) if node.routes else "Без предварительных талантов"
 	text(talent_pane,req,Rect2(14,219,302,76),16,VDUI.TEXT_DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text(talent_pane,note,Rect2(8,291,314,39),15,GOLD)
-	if talent_id=="wind" and rank:
-		button(talent_pane,"%d с"%ceili(r.cooldown) if r.cooldown else "Применить","wind",Rect2(12,333,306,54),true).disabled = r.cooldown>0 or g.vitals.stamina>=g.vitals.max_stamina
+	if talent_id in g.techniques.ARTS and rank:
+		button(talent_pane,"%d с"%ceili(r.cooldown) if r.cooldown else "Применить","invoke/"+talent_id,Rect2(12,333,149,54),true).disabled = r.cooldown>0
+		button(talent_pane,"На панель","belt/"+str(maxi(0,g.techniques.slots.find(""))),Rect2(169,333,149,54))
 	else:
 		button(talent_pane,"Изучено" if rank==node.cap else "Изучить · 1 очко","invest/"+talent_id,Rect2(12,333,306,54),true).disabled = not graph.can_learn(i)
+
+var art_index:=0
+var read_effect:=""
+
+func ledger_list(parent:Control,box:Rect2,extent:int)->Control:
+	var area:=ScrollContainer.new()
+	area.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	place(parent,area,Vector2.ZERO,box)
+	var contents:=Control.new()
+	contents.custom_minimum_size=Vector2(box.size.x-22,extent)
+	area.add_child(contents)
+	area.add_child(Swipe.new())
+	return contents
+
+func effect_cards(card:Control,g:Journey)->void:
+	var v:=g.vitals
+	var t:=g.techniques
+	var list:=t.effects(g)
+	var keys:=t.candidates(g)
+	text(card,"Состояние",Rect2(0,84,480,39),23,GOLD)
+	text(card,"Работа %d%%   ·   Силы %d%%   ·   %.0f°"%[roundi(v.efficiency()*100),roundi(v.regen()*100),v.temperature],Rect2(0,123,480,36),17)
+	var effects_layer:=ledger_list(card,Rect2(-22,170,506,361),maxi(335,list.size()*96))
+	if not list:
+		text(effects_layer,"Нет временных эффектов",Rect2(10,52,454,44),20,VDUI.TEXT_DIM)
+		text(effects_layer,"Выпейте состав или приготовьте горячую еду.\nЗначки появятся под полосой сил.",Rect2(6,103,463,82),17)
+	var order:=[]
+	for row:Array in list:
+		if row[0]==read_effect:order.push_front(row)
+		else:order.append(row)
+	read_effect=""
+	for i in order.size():
+		var row:Array=order[i]
+		var tile_row:=tile(effects_layer,Rect2(0,i*96,480,88))
+		var ink:=Color("ff988a") if row[4] else Color("79e5c4")
+		var badge:=VDMenu.icon_rect(row[0],38)
+		badge.mouse_filter=MOUSE_FILTER_IGNORE
+		place(tile_row,badge,Vector2.ZERO,Rect2(11,22,40,40))
+		text(tile_row,row[1],Rect2(64,5,286,34),19,ink).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		text(tile_row,row[3],Rect2(351,6,118,32),16,ink)
+		text(tile_row,row[2],Rect2(64,36,408,48),16).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	text(card,"Быстрые действия",Rect2(492,84,410,39),23,GOLD)
+	for i in t.slots.size():
+		var id:=t.slots[i]
+		var picker:=button(card,"F%d"%[i+1],"belt/"+str(i),Rect2(487+i*141,130,135,58),art_index==i)
+		picker.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		picker.add_theme_font_size_override("font_size",18)
+		var art:Control=VDMenu.icon_rect(t.ARTS[id],40) if id in t.ARTS else (preload("res://modules/ui/emblem.gd").new(id) if id else Label.new())
+		if not id:
+			art.text="+"
+			art.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+			art.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		art.mouse_filter=MOUSE_FILTER_IGNORE
+		place(picker,art,Vector2.ZERO,Rect2(62,6,46,46))
+		picker.tooltip_text=t.title(g,id) if id else "Свободно"
+	text(card,"Выберите ячейку, затем приём или припас",Rect2(490,190,420,39),16,VDUI.TEXT_DIM)
+	var choices:=ledger_list(card,Rect2(493,235,427,297),maxi(284,keys.size()*73+67))
+	for i in keys.size():
+		var key:=keys[i]
+		var action:=button(choices,"","bind/"+key,Rect2(0,i*73,400,68),key==t.slots[art_index])
+		for style_id in ["normal","hover","pressed"]:(action.get_theme_stylebox(style_id) as StyleBoxFlat).set_corner_radius_all(13)
+		var art:=key in t.ARTS
+		var icon:Control=VDMenu.icon_rect(t.ARTS[key],40) if art else preload("res://modules/ui/emblem.gd").new(key)
+		icon.mouse_filter=MOUSE_FILTER_IGNORE
+		place(action,icon,Vector2.ZERO,Rect2(8,12,44,44))
+		text(action,t.title(g,key),Rect2(55,4,335,32),18).mouse_filter=MOUSE_FILTER_IGNORE
+		text(action,("Приём   ·   " if art else "В сумке   ·   ")+t.cost(g,key),Rect2(55,32,335,29),15,Color("90ead1")).mouse_filter=MOUSE_FILTER_IGNORE
+	if not keys:text(choices,"Изучите «Второе дыхание» или\nположите в сумку лечебный предмет.",Rect2(5,90,390,98),18)
+	button(choices,"Очистить ячейку","bind/",Rect2(0,keys.size()*73,400,58)).disabled=not t.slots[art_index]

@@ -404,6 +404,9 @@ func paused(note: String = "") -> void:
 	text(panel, note, Rect2(12, 522, 440, 44), 18, GOLD)
 
 var in_world := false
+const FieldBar:=preload("res://modules/ui/field_bar.gd")
+var belt:FieldBar
+var badges:FieldBar
 var quick: Control
 var slots: Array[String] = []
 var drag_finger := -2
@@ -676,6 +679,8 @@ func play(settings: Settings=Settings.new()) -> void:
 	place(condition,health_track,Vector2.ZERO,Rect2(11,25,191,9))
 	place(condition,energy_track,Vector2.ZERO,Rect2(11,38,191,9))
 	group_at("status",status,Vector2.ZERO,Vector2(16,14))
+	badges=FieldBar.new(true)
+	place(status,badges,Vector2.ZERO,Rect2(58,64,261,50))
 	clock = text(frame,"",Rect2(-62,16,124,46),18,CREAM,Vector2(0.5,0))
 	clock.add_theme_stylebox_override("normal",style(GLASS,24))
 	phase = Glyph.new("sun")
@@ -716,6 +721,9 @@ func play(settings: Settings=Settings.new()) -> void:
 	quick.mouse_filter = MOUSE_FILTER_IGNORE
 	place(frame,quick,Vector2.ZERO,Rect2(0,0,372,68))
 	group_at("hotbar",quick,Vector2(0.5,1),Vector2(0,-22))
+	belt=FieldBar.new()
+	place(frame,belt,Vector2.ZERO,Rect2(0,0,192,60))
+	group_at("belt",belt,edge,Vector2(dir*139,-133))
 	layout_hud(settings)
 	frame.resized.connect(layout_hud.bind(settings))
 	seeds = button(frame,"","seed",Rect2(-152,-240,304,60),false,Vector2(0.5,1))
@@ -745,6 +753,8 @@ func refresh(game: Journey) -> void:
 	var v := game.vitals
 	var fight := game.encounter
 	quick_refresh(game)
+	belt.rebuild(game)
+	badges.rebuild(game)
 	heart.level = game.skills.rpg.level()
 	heart.health = v.health/v.max_health
 	heart.queue_redraw()

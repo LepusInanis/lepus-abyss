@@ -467,7 +467,32 @@ func permitted(action: String) -> bool:
 		return game.hand in ["axe","pick","fists"] and game.garden.index(game.position)<0
 	return false
 
+func field_action(index:int)->void:
+	var t:=game.techniques
+	var key:=t.slots[index]
+	if not key:
+		command("belt/"+str(index))
+		return
+	history.action(screen,"field/"+key)
+	var why:=t.invoke(game,key)
+	if why:
+		toast(why)
+		return
+	if key=="spring":learn("drink")
+	if not key in t.ARTS:learn("consume")
+	ui.belt.pulse(index)
+	ui.belt.rebuild(game,true)
+	ui.badges.rebuild(game,true)
+	sound.cue("cloth",.7,1.08)
+	refresh_hud()
+	toast(t.last_note)
+	# Keep the normal combat save cadence. Saving here would stall a swing.
+
 func command(action: String) -> void:
+	if screen=="play" and action.begins_with("field/") and not game.guide.explaining:
+		var slot_index:=action.get_slice("/",1).to_int()
+		if slot_index>=0 and slot_index<3:field_action(slot_index)
+		return
 	if action!="block" and game and game.encounter.held:lower_guard()
 	if action not in ["block","strike","evade","collect"] and not action.begins_with("hand/"):orbit.clear()
 	if pending_strike:
@@ -891,7 +916,7 @@ func cargo_use(op: String, dest: String="") -> String:
 			scene.replace_hero(game.look)
 		"use":
 			if not row:return "Выберите расходник"
-			var issue:=Card.consume(game,key)
+			var issue:=game.techniques.invoke(game,key)
 			if issue:return issue
 			if key=="spring":learn("drink")
 			learn("consume")
@@ -902,7 +927,7 @@ func cargo_use(op: String, dest: String="") -> String:
 			learn("repair")
 		_:return ""
 	ui.from_slot=""
-	return persist({"mend":"Восстановлено","assign":"Назначено на панель","outfit":"Надето","unequip":"Снято","use":"Использовано"}.get(op,"В руках · "+game.hand_name()))
+	return persist({"mend":"Восстановлено","assign":"Назначено на панель","outfit":"Надето","unequip":"Снято","use":game.techniques.last_note}.get(op,"В руках · "+game.hand_name()))
 
 func cargo_action(action: String) -> void:
 	if action!="discard":
@@ -990,6 +1015,24 @@ func cargo_action(action: String) -> void:
 	ui.cargo_view(game,note)
 
 func execute(action: String) -> void:
+	if screen in ["play","break"] and action.begins_with("belt/"):
+		controls.reset()
+		screen="break"
+		ui.art_index=clampi(action.get_slice("/",1).to_int(),0,2)
+		ui.break_menu(game,"","effects")
+		return
+	if screen=="break" and ui.page=="effects" and action.begins_with("bind/"):
+		if game.techniques.assign(game,ui.art_index,action.get_slice("/",1)):
+			if write_game()!=OK:
+				resume()
+				toast("Ошибка сохранения панели")
+			else:ui.break_menu(game,"","effects")
+		return
+	if screen=="break" and ui.page=="talents" and action.begins_with("invoke/"):
+		var key:=action.get_slice("/",1)
+		var issue:=game.techniques.invoke(game,key)
+		ui.progression(game,"tree",issue if issue else persist(game.techniques.last_note))
+		return
 	if action=="orders" and screen in ["play","pause"]:
 		controls.reset()
 		screen="orders"
@@ -1052,10 +1095,14 @@ func execute(action: String) -> void:
 				note = "Сначала разгрузите сумки"
 			else:
 				r.ranks.clear()
+				for index in 3:
+					if game.techniques.slots[index] in game.techniques.ARTS:game.techniques.slots[index]=""
 				game.apply_stats()
 				note = persist("Очки талантов возвращены")
 		elif key in r.TREE and (game.encounter.mode or r.TREE[key].track not in ["hunt","process"]) and r.invest(key):
 			game.apply_stats()
+			if key in game.techniques.ARTS and "" in game.techniques.slots:
+				game.techniques.assign(game,game.techniques.slots.find(""),key)
 			note = persist("Выбор сохранён")
 		ui.progression(game,tab,note)
 		return
@@ -2145,12 +2192,35 @@ func lower_guard()->void:
 		game.encounter.release()
 		if scene:scene.traveler.stop()
 
+var field_pointers:={}
 func _input(event: InputEvent) -> void:
+	if screen=="play" and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_F1,KEY_F2,KEY_F3]:
+		command("field/"+str(event.keycode-KEY_F1))
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventScreenDrag and field_pointers.has(event.index):
+		get_viewport().set_input_as_handled()
+		return
 	if guard_pointer==-3 and event.is_action_released("block"):
 		lower_guard()
 		return
 	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
 		var id:int=event.index if event is InputEventScreenTouch else -2
+		if field_pointers.has(id) and not event.pressed:
+			field_pointers.erase(id)
+			get_viewport().set_input_as_handled()
+			return
+		if screen=="play" and event.pressed and not game.guide.explaining and is_instance_valid(ui.belt) and event.device!=InputEvent.DEVICE_ID_EMULATION:
+			var slot_id:=ui.belt.at(event.position)
+			var badge:=ui.badges.at(event.position)
+			if slot_id>=0 or badge>=0:
+				field_pointers[id]=true
+				if badge>=0:
+					ui.read_effect=ui.badges.cells[badge][0]
+					command("belt/"+str(ui.art_index))
+				else:command("field/"+str(ui.belt.cells[slot_id][4]))
+				get_viewport().set_input_as_handled()
+				return
 		if not event.pressed and guard_pointer==id:
 			lower_guard()
 			get_viewport().set_input_as_handled()

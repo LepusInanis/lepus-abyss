@@ -65,6 +65,7 @@ var work := {}
 var recovery := 0.0
 var hit := false
 const SLOT_COUNT := 5
+var techniques:=preload("res://modules/game/techniques.gd").new()
 var hotbar: Array[String] = ["","","","",""]
 var hand := "fists"
 var warning := ""

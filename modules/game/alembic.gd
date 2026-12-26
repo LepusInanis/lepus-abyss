@@ -100,3 +100,11 @@ func restore(data: Variant) -> bool:
 		if row[0]>(147 if key=="edge" else 117) or row[1]!=floorf(row[1]) or row[1]>(4 if key=="hearth" else 2):return false
 		active[key]=[row[0],int(row[1])]
 	return true
+
+func describe_active(kind:String)->Array:
+	var amount:=power(kind)
+	match kind:
+		"edge":return ["Труд с инструментом −%d%% сил"%(8+8*amount),"%d с"%ceili(active[kind][0])]
+		"sap":return ["Точность реза +%d п.п."%(4+8*amount),"%d с"%ceili(active[kind][0])]
+		"hearth":return ["В холод +%d° до 16°"%(3+4*amount),"%d с"%ceili(active[kind][0])]
+	return []

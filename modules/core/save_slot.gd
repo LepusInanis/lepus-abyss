@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Journey := preload("res://modules/game/journey.gd")
-const VERSION := 14
+const VERSION := 15
 var path: String
 var recovered: bool = false
 var checked_path := ""
@@ -28,7 +28,7 @@ static func serialize(game: Journey) -> String:
 		"benchwork":game.encode_jobs(),"angling":game.line.encode(),
 		"visit": game.visit.encode() if game.visit else (game.town.encode() if game.town.walk.room else null),
 		"version": VERSION, "identity":game.identity.encode(), "cargo":game.cargo.encode(game.inventory,game.workshop.tools), "clearing": game.island.prepared, "generator": game.island.version, "seed": game.island.key,
-		"regions":game.regions.encode(), "observed":game.observed, "hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "lessons":game.guide.journal(), "look": game.look, "depths":game.depths.encode(game.position),"wildlife": (game.depths.surface if game.depths.active else game.ecology).encode(),
+		"regions":game.regions.encode(), "observed":game.observed, "techniques":game.techniques.slots,"hotbar":game.hotbar, "loot":game.encounter.loot.encode(), "durability":game.encounter.durability, "weapon":game.hand, "work":game.work, "guide": game.guide.encode(), "lessons":game.guide.journal(), "look": game.look, "depths":game.depths.encode(game.position),"wildlife": (game.depths.surface if game.depths.active else game.ecology).encode(),
 		"combat":[game.encounter.practice,game.encounter.temper],"exposure":game.vitals.exposure(),"vitals": game.vitals.encode(), "encounters": game.encounter.mode,
 		"position": [surface.x,surface.y], "time": game.clock,
 		"items": game.inventory, "removed": game.removed, "camps": locations, "parts": game.site.encode(), "tools": game.workshop.tools,
@@ -56,10 +56,11 @@ func write(game: Journey) -> Error:
 	if error != OK or FileAccess.get_file_as_string(tmp) != data:
 		return ERR_FILE_CANT_WRITE
 	var source:=path+".bak" if recovered else path
-	var backup:=path+".pre14"
+	var backup:=path+".pre15"
 	if (checked_path!=path or recovered) and FileAccess.file_exists(source) and not FileAccess.file_exists(backup):
 		var previous:=read_text(source)
 		var prev:Variant=JSON.parse_string(previous)
+		if prev is Dictionary and number(prev.get("version")) and prev.version==13:backup=path+".pre14"
 		if prev is Dictionary and number(prev.get("version")) and prev.version==12:backup=path+".pre13"
 		if prev is Dictionary and number(prev.get("version")) and prev.version<12:backup=path+(".pre10" if prev.version<10 else (".pre11" if prev.version==10 else ".pre12"))
 		if prev is Dictionary and number(prev.get("version")) and prev.version<VERSION and not FileAccess.file_exists(backup):
@@ -253,10 +254,12 @@ func decode_text(data: String) -> Journey:
 		return null
 	if not Journey.Parcel.validate(game,d.get("tool_high",0)):
 		return null
-	if d.has("garden") and not game.garden.restore(d.garden, game.island, game.site):
-		return null
 	if d.has("skills") and not game.skills.restore(d.skills):
 		return null
+	game.garden.perks=game.skills.rpg.ranks
+	if d.has("garden") and not game.garden.restore(d.garden, game.island, game.site):
+		return null
+	if d.version>=15 and not game.techniques.restore(game,d.get("techniques")):return null
 	if d.version>=10 and not game.restore_jobs(d.get("benchwork")):
 		return null
 	game.apply_stats()
