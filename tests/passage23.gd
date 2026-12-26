@@ -17,8 +17,8 @@ func run()->void:
 		return
 	g=road.g
 	print("Journey · ",g.market.purse," coins · xp ",g.skills.rpg.experience)
-	g.skills.rpg.invest("bargain")
-	g.skills.rpg.invest("endurance")
+	road.check(not g.skills.rpg.invest("bargain"),"merchant perk before first point")
+	road.check(g.skills.rpg.invest("endurance"),"first earned hero point")
 	road.speak("seller")
 	buy("bag.field")
 	buy("shirt")
@@ -76,7 +76,13 @@ func run()->void:
 	var receipt:=g.market.purse
 	road.check(not g.market.trade(g,"ore",false,g.inventory.get("ore",0)),"sell ores")
 	road.check(g.market.purse>receipt,"payment")
+	# Commissions and selling the ore finally earned a merchant point.
+	road.check(g.skills.rpg.invest("bargain"),"spend first earned merchant point")
 	road.reload_world()
+	road.check(road.g.skills.rpg.rank("bargain")==1 and road.g.skills.rpg.spent.get("endurance")==1,"saved investments")
+	print("After return · ",road.g.skills.rpg.tracks.merchant," trading XP · ",road.g.skills.rpg.ranks)
 	print("Passage23 ",road.travel," m outside, ",frame," vault ticks · ",g.market.purse," coins, XP ",g.skills.rpg.experience," · HP ",g.vitals.health," · issues ",road.failures)
 	app.free()
+	# Let the mixer and deferred scene deletions drain before engine teardown.
+	await create_timer(.2).timeout
 	quit(int(road.failures>0))

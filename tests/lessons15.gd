@@ -155,23 +155,33 @@ func run() -> void:
 	done("survival")
 	start_lesson("fish")
 	app.command("hand/rod")
-	app.command("collect")
-	app.command("cast/plain")
-	assert(app.screen=="aiming")
-	app.command("send_line")
-	check_step("hooked")
-	var fish := g.line.fish
-	for i in 900:
-		if app.screen!="fish":
+	# A plain hook can be ignored even under tuition. Keep the same rod and
+	# coast, and require the actual landed catch before starting the soup.
+	var fish:=""
+	for attempt in 12:
+		app.command("collect")
+		app.command("cast/plain")
+		assert(app.screen=="aiming")
+		app.command("send_line")
+		assert(app.screen=="fish")
+		check_step("hooked")
+		for i in 1500:
+			if app.screen!="fish":
+				break
+			if g.line.phase=="bite":
+				app.command("set_hook")
+				check_step("catch")
+			if g.line.phase=="landed":
+				fish=g.line.fish
+				app.command("keep_fish")
+				break
+			app.ui.reeling = g.line.tension<g.line.target
+			app._physics_process(1.0/60)
+		if fish:
+			print("Teaching shore · ",fish," after ",attempt+1," plain casts")
 			break
-		if g.line.phase=="bite":
-			app.command("set_hook")
-			check_step("catch")
-		if g.line.phase=="landed":
-			app.command("keep_fish")
-			break
-		app.ui.reeling = g.line.tension<g.line.target
-		app._physics_process(1.0/60)
+		assert(app.screen=="play")
+	assert(not fish.is_empty() and g.inventory.get(fish,0)>0)
 	done("fish")
 	g.position = Vector2(1,1)
 	g.site.add("fire",Vector2(1,2),0)
