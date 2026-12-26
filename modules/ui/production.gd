@@ -5,6 +5,7 @@ extends Control
 const Journey := preload("res://modules/game/journey.gd")
 const Surface := preload("res://modules/ui/work_surface.gd")
 const Emblem := preload("res://modules/ui/emblem.gd")
+const Tannery := preload("res://modules/ui/tannery.gd")
 const Still := preload("res://modules/ui/still.gd")
 const PAIRS := {
 	"load":[91,262,230,252],"wash":[230,252,350,236],"batch":[350,236,130,116],
@@ -159,12 +160,16 @@ func refresh() -> void:
 			advice.text="Срез · %d%% до учёта волокон"%roundi(100*plan.cut_value())
 			fixes.text="Сучок в разрезе" if plan.knot(plan.form.state.mode) else "Чистая полоса"
 		elif plan.station=="lab":Still.instructions(self)
+		elif plan.leather():Tannery.instructions(self)
 		else:jig.instructions(self)
 		if not plan.ready():
 			hint.text = "Дождитесь нагрева и действуйте в светлой зоне." if plan.heating else "Слишком холодно. Подогрейте заготовку."
 		if help and plan.station=="lab":
 			hint.text="Попадите в цель каждой пробы. Ошибки оставляют осадок. Перед разливом уберите одну примесь за 2 силы."
 			tip.text="Густая доза сильнее. Первое смешивание закрепляет сырьё. Можно прерваться и продолжить на другой своей станции."
+		elif help and plan.leather():
+			hint.text="Уплотните жёсткую деталь или разомните мягкую. Раскрой спишет шкуру."
+			tip.text="Золотые кольца задают места трёх креплений. Коснитесь отверстий под ними и выберите крест."
 		elif help:
 			hint.text = "«Точно» удерживает жар и даёт замену сложному жесту. Сырьё списывается один раз. Выберите тот же рецепт для продолжения."
 			tip.text = "При угрозе работа прервётся. Время мира идёт. Четыре места в мастерских. «?» вернёт подсказку."
@@ -191,7 +196,7 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		return
 	accept_event()
-	if jig.consume(self,at,idx,down,move) or plan.station=="lab" or plan.carpentry():return
+	if jig.consume(self,at,idx,down,move) or plan.station=="lab" or plan.carpentry() or plan.leather():return
 	if detail.active():
 		detail.input(self,at,idx,down,move)
 		return
@@ -230,6 +235,9 @@ func _process(dt: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
+	if plan.leather():
+		Tannery.paint(self)
+		return
 	if plan.carpentry():
 		jig.lanes(self)
 		return

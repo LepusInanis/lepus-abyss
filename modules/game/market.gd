@@ -72,8 +72,8 @@ const SUPPLY:={"sword":[1,42,0],"shield":[1,23,0],"spear":[1,31,0],"bow":[1,28,0
 	"wrap":[5,5,1],"flask":[3,6,2],"armor.cloak":[1,19,7]}
 # One specialty is unloaded per ship in addition to ordinary provisions.
 const SPECIAL:={"smith":["spear","shield","armor.bracers","steel_sword","steel_warpick","steel_maul","steel_spear","tower","armor.gauntlets","steel_dirk","axe2","pick2"], "pilot":["spinner","bag.creel","rod2"],
-	"tailor":["armor.cloak","bag.satchel","armor.hood"], "joiner":["bow","ash","longbow"],
-	"herbalist":["resin","radish","berry"], "host":["supper","meat"],
+	"tailor":["armor.cloak","bag.satchel","armor.hood","hide"], "joiner":["bow","ash","longbow"],
+	"herbalist":["resin","radish","berry","wheat"], "host":["supper","meat"],
 	"seller":["copper","quartz","resin"], "square":["board","spinner","ash","copper"]}
 const NEW_STOCK := {"shirt":[4,8,3],"boots":[3,8,3],"bag.field":[3,12,5],
 	"armor.cuirass_leather":[2,27,12],"bait":[18,1,0],"spinner":[3,10,3],"stew":[6,4,1]}

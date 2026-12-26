@@ -73,6 +73,9 @@ func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 	if not buttons.has(active) or not buttons[active].has_point(at):return true
 	var w: RefCounted = b.plan
 	var d: Dictionary = w.form.state
+	if w.leather():
+		preload("res://modules/ui/tannery.gd").input(b,active)
+		return true
 	if w.station=="lab":
 		preload("res://modules/ui/still.gd").input(b,active)
 		return true

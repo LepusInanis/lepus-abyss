@@ -81,6 +81,25 @@ var planed := false
 
 # Three continuous cutting lanes are visible on the real blank. A split
 # favours yield, a planed handle must avoid both the knots and the sapwood.
+func leather() -> bool:
+	return station=="bench" and "hide" in paid and current() in ["cut","stitch"]
+
+func flexible() -> bool:
+	return recipe in ["armor.gambeson","boots"]
+
+func eyelets() -> Array:
+	if recipe=="boots":return [0,1,3]
+	if recipe=="armor.cuirass_leather":return [0,2,4]
+	if recipe=="armor.pauldrons_leather":return [1,2,3]
+	if recipe=="armor.gambeson":return [1,3,4]
+	return [0,3,4]
+
+func eyelet_fit() -> int:
+	var matches:=0
+	for i:int in eyelets():
+		if form.state.zones[i]==4:matches+=1
+	return matches
+
 func carpentry() -> bool:
 	return station=="bench" and current() in ["split","haft","staff"]
 
@@ -347,7 +366,7 @@ func effort(id: String) -> float:
 	return snappedf(cost*(1-.32*skill),.1)
 
 func salvage_fiber() -> bool:
-	return not current() and "cut" in steps and paid.get("fiber",0)>=3 and form.state.prep==1 and finish()>=(.81 if perks.has("warp") else .91)
+	return not current() and "cut" in steps and "hide" not in paid and paid.get("fiber",0)>=3 and form.state.prep==1 and finish()>=(.81 if perks.has("warp") else .91)
 
 func loss() -> int:
 	if station=="fire" and perks.has("potluck") and finish()>=.6:return 0
@@ -423,7 +442,12 @@ func act(id: String) -> bool:
 		if form.state.cut and "ash" in paid:score*=.69+.3*skill
 	if id=="pot" and "wheat" in paid and not form.state.grain:
 		score*=.42+.3*skill
-	if id=="cut" and form.state.prep:
+	if leather():
+		if id=="cut" and form.state.prep!=int(flexible()):score*=.49+.3*skill
+		if id=="stitch":
+			var missed:=3-eyelet_fit()+absi(form.state.zones.count(4)-3)
+			score*=maxf(.44,1-.21*missed)
+	elif id=="cut" and form.state.prep:
 		# A nested pattern salvages twine, but an inaccurate placement risks
 		# cutting across both panels. Ordinary single cuts are more forgiving.
 		score=clampf(1-(1-score)*1.35,0,1)
