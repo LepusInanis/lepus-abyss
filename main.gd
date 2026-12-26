@@ -436,7 +436,7 @@ func permitted(action: String) -> bool:
 	var op := action.get_slice("/",0)
 	if op in ["take","count"]:
 		return g.step in ["take_wood","take_stone"]
-	if op in ["quick_equip","quick_pin","gear","recipe","gear_item","station","cargo","cell","bag","drag","inspect","split","organize","dress"]:
+	if op in ["quick_equip","quick_pin","mend","unequip","outfit","gear","recipe","gear_item","station","cargo","cell","bag","drag","inspect","split","organize","dress"]:
 		return true
 	if op in ["journal","pin","assign","unpin","swap","pause","back","help","resume","cancel","more","pack","filter","sort","all","pick","stop_fishing","repair"]:
 		return true
@@ -836,6 +836,74 @@ func loot_action(op: String, key: String) -> void:
 		_: return
 	ui.loot_view(game,note)
 
+const Card:=preload("res://modules/game/appraisal.gd")
+
+func cargo_use(op: String, dest: String="") -> String:
+	var c:=game.cargo
+	var row:Array=c.cells.get(ui.from_slot,[])
+	var slot:=ui.from_slot.get_slice(":",1)
+	var key:String=row[0] if row else (game.hand if slot=="hand" else c.worn.get(slot,""))
+	if not key:return "Выберите вещь"
+	if Card.locked(game):return "Сначала завершите действие и выйдите из боя"
+	if op=="unequip" and slot=="hand":op="quick_equip"
+	match op:
+		"quick_pin":
+			if not row or key not in game.equipment():return "Выберите оружие или инструмент"
+			learn("pin_item")
+			return "Коснитесь нужного места на панели внизу"
+		"assign","quick_equip":
+			if key not in game.equipment():return "Нельзя взять в руки"
+			var switch_copy:=false
+			if row:
+				var p:=Journey.Parcel.packet(game,ui.from_slot)
+				if op=="quick_equip" and p.left<1:return "Сначала почините инструмент"
+				switch_copy=c.choose(game,row)
+			if op=="assign":
+				if not row or not game.assign_slot(dest.to_int(),key):return "Панель недоступна"
+				learn("pin_item")
+				learn("slot")
+			else:
+				var held:="fists" if key==game.hand and not switch_copy else key
+				if not game.equip(held):return "Дождитесь конца движения"
+				learn("hand_"+held)
+				if held in game.Data.Arsenal.LIFE:learn("equip")
+				if held=="dagger":learn("knife")
+			scene.traveler.stop()
+			scene.traveler.hold(game.hand,game.workshop.grade(game.hand))
+		"outfit","unequip":
+			var replacing:bool=op=="outfit" and key in c.worn.values()
+			if not Card.slot(key) or Card.slot(key)=="hand":return "Это нельзя надеть"
+			var copy:=game.Cargo.ordinal(row) if row else 0
+			var swapped:=c.choose(game,row) if row else false
+			if replacing and not swapped:return "Уже надето"
+			if not replacing:
+				var issue:=c.dress(key,game.inventory,game.workshop.tools)
+				if issue:
+					if swapped:
+						for back_row:Array in c.cells.values():
+							if back_row[0]==key and back_row!=row and game.Cargo.ordinal(back_row)==copy:
+								c.choose(game,back_row)
+								break
+					return issue
+			if key=="shirt" and "outfit" in c.worn:learn("port_dress")
+			learn("wear_item" if op=="outfit" else "remove_item")
+			game.apply_stats()
+			scene.replace_hero(game.look)
+		"use":
+			if not row:return "Выберите расходник"
+			var issue:=Card.consume(game,key)
+			if issue:return issue
+			if key=="spring":learn("drink")
+			learn("consume")
+		"mend":
+			if not row:return "Выберите изношенную вещь"
+			var issue:=c.mend(game,row)
+			if issue:return issue
+			learn("repair")
+		_:return ""
+	ui.from_slot=""
+	return persist({"mend":"Восстановлено","assign":"Назначено на панель","outfit":"Надето","unequip":"Снято","use":"Использовано"}.get(op,"В руках · "+game.hand_name()))
+
 func cargo_action(action: String) -> void:
 	if action!="discard":
 		ui.confirm_drop = ""
@@ -845,12 +913,14 @@ func cargo_action(action: String) -> void:
 	var note := ""
 	match op:
 		"bag": ui.bag_id = key
+		"mend","quick_equip","quick_pin","assign","outfit","use","unequip":
+			note=cargo_use(op,key)
 		"discard":
 			var addr := ui.from_slot
 			var p := Journey.Parcel.packet(game,addr)
 			if not p:
 				return
-			var valuable: bool = p.has("left") or p.id==game.hand or p.id in ["moonstone","moonfish","white_hide","heart_shard"] or p.id in game.Cargo.ARMOR or p.id in game.Cargo.BAGS
+			var valuable: bool = p.has("left") or p.id==game.hand or Card.rank_of(p)>0 or p.id in game.Cargo.ARMOR or p.id in game.Cargo.BAGS
 			if valuable and ui.confirm_drop!=addr:
 				ui.confirm_drop = addr
 				note = "Оставить на земле на 30 минут? Нажмите ещё раз."
@@ -869,7 +939,7 @@ func cargo_action(action: String) -> void:
 		"inspect":
 			if ui.from_slot in c.cells:
 				var item: String = c.cells[ui.from_slot][0]
-				if game.workshop.choose(c.cells[ui.from_slot]):
+				if not Card.locked(game) and c.choose(game,c.cells[ui.from_slot]):
 					if game.hand==item:
 						game.equip("fists")
 					persist("")
@@ -890,6 +960,16 @@ func cargo_action(action: String) -> void:
 				key = action.get_slice("/",2)
 			if key==ui.from_slot:
 				ui.from_slot = ""
+			elif key.begins_with("pin:"):
+				note=cargo_use("assign",key.get_slice(":",1)) if ui.from_slot in c.cells else "Сначала выберите предмет в сумке"
+			elif key.begins_with("wear:"):
+				var dest:=key.get_slice(":",1)
+				if not ui.from_slot in c.cells:
+					ui.from_slot=key
+					note="Ячейка · "+str(Card.Slots[dest])
+				elif dest!=Card.slot(c.cells[ui.from_slot][0]):
+					note="Не подходит для этой ячейки"
+				else:note=cargo_use("quick_equip" if dest=="hand" else "outfit")
 			elif ui.from_slot in c.cells:
 				note = c.move(ui.from_slot,key,ui.carry_n)
 				if not note:
@@ -1024,20 +1104,6 @@ func execute(action: String) -> void:
 			ui.bag_id = "all"
 		ui.cargo_view(game)
 		return
-	if screen=="cargo" and action in ["quick_equip","quick_pin"] and ui.from_slot in game.cargo.cells:
-		var item: String = game.cargo.cells[ui.from_slot][0]
-		if item in game.equipment():
-			if game.workshop.choose(game.cargo.cells[ui.from_slot]):
-				if game.hand==item:
-					game.equip("fists")
-				persist("")
-			book("pack",item)
-			if action=="quick_pin":
-				learn("pin_item")
-			book_action("pin" if action=="quick_pin" else "equip/"+("fists" if item==game.hand else item))
-			if action=="quick_equip":
-				resume()
-		return
 	if screen in ["loot","cargo"] and action not in ["help","back","resume","pause","pack"]:
 		if action.begins_with("tab/"):
 			book(action.get_slice("/",1))
@@ -1112,16 +1178,27 @@ func execute(action: String) -> void:
 		return
 	if screen=="shop":
 		if action=="back":back()
+		elif action.begins_with("info/") and action.get_slice("/",1) in game.market.shelves(game):
+			ui.offer_key=action.get_slice("/",1)
+			ui.offer_copy=""
+			learn("appraise")
+			ui.bazaar(game)
+		elif action=="next_copy" and ui.offer_key:
+			var copies:=game.market.copies(game,ui.offer_key)
+			var index:=copies.find(ui.offer_copy)+1
+			ui.offer_copy=copies[index] if index<copies.size() else ""
+			ui.bazaar(game)
 		elif action.begins_with("trade/"):
 			var key:=action.get_slice("/",2)
-			var note:=game.market.trade(game,key,action.get_slice("/",1)=="buy",ui.trade_amount)
+			var note:=game.market.trade(game,key,action.get_slice("/",1)=="buy",ui.trade_amount,ui.offer_copy if ui.offer_key==key else "")
 			if not note:
 				sound.cue("pickup")
 				learn("deal")
 				if key=="shirt" and action.begins_with("trade/buy"):learn("port_buy")
 				if key=="ore" and action.begins_with("trade/buy"):learn("ore")
 				save_visit()
-				note="Ошибка записи" if visit_error else "Сделка · "+Journey.Cargo.label(key)+" × "+str(ui.trade_amount)
+				ui.offer_copy=""
+				note="Ошибка записи" if visit_error else "Сделка · "+Journey.Cargo.label(game.market.base(key))+" × "+str(ui.trade_amount)
 			ui.bazaar(game,note)
 		elif action in ["batch/minus","batch/plus"]:
 			ui.trade_amount=clampi(ui.trade_amount+(1 if action=="batch/plus" else -1),1,20)

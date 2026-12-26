@@ -443,9 +443,9 @@ func cut(id: String, part: String="skin", careful: bool=false) -> String:
 
 # One debit per confirmed contact. Winding up or canceling has no cost.
 # Tool mass is in kg. Large deposits take longer and demand a heavier swing.
-func labor(skill: String, tool: String, effort: float) -> float:
-	var grade := maxi(0,workshop.grade(tool))
-	var active: Dictionary = workshop.tools.get(tool,{})
+func labor(skill: String, tool: String, effort: float, preview: Dictionary={}) -> float:
+	var grade: int = preview.grade if preview else maxi(0,workshop.grade(tool))
+	var active: Dictionary = preview if preview else workshop.tools.get(tool,{})
 	var mass := Cargo.tool_grams(tool,active)*0.001 if tool else 0.0
 	var shape := 1.0/vitals.efficiency()
 	var economy := 1.0-0.25*skills.rpg.stat("strength")

@@ -30,10 +30,9 @@ func cargo_view(g: Journey, note: String="") -> void:
 	elif bag_id=="all":
 		bag_id = c.worn.get("back","hands")
 	var all := bag_id=="all"
-	var inspect := from_slot in c.cells or not c.excess.is_empty()
 	var width := 704 if all else 464
-	var height := 568 if all else 484
-	var total := width+(340 if inspect else 0)
+	var height := 568
+	var total := width+376
 	panel = Panel.new()
 	panel.add_theme_stylebox_override("panel",VDUI.box(VDUI.PANEL,18))
 	place(frame,panel,Vector2(1,0.5),Rect2(-total-32,-height/2,total,height))
@@ -75,39 +74,65 @@ func cargo_view(g: Journey, note: String="") -> void:
 				b.add_theme_stylebox_override("normal",VDUI.box(Color("302b3ba0"),10))
 		if secondary:
 			extra_y = start_y+ceili(Cargo.size_of(id)/4.0)*59+4
-	var info := ""
-	if from_slot in c.cells:
-		var row: Array = c.cells[from_slot]
-		info = Cargo.properties(row[0],row[1])
-		if row[0] in g.workshop.tools:
-			var tool := g.workshop.instance(row)
-			if row.size()==3:
-				info += " · №%d"%row[2]
-			if tool.has("form"):
-				info = "%s  ·  %.2f кг\nКачество %d%%"%[Cargo.label(row[0]),Cargo.tool_grams(row[0],tool)/1000.0,tool.form.quality]
-			info += "\nУровень %d · прочность %d/%d"%[tool.grade+1,tool.left,Journey.Crafting.capacity(tool)]
-		if row[0] in Journey.Data.Arsenal.LIFE:
-			info += "\nПрочность %d/%d"%[Parcel.packet(g,from_slot).left,Journey.Data.Arsenal.LIFE[row[0]]]
-		var large := Emblem.new(row[0])
-		if row[0] in g.workshop.tools:
-			large.grade = g.workshop.instance(row).grade
-		place(panel,large,Vector2.ZERO,Rect2(width+134,24,64,64))
-		button(panel,"−","split/down",Rect2(width+8,258,56,55))
-		button(panel,"½   ·   Выбрано "+str(carry_n),"split/half",Rect2(width+71,258,184,55)).add_theme_font_size_override("font_size",17)
-		button(panel,"+","split/up",Rect2(width+262,258,56,55))
-		button(panel,"Карточка","inspect",Rect2(width+8,326,128,54),true).add_theme_font_size_override("font_size",17)
-		var label := "Подтвердить" if confirm_drop==from_slot else "Выбросить ×%d"%carry_n
-		button(panel,label,"discard",Rect2(width+144,326,174,54)).add_theme_font_size_override("font_size",17)
-		if row[0] in g.equipment():
-			var spare : bool = row.size()==3 and row[2]!=g.workshop.tools[row[0]].serial
-			button(panel,"Взять в руки" if spare or g.hand!=row[0] else "Убрать","quick_equip",Rect2(width+8,392,149,56)).add_theme_font_size_override("font_size",16)
-			button(panel,"На панель","quick_pin",Rect2(width+165,392,153,56)).add_theme_font_size_override("font_size",16)
-	elif c.excess:
-		info = "Излишки сохранены. Освободите место.\n"
-		for key: String in c.excess.keys().slice(0,3):
-			info += Cargo.label(key)+" ×"+str(c.excess[key])+"\n"
-	if info:
-		text(panel,info,Rect2(width+10,93,306,153),17).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var p:=Parcel.packet(g,from_slot)
+	var source:String=p.get("id","")
+	var worn:=from_slot.begins_with("wear:")
+	var selected_slot:=from_slot.get_slice(":",1)
+	if worn:
+		source=g.hand if selected_slot=="hand" else c.worn.get(selected_slot,"")
+		if source=="fists":source=""
+		p=Card.equipped(g,source)
+	var index:=0
+	var labels:=["Ткань","Гол.","Плечи","Грудь","Руки","Ноги","Стопы","Плащ","Рюкз.","Пояс","Сумка","Сеть","Хват"]
+	for slot: String in Card.Slots:
+		var id:String=g.hand if slot=="hand" else c.worn.get(slot,"")
+		if id=="fists":id=""
+		var addr:="wear:"+slot
+		var b:=button(panel,"" if id else labels[index],"cell/"+addr,Rect2(width+index%7*52,11+index/7*53,49,49),addr==from_slot or (not worn and Card.slot(source)==slot))
+		b.add_theme_font_size_override("font_size",13)
+		b.tooltip_text=Card.Slots[slot]
+		boxes[addr]=b
+		if id:slot_symbol(b,Card.equipped(g,id),48)
+		index+=1
+	if p:
+		signature(panel,p,Rect2(width+4,127,350,55))
+		notes(panel,Card.details(g,p,not worn),Rect2(width+6,194,350,120))
+		var left:=width+3
+		var id:String=p.id
+		if worn:
+			button(panel,"Убрать из рук" if selected_slot=="hand" else "Снять","unequip",Rect2(left,331,351,55),true)
+		else:
+			if p.n>1:
+				button(panel,"−","split/down",Rect2(left,322,52,52))
+				button(panel,"½   ·   "+str(carry_n),"split/half",Rect2(left+58,322,105,52)).add_theme_font_size_override("font_size",17)
+				button(panel,"+","split/up",Rect2(left+169,322,52,52))
+			elif "left" in p:
+				var cost:=costs(g.inventory,Journey.Balance.REPAIR[p.grade]) if "grade" in p else Cargo.label(Cargo.repair_part(id))
+				var repair:=button(panel,"Починить\n"+cost,"mend",Rect2(left,322,220,52))
+				repair.add_theme_font_size_override("font_size",15)
+				repair.disabled=p.left>=(Journey.Crafting.capacity(p) if "grade" in p else Cargo.limit_of(id))
+			button(panel,"Карточка","inspect",Rect2(left+229,322,122,52)).add_theme_font_size_override("font_size",16)
+			var label := "Подтвердить" if confirm_drop==from_slot else "Бросить ×%d"%carry_n
+			button(panel,label,"discard",Rect2(left+205,381,146,52)).add_theme_font_size_override("font_size",16)
+			if id in g.equipment():
+				var spare:bool=not g.workshop.instance(c.cells[from_slot]).has("spares") and Cargo.copies(g.workshop.tools[id])>1 if id in Journey.Data.TOOLS else Cargo.ordinal(c.cells[from_slot])>0
+				button(panel,"Взять" if spare or g.hand!=id else "Убрать","quick_equip",Rect2(left,381,90,52),true).add_theme_font_size_override("font_size",16)
+				button(panel,"Панель","quick_pin",Rect2(left+96,381,103,52)).add_theme_font_size_override("font_size",16)
+			elif id in Cargo.ARMOR or id in Cargo.BAGS:
+				button(panel,"Заменить" if id in c.worn.values() else "Надеть","outfit",Rect2(left,381,195,52),true)
+			elif Card.use_label(g,id):
+				button(panel,Card.use_label(g,id),"use",Rect2(left,381,195,52),true)
+	else:
+		var tip:="Снаряжение и панель\n\nКоснитесь вещи в сумке. Надеть или назначить её можно и перетаскиванием. Чтобы снять вещь, коснитесь её значка сверху."
+		if c.excess:tip="Излишки сохранены. Освободите место.\n"+str(c.excess.size())+" видов ждут свободной ячейки."
+		notes(panel,tip,Rect2(width+17,179,311,224))
+	text(panel,"Панель быстрого доступа",Rect2(width+1,444,350,28),16,JADE)
+	for i in g.SLOT_COUNT:
+		var addr:="pin:"+str(i)
+		var id:=g.hotbar[i]
+		var b:=button(panel,str(i+1) if not id else "","cell/"+addr,Rect2(width+14+i*68,478,61,61),id!="" and id==source)
+		boxes[addr]=b
+		if id:slot_symbol(b,Card.equipped(g,id),60)
 	var w := (width-32)/2
 	for i in 2:
 		button(panel,["Собрать","Фильтры"][i],["organize","tab/pack"][i],Rect2(16+i*w,height-105,w-5,51)).add_theme_font_size_override("font_size",16)
@@ -187,7 +212,7 @@ func cargo_tip(g: Journey, step: String) -> String:
 		return "organize"
 	if step=="move_stack" and from_slot in g.cargo.cells:
 		for addr: String in boxes:
-			if addr not in g.cargo.cells:
+			if addr in g.cargo.slots() and addr not in g.cargo.cells:
 				return "cell/"+addr
 		return "bag/all"
 	if step in ["stack","move_stack","wear","repair","pin_item","find_gear","axe","pick","knife","equip"] or step.begins_with("hand_"):
@@ -204,7 +229,7 @@ func cargo_tip(g: Journey, step: String) -> String:
 			if not matches:
 				continue
 			if addr==from_slot:
-				return "inspect" if step=="repair" else "quick_equip"
+				return "mend" if step=="repair" else "quick_equip"
 			return "cell/"+addr if addr in boxes else "bag/all"
 	return "back"
 
@@ -242,8 +267,8 @@ func slot_symbol(host: Button, p: Dictionary, side: int=56) -> void:
 	place(host,emblem,Vector2.ZERO,Rect2(6,2,side-11,side-11))
 	if p.has("grade"):
 		wear_bar(host,p,Rect2(4,side-9,side-8,4))
-	elif key in Journey.Data.Arsenal.LIFE:
-		wear_bar(host,{"left":p.left,"limit":Journey.Data.Arsenal.LIFE[key]},Rect2(4,side-9,side-8,4))
+	elif Cargo.limit_of(key):
+		wear_bar(host,{"left":p.get("left",Cargo.limit_of(key)),"limit":Cargo.limit_of(key)},Rect2(4,side-9,side-8,4))
 	elif Cargo.stack(key)>1:
 		var count := text(host,str(p.n),Rect2(side-33,side-30,31,26),15,Color.WHITE)
 		count.add_theme_constant_override("outline_size",4)
@@ -301,6 +326,7 @@ func chest_grid(g: Journey, note: String) -> void:
 			label += " "+["I","II","III"][selected_row.grade]
 		if "left" in selected_row:
 			label += " · "+str(selected_row.left)+" ед."
+		label+="\n"+Card.heading(selected_row)
 		text(panel,label,Rect2(19,425,312,58),17,JADE).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button(panel,"−","split/down",Rect2(338,425,58,56))
 		button(panel,"½   ·   ×"+str(carry_n),"split/half",Rect2(406,425,144,56))
@@ -311,6 +337,7 @@ func chest_grid(g: Journey, note: String) -> void:
 	var msg := "Выбор количества   ·   перенос   ·   обмен"
 	if part.stock:
 		msg = "Остаток из старого мира перейдёт в освободившиеся ячейки"
+	if not note and selected_row:msg=Card.details(g,selected_row,false).replace("\n","   ")
 	text(panel,note if note else msg,Rect2(24,496,978,56),17,GOLD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 var preserve_first := false
@@ -350,18 +377,15 @@ func loot_view(g: Journey, note: String="") -> void:
 		choices(names)
 		var chosen: Dictionary = source[selected]
 		quantity = clampi(quantity,1,chosen.n)
-		var details := Cargo.properties(chosen.id,chosen.n)
-		if chosen.id in Journey.Data.Arsenal.LIFE:
-			var life: int = Journey.Data.Arsenal.LIFE[chosen.id]
-			details += " · Прочность %d/%d"%[chosen.meta.get("left",life),life]
-		elif "grade" in chosen.meta:
-			if chosen.meta.has("form"):
-				details="%.2f кг · качество %d%%"%[Cargo.tool_grams(chosen.id,chosen.meta)/1000.0,chosen.meta.form.quality]
-			details += " · Прочность %d/%d"%[chosen.meta.left,Journey.Crafting.capacity(chosen.meta)]
+		var p:Dictionary=chosen.meta.merged({"id":chosen.id,"n":chosen.n})
+		var details:=Card.heading(p)+"\n"+Card.details(g,p,false)
 		var time_left := INF
 		for uid: String in chosen.ids:
 			time_left = minf(time_left,loot.sources[uid].ttl)
-		describe(Cargo.label(chosen.id)+"   ·   "+str(ceili(time_left))+" с",details+"\n"+capacity(g))
+		describe(Cargo.label(chosen.id)+"   ·   "+str(ceili(time_left))+" с",details)
+		self.details.add_theme_font_size_override("font_size",16)
+		self.details.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+		self.details.size.y=110
 		button(panel,"−","count/down",Rect2(418,286,70,58))
 		button(panel,"Взять "+str(quantity),"take/part",Rect2(498,286,300,58),true)
 		button(panel,"+","count/up",Rect2(807,286,70,58))
@@ -452,62 +476,105 @@ func kitchen(game: Journey, note: String) -> void:
 	text(card,note if note else "Выберите доступный рецепт",Rect2(14,401,436,58),17,GOLD)
 	button(card,"К залу","back",Rect2(30,472,404,62))
 
+const Card:=preload("res://modules/game/appraisal.gd")
+
+func signature(parent: Control,p:Dictionary,box:Rect2) -> void:
+	var ink: Color=Journey.Data.INK[Card.rank_of(p)]
+	var label:=text(parent,Cargo.label(p.id),Rect2(box.position,Vector2(box.size.x,28)),19,GOLD)
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	var sub:=text(parent,Card.heading(p),Rect2(box.position+Vector2(0,27),Vector2(box.size.x,27)),16,ink)
+	sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+
+func notes(parent:Control,content:String,box:Rect2)->void:
+	var scroll:=ScrollContainer.new()
+	place(parent,scroll,Vector2.ZERO,box)
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	var label:=text(scroll,content,Rect2(),17)
+	label.custom_minimum_size.x=box.size.x-21
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	scroll.add_child(Swipe.new())
+
 var trade_amount:=1
 var trade_scroll:=0
+var offer_key:=""
+var offer_copy:=""
 
 func bazaar(g:Journey, note:String="")->void:
 	clear()
+	g.cargo.sync(g.inventory,g.workshop.tools)
 	var m:=g.market
 	var id:=m.counter(g)
-	var shop:String=g.contracts.neighbor(g)
 	var goods:Dictionary=m.stalls[id].items
 	var title:="Прилив · Площадь"
-	if shop:
-		var owner:Array=g.contracts.PEOPLE[shop]
+	if id!="square":
+		var owner:Array=g.contracts.PEOPLE[id]
 		title="%s  ·  %s"%[owner[0],owner[1]]
 	var card:=Panel.new()
 	card.add_theme_stylebox_override("panel",VDUI.box(VDUI.PANEL,20))
-	place(frame,card,Vector2(.5,.5),Rect2(-337,-285,674,570))
-	text(card,title,Rect2(24,12,470,44),23,VDUI.ACCENT_HI).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	button(card,"×","back",Rect2(598,12,56,52))
-	text(card,"У вас %d мон.     Касса %d мон."%[m.purse,m.funds(id)],Rect2(24,56,326,30),17,Color("afe4cd")).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	text(card,capacity(g),Rect2(344,56,245,30),16,CREAM)
-	# The list scrolls independently of quantity and the outcome of a sale.
+	place(frame,card,Vector2(.5,.5),Rect2(-532,-285,1064,570))
+	text(card,title,Rect2(24,12,460,44),23,VDUI.ACCENT_HI).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	button(card,"×","back",Rect2(992,12,56,52))
+	text(card,"У вас %d мон.     Касса %d мон."%[m.purse,m.funds(id)],Rect2(24,56,300,30),17,JADE).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	text(card,capacity(g),Rect2(319,56,314,30),16,CREAM)
 	var area:=ScrollContainer.new()
-	place(card,area,Vector2.ZERO,Rect2(18,104,640,354))
+	place(card,area,Vector2.ZERO,Rect2(18,96,650,367))
 	area.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var stack:=VBoxContainer.new()
-	stack.add_theme_constant_override("separation",6)
+	stack.add_theme_constant_override("separation",7)
 	area.add_child(stack)
 	area.add_child(Swipe.new())
-	for key:String in m.shelves(g):
-		var held:=int(key in g.workshop.tools) if key in Journey.Data.TOOLS else int(g.inventory.get(key,0))
+	var shelves:=m.shelves(g)
+	if offer_key not in shelves:
+		offer_key=""
+		offer_copy=""
+	for key:String in shelves:
+		var p:=m.sample(key)
+		var single:=Cargo.stack(p.id)==1
+		var copies:=m.copies(g,key) if single else []
+		var held:int=copies.size() if single else g.inventory.get(key,0)
+		var selling:=offer_copy if key==offer_key and offer_copy in copies else ""
 		var row:=Panel.new()
-		row.custom_minimum_size=Vector2(614,84)
-		row.add_theme_stylebox_override("panel",style(Color("252130"),12))
+		row.custom_minimum_size=Vector2(622,105)
+		row.add_theme_stylebox_override("panel",style(Color("39334c" if key==offer_key else "252130"),12))
 		stack.add_child(row)
-		place(row,Emblem.new(key),Vector2.ZERO,Rect2(10,17,50,50))
-		text(row,Cargo.label(key),Rect2(74,9,260,32),18).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-		var stock_line:="Осталось %d   ·   У вас %d"%[goods[key],held]
-		text(row,stock_line,Rect2(74,42,260,32),16,Color("bdb3ca")).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		place(row,Emblem.new(p.id+(":"+str(p.grade) if "grade" in p else "")),Vector2.ZERO,Rect2(9,24,49,49))
+		signature(row,p,Rect2(64,7,288,55))
+		text(row,"Осталось %d   ·   У вас %d"%[goods[key],held],Rect2(64,65,283,28),16,CREAM).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		var info:=button(row,"i","info/"+key,Rect2(353,20,55,62),key==offer_key)
+		info.tooltip_text="Свойства и сравнение"
 		for buy in [true,false]:
-			var unit:=m.price(g,key,buy)
+			var unit:=m.price(g,key,buy,selling)
 			if not buy and unit==0:continue
 			var label:=("Купить" if buy else "Продать")+"\n%d мон."%(trade_amount*unit)
-			var b:=button(row,label,("trade/buy/" if buy else "trade/sell/")+key,Rect2(340 if buy else 474,9,126,66),buy)
+			var b:=button(row,label,("trade/buy/" if buy else "trade/sell/")+key,Rect2(417 if buy else 520,15,96,74),buy)
 			b.add_theme_font_size_override("font_size",16)
-			if buy and goods[key]==0:
-				b.text="Раскуплено"
+			b.disabled=(buy and (goods[key]<trade_amount or p.id in g.Data.Arsenal.LIFE and not g.encounter.mode)) or (single and trade_amount>1) or (not buy and held<trade_amount)
+			if not buy and copies.size()>1 and not selling:
+				b.text="Выбор\nчерез i"
 				b.disabled=true
-			elif not buy and not held:b.disabled=true
 	area.set_deferred("scroll_vertical",trade_scroll)
 	area.get_v_scroll_bar().value_changed.connect(func(v:float)->void:trade_scroll=int(v))
 	button(card,"−","batch/minus",Rect2(20,484,60,60)).disabled=trade_amount==1
 	text(card,"× %d"%trade_amount,Rect2(84,490,68,48),20)
 	button(card,"+","batch/plus",Rect2(156,484,60,60)).disabled=trade_amount==20
-	var status:=text(card,note if note else "Сумма на кнопке указана за всю партию.",Rect2(238,476,412,76),17,VDUI.ACCENT_HI if note else CREAM)
-	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	status.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	text(card,note if note else "За снаряжение платят по износу и качеству. Проданные вещи разбирают.",Rect2(230,470,410,83),16,GOLD).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if not offer_key:
+		notes(card,"Справка о товаре\n\nНажмите i, чтобы сверить цену и свойства до оплаты. Силы и урон указаны для обычного удара до навыков и сопротивлений.\nВещи в продаже новые. Если своих несколько, выберите нужную перед продажей.",Rect2(696,124,326,350))
+		return
+	var current:=m.sample(offer_key)
+	var variants:=m.copies(g,offer_key)
+	if not offer_copy in variants:offer_copy=""
+	if offer_copy:current=Parcel.packet(g,offer_copy)
+	var emblem:=Emblem.new(current.id)
+	emblem.grade=current.get("grade",-1)
+	place(card,emblem,Vector2.ZERO,Rect2(674,12,64,64))
+	text(card,"Ваш экземпляр" if offer_copy else "На прилавке",Rect2(744,20,224,40),19,JADE)
+	signature(card,current,Rect2(682,94,363,55))
+	notes(card,Card.details(g,current),Rect2(682,164,361,301))
+	if variants and Cargo.stack(current.id)==1:
+		var msg:="Мои вещи · 1 из %d"%variants.size() if not offer_copy else "Далее · %d из %d   →"%[variants.find(offer_copy)+1,variants.size()]
+		button(card,msg,"next_copy",Rect2(682,486,350,59)).add_theme_font_size_override("font_size",18)
 
 var atlas_view: Chart
 var map_hint: Label

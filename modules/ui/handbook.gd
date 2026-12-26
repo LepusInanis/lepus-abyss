@@ -259,7 +259,7 @@ func inventory_page(game: Journey) -> void:
 		describe(w.name+life,Journey.Data.Arsenal.describe(selected))
 		var equipped := game.hand==selected
 		act("Убрать из рук" if equipped else "Экипировать","equip/"+("fists" if equipped else selected),0,-1,game.encounter.mode!=0)
-		act("К рецепту","recipe/"+selected,1,0)
+		if selected in game.workshop.recipes:act("К рецепту","recipe/"+selected,1,0)
 		act("На панель","pin",1,1,game.encounter.mode!=0)
 	elif selected in Journey.ITEMS:
 		var recipes := PackedStringArray()
