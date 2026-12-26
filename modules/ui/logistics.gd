@@ -804,10 +804,11 @@ func commissions(g: Journey, who:String, note:String="", focus:String="")->void:
 	else:
 		var emblem:="pick" if highlighted_order=="scout" else "sword"
 		place(body,Emblem.new(item if item else (emblem if run else "letter")),Vector2.ZERO,Rect2(19,19,59,59))
-	text(body,goal,Rect2(87,10,424,44),20,GOLD)
-	text(body,"%s   ·   %d мон.   ·   %s"%[stage,job[5],risk],Rect2(87,51,424,35),16,JADE)
-	text(body,"От кого    %s       →       Кому    %s"%[board.PEOPLE[job[0]][0],board.PEOPLE[job[1]][0]],Rect2(8,91,518,35),17)
-	var explain:=text(body,job[7],Rect2(21,126,493,67),17)
+	text(body,goal,Rect2(87,5,424,36),20,GOLD)
+	text(body,"%s   ·   %d мон.   ·   %s"%[stage,job[5],risk],Rect2(87,40,424,34),16,JADE)
+	text(body,"От кого    %s       →       Кому    %s"%[board.PEOPLE[job[0]][0],board.PEOPLE[job[1]][0]],Rect2(8,77,518,32),17)
+	var explain:=text(body,job[7],Rect2(18,110,499,87),17)
+	explain.add_theme_constant_override("line_spacing",1)
 	explain.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var remaining:int=job[4]-details.get("given",0)
 	var evidence:="    ·    Проверено %d"%details.get("proof",0) if job[6] else ""
