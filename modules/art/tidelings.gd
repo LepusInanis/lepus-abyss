@@ -1,5 +1,5 @@
 extends Node3D
-## Body, paired limbs/wings and tail are separate batches. Each spindle
+## Body with tail and two alternating diagonal limb batches. Each spindle
 ## follows a line of action, with tapered ends and shared vertex colours.
 const LOOK := {
 # colour, trim, halfwidth, spine height, half length, walking pairs
@@ -30,6 +30,13 @@ var tool:SurfaceTool
 var paint:StandardMaterial3D
 var count:int
 var wing:=false
+var gait:=0.
+var cadence:=0.
+var joints:=0
+var species:=""
+var settle:=0.
+const BEATS:={"moth":15.5,"drone":19.,"gale":8.1,"harrier":5.3,"ray":3.4,"brood":9.2}
+
 var clock:=0.
 var walk:=0.
 var thrust:=0.
@@ -92,6 +99,12 @@ func build(k:String,lod:int)->void:
 	var l:float=row[4]
 	var legs:int=row[5]
 	span=h
+	species=k
+	joints=legs
+	cadence=BEATS.get(k,4.)
+	# Preserve a planted half-cycle over about one limb length. Small
+	# animals bound, heavy shells roll. No extra meshes or joints.
+	gait=clampf(PI/(h*1.35),3.1,10.2)
 	pose.position.y=h
 	var up:=Vector3.UP
 	var head:=Vector3(0,w*.51,l*.92)
@@ -168,10 +181,12 @@ func build(k:String,lod:int)->void:
 				spindle(Vector3.ZERO,end,w*.18,w*.21,trim if j%2 else skin)
 		for j in legs:
 			var z:=0. if legs==1 else (float(j)/(legs-1)-.5)*l*1.15
-			var joint:=Vector3(side*w*(1.32 if legs>2 else .28),h*(.23 if legs>2 else -.44),z-.06)
-			var foot:=Vector3(joint.x*(1.29 if legs>2 else .98),-h+.018,z+.04)
+			var rail:=side if j%2==0 else -side
+			var socket:=Vector3((rail-side)*w*.48,0,z)
+			var joint:=socket+Vector3(rail*w*(1.32 if legs>2 else .28),h*(.23 if legs>2 else -.44),-.06 if j%2==0 else .04)
+			var foot:=Vector3(socket.x+rail*w*(1.71 if legs>2 else .275),-h+.018,z+.04)
 			var size:=w*(.135 if legs==1 else .27)
-			spindle(Vector3(0,0,z),joint,size*1.37,size*1.48,skin,.57)
+			spindle(socket,joint,size*1.37,size*1.48,skin,.57)
 			spindle(joint,foot,size*.72,size*.85,trim if legs==1 else skin.darkened(.18),.48)
 			spindle(foot-Vector3(0,0,size*.74),foot+Vector3(0,0,size*1.67),size*.86,.032,shade)
 		if k=="crab":
@@ -182,13 +197,50 @@ func build(k:String,lod:int)->void:
 
 func advance(dt:float,a:RefCounted)->void:
 	clock+=dt
-	walk+=dt*(2.8+3.*a.speed)
+	var speed:float=a.speed
+	walk=fposmod(walk+dt*clampf(gait*speed,0.,17.),TAU)
 	thrust=move_toward(thrust,1. if a.winding else 0.,dt*(2.6 if a.winding else 9.))
-	var stride:=clampf(a.speed*.22,.035,.43)
-	pose.position.y=span+sin(clock*4)*(.045 if wing else .006)+stride*.041*absf(sin(walk))
-	pose.rotation.x=-.24*thrust+.035*cos(walk)
-	pose.position.z=-.23*thrust
+	settle=move_toward(settle,1. if a.state=="sleep" else 0.,dt*2.)
+	var stride:=clampf(speed*.33,0.,.49 if joints<3 else .29)
+	var step:=sin(walk)*stride
+	var bounce:=absf(step)*minf(.077,span*.16)
+	var beat:=sin(clock*cadence)
+	var sway:=sin(clock*1.88)
+	var dip:=.12*thrust
+	var arch:=.0
+	var roll:=.0
+	var wave:=.0
+	if wing:
+		bounce=beat*.035+sin(clock*2.7)*.043
+		wave=beat*(.21 if species=="ray" else .52)
+		roll=sway*(.15 if species=="ray" else .06)
+		arch=-.14*stride
+	elif not joints:
+		wave=.17*sin(clock*3.1)+thrust*.25
+		bounce=.026*beat
+		roll=.042*sway
+	elif species in ["crane","heron"]:
+		dip=.38*thrust
+		arch=.08*step+.043*sway
+	elif species in ["ram","ibex","stagbug"]:
+		dip=.31*thrust
+		arch=.10*step
+	elif species in ["marten","lynx","hyena","marmot"]:
+		bounce*=1.28
+		arch=-.075*step
+		roll=.098*step
+	else:
+		roll=.145*step
+		arch=.035*sway
+	var lift:float=span*.36*settle
+	pose.position=Vector3(0,span+bounce+.004*sway-lift,-.17*thrust)
+	pose.rotation=Vector3(dip+arch-.08*settle,0,roll)
 	for j in [1,2]:
 		var side:=1 if j==1 else -1
-		bones[j].rotation.x=side*stride*sin(walk)
-		bones[j].rotation.z=side*(sin(clock*7.8)*.49 if wing else .035*sin(walk))
+		var limb:=bones[j]
+		limb.rotation.x=-side*step
+		limb.rotation.z=side*wave
+		if joints:
+			var recovery:=maxf(0.,-side*cos(walk))*stride*span*.25
+			limb.position.y=lift*.43+recovery
+			limb.scale.y=1.-.21*settle

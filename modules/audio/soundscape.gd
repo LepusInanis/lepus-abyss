@@ -27,6 +27,12 @@ var surface := ""
 var previous := Vector2.INF
 var room := ""
 var outdoors := true
+# One short cue chosen from the existing voice pool. Never hand a looping
+# ambience clip to cue(). Ratio is per species and stays fixed between frames.
+const CALLS:={"marmot":1.38,"ibex":.83,"crane":1.15,"marten":1.29,"tortoise":.72,"lynx":1.17,
+	"heron":.78,"stagbug":1.25,"ray":1.08,"hyena":1.26,"moth":.77,"armadillo":.85,
+	"scribe":1.3,"drone":1.36,"root":.68,"brood":.74,"gale":1.34,"ram":.68,
+	"harrier":.83,"polyp":1.32,"crab":1.14,"nautilus":.69}
 var animal_time := 2.5
 var sample_time := 0.0
 var game: Journey
@@ -235,6 +241,7 @@ func monitor(dt: float, state: Journey, screen: String) -> void:
 	if animal_time<=0:
 		animal_time = noise.randf_range(3.4,7.8)
 		var nearest := 17.0
+		var rate:=1.
 		var sound := ""
 		for a in game.ecology.animals:
 			if a.absent>0 or a.state=="sleep" or a.fish:
@@ -243,9 +250,10 @@ func monitor(dt: float, state: Journey, screen: String) -> void:
 			if d>=nearest:
 				continue
 			sound = "bird" if a.bird else {"rabbit":"cloth","wolf":"howl","fox":"bark","deer":"bark"}.get(a.kind,game.ecology.Frontier.ROLES.get(a.kind,{}).get("sound","growl"))
+			rate=CALLS.get(a.kind,1.)
 			nearest = d
 		if sound:
-			cue(sound,.76*(1-nearest/17),1,"world")
+			cue(sound,.76*(1-nearest/17),rate,"world")
 
 func play_theme(delta: float, wanted: String) -> void:
 	if theme!=wanted:

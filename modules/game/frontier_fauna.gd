@@ -72,7 +72,7 @@ const ROLES := {
 	"harrier":{"hp":69,"reach":4.0,"delay":1.0,"damage":17,"speed":2.96,"range":6.0,"loot":{"feather":5,"ash_haft":1},"style":"pike","sound":"howl"},
 	"polyp":{"hp":16,"reach":2.8,"delay":1.16,"damage":12,"speed":1.18,"range":5.0,"loot":{"shell":3,"scale":3},"style":"mark","sound":"splash"},
 	"crab":{"hp":28,"reach":1.85,"delay":1.1,"damage":17,"speed":1.7,"range":4.0,"loot":{"copper":2,"shell":1},"style":"swerve","sound":"metal"},
-	"nautilus":{"hp":76,"reach":4.0,"delay":1.0,"damage":15,"speed":1.5,"range":6.0,"loot":{"moonstone":1,"scale":5},"style":"sweep","sound":"water"},
+	"nautilus":{"hp":76,"reach":4.0,"delay":1.0,"damage":15,"speed":1.5,"range":6.0,"loot":{"moonstone":1,"scale":5},"style":"sweep","sound":"splash"},
 	"sentinel":{"hp":7,"reach":2.25,"delay":1.18,"damage":21,"speed":1.12,"range":4.6,"loot":{"stone":3,"heart_shard":1}},
 	"elder":{"hp":6,"reach":1.9,"delay":1.08,"damage":15,"speed":1.41,"range":0.0,"loot":{"ash":2,"resin":2}},
 	"borer":{"hp":5,"reach":1.42,"delay":.72,"damage":13,"speed":3.15,"range":6.1,"loot":{"copper_ore":2,"fang":1}},

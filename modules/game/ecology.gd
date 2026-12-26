@@ -417,6 +417,41 @@ func turn_corner(origin:Vector2,goal:Vector2)->Vector2:
 			steps.append(next)
 	return Vector2.ZERO
 
+# One neighbouring animal per decision, outside combat. Only query the
+# bounded near simulation, never relocate fauna or generate extra loot.
+const SHY:=["crane","heron","marmot","marten","ibex"]
+const RIVALS:=["lynx","hyena","wolf","gale"]
+func neighbour_action(a:Creature,site:Site,phase:int)->bool:
+	if a.instance or a.boss or a.kind not in SHY and a.kind not in RIVALS:return false
+	if a.state not in ["hunt","flee","flock"] and phase%4!=0:return false
+	var nearest:Creature
+	var best:=24.
+	var prey:=a.kind in SHY
+	for b in animals:
+		if b==a or b.absent or b.retired or b.instance:continue
+		if prey and b.kind not in RIVALS or not prey and b.kind not in SHY:continue
+		var distance:=a.pos.distance_squared_to(b.pos)
+		if distance<best and a.home.distance_squared_to(b.pos)<64:
+			best=distance
+			nearest=b
+	if not nearest or not site.reachable(a.pos,nearest.pos):return false
+	var heading:=a.pos.direction_to(nearest.pos)
+	if prey:
+		if best>14.5:return false
+		var away:=-heading
+		if a.pos.distance_squared_to(a.home)>18.:away=away.rotated(1.48 if a.id%2 else -1.48)
+		move_to(a,away,2.4 if a.kind=="marmot" else 3.1,"flee",STEP,site)
+	elif a.kind=="lynx" and not nightfall:return false
+	elif best<2.8:
+		# A dive or feint scatters the flock. No remote kill off screen.
+		a.dir=heading if heading else a.dir
+		halt(a,"alert")
+	else:
+		var side:=.45 if a.kind=="hyena" else -.21
+		move_to(a,heading.rotated(side),1.75,"hunt",STEP,site)
+	return true
+
+
 func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 	a.alarm = maxf(0,a.alarm-STEP)
 	var offset := hero-a.pos
@@ -434,6 +469,8 @@ func patrol(a: Creature, hero: Vector2, site: Site) -> void:
 			move_to(a,-offset,role.speed,"flee",STEP,site)
 		elif a.kind in ["lynx","moth","revenant"] and not nightfall:
 			halt(a,"sleep")
+		elif site and world.version>=7 and neighbour_action(a,site,phase):
+			return
 		elif a.kind=="elder" and dist<2.2:
 			move_to(a,-offset,.85,"walk",STEP,site)
 		elif style and not a.boss and phase%54<32:
