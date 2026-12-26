@@ -590,6 +590,7 @@ var atlas_view: Chart
 var map_hint: Label
 var map_side: Panel
 var field_notes:=false
+var symbols:=false
 const FieldBadge:=preload("res://modules/ui/field_badge.gd")
 
 func chart(g:Journey)->void:
@@ -600,7 +601,9 @@ func chart(g:Journey)->void:
 	atlas_view=Chart.new()
 	place(canvas,atlas_view,Vector2.ZERO,Rect2(16,78,654,500))
 	atlas_view.bind(g)
-	text(canvas,"Карта побережья",Rect2(4,10,246,54),22,GOLD)
+	atlas_view.picked.connect(func(key:String)->void:command.emit("atlas/show/"+key))
+	symbols=false
+	text(canvas,g.depths.TITLE[g.depths.active] if g.depths.active else "Побережье",Rect2(6,10,236,54),20,GOLD).clip_text=true
 	var actions:=["out","in","center","pin","book"]
 	for i in actions.size():
 		var label:String=["−","+","К герою","Флажок","Животные"][i]
@@ -621,8 +624,14 @@ func chart_key()->void:
 		node.queue_free()
 	var g:=atlas_view.game
 	var region:String=Journey.Island.Land.NAMES[g.island.land.region(g.position)]
-	text(map_side,region,Rect2(5,9,306,43),21,GOLD)
+	if not field_notes:
+		small_button(map_side,"К списку" if symbols else "Знаки","atlas/key",Rect2(192,8,113,48))
+		text(map_side,region if symbols else "Цели · "+str(atlas_view.agenda.size()),Rect2(6,9,181,43),19,GOLD).clip_text=true
+	else:text(map_side,"Бестиарий",Rect2(5,9,306,43),21,GOLD)
 	map_hint=text(map_side,"Север ↑  ·  "+("Наблюдения" if field_notes else "Ваше путешествие"),Rect2(4,55,308,38),16)
+	if not field_notes and not symbols:
+		show_agenda(g)
+		return
 	if not field_notes:
 		var keys:=[["Герой и знакомые места",Chart.MINT],["Открытые ориентиры",Chart.GOLD],
 			["Тропа или настил",Chart.ROUTE],["Луга и леса",Color("669c72")],
@@ -633,20 +642,7 @@ func chart_key()->void:
 			place(map_side,dot,Vector2.ZERO,Rect2(19,110+37*i,14,14))
 			var caption:=text(map_side,keys[i][0],Rect2(45,96+37*i,262,40),17)
 			caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-		var objective:=atlas_view.objective
-		if objective:
-			text(map_side,g.contracts.offer(g.contracts.tracking)[2],Rect2(12,327,292,38),19,Chart.JOB)
-			var hint_label:=("Область · " if objective.radius else "◆  ")+str(objective.label)
-			if g.depths.active and objective.get("dungeon","")!=g.depths.active:hint_label="◆  Сначала к выходу"
-			text(map_side,hint_label,Rect2(12,363,292,43),17)
-			if not g.depths.active:
-				var metres:=ceili(g.position.distance_to(objective.at)-float(objective.radius))
-				if objective.radius:
-					map_hint.text="В области поиска" if metres<=0 else "До области · %d м"%metres
-				else:map_hint.text="По прямой · %d м"%metres
-				small_button(map_side,"Показать цель","atlas/route",Rect2(16,416,284,58),true)
-			return
-		var hint:=text(map_side,"Совместите прицел с целью и нажмите «Флажок». Повторите для удаления. Двигайте карту пальцем, масштаб меняйте щипком или колесом.",Rect2(15,333,286,144),17)
+		var hint:=text(map_side,"Номер — цель, круг — поиск. Золотой номер — мастер. Флажок ставится в центре и снимается повторным нажатием. Масштаб — щипок или колесо.",Rect2(15,333,286,144),17)
 		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		return
 	if not g.observed:
@@ -700,12 +696,115 @@ func chart_key()->void:
 		facts.text+="\nПри разделке · "+", ".join(drops)
 	if observed.has("study") and id in g.line.HABITATS:facts.text+="\n"+g.line.HABITATS[id]
 
+func show_agenda(g:Journey)->void:
+	var atlas:=atlas_view
+	var key:=atlas.selected
+	map_hint.text="Номер на карте открывает цель"
+	if not atlas.agenda:
+		map_hint.text="Сейчас нет поручений"
+		var empty:=text(map_side,"В порту зайдите в гильдию к северу от фонтана. Первое письмо можно взять у доски без снаряжения.",Rect2(17,135,282,181),18,Chart.JOB)
+		empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		return
+	if key in atlas.agenda:
+		var head:Dictionary=atlas.agenda[key]
+		var goal:Dictionary=head.goal
+		if g.depths.active:
+			map_hint.text="Здесь · область поисков" if goal.get("dungeon","")==g.depths.active else "Сначала к выходу"
+		elif goal:
+			var distance:=ceili(g.position.distance_to(goal.at)-float(goal.radius))
+			if goal.radius:map_hint.text="В области поиска" if distance<=0 else "До области · %d м"%distance
+			else:map_hint.text="По прямой · %d м"%distance
+			if g.town.walk.room:map_hint.text="Этаж %d · "%[g.town.walk.level+1]+map_hint.text
+	var area:=ScrollContainer.new()
+	area.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	place(map_side,area,Vector2.ZERO,Rect2(8,99,302,390))
+	var stack:=VBoxContainer.new()
+	stack.add_theme_constant_override("separation",7)
+	area.add_child(stack)
+	area.add_child(Swipe.new())
+	for id:String in atlas.agenda:
+		var data:Dictionary=atlas.agenda[id]
+		var active:=id==key
+		var item:=button(stack,"","atlas/show/"+id,Rect2(0,0,284,94))
+		item.custom_minimum_size=Vector2(284,94)
+		item.add_theme_stylebox_override("normal",style(Color("48375c" if active else "1b1924"),10))
+		var ink:=Chart.MARK if data.master else (Chart.MINT if data.ready else Chart.JOB)
+		var stamp:=text(item,str(data.number),Rect2(5,7,36,32),21,ink)
+		stamp.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var pieces:=[[str(data.title),Rect2(43,3,234,32),18,CREAM],
+			[str(data.tip),Rect2(12,33,262,29),16,Color("d4cede")],
+			[str(data.progress)+(" · скрыто" if not data.shown else ""),Rect2(12,62,262,27),16,ink]]
+		for bit:Array in pieces:
+			var line:=text(item,bit[0],bit[1],bit[2],bit[3])
+			line.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+			line.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+			line.clip_text=true
+			line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		if not active:continue
+		var explanation:=Label.new()
+		explanation.custom_minimum_size.x=274
+		explanation.text=data.tip+"
+"+data.note
+		explanation.add_theme_font_size_override("font_size",16)
+		explanation.add_theme_color_override("font_color",CREAM)
+		explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		explanation.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		stack.add_child(explanation)
+		var bar:=HBoxContainer.new()
+		stack.add_child(bar)
+		var following:bool=g.artisans.route==data.master if data.master else (not g.artisans.route and id==g.contracts.tracking)
+		var follow:=small_button(bar,"Снять с мини-карты" if following else "На мини-карту","atlas/follow/"+id,Rect2(),not following)
+		follow.custom_minimum_size=Vector2(177,50)
+		follow.add_theme_font_size_override("font_size",16)
+		if not data.master:
+			var hide_pin:=small_button(bar,"Скрыть" if data.shown else "Показать","atlas/mute/"+id,Rect2())
+			hide_pin.custom_minimum_size=Vector2(101,50)
+		area.call_deferred("ensure_control_visible",item)
+
+func agenda_action(op:String,id:String)->bool:
+	var atlas:=atlas_view
+	if id not in atlas.agenda:return false
+	var g:=atlas.game
+	var data:Dictionary=atlas.agenda[id]
+	var board:=g.contracts
+	var service:String=data.master
+	if op=="follow":
+		if service:
+			g.artisans.route="" if g.artisans.route==service else service
+			board.tracking=""
+		else:
+			g.artisans.route=""
+			if board.tracking==id:board.tracking=""
+			else:board.track(id,true)
+			data.shown=true
+	elif op=="mute" and not service:
+		if data.shown:board.track(id,false)
+		else:board.muted.erase(id)
+		data.shown=not data.shown
+	atlas.selected=id
+	field_notes=false
+	symbols=false
+	atlas.species=""
+	atlas.objective=data.goal if data.shown else {}
+	if op=="show" and data.shown:atlas.focus_target()
+	atlas.queue_redraw()
+	chart_key()
+	return op!="show"
+
 func map_action(op:String,id:String="")->bool:
 	match op:
+		"show","follow","mute":return agenda_action(op,id)
+		"key":
+			symbols=not symbols
+			field_notes=false
+			chart_key()
 		"out","in":atlas_view.zoom_at(1.35 if op=="in" else 1.0/1.35,atlas_view.size*.5)
 		"center":atlas_view.recenter()
 		"route":atlas_view.focus_target()
 		"pin":
+			if atlas_view.game.depths.active:
+				map_hint.text="Флажки ставятся на поверхности"
+				return false
 			var pins:=atlas_view.game.island.flags
 			var target:=atlas_view.center.round()
 			for at in pins:

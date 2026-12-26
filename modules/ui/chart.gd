@@ -31,7 +31,109 @@ var pan_mouse := false
 var visited := -1
 var last_axis := Vector2.ZERO
 var last_hero := Vector2.INF
+signal picked(id:String)
 var objective := {}
+var agenda:Dictionary={}
+var buttons:Dictionary={}
+var selected:=""
+var tap:=Vector2.INF
+var local_offset:=Vector2.ZERO
+var local_scale:=1.
+
+# Full sheet: a snapshot while the world is paused. The minimap only reads
+# the current lead. No target advances a stage, marks a visit or rolls stock.
+func journal()->void:
+	agenda.clear()
+	var board:=game.contracts
+	for id:String in board.OFFERS:
+		if board.state(id)!=board.ACCEPTED:continue
+		var goal:=board.target(game,id)
+		var info:Array=board.offer(id)
+		var row:Dictionary=board.rows[id]
+		var ready:=board.ready(game,id)
+		var tip:=str(goal.get("label","Нужна своя мастерская"))
+		var progress:="К сдаче" if ready else "В пути"
+		var note:=str(info[7])
+		if id in board.FILES:
+			progress+=" · шаг %d/3"%(row.stage+1)
+			note=board.summary(game,id)+" · "+note
+		elif info[3]:
+			var amount:int=row.given+mini(game.inventory.get(info[3],0),row.proof if info[6] else info[4])
+			progress+=" · %d/%d"%[mini(info[4],amount),info[4]]
+			if not ready:tip=game.Cargo.label(info[3])+" · "+tip
+		elif not ready and id=="trail":tip=Book.NAMES[board.QUARRY[board.edition(id)]]+" · "+tip
+		agenda[id]={"number":agenda.size()+1,"title":info[2],"tip":tip,"note":note,"progress":progress,
+			"goal":goal,"shown":id not in board.muted,"ready":ready,"master":""}
+	for order:Dictionary in game.artisans.listing(game):
+		var master:String=order.master
+		var name_tag:String=board.PEOPLE[master][0]
+		var locate:={"label":name_tag,"radius":0.,"at":order.at}
+		agenda["make_"+master]={"number":agenda.size()+1,"title":order.name,"tip":"Мастер · "+name_tag,
+			"note":"Заказ №%d · "%order.id+("Получите у мастера, освободив место в сумке." if order.ready else "В работе · осталось %d с игрового времени."%order.seconds),
+			"progress":"Заказ · "+order.status,"goal":locate,"shown":true,"ready":order.ready,"master":master}
+	selected="make_"+game.artisans.route if game.artisans.route else board.tracking
+
+func pick(at:Vector2)->void:
+	var best:=24.*24.
+	var id:=""
+	for key:String in buttons:
+		var dist:=at.distance_squared_to(buttons[key])
+		if dist<best:
+			id=key
+			best=dist
+	if id:picked.emit(id)
+
+func badges(offset:=Vector2.ZERO,scale_cell:=0.)->void:
+	var font:=get_theme_default_font()
+	var safe:=Rect2(Vector2(24,44),size-Vector2(48,88))
+	var assignments:=[]
+	var keys:=agenda.keys()
+	if selected in keys:
+		keys.erase(selected)
+		keys.push_front(selected)
+	for id:String in keys:
+		var row:Dictionary=agenda[id]
+		var goal:Dictionary=row.goal
+		if not goal or not row.shown:continue
+		var at:=project(goal.at)
+		var radius:float=goal.radius*zoom
+		if scale_cell:
+			var inside:bool=goal.get("dungeon","")==game.depths.active
+			at=offset+game.depths.bounds().get_center()*scale_cell if inside else offset
+			radius=scale_cell*15. if inside else 0.
+		var color:=MARK if row.master else (MINT if row.ready else JOB)
+		if radius>0:
+			draw_circle(at,radius,Color(color,.115 if selected==id else .045))
+			draw_arc(at,radius,0,TAU,80,color,2.4 if selected==id else 1.2,true)
+		if not Rect2(Vector2.ZERO,size).has_point(at):continue
+		var point:=at.clamp(safe.position,safe.end)
+		# Place coincident destinations on non-overlapping rings. The leader
+		# still terminates at the actual location, never at the shifted badge.
+		for candidate in 180:
+			var shell:=1+candidate/12
+			var trial:=at+Vector2.UP.rotated((candidate%12)*TAU/12.)*(32.+(shell-1)*42.)
+			if not safe.has_point(trial) or trial.distance_squared_to(project(game.position))<900.:continue
+			var free_spot:=true
+			for other:Vector2 in buttons.values():
+				if other.distance_squared_to(trial)<44.*44.:
+					free_spot=false
+					break
+			if free_spot:
+				point=trial
+				break
+		buttons[id]=point
+		draw_line(at,point,INK,4.,true)
+		draw_line(at,point,color,1.5,true)
+		if radius==0:draw_circle(at,4.,color)
+		assignments.append([point,id,color])
+	for item:Array in assignments:
+		var pt:Vector2=item[0]
+		var id:String=item[1]
+		var tint:Color=item[2]
+		draw_circle(pt,20.,INK,true,-1,true)
+		draw_circle(pt,17.,tint,id==selected,-1. if id==selected else 2.,true)
+		draw_string(font,pt+Vector2(-16,6),str(agenda[id].number),HORIZONTAL_ALIGNMENT_CENTER,32,18,INK if selected==id else tint)
+
 
 func bind(g: Journey, small: bool=false) -> void:
 	if game!=g:
@@ -46,6 +148,9 @@ func bind(g: Journey, small: bool=false) -> void:
 		center=game.position
 		resized.connect(invalidate)
 	var current:=game.contracts.target(game)
+	if game.artisans.route:
+		current={"at":game.contracts.address(game.artisans.route),"radius":0.,"label":"Заказ · "+str(game.contracts.PEOPLE[game.artisans.route][0])}
+	if not small:journal()
 	if current!=objective:
 		objective=current
 		queue_redraw()
@@ -91,11 +196,16 @@ func project(p:Vector2)->Vector2:
 
 func recenter()->void:
 	center=game.position
+	local_scale=1.
+	local_offset=Vector2.ZERO
 	zoom=5.0
 	invalidate()
 
 func focus_target() -> void:
-	if not objective or game.depths.active:return
+	if game.depths.active:
+		recenter()
+		return
+	if not objective:return
 	# Context matters in unsurveyed terrain. Frame both the traveller and
 	# the disclosed site, including the full search envelope when possible.
 	var margin:=Vector2.ONE*float(objective.radius)
@@ -109,21 +219,38 @@ func focus_target() -> void:
 
 func zoom_at(factor:float, origin:Vector2)->void:
 	var dist:=origin-size*.5
+	if game.depths.active:
+		var was:=local_scale
+		local_scale=clampf(was*factor,.65,4.)
+		local_offset=(local_offset-dist)*(local_scale/was)+dist
+		move(Vector2.ZERO)
+		return
 	var old:=zoom
 	zoom=clampf(zoom*factor,.52,19)
 	move(dist*(zoom/old-1.0))
 
 func move(delta:Vector2)->void:
+	if game.depths.active:
+		var limit:=size*(.32+.5*(local_scale-.65))
+		local_offset=(local_offset+delta).clamp(-limit,limit)
+		queue_redraw()
+		return
 	center=(center-delta/zoom).clamp(Vector2(-1068,-504),Vector2(48,504))
 	invalidate()
 
 func _gui_input(event: InputEvent)->void:
 	if mini:return
 	if event is InputEventScreenTouch:
-		if event.pressed:fingers[event.index]=event.position
-		else:fingers.erase(event.index)
+		if event.pressed:
+			fingers[event.index]=event.position
+			tap=event.position if fingers.size()==1 else Vector2.INF
+		else:
+			if fingers.has(event.index) and tap.distance_to(event.position)<9.:pick(event.position)
+			tap=Vector2.INF
+			fingers.erase(event.index)
 	elif event is InputEventScreenDrag:
 		if event.index not in fingers:return
+		if event.position.distance_to(tap)>9.:tap=Vector2.INF
 		var src:Vector2=fingers[event.index]
 		fingers[event.index]=event.position
 		if fingers.size()==1:
@@ -135,10 +262,14 @@ func _gui_input(event: InputEvent)->void:
 				if fixed.distance_to(src)>10:zoom_at(fixed.distance_to(event.position)/fixed.distance_to(src),fixed)
 	elif event is InputEventMouse and event.device!=InputEvent.DEVICE_ID_EMULATION:
 		if event is InputEventMouseButton:
-			if event.button_index==MOUSE_BUTTON_LEFT:pan_mouse=event.pressed
+			if event.button_index==MOUSE_BUTTON_LEFT:
+				if not event.pressed and pan_mouse and tap.distance_to(event.position)<9.:pick(event.position)
+				pan_mouse=event.pressed
+				tap=event.position if pan_mouse else Vector2.INF
 			elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 				zoom_at(1.25 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .8,event.position)
 		elif event is InputEventMouseMotion and pan_mouse:
+			if event.position.distance_to(tap)>9.:tap=Vector2.INF
 			move(event.relative)
 	else:return
 	accept_event()
@@ -277,17 +408,20 @@ func route_marker(at:Vector2,radius:float,title:String) -> void:
 func _draw()->void:
 	if not game or size.x<1 or size.y<1:return
 	var d:=game.depths
+	buttons.clear()
 	text_boxes.clear()
 	if d.active:
 		var area:=d.bounds()
 		var scale_cell:=minf(size.x/(area.size.x+4),size.y/(area.size.y+6))
 		draw_rect(Rect2(Vector2.ZERO,size),INK)
-		var offset:Vector2=size*.5-area.get_center()*scale_cell
+		scale_cell*=local_scale
+		var offset:Vector2=size*.5-area.get_center()*scale_cell+local_offset
 		for point:Vector2i in d.floor_cells[d.active]:
 			if not d.shows(point):continue
 			draw_rect(Rect2(offset+Vector2(point)*scale_cell,Vector2.ONE*(scale_cell+.4)),FOG.lightened(.24))
 		draw_circle(offset,4,GOLD)
-		if objective:
+		if not mini:badges(offset,scale_cell)
+		elif objective:
 			if objective.get("dungeon","")==d.active:
 				# Search envelope covers the expedition, never an actor or a chest.
 				route_marker(size*.5,scale_cell*15,d.TITLE[d.active])
@@ -342,7 +476,8 @@ func _draw()->void:
 		var scale_bar:=Vector2(18,size.y-30)
 		draw_line(scale_bar,scale_bar+Vector2.RIGHT*scale_m*zoom,Color.WHITE,3)
 		draw_string(ThemeDB.fallback_font,scale_bar+Vector2.UP*6,str(scale_m)+" м",0,-1,16)
-	if objective:route_marker(project(objective.at),objective.radius*zoom,objective.label)
+	if not mini:badges()
+	if objective and (mini or selected not in buttons):route_marker(project(objective.at),objective.radius*zoom,objective.label)
 	var here:=project(game.position)
 	draw_circle(here,8,INK)
 	draw_circle(here,5,MINT)

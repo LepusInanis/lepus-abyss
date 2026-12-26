@@ -3022,7 +3022,8 @@ func handle_orders(action:String) -> void:
 		return
 	if ui.highlighted_order!=id:return
 	if op in ["track","map"] and board.state(id)==board.ACCEPTED:
-		board.tracking="" if op=="track" and board.tracking==id else id
+		game.artisans.route=""
+		board.track(id,op=="map" or board.tracking!=id)
 		var ok:=write_game("order")==OK
 		if op=="map":
 			chart_order=id

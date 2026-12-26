@@ -36,6 +36,7 @@ const TERMS:={
 const MAX_SERIAL:=100000000
 var known:={}
 var pending:={}
+var route:=""
 var used:={}
 var serial:=0
 var collected:={}
@@ -139,11 +140,12 @@ func collect(g:RefCounted,master:String,id:int)->String:
 	if "grade" in p:g.offer_slot(p.id)
 	collected[master]=r
 	pending.erase(master)
+	if route==master:route=""
 	notices.erase(master)
 	return ""
 
 func encode()->Dictionary:
-	return {"learned":known.keys(),"orders":pending,"claimed":collected,"batches":used,"serial":serial,"meal":fed}
+	return {"learned":known.keys(),"orders":pending,"route":route,"claimed":collected,"batches":used,"serial":serial,"meal":fed}
 
 func restore(g:RefCounted,data:Variant)->bool:
 	if not data is Dictionary or not data.get("learned") is Array or not data.get("batches") is Dictionary:return false
@@ -178,4 +180,7 @@ func restore(g:RefCounted,data:Variant)->bool:
 				if r.materials.get(item)!=data_row[4][item]:return false
 			target[master]={"id":int(r.id),"key":r.key,"fee":int(r.fee),"eta":r.eta,"left":r.left,"own":r.own,"materials":data_row[4].duplicate(),"quality":int(r.quality)}
 			seen[int(r.id)]=true
+	if not data.get("route","") is String:return false
+	route=data.get("route","")
+	if route and not route in pending:return false
 	return not serial or serial in seen

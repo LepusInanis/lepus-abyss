@@ -82,6 +82,17 @@ const DONE := 2
 var met := {}
 var rows := {}
 var tracking := ""
+var muted:Array[String]=[]
+
+func track(id:String,show:bool)->void:
+	if state(id)!=ACCEPTED:return
+	if show:
+		muted.erase(id)
+		tracking=id
+	else:
+		if id not in muted:muted.append(id)
+		if tracking==id:tracking=""
+
 var batch := 0
 var supply_in := 0.0
 
@@ -180,7 +191,7 @@ func inspect_field(g:RefCounted,id:String,stage:int,index:int)->Dictionary:
 	if not job or job.stage!=stage or index<0 or index>=job.actions.size():return {}
 	if index!=job.solution:return {"ok":false,"note":job.hint}
 	rows[id].stage+=1
-	tracking=id
+	if not tracking and id not in muted:tracking=id
 	return {"ok":true,"note":job.receipt}
 
 func hunt(g:RefCounted,kind:String) -> bool:
@@ -357,7 +368,7 @@ func talk(g: RefCounted, person: String) -> bool:
 	for id:String in FILES:
 		if state(id)==ACCEPTED and rows[id].stage==0 and contact(id)==person:
 			rows[id].stage=1
-			tracking=id
+			if not tracking and id not in muted:tracking=id
 	mark(g)
 	return true
 
@@ -412,6 +423,7 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 		if state(id)!=ACCEPTED:return "Заказ не принят"
 		rows[id].state=AVAILABLE
 		if tracking==id:tracking=""
+		muted.erase(id)
 		rows[id].erase("confirmed")
 		mark(g)
 		return ""
@@ -476,6 +488,7 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 	if row.given==job[4]:
 		row.state=DONE
 		if tracking==id:tracking=""
+		muted.erase(id)
 		row.erase("confirmed")
 		g.market.purse+=job[5]
 		if scroll:
@@ -489,7 +502,7 @@ func act(g: RefCounted, op: String, id: String, person: String) -> String:
 	return ""
 
 func encode() -> Dictionary:
-	return {"people":met.keys(),"orders":rows,"tracking":tracking,"batch":batch,"supply_in":supply_in}
+	return {"people":met.keys(),"orders":rows,"muted":muted.duplicate(),"tracking":tracking,"batch":batch,"supply_in":supply_in}
 
 func restore(v: Variant) -> bool:
 	if not v is Dictionary or not v.get("people") is Array or not v.get("orders") is Dictionary:return false
@@ -535,6 +548,10 @@ func restore(v: Variant) -> bool:
 		rows[id]=clean
 	if not v.get("tracking","") is String:return false
 	tracking=v.get("tracking","")
+	if not v.get("muted",[]) is Array:return false
+	for key:Variant in v.get("muted",[]):
+		if not key is String or state(key)!=ACCEPTED or key==tracking or key in muted:return false
+		muted.append(key)
 	return not tracking or state(tracking)==ACCEPTED
 
 # Active records contain only stage, chosen route and the quality of
