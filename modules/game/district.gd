@@ -12,6 +12,14 @@ var transforms := {}
 var facing := Vector2.UP
 var city: bool
 var center:=Land.CITY
+const Quayside:=preload("res://modules/game/quayside.gd")
+var streets:=Quayside.new()
+
+func bind(geo:RefCounted)->void:
+	center=geo.CITY
+	if geo.modern:
+		walk.private_lots=Quayside.lots()
+		streets.setup(self)
 
 func _init(full: bool=false, coast: bool=false) -> void:
 	walk.open_world = coast
@@ -184,3 +192,30 @@ func migrate(source: District) -> bool:
 	walk=mapped.walk
 	facing=mapped.facing
 	return true
+
+# A transient prompt for the visible passer only. Workers and stalls
+# take priority over a street conversation. No actor state enters the save.
+var voices:={}
+func street_prompt(g:RefCounted)->Dictionary:
+	for i:int in voices:
+		var at:Vector2=voices[i]
+		if not g.loot_reachable(g.position,at):continue
+		var row:Array=Quayside.ROUTES[i]
+		return {"id":str(i),"kind":"news","key":"news/"+str(i),"title":row[0]+" · "+row[1],
+			"at":g.island.point(at)+Vector3.UP*2.35}
+	return {}
+
+func news(g:RefCounted,i:int)->String:
+	if not voices.has(i):return ""
+	var row:Array=Quayside.ROUTES[i]
+	var prefix:String=row[0]+" · "
+	if i in [0,1,2,15]:
+		return prefix+"К тракту идите через западные ворота, потом на "+("юг" if g.island.land.CITY.y<0 else "север")+"."
+	if i in [3,8,10,19]:return prefix+"За фонтаном к северу гильдия. Доска слева, выплаты у Сай."
+	if i in [4,7,9,11]:return prefix+"Входите там, где есть вывеска. Дверь на засове? Это частный дом."
+	if i in [5,16]:return prefix+"Удочка и снасти у Рена. Рыбный двор восточнее площади."
+	for a in g.ecology.animals:
+		if a.regional and a.kind in ["deer","fox","rabbit"] and not a.retired:
+			g.discover(a.kind,"rumour",a.home)
+			return prefix+"Знаю места со следами. Загляните в раздел животных на карте."
+	return prefix+"Симу ищите к югу от западных ворот. Она шьёт для путников."

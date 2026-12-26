@@ -10,6 +10,7 @@ var radius := .32
 var stature := 2.2
 var current: Dictionary = {}
 var homes: Array[Dictionary] = []
+var private_lots:Array[Rect2]=[]
 var posts: Array[Vector3] = []
 var counters: Array[Transform3D] = []
 var position := Vector3(0, 0, 3.73)
@@ -40,6 +41,10 @@ func register(id: String, root: Node3D):
 func blocked(p: Vector3) -> bool:
 	if (not open_world and (absf(p.x) > 23 or absf(p.z) > 22)) or p.length_squared() < 6.71:
 		return true
+	if private_lots:
+		var at:=Vector2(p.x,p.z)
+		for lot:Rect2 in private_lots:
+			if lot.grow(radius).has_point(at):return true
 	for point in posts:
 		if point.distance_squared_to(p) < .49:
 			return true
@@ -89,7 +94,7 @@ func blocked(p: Vector3) -> bool:
 							return true
 						if storey == 1 and z > st.back + .14 and z < st.front + pad:
 							return true
-			elif z < d + 1.93 and x < -1.0 and home.id != "fishery":
+			elif (not private_lots or z> -d) and z < d + 1.93 and x < -1.0 and home.id != "fishery":
 				return true
 			elif home.id == "fishery" and absf(z - d - 1.86) < .75 and x < -.68:
 				return true

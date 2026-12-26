@@ -17,6 +17,7 @@ const WARDROBE:={
 var actors:Dictionary[String,Node3D]={}
 
 func sync(root: Node3D,g: RefCounted,delta: float) -> void:
+	promenade(root,g,delta)
 	var walk:RefCounted=g.town.walk
 	var next:=""
 	if walk.room and walk.level==0 and g.island.land.PORT.has_point(g.position):
@@ -55,3 +56,55 @@ func create(root: Node3D, g:RefCounted, id: String, base:float) -> void:
 		actor.rotation.y=atan2(-row[2].x,-row[2].y)
 		root.add_child(actor)
 		actors[id]=actor
+
+# Fixed timetable in saved world time. No simulation, models or animation
+# while away. Actors near the camera use the same fitted gear as merchants.
+var neighbours:Dictionary[int,Node3D]={}
+func promenade(root:Node3D,g:RefCounted,delta:float)->void:
+	var town:RefCounted=g.town
+	var roster:RefCounted=town.streets
+	var near:Dictionary[int,Dictionary]={}
+	var budget:int=[4,5,7,9][root.detail_tier]
+	var radius:float=[11.,13.,15.,18.][root.detail_tier]
+	town.voices.clear()
+	if roster.routes and not town.walk.climbing and not town.walk.level and town.center.distance_squared_to(g.position)<54*54:
+		for i in roster.ROUTES.size():
+			var state:Dictionary=roster.sample(i,g.clock)
+			if not state or state.room!=town.walk.room:continue
+			state.at+=town.center
+			state.distance=state.at.distance_to(g.position)-(1.2 if neighbours.has(i) else 0.)
+			if state.distance<radius:near[i]=state
+	var keys:=near.keys()
+	keys.sort_custom(func(a:int,b:int)->bool:return near[a].distance<near[b].distance)
+	if keys.size()>budget:keys.resize(budget)
+	for i:int in neighbours.keys():
+		if not i in keys:
+			neighbours[i].hide()
+			neighbours[i].queue_free()
+			neighbours.erase(i)
+	var spawned:=false
+	for i:int in keys:
+		var step:Dictionary=near[i]
+		var row:Array=roster.ROUTES[i]
+		if not i in neighbours:
+			if spawned:continue
+			var shape:=VDRaces.default_appearance(row[2])
+			shape.merge({"outfit":i%4,"covering":i%4,"height":.91+.034*(i%6),"build":.25+.13*(i%5),
+				"ears":i%3,"eyes":i%5,"hair":i%4,"horns":i%4,"hair_color":i%5},true)
+			var view:={"schema":1,"type":"creation.view","context_id":"passer","state_rev":0,
+				"data":{"look":shape,"race":row[2],"clip":step.clip,"phase":(i%7)/7.}}
+			var node:=Studio.from_view(view,1 if root.detail_tier==3 else 2,{"sex":row[3],"preview":row[4]})
+			if not node:continue
+			spawned=true
+			node.set_meta("pose",step.clip)
+			node.rotation.y=atan2(step.dir.x,step.dir.y)
+			root.add_child(node)
+			neighbours[i]=node
+		var actor:=neighbours[i]
+		if actor.get_meta("pose")!=step.clip:
+			Studio.play(actor,step.clip,(i%7)/7.,.16)
+			actor.set_meta("pose",step.clip)
+		var base:float=town.walk.current.plan.base*town.walk.current.scale if step.room else .025
+		actor.position=Vector3(step.at.x,Jobs.Land.QUAY+base,step.at.y)
+		actor.rotation.y=lerp_angle(actor.rotation.y,atan2(step.dir.x,step.dir.y),1.-exp(-10*delta))
+		if step.at.distance_to(g.position)<1.86:town.voices[i]=step.at

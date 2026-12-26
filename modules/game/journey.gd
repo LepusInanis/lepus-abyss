@@ -96,7 +96,7 @@ func _init(world_key: String, version: int = Island.VERSION, clearing: bool=fals
 	vitals.equipment=cargo
 	market.setup(world_key)
 	island.town=town
-	town.center=island.land.CITY
+	town.bind(island.land)
 	contracts.center=town.center
 	regions.land=island.land
 	regions.depths=depths

@@ -1349,6 +1349,11 @@ func execute(action: String) -> void:
 							start(game)
 							learn("go_up" if id=="exit" else "go_down")
 							toast(persist("Снова на поверхности" if id=="exit" else game.depths.TITLE[id]+" · "+game.depths.status(id)))
+				"news":
+					var tip:=game.town.news(game,ui.source_id.to_int())
+					if tip:
+						learn("street")
+						toast(tip)
 				"speak":
 					if game.contracts.talk(game,ui.source_id):
 						controls.reset()

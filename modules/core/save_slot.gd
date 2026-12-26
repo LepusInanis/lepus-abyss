@@ -273,7 +273,7 @@ func decode_text(data: String) -> Journey:
 			if not origin:return null
 			if origin.walk.open_world:
 				if not origin.city or not origin.walk.room or game.position.distance_to(game.island.land.CITY+origin.point())>.0001:return null
-				origin.center=game.island.land.CITY
+				origin.bind(game.island.land)
 				game.town=origin
 				game.island.town=origin
 				game.direction=origin.facing

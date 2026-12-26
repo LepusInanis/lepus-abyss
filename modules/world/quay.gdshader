@@ -20,6 +20,10 @@ void fragment() {
     path = min(path,lane(p,vec2(0.,14.),vec2(11.,22.)));
     path = min(path,lane(p,vec2(15.,-10.),vec2(17.,8.)));
     path = min(path,lane(p,vec2(-13.,-6.),vec2(-13.,8.)));
+    path = min(path,lane(p,vec2(-27.,14.),vec2(27.,14.)));
+    path = min(path,lane(p,vec2(-7.,-30.),vec2(-7.,-8.)));
+    path = min(path,lane(p,vec2(7.,-29.),vec2(7.,-8.)));
+    path = min(path,lane(p,vec2(20.,-19.),vec2(28.,-19.)));
     float edge = min(r-5.9,path-1.55);
     float pixel = max(.009, length(fwidth(p)));
     float blend = 1.-smoothstep(-.06-pixel,.06+pixel,edge);

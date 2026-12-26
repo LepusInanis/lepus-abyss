@@ -39,6 +39,7 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 	api.shared_material = paint
 	if walk.open_world:
 		pave(abyss)
+		preload("res://modules/world/rowhouse.gd").place(self,walk.private_lots,paint)
 	else:
 		add_child(api.create_visual("arch.plaza.far",0))
 	exterior.shader = preload("res://modules/world/facade.gdshader")
