@@ -1024,7 +1024,11 @@ func project_actions(camera: Camera3D) -> void:
 	# The player stands directly on a survey point. Keep both the head
 	# and the engraved marks free even with a steep close camera.
 	var clear_zone:=Rect2()
-	if focus_key.begins_with("inspect/"):
+	if focus_key.begins_with("depth/") or (focus_key.begins_with("loot/") and is_instance_valid(lanes) and lanes.state and lanes.state.depths.active):
+		# Keep the real telegraph and the hero's upper body visible even
+		# when a warning and combat feedback occupy both rows overhead.
+		clear_zone=Rect2(frame.size*.5-Vector2(76,92),Vector2(152,140))
+	elif focus_key.begins_with("inspect/"):
 		clear_zone=Rect2(frame.size*.5-Vector2(96,116),Vector2(192,190))
 	anchor_prompt(nearby,camera,target_at,clear_zone)
 	anchor_prompt(use,camera,harvest_at,nearby.get_rect() if nearby.visible else Rect2())

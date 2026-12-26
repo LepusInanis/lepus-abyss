@@ -204,7 +204,7 @@ func prompt(g:RefCounted) -> Dictionary:
 		title="Открыть тайник"
 	if id in ["machine","cache"]:
 		var warning:=impediment(g,id)
-		if warning:title=warning
+		if warning:title="Тревога" if warning.begins_with("Тревога") else "Стойте · %.1f с"%(LATCH-quiet_time)
 	if id.begins_with("hall"):
 		var idx:=id.right(1).to_int()
 		p+=galleries[active].points[idx]

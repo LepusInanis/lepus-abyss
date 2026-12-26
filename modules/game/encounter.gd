@@ -873,6 +873,17 @@ func threats(dt:float, e:Ecology, site:Site, p:Vector2, v:Vitals, bag:Dictionary
 			elif a.kind in ["armadillo","ram","crab","gale","drone"]:start=3.95
 		if p.distance_to(a.pos)<start and e.hostile(a,p,mode) and clear_path(e,site,p,a.pos):
 			announce(a,p)
+			# Clip the displayed lane at the same obstacle that will stop
+			# the charge. A thrown blade needs no body clearance.
+			var queued:Dictionary=pending[a.id]
+			if queued.shape=="line":
+				for n in range(1,ceili(queued.length/.14)+1):
+					var at:Vector2=a.pos+queued.axis*n*.14
+					var projectile:bool=queued.missile
+					var possible:=e.world.clear_at(at,.04) and not site.blocked(at,.04) if projectile else e.allowed(a,at,site)
+					if not possible:
+						queued.length=minf(queued.length,maxf(.16,(n-1)*.14))
+						break
 	warning=-1
 	countdown=INF
 	for z:Dictionary in pending.values():
