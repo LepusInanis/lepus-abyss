@@ -20,6 +20,7 @@ static func install(model: Node3D, profile: Dictionary) -> void:
 	var sk := model.find_children("*","Skeleton3D",true,false)[0] as Skeleton3D
 	for side in ["_l","_r"]:
 		profile[side] = Arm.profile(sk,side)
+		profile[side].female=profile.female
 		for bone in ["lower_leg","foot"]:
 			profile[bone+side] = sk.get_bone_rest(sk.find_bone(bone+side)).origin
 	Work.install(sk,profile)
@@ -57,6 +58,8 @@ static func activate(p: AnimationPlayer, clip: String) -> String:
 	elif clip in ["stance_2h","stance_spear"]:
 		mode = "shaft"
 	var key := clip+"__"+mode if mode in ["left","right"] else clip
+	if profile.get("heavy",false) and clip in HIT and clip not in Work.CLIPS:
+		key=clip+"__heavy"
 	if not p.get_meta("adapted").has(key):
 		adapt(p,clip,key,mode)
 	return key
@@ -67,7 +70,7 @@ static func adapt(p: AnimationPlayer, clip: String, key: String, mode: String) -
 	# Always start each gait variant from the original imported skeleton.
 	var originals: Dictionary = p.get_meta("originals")
 	var source: Animation = originals.get(clip,p.get_animation(clip))
-	if clip in ["walk","run","stance_1h"]:
+	if clip in ["walk","run","stance_1h"] or clip in HIT:
 		originals[clip] = source
 	var anim := source.duplicate() as Animation
 	var pace := clip.begins_with("run") or clip.begins_with("walk")
@@ -104,13 +107,29 @@ static func adapt(p: AnimationPlayer, clip: String, key: String, mode: String) -
 				offset = Vector3(-.019+.017*breath,.034*sin(TAU*t-.52),.027 if profile.female else -.014)
 				if clip=="idle":
 					offset.y += .05
+				if clip=="idle" and profile.female:
+					offset.x-=.024
+					offset.z+=.021*cos(TAU*t-.50)
 			elif pace:
 				offset = Vector3(.135 if run else .042,breath*(.19 if run else .12),(.05 if run else .032)*cos(TAU*t))
+				# Counterbalance the stance leg through the trunk, preserving
+				# the planted sole, two-hand sockets and the distance clock.
+				if profile.female:
+					offset.x-=.023
+					offset.z+=(.012 if run else .026)*cos(TAU*t-.17)
+				else:
+					offset.y+=.037*breath
 			elif combat:
 				var counter := sin(PI*minf(t/.39,1.0))**2
 				var follow := smoothstep(.28,.51,t)*(1-smoothstep(.54,.98,t))
 				var side := -1.0 if clip=="punch_2" else 1.0
 				offset = Vector3(.13*follow-.12*counter,.13*(counter-follow)*side,.076*(counter-follow)*side)
+				if key.ends_with("__heavy"):
+					# Wind back, then follow through. The envelope vanishes at
+					# the original contact key and at both blend boundaries.
+					var load:=sin(PI*minf(1.,t/.5))**2
+					var carry:=sin(PI*maxf(0.,2.*t-1.))**2
+					offset+=Vector3(-.158*load+.102*carry,.27*side*(load-carry),.09*side*load)
 				if shaft or single:
 					var turn := q.get_euler()
 					turn.y *= .64

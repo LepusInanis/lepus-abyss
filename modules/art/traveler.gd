@@ -352,9 +352,11 @@ func combat_clip(id: String, motion: String, aim: Vector2, duration: float) -> v
 			return
 	armed("block" if motion=="block" else STRIKE[Rig.Studio.Arsenal.family(id)],duration)
 
-func attack(id: String, aim: Vector2, delay: float) -> void:
+func attack(id: String, aim: Vector2, delay: float, heavy:bool=false) -> void:
 	# C03 bow release occurs at phase .29. Contact of a melee strike is at .50.
+	if rig:rig.player.get_meta("figure").heavy=heavy
 	combat_clip(id,"strike",aim,delay/0.29 if rig and Rig.Studio.Arsenal.family(id)=="bow" else delay*2.0)
+	if rig:rig.player.get_meta("figure").heavy=false
 
 func defend(id: String, duration: float=0.45) -> void:
 	combat_clip(id,"block",Vector2.ZERO,duration)

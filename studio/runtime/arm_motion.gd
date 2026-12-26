@@ -34,7 +34,7 @@ static func pendulum(limb: Dictionary, phase: float, moving: bool, run: bool, he
 	var rhythm := side*cos(cycle-.34)
 	var pitch := -.125
 	var flex := .30
-	var spread := .21
+	var spread := .216 if limb.get("female",false) else .259
 	var turn := -.07
 	if moving:
 		spread += (.155 if run else .064)-.064*rhythm
@@ -44,6 +44,10 @@ static func pendulum(limb: Dictionary, phase: float, moving: bool, run: bool, he
 	else:
 		pitch += .018*swing
 		flex += .016*rhythm
+	if limb.get("female",false) and not held:
+		turn+=.044
+		flex+=.039
+		pitch-=.033
 	if held:
 		# Keep one-handed weapons ahead of the hip. The other arm remains free.
 		pitch = -.15+(.14 if run else .085)*swing
