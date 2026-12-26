@@ -11,6 +11,7 @@ func buy(key:String,n:=1)->void:
 		g.apply_stats()
 
 func run()->void:
+	road.g=Main.Journey.new("Парус",7,true)
 	road.play(true)
 	if road.failures:
 		quit(1)
@@ -18,7 +19,11 @@ func run()->void:
 	g=road.g
 	print("Journey · ",g.market.purse," coins · xp ",g.skills.rpg.experience)
 	road.check(not g.skills.rpg.invest("bargain"),"merchant perk before first point")
-	road.check(g.skills.rpg.invest("endurance"),"first earned hero point")
+	road.check(not g.skills.rpg.invest("endurance"),"hero point before training")
+	road.speak("host")
+	road.act("accept","note")
+	road.speak("smith")
+	road.act("deliver","note")
 	road.speak("seller")
 	buy("bag.field")
 	buy("shirt")
@@ -27,8 +32,12 @@ func run()->void:
 	buy("axe")
 	buy("warpick")
 	road.speak("herbalist")
-	buy("elixir.tide")
-	buy("wrap",4)
+	buy("fat")
+	buy("scale")
+	buy("wrap",3)
+	road.speak("seller")
+	buy("wood",2)
+	buy("stone",2)
 	road.speak("notice")
 	for job in ["mine_clear","mine_boss","mine_seal"]:road.act("accept",job)
 	if road.failures:
@@ -40,6 +49,27 @@ func run()->void:
 	road.walk(coast.TURN)
 	road.walk(coast.JUNCTION)
 	road.walk(coast.streets[0])
+	# Fit the bench extension off the walking line without blocking the road.
+	var installed:=false
+	for k in 64:
+		var action:=g.position+Vector2.DOWN.rotated(TAU*k/64.)*1.72
+		if absf(action.y-g.position.y)<1.07:continue
+		if not g.construct("lab",action,0):
+			installed=true
+			break
+	assert(installed and g.station_ready("lab"),"Cannot fit lab at "+str(g.position))
+	assert(g.begin_order("brew_edge"),g.craft_problem("brew_edge"))
+	var w:=g.workpiece
+	var profile:=w.profile()
+	for step:String in w.steps:
+		match step:
+			"assay":w.form.state.grain=profile[0]
+			"infuse":w.form.state.zones[0]=profile[1]
+			"strain":w.form.state.mode=profile[2]
+		g.step_order(.1,step)
+	var dose:=w.output("elixir.edge")
+	assert(not g.order and g.inventory.get(dose,0)==1)
+	print("Hand built ",g.site.parts.size()," stations · made ",dose," · ",g.market.purse," coins · ",g.skills.rpg.tracks)
 	base=coast.doors.mine
 	road.walk(base+Vector2.RIGHT)
 	print("Threshold · ",g.market.purse," coins · ",road.travel," m · ",g.cargo.worn)
@@ -56,7 +86,10 @@ func run()->void:
 	base=g.depths.BASE[id]
 	for action in ROUTES.mine:
 		if action is int:
-			if action==3 and g.vitals.stamina<70:g.drink_elixir("elixir.tide")
+			if action==0:
+				var before:=g.labor("logging","axe",12)
+				assert(not g.techniques.invoke(g,dose) and g.labor("logging","axe",12)<before)
+				print("Used ",g.techniques.last_note)
 			while g.vitals.stamina<g.vitals.max_stamina*.9 and not g.encounter.pending:await tick(4)
 			await skirmish(action)
 		elif action is String:
@@ -78,6 +111,27 @@ func run()->void:
 	road.check(g.market.purse>receipt,"payment")
 	# Commissions and selling the ore finally earned a merchant point.
 	road.check(g.skills.rpg.invest("bargain"),"spend first earned merchant point")
+	print("After three bounties · ",g.skills.rpg.experience)
+	# First trade point comes before a general stat. Map the far approaches
+	# on foot, rather than weakening the level curve to fit the old test.
+	road.check(not g.skills.rpg.available(),"stat too early")
+	road.leave()
+	road.route(coast.WEST)
+	road.walk(coast.TURN)
+	road.walk(coast.JUNCTION)
+	for point in coast.streets:road.walk(point)
+	for marker in ["roost","amber","tide"]:
+		var split:Vector2=coast.streets[-1] if marker!="tide" else Vector2(-66,0)
+		if marker=="tide":
+			for i in range(3,-1,-1):road.walk(coast.streets[i])
+			road.walk(split)
+		road.walk(coast.doors[marker])
+		if g.skills.rpg.available():break
+		road.walk(split)
+	if not g.skills.rpg.available():
+		road.walk(coast.JUNCTION)
+		road.walk(Vector2(-20,0))
+	road.check(g.skills.rpg.invest("endurance"),"first earned hero point")
 	road.reload_world()
 	road.check(road.g.skills.rpg.rank("bargain")==1 and road.g.skills.rpg.spent.get("endurance")==1,"saved investments")
 	print("After return · ",road.g.skills.rpg.tracks.merchant," trading XP · ",road.g.skills.rpg.ranks)
