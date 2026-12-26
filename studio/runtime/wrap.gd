@@ -85,7 +85,7 @@ func cut(a:Array,skin:Skin,race:String,under:bool,worn:Array,lod:int,is_female:b
 		if not under:
 			silk=Color("206677").lerp(dyes[1],.4)
 			slate=Color("152234").lerp(dyes[2],.18)
-		collar(not under,"Plate" in worn or "Cuirass" in worn)
+		if not under:collar(not under,"Plate" in worn or "Cuirass" in worn)
 	else:
 		slate=Color("2f293e")
 		silk=Color("645673").lerp(dyes[1],.28)

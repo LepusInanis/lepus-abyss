@@ -40,7 +40,7 @@ static func seams(a: Array, hips: float, waist: float, female: bool, color: Colo
 		var y := minf(v[k].y,minf(v[ids[off+1]].y,v[ids[off+2]].y))
 		if roundi(tags[k].y*16)==2:
 			if y<hips*.736:continue
-		elif roundi(tags[k].y*16)!=1 or (not female and not drake) or y<waist*1.054:
+		elif roundi(tags[k].y*16)!=1 or not female or y<waist*1.054:
 			continue
 		for j in 3:
 			var src:=ids[off+j]
