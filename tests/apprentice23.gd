@@ -180,7 +180,7 @@ func inspect_now()->void:
 	check(zone.get_child_count()>0,"field landmark")
 	terrain.update_glass(g.contracts)
 	if id=="lantern":
-		var dim:MeshInstance3D=terrain.posts[true].get_ref()
+		var dim:MeshInstance3D=terrain.posts[g.contracts.rows[id].far].get_ref()
 		check(dim.material_override.albedo_color==Color("4b5864"),"unresolved glass")
 	if id=="survey" and not job.stage:
 		var v:Vector2=g.island.land.RUIN-g.island.land.GATE
@@ -191,7 +191,7 @@ func inspect_now()->void:
 	check(not g.contracts.inspect_field(g,id,job.stage,job.solution),"inspection replay")
 	terrain.update_glass(g.contracts)
 	if id=="lantern":
-		var lit:MeshInstance3D=terrain.posts[true].get_ref()
+		var lit:MeshInstance3D=terrain.posts[g.contracts.rows[id].far].get_ref()
 		check(lit.material_override.albedo_color==Color("ffe07b"),"fixed glass")
 	zone.free()
 	terrain.update_glass(g.contracts)

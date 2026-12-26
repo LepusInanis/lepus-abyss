@@ -706,12 +706,13 @@ func play(settings: Settings=Settings.new()) -> void:
 	place(nearby,prompt_item,Vector2.ZERO,Rect2(5,7,40,40))
 	prompt_item.hide()
 	use = world_button("collect")
-	enemy = text(frame,"",Rect2(-182,96,364,49),19,CREAM,Vector2(0.5,0))
+	enemy = text(frame,"",Rect2(-209,94,418,58),18,CREAM,Vector2(0.5,0))
 	enemy.add_theme_stylebox_override("normal",style(GLASS,17))
 	lanes = preload("res://modules/ui/telegraph.gd").new()
 	frame.add_child(lanes)
 	frame.move_child(lanes,0)
-	danger = text(frame,"Угроза · блок или уклон",Rect2(-177,96,354,49),20,CREAM,Vector2(0.5,0))
+	danger = text(frame,"Угроза · блок или уклон",Rect2(-209,94,418,58),18,CREAM,Vector2(0.5,0))
+	for warning:Label in [danger,enemy]:warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	danger.add_theme_stylebox_override("normal",style(Color("932f2a"),20))
 	stick = Glyph.new("stick")
 	place(frame,stick,Vector2.ZERO,Rect2(0,0,186,186))
@@ -774,7 +775,10 @@ func refresh(game: Journey) -> void:
 	attack.disabled = fight.recovery>0 or fight.evade>0 or (fight.guard>0 and not fight.held)
 	dodge.disabled = fight.cooldown>0
 	danger.visible = fight.warning>=0 or not v.warning().is_empty()
-	if fight.warning<0 and danger.visible:
+	if fight.warning>=0:
+		# Keep the countdown visible with a tool in hand as well.
+		danger.text = "%s · %.1f с  ×%d"%[fight.pending.get(fight.warning,{}).get("name","Удар"),fight.countdown,maxi(1,fight.pending.size())]
+	elif danger.visible:
 		danger.text = v.warning()
 		danger.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	enemy.hide()
@@ -789,9 +793,8 @@ func refresh(game: Journey) -> void:
 			selected_id = fight.warning
 		if selected_id>=0:
 			var animal := game.ecology.animals[selected_id]
-			enemy.text = "%s%s · Ур. %d · ♥ %d/%d"%[animal.qualifier(),preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health,animal.max_health()]
+			enemy.text = "%s%s · Ур. %d · ♥ %d/%d"%["◆ " if animal.boss else animal.qualifier(),preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health,animal.max_health()]
 			enemy.visible = not danger.visible
-			if fight.warning>=0:danger.text = "%s · %.1f с  ×%d"%[fight.pending.get(fight.warning,{}).get("name","Удар"),fight.countdown,maxi(1,fight.pending.size())]
 	condition.text = "ОЗ %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
@@ -970,7 +973,7 @@ func anchor_prompt(b: Button, camera: Camera3D, at: Vector3, avoid: Rect2=Rect2(
 	location=location.clamp(top,limit.max(top))
 	var occupied:Array[Rect2]=[]
 	if avoid.has_area():occupied.append(avoid)
-	for banner:Label in [danger,message]:
+	for banner:Label in [danger,enemy,message]:
 		if banner.visible:occupied.append(banner.get_rect())
 	for offset in [0,1,-1,2,-2,3,-3]:
 		var test:=Rect2(location+Vector2.DOWN*offset*(b.size.y+6),b.size)

@@ -58,7 +58,7 @@ func town(extra:bool)->void:
 	if extra:
 		road.leave()
 		road.route(g.island.land.WEST)
-		if road.has_method("inspect_now"):road.call("inspect_now")
+		road.inspect_now()
 		road.speak("warden")
 		road.act("deliver","lantern")
 	road.speak("pilot")
