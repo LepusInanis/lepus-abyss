@@ -65,5 +65,20 @@ func run()->void:
 				assert(piece.act(action),key+action)
 			trials.append([piece.encode(),piece.finish(),piece.cut_score])
 		assert(trials[0]==trials[1],key)
+	# A real correction removes sediment and costs effort. Neither opening
+	# the trace nor skipping the corrective operation confers this benefit.
+	var yields:=[]
+	for mend:bool in [false,true]:
+		var potion:=g.make_order("brew_tide",false,false)
+		assert(potion.act("assay"))
+		potion.form.state.zones[0]=3
+		assert(potion.act("infuse") and potion.act("strain"))
+		assert(potion.bad_samples()==1 and potion.can_correct())
+		if mend:
+			assert(potion.effort("correct")>0 and potion.act("correct"))
+			assert(not potion.can_correct() and not potion.bad_samples())
+		assert(potion.act("bottle"))
+		yields.append(potion.output("elixir.tide"))
+	assert(yields==["elixir.tide","elixir.tide.prime"])
 	print("Rehearsal24 · gestures, legacy help, rejected raw commands, heat, blank, score and 7 independent comparisons OK")
 	quit()

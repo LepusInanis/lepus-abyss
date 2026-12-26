@@ -90,12 +90,16 @@ func service()->void:
 			assert(Card.details(g,p,false) and Card.heading(p),row.id)
 			if row.id in g.market.goods:
 				var entry:Array=g.market.goods[row.id]
-				var max_bid:=floori(entry[1]*.8)-1
+				var max_bid:int=(maxi(entry[2]+1,floori(entry[1]*.8))-1)*row.n
 				assert(row.fee>max_bid,row.id)
 	meet(owner)
 	var craft:=g.artisans
 	var quote:Dictionary=craft.offers(g,owner)[0]
 	var before:=g.market.purse
+	# A costed quote is stale after a supply change even if the new price matches.
+	g.market.advance(490)
+	assert(craft.place(g,owner,quote.token) and not craft.pending and g.market.purse==before)
+	quote=craft.offers(g,owner)[0]
 	var own:Dictionary=craft.offers(g,owner,true)[0]
 	assert(own.issue and own.fee<quote.fee)
 	assert(craft.place(g,owner,own.token) and before==g.market.purse)
@@ -150,6 +154,43 @@ func service()->void:
 	assert(not slot.decode_text(JSON.stringify(bad)))
 	print("Service24 · paid once, save x5, rotation, capacity, claim once, both material policies, 6 counters OK")
 
+func field_reward()->void:
+	# A rotating ore requisition yields exactly one manuscript. A second
+	# press on turn-in cannot mint another document or a second wage.
+	meet("smith")
+	var c:=g.contracts
+	assert(c.talk(g,"smith") and not c.act(g,"accept","vein","smith"))
+	var job:=c.offer("vein")
+	g.inventory[job[3]]=job[4]
+	assert(not c.act(g,"deliver","vein","smith"))
+	var money:=g.market.purse
+	assert(g.inventory["print.pick"]==1 and c.act(g,"deliver","vein","smith") and g.market.purse==money)
+	reload_game()
+	assert(not g.learn_print("print.pick") and g.artisans.known.temper_pick)
+	reload_game()
+	assert(g.artisans.known.temper_pick and not g.inventory["print.pick"])
+	print("Manuscript24 · smith's requisition, single reward and persistent study OK")
+
+func queue_limit()->void:
+	for master:String in ["smith","herbalist","host"]:
+		meet(master)
+		var quote:Dictionary=g.artisans.offers(g,master)[0]
+		assert(not g.artisans.place(g,master,quote.token),master+quote.issue)
+		var next:Dictionary=g.artisans.offers(g,master)[0]
+		assert(next.issue and g.artisans.place(g,master,next.token))
+	reload_game()
+	meet("pilot")
+	var full:Dictionary=g.artisans.offers(g,"pilot")[0]
+	assert(full.issue=="Уже размещено три заказа" and g.artisans.place(g,"pilot",full.token))
+	g.artisans.advance(g,60)
+	meet("host")
+	assert(not g.artisans.collect(g,"host",g.artisans.pending.host.id))
+	var out:Dictionary=g.artisans.offers(g,"host")[0]
+	assert(out.issue.begins_with("Нет сырья у мастера"))
+	reload_game()
+	assert(g.artisans.pending.size()==2)
+	print("Queue24 · independent services, three reservations, no duplicate pickup or stock reroll OK")
+
 func _initialize()->void:
 	var old:Dictionary=JSON.parse_string(Save.serialize(g))
 	old.erase("artisans")
@@ -161,7 +202,14 @@ func _initialize()->void:
 	assert(inherited and inherited.artisans.known.size()==4 and inherited.missing_print("broth"))
 	g.guide.configure(false)
 	g.encounter.mode=1
+	for key:String in g.Data.Folio.SHEETS:
+		var paper:String=g.Data.Folio.SHEETS[key][0]
+		assert(key in g.workshop.recipes and g.missing_print(key) and not g.begin_order(key))
+		assert(g.ITEMS[paper]=="Свиток · "+g.Data.Folio.SHEETS[key][1])
+		assert(paper in g.ITEMS and g.Data.Folio.route(paper)==key and g.Data.rarity(paper)==g.Data.Folio.SHEETS[key][4])
 	g.market.purse=280
 	know()
 	service()
+	field_reward()
+	queue_limit()
 	quit()
