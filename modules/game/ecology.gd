@@ -321,9 +321,17 @@ func water_source(p: Vector2) -> Vector2:
 	return best
 
 func advance(delta: float, clock: float, hero: Vector2, site: Site) -> void:
-	if not underworld and RangeSites.LAND.BOUNDS.grow(13).has_point(hero):
-		if not expanded:open_frontier()
-		if world.version>=7:stream_range(RangeSites.position(hero),site)
+	if not underworld:
+		# The generated port can be well east of the mainland and either
+		# north or south of the island. Warm the adjacent coast at the
+		# outer quay only, never on a city start or inside a building.
+		var bounds:=RangeSites.LAND.BOUNDS
+		var mainland:=bounds.grow(13).has_point(hero)
+		var harbour:=world.version>=7 and world.land.PATROL.has_point(hero) and not world.land.PORT.grow(-1.75).has_point(hero)
+		if (mainland or harbour) and not expanded:open_frontier()
+		if world.version>=7 and (mainland or harbour):
+			var focus:=hero if mainland else hero.clamp(bounds.position,bounds.end)
+			stream_range(RangeSites.position(focus),site)
 	nightfall = clock<.23 or clock>.79
 	elapsed += delta
 	while elapsed >= STEP:

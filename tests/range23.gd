@@ -38,6 +38,24 @@ func _initialize()->void:
 		assert(not Journey.Ecology.new(g.island).restore(bad))
 		print("Range stream/save/wake ok, slots=",slots)
 	for key:String in ["0","7","Полдень"]:
+		var port:=Journey.new(key,7,true)
+		var coast:=port.island.land
+		port.guide.configure(false)
+		assert(port.origin.begin(port,"haven"))
+		var e:=port.ecology
+		e.advance(.2,.37,coast.CITY,port.site)
+		assert(not e.expanded)
+		e.advance(.2,.37,coast.WEST,port.site)
+		assert(coast.WEST.x> -50 and e.expanded and e.territories.size()==50)
+		for a in e.animals:
+			if a.regional and not a.retired:assert(not coast.protected(a.home))
+		var goal:=port.contracts.range_hint(port)
+		var slot:=Save.new("user://port-range.json")
+		var copy:=slot.decode_text(slot.serialize(port))
+		assert(copy and copy.ecology.encode()==e.encode())
+		e.advance(.2,.37,Vector2(-572,-287),port.site)
+		assert(port.contracts.range_hint(port)==goal)
+		print("Prewarm ",key," ",coast.CITY," stable home and hunt directions")
 		for version in [6,7]:
 			var w:=Journey.Island.new(key,version)
 			var sampled:={}

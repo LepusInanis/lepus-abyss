@@ -188,7 +188,7 @@ func run()->void:
 	lens.far=68.
 	lens.size=10.5
 	for phrase:String in ["0","7","Полдень"]:
-		for version in [5,6]:
+		for version in [5,6,7]:
 			for day:float in [.42,.855]:
 				var g:=J.new(phrase,version,true)
 				g.guide.configure(false)

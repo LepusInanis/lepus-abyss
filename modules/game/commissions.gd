@@ -195,6 +195,10 @@ func range_hint(g:RefCounted) -> Dictionary:
 	var near:=Vector2.INF
 	var frontier:bool=rows.get("trail",{}).get("frontier",animals.expanded)
 	for animal in animals.animals:
+		# Guild directions come from the permanent den roster. A streamed
+		# animal still counts toward the hunt, but unloading it must not
+		# move the contract marker to a different region.
+		if animals.territories.has(animal.id):continue
 		if animal.regional and not frontier:continue
 		if animal.kind!=kind or animal.instance or animal.retired or animal.variant=="unique":continue
 		if animal.home.distance_squared_to(center)<near.distance_squared_to(center):
