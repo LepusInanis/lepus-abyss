@@ -686,6 +686,7 @@ func update_view(delta: float, moving: bool) -> void:
 		budget_lights()
 	next_light -= delta
 	if next_light <= 0.0 or delta == 0:
+		if not game.depths.active and not game.town.walk.room:terrain.update_glass(game.contracts)
 		lighting()
 		next_light = 0.2
 	var pos := game.island.point(game.position)

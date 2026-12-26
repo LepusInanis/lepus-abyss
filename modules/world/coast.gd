@@ -83,6 +83,10 @@ func survey_shelters(w:RefCounted)->void:
 			shelter_extent=area if not grottos else shelter_extent.merge(area)
 			grottos[cell]=c
 
+func sign_index()->int:
+	var delta:Vector2=RUIN-GATE
+	return posmod(roundi(absf(delta.x)+absf(delta.y)),3)
+
 func covered(p:Vector2)->bool:
 	var cell:=Vector2i((p/12.).floor())
 	return grottos.has(cell) and Rect2(-1.45,-1.2,2.9,1.96).has_point(p-grottos[cell])

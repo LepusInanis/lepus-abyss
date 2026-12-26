@@ -351,12 +351,16 @@ func landmarks(node:Node3D, cell:Vector2i) -> void:
 			m.taper(base+Vector3.UP*3.76,base+Vector3.UP*5.3,Vector2.ONE*1.73,Vector2.ONE*0.04,Color("44456a"),4)
 			m.box(base+Vector3(0.86,2.3,0),Vector3(0.06,2,0.75),Color("76468d"))
 			m.lump(base+Vector3(0.92,2.56,0),Vector3(0.08,0.34,0.24),Color("f3bf60"),4)
+		lantern(m,node,foot,island.chunk_at(coast.GATE)==cell)
 		m.box(foot+Vector3.UP*3.12,Vector3(1.05,0.63,3.26),wood)
 		m.box(foot+Vector3.UP*3.41,Vector3(1.37,0.14,3.3),Color("dbac60"))
 		for i in 5:
 			m.box(foot+Vector3(0.535,3.08,(i-2)*0.49),Vector3(0.06,0.16,0.17),Color("d5bc86"))
 	if island.chunk_at(island.land.RUIN)==cell:
 		var center:=island.point(island.land.RUIN)
+		for i in 3:
+			var p:=island.land.RUIN+Vector2((i-1)*1.3,-1.7+.35*absf(i-1))
+			slab(m,island.point(p),posmod(island.land.sign_index()+2-i,3))
 		for i in 32:
 			var dir:=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/32.0)
 			var hue:=Color("6d6c83").lerp(Color("c3b4b2"),island.sample(i,3,733))
@@ -430,3 +434,66 @@ func vault(m:Facets,cell:Vector2i)->void:
 		var b:=a+Vector3(.32*cos(i),1.2,.6)*(.25+.26*island.sample(cell.y,i,2652))
 		m.taper(a,b,Vector2(.11,.12),Vector2(.074,.08),Color("638baf"),5)
 		m.taper(b,b+(b-a)*.44,Vector2(.074,.08),Vector2.ZERO,Color("afe9ea"),5)
+
+# Only the small glass is separate from the existing gate surface. No new
+# point lights, transparency, animation players, timers or shadow casters.
+var posts:Dictionary[bool,WeakRef]={}
+
+func lantern(m:Facets,node:Node3D,foot:Vector3,far:bool)->void:
+	var brass:=Color("d89b44")
+	var iron:=Color("392f43")
+	var stem:=foot+Vector3(.62,2.25,-.92)
+	m.box(stem+Vector3.UP*.38,Vector3(.09,.62,.09),iron)
+	for y:float in [.19,-.19]:
+		m.box(stem+Vector3.UP*y,Vector3(.47,.071,.47),brass)
+	m.taper(stem+Vector3.UP*.21,stem+Vector3.UP*.38,Vector2.ONE*.38,Vector2.ONE*.067,iron,4)
+	for side:int in [-1,1]:
+		for edge:int in [-1,1]:
+			m.box(stem+Vector3(side*.174,0,edge*.174),Vector3(.041,.37,.041),iron)
+	var lens:=Facets.new()
+	lens.box(stem,Vector3(.315,.32,.315),Color.WHITE)
+	var model:=kit.instance(lens.mesh())
+	model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	model.name="WatchGlass"
+	var surface:=StandardMaterial3D.new()
+	surface.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	surface.albedo_color=Color("4b5864")
+	model.material_override=surface
+	node.add_child(model)
+	posts[far]=weakref(model)
+
+func update_glass(board:RefCounted)->void:
+	if not posts:return
+	var row:Dictionary=board.rows.get("lantern",{})
+	for far:bool in posts:
+		var model:MeshInstance3D=posts[far].get_ref()
+		if not model:continue
+		var active:bool=row.get("stage",0)==2 and row.get("far",false)==far
+		var color:=Color("ffe07b") if active else Color("4b5864")
+		if model.material_override.albedo_color!=color:model.material_override.albedo_color=color
+
+# Three ground plaques read from left to right when entering from the south.
+# Their relief fits the existing open floor without raising a physical step.
+static func slab(m:Facets,at:Vector3,mark:int)->void:
+	var top:=at+Vector3.UP*.122
+	var gold:=Color("ffcc79")
+	m.taper(at-Vector3.UP*.17,top,Vector2.ONE*.63,Vector2.ONE*.56,Color("52485e"),8)
+	m.taper(top,top+Vector3.UP*.012,Vector2.ONE*.49,Vector2.ONE*.49,Color("25384d"),8)
+	top+=Vector3.UP*.03
+	if mark==0:
+		for i in 3:
+			var a:=top+Vector3(-.32+i*.22,0,-.112 if i%2 else .112)
+			var b:=a+Vector3(.22,0,.224 if i%2 else -.224)
+			var side:=Vector3.BACK*.104
+			m.face(a,b,b+side,gold)
+			m.face(a,b+side,a+side,gold)
+		return
+	var count:=10 if mark==2 else 8
+	for i in count:
+		var v:=[top,top]
+		for j in 2:
+			var angle:=TAU*(i+j)/count-PI*.5
+			var r:=.398 if mark==1 or (i+j)%2==0 else .19
+			v[j]+=Vector3(cos(angle)*(.58 if mark==1 else 1.),0,sin(angle))*r
+		m.face(top,v[0],v[1],gold if mark==2 else Color("97d390"))
+	if mark==1:m.box(top+Vector3.UP*.014,Vector3(.044,.014,.74),Color("45775d"))

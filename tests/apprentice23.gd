@@ -169,10 +169,29 @@ func play(defend:=false)->void:
 		check(not g.contracts.act(g,"deliver","rigging","joiner").is_empty(),"duplicate")
 		print("Cases23 · ",roundi(travel)," m · ",earned," coins in 3 payouts · rotations ",g.contracts.batch)
 
+const Terrain:=preload("res://modules/world/landscape.gd")
+
 func inspect_now()->void:
 	var id:=g.contracts.field_near(g)
 	var job:=g.contracts.field_case(g,id)
+	var terrain:=Terrain.new(g.island,Terrain.Kit.new())
+	var zone:=Node3D.new()
+	terrain.landmarks(zone,g.island.chunk_at(g.contracts.site(g,id).at))
+	check(zone.get_child_count()>0,"field landmark")
+	terrain.update_glass(g.contracts)
+	if id=="lantern":
+		var dim:MeshInstance3D=terrain.posts[true].get_ref()
+		check(dim.material_override.albedo_color==Color("4b5864"),"unresolved glass")
+	if id=="survey" and not job.stage:
+		var v:Vector2=g.island.land.RUIN-g.island.land.GATE
+		check(job.actions[job.solution]=="%d на запад, %d на север"%[-int(v.x),-int(v.y)],"survey measures")
 	check(not g.contracts.inspect_field(g,id,job.stage+1,job.solution),"stale field step")
 	check(not g.contracts.inspect_field(g,id,job.stage,(job.solution+1)%3).ok,"wrong diagnosis")
 	check(g.contracts.inspect_field(g,id,job.stage,job.solution).ok,"survey operation")
 	check(not g.contracts.inspect_field(g,id,job.stage,job.solution),"inspection replay")
+	terrain.update_glass(g.contracts)
+	if id=="lantern":
+		var lit:MeshInstance3D=terrain.posts[true].get_ref()
+		check(lit.material_override.albedo_color==Color("ffe07b"),"fixed glass")
+	zone.free()
+	terrain.update_glass(g.contracts)

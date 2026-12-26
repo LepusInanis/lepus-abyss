@@ -128,11 +128,11 @@ const FAULTS:=[
 ]
 
 func field_near(g:RefCounted)->String:
-	if g.depths.active or g.vitals.health<=0:return ""
+	if g.depths.active or g.vitals.health<=0 or g.town.walk.room or g.town.walk.climbing or g.visit:return ""
 	for id:String in (["survey","lantern"] if tracking=="survey" else ["lantern","survey"]):
 		if state(id)!=ACCEPTED or rows[id].stage>=2:continue
 		var goal:=site(g,id)
-		if goal and g.position.distance_to(goal.at)<1.9:return id
+		if goal and g.position.distance_to(goal.at)<1.9 and g.loot_reachable(g.position,goal.at):return id
 	return ""
 
 func field_title(id:String)->String:
@@ -155,13 +155,13 @@ func field_case(g:RefCounted,id:String)->Dictionary:
 		var delta:Vector2=land.RUIN-land.GATE
 		var west:=absi(roundi(delta.x))
 		var north:=absi(roundi(delta.y))
-		var mark:=posmod(west+north,3)
+		var mark:int=land.sign_index()
 		if not stage:
 			# Bearings are distances to the actual seeded ruin.
-			job.clue="Картограф ставил на столбах по зарубке на каждые десять шагов. Западная грань — %d, северная — %d. Куда положить конец мерной нити?"%[roundi(west/10.),roundi(north/10.)]
+			job.clue="Черта означает десять шагов, точка — один. Западная грань · черт %d, точек %d. Северная · черт %d, точек %d. На сколько шагов тянуть нить?"%[floori(west*.1),west%10,floori(north*.1),north%10]
 			var answer:="%d на запад, %d на север"%[west,north]
 			job.solution=mark
-			job.actions=["%d на восток, %d на север"%[west,north],"%d на запад, %d на юг"%[west,north]]
+			job.actions=["%d на восток, %d на север"%[west,north],"%d на запад, %d на север"%[west+10,north-10]]
 			job.actions.insert(mark,answer)
 			job.receipt="На карте появилась область поиска. В кольце сравните метки."
 			job.hint="Отсчёт начинается от поста. Сторона столба указывает направление."
