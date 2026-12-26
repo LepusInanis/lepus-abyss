@@ -29,7 +29,13 @@ func batch(ash: bool, trained: bool, light: bool, rough: bool) -> Dictionary:
 	assert(g.begin_order(key))
 	var wood := g.workpiece
 	wood.form.state.grain=int(not ash)
-	for step: String in wood.steps:g.step_order(.3,step)
+	for step: String in wood.steps:
+		if wood.carpentry():
+			for lane in [1,0,2]:
+				if not wood.knot(lane):
+					wood.form.state.mode=lane
+					break
+		g.step_order(.3,step)
 	assert(not g.order)
 	key="ash_axe" if ash else "socket_axe"
 	assert(g.begin_order(key))

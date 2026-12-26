@@ -57,7 +57,12 @@ func paint(b: Control) -> void:
 		"slice","mix","simmer":
 			chip(b,"prep","Размять" if d.prep else "Ломтики",Rect2(23,260,165,57))
 	if w.assisted and b.current not in ["strike","wash"]:
-		chip(b,"press","Подогнать",Rect2(502,15,150,56),GOLD)
+		# Leave both ends of a gesture available in assisted mode. In
+		# particular the wheel and the cold water used to sit under this chip.
+		var box:=Rect2(502,15,150,56)
+		if box.grow(45).has_point(b.origin) or box.grow(45).has_point(b.goal):
+			box.position.x=225
+		chip(b,"press","Подогнать",box,GOLD)
 
 func consume(b: Control, at: Vector2, idx: int, down: bool, move: bool) -> bool:
 	if finger==-9:

@@ -87,9 +87,14 @@ func open(menu: Control, game: Journey) -> void:
 	var name_tag: Label = ui.text(sheet,game.workshop.label(recipe),Rect2(80,10,227,72),19)
 	name_tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var n := 0
+	# Late armour patterns can require five distinct materials. Reserve
+	# a separate area for the quality and repair controls below the list.
+	var stride:=minf(39.,117./maxi(1,r[0].size()))
+	var icon:=stride-3.
 	for key: String in r[0]:
-		ui.place(sheet,Emblem.new(key),Vector2.ZERO,Rect2(21,82+39*n,35,35))
-		var row: Label = ui.text(sheet,"%s ×%d"%[Journey.ITEMS[key],r[0][key]],Rect2(64,82+39*n,242,35),17)
+		var y:=82.+stride*n
+		ui.place(sheet,Emblem.new(key),Vector2.ZERO,Rect2(38.-icon*.5,y,icon,icon))
+		var row: Label = ui.text(sheet,"%s ×%d"%[Journey.ITEMS[key],r[0][key]],Rect2(64,y,242,stride-1.),17)
 		row.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		n += 1
 	quality = ui.text(sheet,"",Rect2(10,197,296,43),19,Color("acf2d6"))
@@ -144,7 +149,8 @@ func refresh() -> void:
 	if state!=stamp:
 		stamp = state
 		assist.text="Точно ✓" if plan.assisted else "Точно"
-		var result := roundi(plan.finish()*100)
+		# Never display a passing percentage before reaching its threshold.
+		var result := floori(plan.finish()*100)
 		quality.text = "Качество · %d%%"%result if plan.index else "Материалы в сумке"
 		fixes.text=plan.reason()
 		warm.visible = plan.hot_step()

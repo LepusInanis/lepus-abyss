@@ -436,9 +436,19 @@ func loss() -> int:
 	if amount<2 or finish()>=yield_floor():return 0
 	return int(station in ["furnace","fire"] or recipe in ["board","handle","ash_haft","glue","en_planks","en_split","en_haft"])
 
+func profile_penalty()->float:
+	var factor:=.8 if "fine_iron" in paid else 1.
+	if armor_job() and perks.has("apron"):factor*=.67
+	if recipe.ends_with("sword") or recipe.ends_with("sabre") or recipe.ends_with("dirk"):
+		if perks.has("pattern"):factor-=.25
+	return form.penalty(skill)*factor
+
 func reason() -> String:
 	if station=="forge" and index>=3:
-		return "Форма −%d%% · баланс −%d%%"%[roundi(100*form.penalty(skill)),roundi(100*contact())]
+		var shape:=roundi(100*profile_penalty())
+		var balance:=roundi(100*contact())
+		if not shape and not balance:return "Форма и баланс в норме"
+		return "Форма −%d%% · баланс −%d%%"%[shape,balance]
 	if marks and marks.min()<.92:
 		return "Правка · "+STEPS[steps[marks.find(marks.min())]][0]
 	return "В работе №%d"%serial if serial else "Списание при первом действии"
@@ -567,11 +577,7 @@ func finish() -> float:
 		total += mark
 	var result := 0.55*total/marks.size()+0.45*float(marks.min()) if marks else 1.0
 	if station=="forge" and index>=3:
-		var factor:=.8 if "fine_iron" in paid else 1.
-		if armor_job() and perks.has("apron"):factor*=.67
-		if recipe.ends_with("sword") or recipe.ends_with("sabre") or recipe.ends_with("dirk"):
-			if perks.has("pattern"):factor-=.25
-		result-=form.penalty(skill)*factor+contact()
+		result-=profile_penalty()+contact()
 		if "quench" in steps and index>steps.find("quench"):
 			# Slow cooling relieves stress but comes at an edge cost.
 			if form.state.prep:result+=minf(.1,form.state.stress*.04)-(0 if perks.has("sm_oil") else .025)
