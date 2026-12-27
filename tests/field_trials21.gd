@@ -182,7 +182,7 @@ func combat(title:String,kind:String,count:int,weapon:String,armor:bool,method:S
 			minimum=minf(minimum,v.stamina)
 			seconds+=.05
 			if app.screen=="death":break
-		label.text=tag+"\n%.1f с   ·   ОЗ %.0f   ·   Силы %.0f"%[seconds,v.health,v.stamina]
+		label.text=tag+"\n%.1f с   ·   ОЗ %.0f   ·   Энергия %.0f"%[seconds,v.health,v.stamina]
 		await frame()
 		if v.health<=0 or enemies.all(func(a):return a.absent>0):break
 		if method in ["lane","side"] and initiated and seconds>=1.75:

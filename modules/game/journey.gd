@@ -550,7 +550,7 @@ func swing_cost(id: String) -> float:
 	return labor("logging" if tree else "mining","axe" if tree else "pick",5.0+size_of(id)+(0.0 if tree else 1.5))*Fields.demand(self,id)
 
 func breath(cost: float) -> String:
-	return "Нужно %.1f энергии · передохните"%cost if vitals.stamina<cost else ""
+	return "Нужно "+("%.1f"%cost).trim_suffix(".0").replace(".",",")+" энергии · передохните" if vitals.stamina<cost else ""
 
 func cut_duration()->float:
 	var base := 3.0*(1.0-0.5*skills.effect("skinning")+skills.rpg.bonus("agility")/100.0)
@@ -886,6 +886,13 @@ func cancel_order() -> void:
 	order = ""
 	workpiece = null
 
+# The visible price and the committed debit must agree after yard and survival bonuses.
+func work_energy(action:String)->float:
+	var cost := workpiece.effort(action)
+	if cost and workpiece.station!="hand":
+		cost*=Yard.labor(self,workpiece.station,action)
+	return cost/vitals.efficiency()
+
 func step_order(seconds: float, action: String="") -> String:
 	if not order or not is_finite(seconds) or seconds<0:
 		return "Нет работы"
@@ -897,10 +904,7 @@ func step_order(seconds: float, action: String="") -> String:
 	if not action:
 		return "В работе"
 	if workpiece.current():
-		var cost := workpiece.effort(action)
-		if cost and workpiece.station!="hand":
-			cost*=Yard.labor(self,workpiece.station,action)
-		if vitals.has_method("efficiency"):cost/=maxf(.5,vitals.call("efficiency"))
+		var cost := work_energy(action)
 		if breath(cost):return breath(cost)
 		var boost := elixirs.power("sap")
 		if boost and workpiece.cut_score<1:workpiece.cut_score=minf(1,workpiece.cut_score+.04+.08*boost)

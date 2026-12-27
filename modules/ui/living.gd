@@ -588,8 +588,10 @@ func effect_cards(card:Control,g:Journey)->void:
 	var keys:=t.candidates(g)
 	text(card,"Состояние",Rect2(0,84,480,39),23,GOLD)
 	text(card,"Энергия %d/%d   ·   %.0f °C"%[roundi(v.stamina),roundi(v.max_stamina),v.temperature],Rect2(0,119,480,22),17)
-	text(card,"Работа %s   ·   Темп восстановления энергии %s"%[v.ratio_label(v.efficiency()),v.ratio_label(v.regen())],Rect2(0,142,480,24),15)
-	var effects_layer:=ledger_list(card,Rect2(-22,170,506,361),maxi(335,list.size()*96))
+	text(card,"Эффективность работы %s   ·   Восстановление %s"%[v.ratio_label(v.efficiency()),v.ratio_label(v.regen())],Rect2(0,142,480,24),15)
+	var extent:=0
+	for row:Array in list:extent+=132 if row[2].count("\n")>1 else 96
+	var effects_layer:=ledger_list(card,Rect2(-22,170,506,361),maxi(335,extent))
 	if not list:
 		text(effects_layer,"Нет временных эффектов",Rect2(10,52,454,44),20,VDUI.TEXT_DIM)
 		text(effects_layer,"Выпейте состав или приготовьте горячую еду.\nЗначки появятся под полосой энергии.",Rect2(6,103,463,82),17)
@@ -598,16 +600,19 @@ func effect_cards(card:Control,g:Journey)->void:
 		if row[0]==read_effect:order.push_front(row)
 		else:order.append(row)
 	read_effect=""
+	var y:=0
 	for i in order.size():
 		var row:Array=order[i]
-		var tile_row:=tile(effects_layer,Rect2(0,i*96,480,88))
+		var height:=124 if row[2].count("\n")>1 else 88
+		var tile_row:=tile(effects_layer,Rect2(0,y,480,height))
+		y+=height+8
 		var ink:=Color("ff988a") if row[4] else Color("79e5c4")
 		var badge:=VDMenu.icon_rect(row[0],38)
 		badge.mouse_filter=MOUSE_FILTER_IGNORE
 		place(tile_row,badge,Vector2.ZERO,Rect2(11,22,40,40))
 		text(tile_row,row[1],Rect2(64,5,270,34),19,ink).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 		text(tile_row,row[3],Rect2(337,6,138,32),16,ink)
-		text(tile_row,row[2],Rect2(64,36,408,48),16).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		text(tile_row,row[2],Rect2(64,36,408,height-40),16).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	text(card,"Быстрые действия",Rect2(492,84,410,39),23,GOLD)
 	for i in t.slots.size():
 		var id:=t.slots[i]

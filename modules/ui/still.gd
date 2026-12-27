@@ -31,7 +31,8 @@ static func instructions(b: Control) -> void:
 	var w: RefCounted=b.plan
 	var id: String=b.current
 	b.fixes.text=w.sample_issue() if id!="assay" or w.saw_sample==3 else "Изучено проб · %d / 2"%int(w.saw_sample>0)
-	b.correct.text="Убрать примесь · %.1f сил"%w.effort("correct")
+	b.correct.text="Очистить · "+b.price("correct")
+	b.correct.add_theme_font_size_override("font_size",17)
 	b.hint.text=w.STEPS[id][1]
 	b.tip.text="Примите из сумки. Одновременно действуют одно масло и один настой. Кнопка «Помощь» — правила."
 	match id:

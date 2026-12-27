@@ -19,7 +19,7 @@ func _initialize() -> void:
 		assert(is_equal_approx(before-g.vitals.stamina,base))
 	g.vitals.stamina = 0
 	g.gather()
-	assert(not g.hit and "сил" in g.reason and g.workshop.tools.axe.left==37)
+	assert(not g.hit and "энергии" in g.reason and g.workshop.tools.axe.left==37)
 	g.advance_time(4,false)
 	assert(g.vitals.stamina>0)
 	g.position = Vector2(0.2,-3.49)

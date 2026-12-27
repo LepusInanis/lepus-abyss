@@ -49,7 +49,7 @@ func bout(kind:String,count:int,method:String,weapon:String)->void:
 		path+=moved.distance_to(g.position)
 		broke=broke or c.stagger>0
 		if i%(2 if directory else 4)==0:
-			label.text=tag+"\nОЗ %.0f   ·   Силы %.0f   ·   Попаданий %d"%[v.health,v.stamina,hits]
+			label.text=tag+"\nОЗ %.0f   ·   Энергия %.0f   ·   Попаданий %d"%[v.health,v.stamina,hits]
 			await frame()
 		if v.health<=0 or enemies.all(func(b):return b.absent>0):break
 	c.release()

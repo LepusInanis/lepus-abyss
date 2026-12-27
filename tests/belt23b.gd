@@ -95,7 +95,12 @@ func run()->void:
 			elif kind=="tide":assert(g.vitals.stamina==[36,50][int(grade!="")])
 			else:assert(g.elixirs.power(kind)==[1,2][int(grade!="")])
 			print("Dose ",key," ",t.last_note)
-	print("Belt23b OK · concurrent movement, camera, heal, active, cooldown, save, ten doses")
+	print("Belt23b OK · concurrent movement, camera, heal, active, cooldown, save, twelve doses")
 	app.free()
+	# The audio server drains playback handles on a real-time mixer thread.
+	var stop:=Time.get_ticks_msec()+180
+	while Time.get_ticks_msec()<stop:
+		OS.delay_msec(8)
+		await process_frame
 	await process_frame
 	quit()

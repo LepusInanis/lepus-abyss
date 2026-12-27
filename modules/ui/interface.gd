@@ -674,7 +674,7 @@ func play(settings: Settings=Settings.new()) -> void:
 	heart.portrait = portrait_texture
 	heart.mouse_filter = MOUSE_FILTER_IGNORE
 	place(profile,heart,Vector2.ZERO,Rect2(3,1,62,62))
-	condition = text(status,"",Rect2(74,6,213,56),15,CREAM)
+	condition = text(status,"",Rect2(74,6,213,56),14,CREAM)
 	condition.add_theme_stylebox_override("normal",style(GLASS,13))
 	condition.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	health_track = VDBar.new(VDUI.HEALTH,191,9)
@@ -850,9 +850,7 @@ func refresh(game: Journey) -> void:
 			var animal := game.ecology.animals[selected_id]
 			enemy.text = "%s%s · Ур. %d · ♥ %d/%d"%["◆ " if animal.boss else animal.qualifier(),preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health,animal.max_health()]
 			enemy.visible = not danger.visible
-	condition.text = "ОЗ %d  ·  Энергия %d" % [roundi(v.health),roundi(v.stamina)]
-	if v.water<15 or v.food<15 or v.fatigue>90:
-		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
+	condition.text = "ОЗ %d · Энергия %d/%d" % [roundi(v.health),roundi(v.stamina),roundi(v.max_stamina)]
 	resolve_actions(game)
 	var minutes := int(game.clock * 1440)
 	clock.text = "      %02d:%02d" % [minutes / 60, minutes % 60]

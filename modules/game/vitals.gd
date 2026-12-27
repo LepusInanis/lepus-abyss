@@ -110,14 +110,32 @@ func work_comparison(key: StringName) -> String:
 	var actual := efficiency()
 	var relieved := efficiency_excluding(key)
 	var current := ratio_label(actual)
+	var separate := 0
+	if mode:
+		separate = int(food<38)+int(water<32)+int(fatigue>60)+int(maxf(chill,heat)>0)
+	var result := "Эффективность работы "+ratio_label(relieved)+" → "+current
+	if separate>1:
+		result = "Сейчас "+current+" · без этого штрафа "+ratio_label(relieved)
 	if actual==relieved:
-		return "Работа · "+current+" (достигнут предел)"
-	if current==ratio_label(relieved):
-		return "Работа · "+current+" (слабое влияние)"
-	return "Работа без эффекта "+ratio_label(relieved)+" → сейчас "+current
+		result = "Работа · "+current+" (достигнут предел)"
+	elif current==ratio_label(relieved):
+		result = "Работа · "+current+" (меньше 0,1 %)"
+	if key in [&"need_water",&"need_food"] and minf(food,water)<25:
+		result+="\nПосле снятия · темп "+ratio_label(regen())+" → "+ratio_label(regen_excluding(key))
+	if key==&"need_water" and water<24:
+		result+="\nПредел энергии "+("%.1f"%energy_ceiling()).trim_suffix(".0").replace(".",",")+" → "+str(roundi(max_stamina))
+	return result
+
+func regen_excluding(skip:StringName)->float:
+	var fed := 100.0 if skip==&"need_food" else food
+	var hydrated := 100.0 if skip==&"need_water" else water
+	return efficiency_excluding(skip)*(1 if not mode else (.35+.65*minf(1,minf(fed,hydrated)/25)))
 
 func regen() -> float:
-	return efficiency()*(1 if not mode else (.35+.65*minf(1,minf(food,water)/25)))
+	return regen_excluding(&"")
+
+func energy_ceiling()->float:
+	return max_stamina*(.66+.34*minf(1,water/24)) if mode else max_stamina
 
 func warning() -> String:
 	if not mode:return ""
@@ -153,7 +171,7 @@ func advance(delta: float, moving: bool) -> void:
 	food = maxf(0,food-delta*rate*effort*(1+cold*.55)/15*(.85 if moving and travelling_meal else 1.))
 	water = maxf(0,water-delta*rate*effort*(1+hot*.9)/12)
 	fatigue = minf(100,fatigue+delta*rate*(effort-(.08 if moving and trail_wraps else 0.))*(1+cold*.32+hot*.24)/17)
-	var ceiling := max_stamina*(.66+.34*minf(1,water/24))
+	var ceiling := energy_ceiling()
 	if moving:stamina = maxf(0,stamina-delta*(.38+cold*(.275 if road.has("cold_stride") else .55)+1.5*(1-efficiency()))*(.85 if light_step and wet<.01 else 1.))
 	elif not exertion:stamina = minf(ceiling,stamina+delta*8*regen())
 	stamina = minf(stamina,ceiling)

@@ -404,15 +404,18 @@ func dodge_discount(extra: int=0) -> float:
 	return stat("agility",extra)*0.35
 
 func preview(key: String, extra: int) -> String:
+	return _stat_text(key,extra).replace(".",",").trim_suffix(",")
+
+func _stat_text(key:String,extra:int)->String:
 	var amount := bonus(key,extra)
 	match key:
 		"agility": return "−%.2f%% · уклон −%.2f с"%[-amount,dodge_discount(extra)]
 		"strength": return "%.2f кг · труд −%.1f%%"%[capacity(preload("res://modules/game/cargo.gd").BASE_LIMIT,extra)*0.001,stat(key,extra)*25]
 		"endurance": return "%d энергии · +%.1f/с"%[max_energy(extra),amount]
 		"vitality": return "%d ОЗ · +%.1f ОЗ"%[max_hp(extra),amount]
-		"aim": return "+%.1f из 100 · +%.1f пикс."%[amount,stat(key,extra)*16]
+		"aim": return "+%.1f из 100 · +%.1f пкс"%[amount,stat(key,extra)*16]
 		"mind": return "+%.1f%% · +%.1f пкс"%[amount,stat(key,extra)*12]
-		"sense": return "+%.2f м · обзор +%.2f м"%[amount,range_bonus(extra)]
+		"sense": return "+%.2f м · изучение +%.2f м"%[amount,range_bonus(extra)]
 	return "+%.2f %s"%[amount,STATS[key][2]]
 
 func assign(plan: Dictionary) -> bool:

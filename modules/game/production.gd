@@ -135,8 +135,8 @@ func preview() -> String:
 	match recipe:
 		"ingot":return "1 слиток · без риска потерь"
 		"batch_iron":return "Экономия дров · 2 слитка, ниже %d%% лишь 1"%roundi(100*yield_floor())
-		"flux_iron":return "2 слитка без потерь · от 85% очищенные (+7 п. п. при ковке), иначе обычные"
-	if station=="forge" and "fine_iron" in paid:return "Чистый металл · +7 п. п. качества, мягче правка"
+		"flux_iron":return "2 слитка без потерь · от 85% очищенные (+7 из 100 при ковке), иначе обычные"
+	if station=="forge" and "fine_iron" in paid:return "Чистый металл · качество +7 из 100, мягче правка"
 	return ""
 
 func alloy() -> float:

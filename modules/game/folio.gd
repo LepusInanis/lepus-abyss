@@ -3,7 +3,7 @@ extends RefCounted
 ## not unlock other ways to obtain the same item. Old saves keep old routes.
 const SHEETS := {
 # recipe: [physical item, title, source hint, minimum craft or alchemy practice, knowledge rarity, purpose]
-	"broth":["print.broth","Семь вёсел","Лада · трактир",0,1,"В покое +3 силы/с на 90 с. Повтор обновляет эффект."],
+	"broth":["print.broth","Семь вёсел","Лада · трактир",0,1,"В покое До +3 энергии/с на 90 с. Повтор обновляет эффект."],
 	"focus":["print.focus","Сосновый шаг","Ней · дом травника",0,2,"Настой ускоряет окончание утомления после усилия на 15% или 25% при густой пробе."],
 	"guild_sabre":["print.saber","Линия киля","Керн · кузница",6,2,"Чистое железо смягчает потерю качества при ковке."],
 	"press_board":["print.beam","Брус в распор","Ивар · столярная",0,1,"Строгайте влево, мимо сучков. Ошибка стоит одного бруса."],

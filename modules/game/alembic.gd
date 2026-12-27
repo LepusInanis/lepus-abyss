@@ -37,11 +37,11 @@ static func describe(key: String) -> String:
 	var strong := int(key.ends_with(".prime"))
 	var n: int = [60,90][strong]
 	match key.get_slice(".",1):
-		"focus":return "Восстановление начинается быстрее · спад утомления +%d%% на %d с"%[[15,25][strong],n]
+		"focus":return "Пауза после нагрузки истекает на %d%% быстрее · %d с"%[[15,25][strong],n]
 		"tide":return "+%d энергии сейчас · перерыв 20 с"%[26,40][strong]
 		"hearth":return "+%d° в холод на %d с · перерыв 20 с"%[[7,11][strong],n]
 		"edge":return "Труд −%d%% энергии на %d с · перерыв 20 с"%[[16,24][strong],n]
-		"sap":return "Допуск при резе +%d из 100 на %d с · перерыв 20 с"%[[12,20][strong],n]
+		"sap":return "Оценка реза до +%d из 100 на %d с · перерыв 20 с"%[[12,20][strong],n]
 		"moon":return "+%d здоровья сейчас · перерыв 20 с"%[18,28][strong]
 	return ""
 
@@ -105,9 +105,9 @@ func restore(data: Variant) -> bool:
 func describe_active(kind:String)->Array:
 	var amount:=power(kind)
 	match kind:
-		"focus":return ["Спад утомления +%d%%"%(5+10*amount),"%d с"%ceili(active[kind][0])]
+		"focus":return ["Пауза после нагрузки истекает на %d%% быстрее"%(5+10*amount),"%d с"%ceili(active[kind][0])]
 		"edge":return ["Труд с инструментом −%d%% энергии"%(8+8*amount),"%d с"%ceili(active[kind][0])]
-		"sap":return ["Допуск при резе +%d из 100"%(4+8*amount),"%d с"%ceili(active[kind][0])]
+		"sap":return ["Оценка реза до +%d из 100"%(4+8*amount),"%d с"%ceili(active[kind][0])]
 		"hearth":return ["В холод +%d° до 16°"%(3+4*amount),"%d с"%ceili(active[kind][0])]
 	return []
 
@@ -116,10 +116,10 @@ static func preview(id:String,r:RefCounted)->String:
 	var seconds:=ceili((90 if prime else 60)*(1.+.1*r.rank("catalyst")))
 	var suffix:=" · перерыв %d с"%maxi(14,20-2*r.rank("distill"))
 	match id.get_slice(".",1):
-		"focus":return "Спад утомления +%d%% на %d с"%[[15,25][prime],seconds]+suffix
-		"tide":return "+%d энергии, −%d усталости"%[[26,40][prime]+5*r.rank("quicksilver"),5*r.rank("moonrise")]+suffix
+		"focus":return "Пауза после нагрузки истекает на %d%% быстрее на %d с"%[[15,25][prime],seconds]+suffix
+		"tide":return "до +%d энергии"%([26,40][prime]+5*r.rank("quicksilver"))+(" · −%d усталости"%(5*r.rank("moonrise")) if r.rank("moonrise") else "")+suffix
 		"moon":return "+%d ОЗ, лечение занято 15 с"%([18,28][prime]+6*r.rank("herb"))+suffix
 		"edge":return "Труд с инструментом −%d%% энергии на %d с"%[[16,24][prime],seconds+10*r.rank("oiling")]+suffix
 		"hearth":return "+%d° до 16° на %d с"%[[7,11][prime]+4*r.rank("sparks"),seconds]+suffix
-		"sap":return "Допуск при резе +%d из 100 на %d с"%[[12,20][prime],seconds]+suffix
+		"sap":return "Оценка реза до +%d из 100 на %d с"%[[12,20][prime],seconds]+suffix
 	return ""

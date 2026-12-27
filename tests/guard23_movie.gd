@@ -67,7 +67,7 @@ func match_up(kind:String,weapon:String,method:String,count:int=1)->void:
 			minimum=minf(minimum,v.stamina)
 			if app.screen=="death":break
 		var state:="Пробитие" if c.stagger>0 else "Удержание" if c.held else "Ответ" if c.opening else "Атака"
-		label.text=tag+"\n%s   ·   ОЗ %.0f   ·   Силы %.0f   ·   Удары %d"%[state,v.health,v.stamina,actual_hits]
+		label.text=tag+"\n%s   ·   ОЗ %.0f   ·   Энергия %.0f   ·   Удары %d"%[state,v.health,v.stamina,actual_hits]
 		await frame()
 		if v.health<=0 or enemies.all(func(a):return a.absent>0):break
 	app.controls.drive(Vector2.ZERO)

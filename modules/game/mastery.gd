@@ -112,15 +112,18 @@ func restore(data: Variant) -> bool:
 	return not data.has("rpg") or rpg.restore(data.rpg)
 
 func benefit(key: String, advance: int=0) -> String:
+	return _practice(key,advance).replace(".",",")
+
+func _practice(key:String,advance:int)->String:
 	var rank := level(key)-1+advance
 	var value := float(rank)/(rank+8)
 	match key:
 		"skinning": return "−%.1f%% времени разделки"%(value*50)
 		"mining","logging":
-			return "+%.1f%% к находке, +%d силы"%[100*value*preload("res://modules/game/balance.gd").BONUS_CHANCE,floori(value*3)]
+			return "Шанс добычи +%.1f из 100 · удар +%d"%[100*value*preload("res://modules/game/balance.gd").BONUS_CHANCE,floori(value*3)]
 		"building": return "+%.2f м к радиусу"%[value*1.8]
-		"alchemy":return "+%.1f п.п. к чистоте"%(value*4.2)
+		"alchemy":return "Оценка состава +%.1f из 100"%(value*4.2)
 		"craft": return "%.1f%% без износа"%[value*25]
 		"farm": return "+%.1f%% к росту"%[value*40]
-		"fish": return "+%.2f%% к зоне"%[value*8]
+		"fish": return "Натяжение +%.2f из 100"%[value*8]
 		_: return "+%.2f м к сбору"%[value*0.7]

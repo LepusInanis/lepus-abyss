@@ -58,7 +58,13 @@ var gesture:=false
 const Demonstration:=preload("res://modules/ui/rehearsal.gd")
 var success_at: Vector2
 
+var session:Journey
+
+func price(action:String)->String:
+	return ("%.1f"%session.work_energy(action)).trim_suffix(".0").replace(".",",")+" энергии"
+
 func open(menu: Control, game: Journey) -> void:
+	session=game
 	ui = menu
 	plan = game.workpiece
 	recipe = game.order
@@ -164,7 +170,7 @@ func refresh() -> void:
 			tip.text = detail.HELP[id][1]
 		if plan.carpentry():
 			hint.text="Проведите рубанком по чистой полосе вдоль волокон. Или выберите её и нажмите «Снять стружку»."
-			tip.text="Ясень строгайте рубанком влево, древесину — вправо. Скол экономит силы, но повреждает сучки."
+			tip.text="Ясень строгайте рубанком влево, древесину — вправо. Скол экономит энергию, но повреждает сучки."
 			advice.text="Срез · %d%% до учёта волокон"%roundi(100*plan.cut_value())
 			fixes.text="Сучок в разрезе" if plan.knot(plan.form.state.mode) else "Чистая полоса"
 		elif plan.station=="lab":Still.instructions(self)
@@ -175,7 +181,7 @@ func refresh() -> void:
 			hint.text = "Дождитесь нагрева и действуйте в светлой зоне." if plan.heating else "Слишком холодно. Подогрейте заготовку."
 		if help:tip.text=Demonstration.explain(self)
 	metric.text = "%d °C    /    цель %d °C"%[int(plan.heat),int(plan.ideal)] if plan.hot_step() else ("Практика и талант  +%d%%"%roundi(plan.skill*100) if plan.station=="forge" else "Прогресс сохранится при выходе")
-	if not plan.hot_step():metric.text = "%.1f c · %.1f сил"%[plan.form.state.elapsed,plan.form.state.effort]
+	if not plan.hot_step():metric.text = ("%.1f с · %.1f энергии"%[plan.form.state.elapsed,plan.form.state.effort]).replace(".",",")
 	queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:

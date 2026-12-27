@@ -75,9 +75,12 @@ static func consume(g: RefCounted,key: String) -> String:
 	if key in v.NUTRITION:
 		if v.food>=100 and v.health>=v.max_health and v.water>=100 and key not in ["supper","stew","broth"]:
 			var extra:=meal_details(g.skills.rpg,key)
-			if not ((v.stamina<v.max_stamina and extra.stamina) or (v.fatigue and extra.fatigue) or (v.heat and extra.heat)):return "Вы сыты"
+			if not meal_helps(v,extra):return "Вы сыты"
 		if g.eat(key):return ""
 	return "Сейчас нельзя применить"
+
+static func meal_helps(v:RefCounted,extra:Dictionary)->bool:
+	return bool((v.stamina<v.max_stamina and extra.stamina) or (v.fatigue and extra.fatigue) or (v.heat and extra.heat))
 
 static func meal_details(r:RefCounted,key:String)->Dictionary:
 	var cooked:=key in ["supper","stew","broth"]
@@ -137,7 +140,7 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 			else:a[1]+=7*r.rank("ck_crisp")
 		s+="\nСытость +%d · вода +%d · здоровье +%.1f. Вне боя."%a
 		var extra:=meal_details(r,key)
-		if extra.stamina:s+="\nСилы +%d"%extra.stamina
+		if extra.stamina:s+="\nЭнергия +%d"%extra.stamina
 		if extra.fatigue:s+=" · усталость −%d"%extra.fatigue
 		if extra.chill:s+=" · холод −%d"%extra.chill
 		if extra.heat:s+=" · жар −%d"%extra.heat

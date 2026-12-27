@@ -77,7 +77,7 @@ func reason(g:RefCounted,key:String)->String:
 		_:
 			if Card.locked(g):return "Сначала выйдите из боя"
 			if key=="spring" and v.water>=100:return "Нет жажды"
-			if key in ["radish","berry"] and v.food>=100 and v.water>=100 and v.health>=v.max_health:return "Вы сыты"
+			if key in ["radish","berry"] and v.food>=100 and v.water>=100 and v.health>=v.max_health and not Card.meal_helps(v,Card.meal_details(g.skills.rpg,key)):return "Вы сыты"
 	return ""
 
 # Return the refusal, or an empty string after a committed action.
@@ -114,7 +114,7 @@ func invoke(g:RefCounted,key:String)->String:
 	for i in before.size():
 		var diff:float=after[i]-before[i]
 		if absf(diff)>.001:
-			var change:String=(("%+.1f"%(diff*(100 if i>=5 else 1))).trim_suffix(".0").replace(".",",")+" "+["ОЗ","энергии","воды","еды","усталости","% холода","% жары"][i])
+			var change:String=(("%+.1f"%(diff*(100 if i>=5 else 1))).trim_suffix(".0").replace(".",",")+" "+["ОЗ","энергии","воды","еды","усталости","из 100 холода","из 100 жары"][i])
 			changes.append(change)
 			if i>1 or diff<0:details.append(change)
 	if key.begins_with("elixir.") and g.elixirs.power(key.get_slice(".",1)):
@@ -122,7 +122,7 @@ func invoke(g:RefCounted,key:String)->String:
 		changes.insert(0,data[0]+" · "+data[1])
 		details.insert(0,data[0]+" · "+data[1])
 	if key=="broth":
-		changes.insert(0,"+3 энергии/с в покое на 90 с")
+		changes.insert(0,"до +3 энергии/с в покое на 90 с")
 		details.insert(0,changes[0])
 	if key=="cross_step":changes.insert(0,"Уклон готов")
 	if key=="brace_again":changes.insert(0,"Блок готов")
@@ -141,12 +141,12 @@ func effects(g:RefCounted)->Array:
 		if v.food<38:rows.append(["need_food","Голод",v.work_comparison(&"need_food"),"Поешьте",true])
 		if v.water<32:rows.append(["need_water","Жажда",v.work_comparison(&"need_water"),"Выпейте воды",true])
 		if v.fatigue>60:rows.append(["need_fatigue","Усталость",v.work_comparison(&"need_fatigue"),"Отдохните",true])
-		if v.chill>0 or v.heat>0:rows.append(["need_temperature","Холод" if v.chill>v.heat else "Жара",v.work_comparison(&"need_temperature"),"До нормы",true])
-		if v.wet>.01:rows.append(["action_water","Промокание","Дождь · ощущается на %.1f° холоднее"%(9*v.wet),"До сушки",true])
-	if g.artisans.fed:rows.append(["broth","Семь вёсел","Походный суп · в покое ещё 3 энергии/с","%d с"%ceili(g.artisans.fed),false])
+		if v.chill>0 or v.heat>0:rows.append(["need_temperature","Холод" if v.chill>v.heat else "Жара",v.work_comparison(&"need_temperature"),"К огню" if v.chill>v.heat else "Под крышу",true])
+		if v.wet>.01:rows.append(["action_water","Промокание",("Дождь · ощущается на %.1f° холоднее"%(9*v.wet)).replace(".",","),"До сушки",true])
+	if g.artisans.fed:rows.append(["broth","Семь вёсел","Походный суп · в покое до +3 энергии/с","%d с"%ceili(g.artisans.fed),false])
 	if g.meals:rows.append(["action_eat","Сытость","Горячее блюдо · +1 к добыче и выносливости","×%d"%g.meals,false])
 	if g.encounter.grace>0:rows.append(["action_block","Передышка","Защита после перехода · урон врагов 0","%d с"%ceili(g.encounter.grace),false])
-	if v.warm:rows.append(["action_camp","Очаг","У костра · сушка 5,5%/с, не ниже 20°","Рядом",false])
+	if v.mode and v.warm:rows.append(["action_camp","Очаг","Сушка −5,5 из 100 за секунду, не ниже 20°","Рядом",false])
 	elif v.protected and v.mode:rows.append(["action_camp","Кров","Укрытие · температура от 14° до 25°","Внутри",false])
 	if g.elixirs.cooldown:rows.append(["action_drink","Перерыв","Алхимия · составы временно недоступны","%d с"%ceili(g.elixirs.cooldown),true])
 	if v.treatment:rows.append(["need_health","Заживление","Лечение · перерыв между перевязками","%d с"%ceili(v.treatment),true])

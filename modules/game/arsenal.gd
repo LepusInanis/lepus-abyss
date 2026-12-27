@@ -8,12 +8,12 @@ const HEIRLOOMS := ["fault_warpick","echo_shield"]
 const RELICS := HEIRLOOMS+["amber_maul","tide_sabre","roost_spear"]
 const WEAPONS := {
 	"barbed_bow":{"name":"Сучковый лук","period":1.17,"reach":6.65,"damage":5,"type":1,"material":"дерево","tier":1,"cost":13,"kg":0.72,"style":"Лёгкий короткий лук. Не годится для дальних засад.","materials":{"wood":1,"fiber":1}},
-	"rim_shield":{"name":"Круглый щит","period":1.08,"reach":1.63,"damage":5,"type":2,"material":"медь","tier":2,"cost":13,"kg":2.52,"style":"Быстрый ответ кромкой. Расход сил при непрерывном блоке.","materials":{"board":1,"copper_ring":2,"hide":1}},
+	"rim_shield":{"name":"Круглый щит","period":1.08,"reach":1.63,"damage":5,"type":2,"material":"медь","tier":2,"cost":13,"kg":2.52,"style":"Быстрый ответ кромкой. Блок расходует энергию всё время удержания.","materials":{"board":1,"copper_ring":2,"hide":1}},
 	"oak_battleaxe":{"name":"Дубовый секач","period":1.16,"reach":1.83,"damage":9,"type":0,"material":"камень","tier":1,"cost":17,"kg":2.32,"style":"Сколотая кромка в расщепе. Слабее против панцирей.","materials":{"stone":2,"wood":2,"fiber":1}},
 	"iron_battleaxe":{"name":"Бортовой топор","period":1.19,"reach":1.98,"damage":12,"type":0,"material":"железо","tier":2,"cost":20,"kg":2.6,"style":"Широкая кромка. Сбивает лёгкий замах при полном попадании.","materials":{"ingot":2,"handle":1}},
 	"iron_maul":{"name":"Кувалда дорожника","period":1.4,"reach":1.75,"damage":14,"type":2,"material":"железо","tier":2,"cost":24,"kg":3.05,"style":"Короткая рукоять. Можно развернуться в тесном проходе.","materials":{"ingot":2,"handle":1,"fiber":1}},
-	"nameless_sword":{"name":"Клятва без имени","period":0.93,"reach":2.03,"damage":10,"type":0,"material":"чистая сталь","tier":3,"cost":16,"kg":1.59,"style":"Контрудар обходит до 36 п. п. брони. Долгий возврат в стойку.","materials":{"fine_iron":2,"steel":1,"white_hide":1,"moonstone":1,"handle":1}},
-	"fault_warpick":{"name":"След проходчика","period":1.35,"reach":1.86,"damage":12,"type":2,"material":"звёздная сталь","tier":3,"cost":22,"kg":2.47,"style":"Найден в выработках. При срыве замаха противника возвращает 8 сил.","materials":{}},
+	"nameless_sword":{"name":"Клятва без имени","period":0.93,"reach":2.03,"damage":10,"type":0,"material":"чистая сталь","tier":3,"cost":16,"kg":1.59,"style":"Контрудар обходит до 36 из 100 единиц брони. Долгий возврат в стойку.","materials":{"fine_iron":2,"steel":1,"white_hide":1,"moonstone":1,"handle":1}},
+	"fault_warpick":{"name":"След проходчика","period":1.35,"reach":1.86,"damage":12,"type":2,"material":"звёздная сталь","tier":3,"cost":22,"kg":2.47,"style":"Найден в выработках. При срыве замаха противника возвращает 8 энергии.","materials":{}},
 	"echo_shield":{"name":"Зеркало памяти","period":1.39,"reach":1.36,"damage":5,"type":2,"material":"звонкая бронза","tier":3,"cost":15,"kg":2.76,"style":"Щит хранителя. При парировании отражает 6 урона в следующий ответ этим щитом.","materials":{}},
 	"fists":{"name":"Кулаки","period":0.69,"reach":1.16,"damage":1,"type":2,"material":"руки","tier":0,"cost":15,"kg":0.0,"style":"Ближний бой. Короткий удар. Против крупного зверя следите за замахом.","materials":{}},
 	"club":{"name":"Дубина","period":0.95,"reach":1.85,"damage":5,"type":2,"material":"дерево","tier":1,"cost":10,"kg":1.2,"style":"Простой взмах. После блока усиливает урон.","materials":{"wood":1}},
@@ -32,7 +32,7 @@ const WEAPONS := {
 	"steel_maul":{"name":"Осадный молот","period":1.82,"reach":2.1,"damage":19,"type":2,"material":"сталь","tier":4,"cost":32,"kg":4.03,"style":"Против жёстких панцирей. Долго поднимать.","materials":{"steel":3,"ash_haft":1,"heartwood":1}},
 	"copper_warpick":{"name":"Клевец стражи","period":1.06,"reach":1.63,"damage":8,"type":2,"material":"медь","tier":1,"cost":16,"kg":1.94,"style":"Пробой за счёт узкого бойка. Бой вплотную.","materials":{"copper":1,"wood":2}},
 	"warpick":{"name":"Вороний клюв","period":1.12,"reach":1.78,"damage":11,"type":2,"material":"железо","tier":2,"cost":18,"kg":2.11,"style":"Узкий боёк против брони. Малая дистанция.","materials":{"ingot":2,"handle":1}},
-	"steel_warpick":{"name":"Клевец горца","period":1.21,"reach":1.84,"damage":13,"type":2,"material":"сталь","tier":3,"cost":20,"kg":2.23,"style":"Тяжёлый боёк против брони. Берегите силы.","materials":{"steel":2,"heartwood":1,"copper_ring":1}},
+	"steel_warpick":{"name":"Клевец горца","period":1.21,"reach":1.84,"damage":13,"type":2,"material":"сталь","tier":3,"cost":20,"kg":2.23,"style":"Тяжёлый боёк против брони. Берегите энергию.","materials":{"steel":2,"heartwood":1,"copper_ring":1}},
 	"bone_dirk":{"name":"Костяной кортик","period":0.45,"reach":1.26,"damage":4,"type":1,"material":"кость","tier":1,"cost":7,"kg":0.32,"style":"Быстрые уколы в упор. Для боя, без разделки.","materials":{"bone":1,"fiber":1}},
 	"dirk":{"name":"Боевой кинжал","period":0.54,"reach":1.44,"damage":6,"type":1,"material":"железо","tier":2,"cost":9,"kg":0.54,"style":"Короткие серии уколов. Для боя, без разделки.","materials":{"ingot":1,"handle":1}},
 	"steel_dirk":{"name":"Зуб прилива","period":0.52,"reach":1.52,"damage":7,"type":1,"material":"сталь","tier":3,"cost":10,"kg":0.62,"style":"Короткий ответный укол. Для боя, без разделки.","materials":{"steel":1,"heartwood":1,"fang":1}},
@@ -53,4 +53,4 @@ static func family(id: String) -> String:
 
 static func describe(id: String) -> String:
 	var w: Dictionary = WEAPONS[id]
-	return "Ур. %d · %s · %s %d ·  %.2f м  ·  %.2f с\n%d сил  ·  %.1f кг\n%s"%[w.tier,w.material,["Руб.","Кол.","Дроб."][w.type],w.damage,w.reach,w.period,w.cost,w.kg,w.style]
+	return "Ур. %d · %s · %s %d ·  %.2f м  ·  %.2f с\n%d энергии  ·  %.1f кг\n%s"%[w.tier,w.material,["Руб.","Кол.","Дроб."][w.type],w.damage,w.reach,w.period,w.cost,w.kg,w.style]

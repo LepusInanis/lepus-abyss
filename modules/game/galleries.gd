@@ -124,10 +124,10 @@ func operate(g:RefCounted,index:int,run:Dictionary,boss_down:bool)->String:
 				if index!=1:
 					run.script=1
 					return "Пар уходит. Снова поднимите давление."
-				if g.vitals.stamina<17:return "Передохните · нужно 17 сил"
+				if g.vitals.stamina<17:return "Передохните · нужно 17 энергии"
 				g.vitals.stamina-=17.
 				run.script=stage+1
-				return "Трубы гудят · откройте сброс" if stage==2 else "Давление 50% · ещё 17 сил"
+				return "Трубы гудят · откройте сброс" if stage==2 else "Давление 50% · ещё 17 энергии"
 			if index!=2:
 				run.script=1
 				return "Перегрузка · давление сброшено"
