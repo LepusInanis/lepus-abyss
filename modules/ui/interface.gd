@@ -747,7 +747,12 @@ func play(settings: Settings=Settings.new()) -> void:
 	message = text(frame, "", Rect2(0,0,492,52), 18, GOLD)
 	message.mouse_filter = MOUSE_FILTER_IGNORE
 	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	message.add_theme_stylebox_override("normal", style(DARK, 24))
+	var balloon:=style(DARK,18)
+	balloon.content_margin_left=15
+	balloon.content_margin_right=15
+	balloon.content_margin_top=3
+	balloon.content_margin_bottom=3
+	message.add_theme_stylebox_override("normal",balloon)
 	message.hide()
 	if diagnostics:
 		meter = Meter.new()
@@ -1066,6 +1071,18 @@ func dialogue_bounds(camera:Camera3D, game:Journey)->Rect2:
 	var crown:=camera.unproject_position(base+Vector3.UP*high)-frame.global_position
 	var margin:=clampf(heel.distance_to(camera.unproject_position(base+camera.global_basis.x*.45)-frame.global_position),18.,80.)
 	return Rect2(heel,Vector2.ZERO).expand(crown).grow_individual(margin,margin*.42,margin,6.)
+
+func notice_holes(camera:Camera3D,foot:Vector3)->Array[Rect2]:
+	var holes:Array[Rect2]=[]
+	for control:Control in hud_parts.values()+[use,nearby,danger,enemy,badges,clock]:
+		if control==quick or not control.visible:continue
+		var box:=control.get_global_rect()
+		box.position-=frame.global_position
+		holes.append(box.grow(5.))
+	var base:=camera.unproject_position(foot)-frame.global_position
+	var ears:=camera.unproject_position(foot+Vector3.UP*2.7)-frame.global_position
+	holes.append(Rect2(base,Vector2.ZERO).expand(ears).grow_individual(54.,11.,54.,5.))
+	return holes
 
 func project_actions(camera: Camera3D) -> void:
 	if is_instance_valid(lanes) and lanes.state:

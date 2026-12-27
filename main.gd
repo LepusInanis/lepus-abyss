@@ -219,14 +219,20 @@ func refresh_hud() -> void:
 		ui.meter.active = scene.models.size() + scene.wildlife.actors.size() + scene.crops.get_child_count() + scene.structures.get_child_count() + 1
 		ui.meter.chunks = scene.chunks.size()
 
-func toast(note: String) -> void:
-	notices.post(note,note.contains("Ошибка сохранения") or note.contains("Ошибка автосохранения") or note.begins_with("Не удалось записать"))
+func toast(note: String, important: bool=false) -> void:
+	var urgent:=note.begins_with("Ошибка") or note.begins_with("Не удалось сохр") or note.begins_with("Не удалось записать") or note.contains("опасность") or note.contains("Опасность")
+	notices.post(note,urgent,important or note.begins_with("✓") or note.begins_with("Заказ готов"))
 	if screen=="play" and game and is_instance_valid(ui.message) and not game.guide.explaining:
 		show_notice(0.0)
 
 func show_notice(delta: float) -> void:
 	notices.tick(delta)
-	notices.render(ui.message,ui.quick,ui.frame.size,ui.hint,ui.seeds)
+	if not notices.current():
+		ui.message.hide()
+		return
+	var holes:=ui.notice_holes(scene.camera,scene.hero.global_position)
+	if is_instance_valid(ui.task) and ui.task.visible:holes.append(ui.task.get_rect().grow(5.))
+	notices.render(ui.message,ui.quick,ui.frame.size,ui.hint,ui.seeds,holes)
 
 func pause_game(note: String = "") -> void:
 	cancel_strike()
@@ -1532,7 +1538,7 @@ func execute(action: String) -> void:
 					var tip:=game.town.news(game,ui.source_id.to_int())
 					if tip:
 						learn("street")
-						toast(tip)
+						toast(tip,true)
 				"speak":
 					if game.contracts.talk(game,ui.source_id):
 						controls.reset()
@@ -3034,7 +3040,7 @@ func handle_orders(action:String) -> void:
 			resume()
 			scene.traveler.act(&"interact")
 			sound.cue("pickup")
-			toast(persist(result.note))
+			toast(persist(result.note),true)
 		return
 	if action=="back":
 		back()
