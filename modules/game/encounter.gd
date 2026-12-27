@@ -214,7 +214,7 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 				if facing(a.pos-p,axis):
 					return "На пути удара преграда"
 				return "Повернитесь к зверю"
-		return "Подойдите ближе · дальность %.1f м"%reach
+		return ("Подойдите ближе · дальность %.1f м"%reach).replace(".",",")
 	aim = p.direction_to(e.animals[target].pos)
 	charged = opening>0 and counter_target==target
 	var family:=Arsenal.family(weapon)
@@ -224,7 +224,7 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	var demand:=energy(v,power,foe)
 	if v.stamina<demand:
 		target=-1
-		return "Нужно энергии · %.1f"%demand
+		return "Нужно "+("%.1f"%demand).trim_suffix(".0").replace(".",",")+" энергии"
 	# A clean return stroke, only on the next beat after an actual hit.
 	link=chain==1 and not power and not heavy and landed_last and rhythm>.32 and family in ["dirk","sabre","sword","club","dagger"]
 	landed_last=false
@@ -321,6 +321,7 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 	if not connects(a,e,site,p):
 		if heavy:recovery+=.16+.065*float(Arsenal.WEAPONS[weapon].kg)
 		if family=="spear":recovery+=.14 if perks.has("h_reel") else .38
+		feedback.append(["miss",0.0,"Промах"])
 		return "Промах · верните стойку"
 	a.alarm = 5
 	a.witness(p)
@@ -443,7 +444,9 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 		if perks.has("h_sling") and Arsenal.family(weapon)=="shield":strain*=.5
 		var balanced:bool=equipment and equipment.worn.get("shoulders")=="armor.strap" and Arsenal.family(weapon)=="shield"
 		v.exert(dt*cost(3.+float(Arsenal.WEAPONS[weapon].kg)+strain,v)*(.85 if balanced else 1.))
-		if v.stamina<=.001:broken_guard=break_guard()
+		if v.stamina<=.001:
+			broken_guard=break_guard()
+			feedback.append(["guard",0.0,"Защита пробита"])
 	else:guard=maxf(0,guard-dt)
 	guard_wait = maxf(0,guard_wait-dt)
 	opening = maxf(0,opening-dt)
@@ -455,12 +458,15 @@ func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dict
 	if target>=0:
 		delay -= dt
 		if delay<=0:
+			var previous_energy:=v.stamina
 			var touched:=across(e,site,p)
 			if touched>=0:
 				target=touched
 				result=resolve(e,site,p,bag,v)
 			elif delay<=-sweep:
 				result=resolve(e,site,p,bag,v)
+			if v.stamina>previous_energy:
+				feedback.append(["energy",v.stamina-previous_energy,""])
 	if e.world.land.protected(p):
 		stop_windup()
 		return result
@@ -827,6 +833,7 @@ func impact(z: Dictionary, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: D
 		opening=.88 if not foe.boss else 1.35
 		if perks.has("h_circle") and last_cast>0:opening+=.62
 		counter_target=foe.id
+		feedback.append(["guard",0.0,"Мимо · ответ!"])
 		return "Мимо · можно ответить"
 	foe.misses=0
 	var family:=Arsenal.family(weapon)
@@ -878,7 +885,7 @@ func impact(z: Dictionary, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: D
 	var amount := maxi(1,roundi(z.damage*(1-v.plating[z.type]/100.0)))
 	var hp_before_hit: float = v.health
 	v.hurt(amount,Vitals.CAUSES[7])
-	if notice:feedback.append(["guard",0.0,notice.trim_suffix(" · ")])
+	if notice:feedback.append(["guard",0.0,notice.get_slice(" · ",0)])
 	if hp_before_hit>v.health:feedback.append(["damage",hp_before_hit-v.health,""])
 	if (amount>=18 or (amount>=11 and heavy and delay>.19)) and target>=0:
 		target=-1

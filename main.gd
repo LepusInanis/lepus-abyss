@@ -45,6 +45,23 @@ var inn: Inn
 var game: Journey
 var screen := "home"
 var previous_screen := ""
+# Quantitative results produced behind menus are carried only until the
+# field becomes visible. No polling of health/energy and no regeneration spam.
+var deferred_restore:=Vector2.ZERO
+
+func vital_values()->Vector2:
+	return Vector2(game.vitals.health,game.vitals.stamina)
+
+func record_recovery(before:Vector2)->void:
+	var gains:=(vital_values()-before).max(Vector2.ZERO)
+	deferred_restore+=gains
+	if screen=="play":flush_recovery()
+
+func flush_recovery()->void:
+	if deferred_restore.x>0:ui.field_numbers.event("health",deferred_restore.x)
+	if deferred_restore.y>0:ui.field_numbers.event("energy",deferred_restore.y)
+	deferred_restore=Vector2.ZERO
+
 var notices := preload("res://modules/ui/notice_queue.gd").new()
 var auto_time := 0.0
 var pending_strike := {}
@@ -122,6 +139,7 @@ func show_home(note: String = "") -> void:
 	screen = "home"
 	game = null
 	notices.reset()
+	deferred_restore=Vector2.ZERO
 	ui.in_world = false
 	show_world(Journey.new("Лагуна",3,true))
 	scene.target.hide()
@@ -139,6 +157,7 @@ func write_game(reason: String="action") -> Error:
 
 func start(state: Journey) -> void:
 	notices.reset()
+	deferred_restore=Vector2.ZERO
 	game = state
 	show_world(game)
 	history.enter(game.guide.enabled,ui.probe)
@@ -167,6 +186,7 @@ func resume() -> void:
 	ui.in_world = true
 	ui.portrait_for(game)
 	ui.play(settings)
+	flush_recovery()
 	ui.guide_hud(game)
 	refresh_hud()
 	scene.update_view(0, false)
@@ -196,7 +216,9 @@ func observe_wildlife() -> void:
 						var species: String = preload("res://modules/game/encyclopedia.gd").NAMES.get(kind,kind)
 						var marker := "Новая область" if seen else "Бестиарий"
 						toast("✓ %s · %s · %s"%[marker,species,Journey.metres(game.position.distance_to(at))])
+				var before:=vital_values()
 				game.ecology.journal.study(game,game.ecology.animals[id],fresh)
+				record_recovery(before)
 
 func refresh_hud() -> void:
 	history.field(game,ui.isolation)
@@ -243,7 +265,7 @@ func pause_game(note: String = "") -> void:
 	ui.paused(note if note else "Seed    " + game.island.key.left(26))
 	Engine.max_fps = 20
 
-func death() -> void:
+func death(last_hit:float=0.) -> void:
 	cancel_strike()
 	controls.reset()
 	game.encounter.cancel()
@@ -253,6 +275,8 @@ func death() -> void:
 	screen = "death"
 	Engine.max_fps = 20
 	var note := (game.vitals.cause if game.vitals.cause else "Снаряжение и вещи сохранены") if write_game()==OK else "Ошибка записи мира"
+	if last_hit>0. and note==game.vitals.cause:
+		note+=" · −"+Interface.FieldNumbers.amount(last_hit)+" ОЗ"
 	ui.death_screen(note)
 
 # A scene rebuild is a transaction on the main thread. Keep the Journey,
@@ -497,8 +521,7 @@ func field_action(index:int)->void:
 		command("belt/"+str(index))
 		return
 	history.action(screen,"field/"+key)
-	var before_energy: float=game.vitals.stamina
-	var before_health: float=game.vitals.health
+	var before:=vital_values()
 	var why:=t.invoke(game,key)
 	if why:
 		toast(why)
@@ -510,13 +533,8 @@ func field_action(index:int)->void:
 	ui.badges.rebuild(game,true)
 	sound.cue("cloth",.7,1.08)
 	refresh_hud()
-	var restored_hp:float=game.vitals.health-before_health
-	var restored_energy:float=game.vitals.stamina-before_energy
-	if restored_hp>0.0:
-		ui.field_numbers.push("health","+"+Interface.FieldNumbers.amount(restored_hp)+" ОЗ")
-	if restored_energy>0.0:
-		ui.field_numbers.push("energy","+"+Interface.FieldNumbers.amount(restored_energy)+" энергии")
-	if restored_hp<=0 and restored_energy<=0:
+	record_recovery(before)
+	if game.vitals.health<=before.x and game.vitals.stamina<=before.y:
 		toast(t.last_note)
 	elif t.field_note:
 		toast(t.field_note)
@@ -969,8 +987,10 @@ func cargo_use(op: String, dest: String="") -> String:
 				learn("read_print")
 				ui.from_slot=""
 				return persist("Изучено · "+Journey.Data.Folio.SHEETS[Journey.Data.Folio.route(key)][1])
+			var before:=vital_values()
 			var issue:=game.techniques.invoke(game,key)
 			if issue:return issue
+			record_recovery(before)
 			if key=="spring":learn("drink")
 			learn("consume")
 		"mend":
@@ -1083,7 +1103,9 @@ func execute(action: String) -> void:
 		return
 	if screen=="break" and ui.page=="talents" and action.begins_with("invoke/"):
 		var key:=action.get_slice("/",1)
+		var before:=vital_values()
 		var issue:=game.techniques.invoke(game,key)
+		if not issue:record_recovery(before)
 		ui.progression(game,"tree",issue if issue else persist(game.techniques.last_note))
 		return
 	if action=="orders" and screen in ["play","pause"]:
@@ -1141,7 +1163,9 @@ func execute(action: String) -> void:
 		if action.begins_with("rpg/"):
 			tab = key
 		elif action=="wind":
+			var before:=vital_values()
 			if game.second_wind():
+				record_recovery(before)
 				note = persist("Энергия восстановлена")
 		elif action=="refund":
 			if game.jobs or game.line.fish:
@@ -1720,10 +1744,12 @@ func break_action(key: String) -> void:
 	controls.reset()
 	screen = "break"
 	game.update_temperature(settings.weather)
+	var before:=vital_values()
 	var note := ""
 	match key:
 		"water":
 			if game.drink():
+				record_recovery(before)
 				learn("drink")
 				resume()
 				scene.traveler.act(&"interact")
@@ -1733,12 +1759,14 @@ func break_action(key: String) -> void:
 		"wrap":
 			note = game.bandage()
 			if not note:
+				record_recovery(before)
 				resume()
 				toast(persist("Раны перевязаны"))
 				return
 		"eat":
 			for item: String in ["supper","stew","broth","radish","berry"]:
 				if game.eat(item):
+					record_recovery(before)
 					resume()
 					scene.traveler.act(&"interact")
 					toast(persist("Съедено   ·   "+str(Journey.ITEMS[item])))
@@ -2580,8 +2608,10 @@ func _physics_process(delta: float) -> void:
 		work_left = maxf(0,work_left-delta)
 		ui.work_bar.value = 100*(1-work_left/work_duration)
 		if not work_left:
+			var before:=vital_values()
 			var reason := game.cut(ui.loot_id,cut_part,precise_cut)
 			if not reason:
+				record_recovery(before)
 				learn("cut")
 				reason = persist("Отделено · заберите добычу")
 			screen = "loot"
@@ -2605,10 +2635,12 @@ func _physics_process(delta: float) -> void:
 		scene.update_view(delta,false)
 		if rest_left <= 0:
 			learn("rest")
+			var before:=vital_values()
 			game.finish_rest(sleeping)
+			record_recovery(before)
 			scene.traveler.stop()
 			resume()
-			toast(persist("Энергия восстановлена"))
+			toast(persist("Отдых завершён"))
 		return
 	if screen == "place":
 		if pending_strike:
@@ -2676,12 +2708,10 @@ func _physics_process(delta: float) -> void:
 		scene.traveler.root.rotation.y=atan2(game.direction.x,game.direction.y)
 		if scene.traveler.remaining<.14:scene.traveler.defend(combat.weapon,.84)
 	var result := combat.advance(delta,game.ecology,game.site,game.position,game.vitals,game.inventory)
+	var hp_loss:=0.
 	for entry:Array in combat.feedback:
-		var label: String=entry[2]
-		match entry[0]:
-			"attack":label+=" · "+Interface.FieldNumbers.amount(entry[1])
-			"damage":label="−"+Interface.FieldNumbers.amount(entry[1])+" ОЗ"
-		ui.field_numbers.push(entry[0],label)
+		ui.field_numbers.event(entry[0],entry[1],entry[2])
+		if entry[0]=="damage":hp_loss+=entry[1]
 	if result.begins_with("Блок") or result.begins_with("Защита пробита") or (combat.opening>opening and combat.evade<=0):
 		sound.cue("block")
 	if combat.broken:
@@ -2690,7 +2720,7 @@ func _physics_process(delta: float) -> void:
 			game.assign_slot(game.hotbar.find(combat.broken),"")
 		result += " · Сломано · "+Journey.ITEMS[combat.broken]
 	if game.vitals.health<=0:
-		death()
+		death(hp_loss)
 		return
 	if result:
 		if combat.landed:
@@ -2704,8 +2734,8 @@ func _physics_process(delta: float) -> void:
 		if combat.feedback.is_empty():
 			toast(result)
 		else:
-			if combat.victory_note:toast(combat.victory_note)
-			if combat.broken:toast("Сломано · "+Journey.ITEMS[combat.broken])
+			if combat.victory_note:toast(combat.victory_note,true)
+			if combat.broken:toast("Сломано · "+Journey.ITEMS[combat.broken],true)
 		if write_game()!=OK:
 			toast("Ошибка сохранения")
 	scene.update_view(delta, previous != game.position)
@@ -2855,7 +2885,9 @@ func book_action(action: String) -> void:
 			refresh_ghost()
 			return
 		"eat":
+			var before:=vital_values()
 			if game.eat(ui.selected):
+				record_recovery(before)
 				journal_clip = &"interact"
 				journal_grade = 0
 				note = persist("Бонус к добыче   × %d" % game.meals)
