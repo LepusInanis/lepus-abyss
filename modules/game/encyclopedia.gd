@@ -184,7 +184,7 @@ func _init(g: Journey) -> void:
 	for key: String in g.line.SPECIES:
 		var fish: Array = g.line.SPECIES[key]
 		add("fish/"+key,"Рыбалка",fish[0],"%s · %s\nУдочка и необязательная наживка. Для ухи отнесите рыбу к огню."%[fish[1],g.line.HABITATS[key]],key,["cast","recipe/soup_"+key])
-	add("observe","Животные","Полевые заметки","Держите животное в кадре без преград. Сейчас базовая дальность изучения — %s м. Вид, время суток и другие таланты могут её увеличить. Видеть зверя можно и дальше. Охота не требуется."%("%.2f"%(g.skills.rpg.BASE_OBSERVATION_M+g.skills.rpg.range_bonus())).trim_suffix("0").trim_suffix(".0").replace(".",","),"animals",["controls"])
+	add("observe","Животные","Полевые заметки","Держите животное в кадре без преград. Видеть зверя можно издалека. %s Другие виды, время суток, местность и экипировка меняют дистанцию изучения. «Чистый омут» помогает изучать окуня и форель прямо с берега. За первую поимку идёт отдельная запись."%("«Полевой бинокль» · "+g.watch_description()),"animals",["controls"])
 	for key in g.observed:
 		var facts: Dictionary = g.regions.sightings.get(key,{})
 		var labels := PackedStringArray()

@@ -204,14 +204,15 @@ func populate() -> void:
 		for z in range(-extent, extent):
 			generate_chunk(Vector2i(x, z))
 
-func clear_at(p: Vector2, radius: float) -> bool:
+func clear_at(p: Vector2, radius: float, over_water: bool = false) -> bool:
 	if p.x>400:
 		for corner:Vector2 in [Vector2(-1,-1),Vector2(1,1),Vector2(1,-1),Vector2(-1,1)]:
 			if not room_floor.has(Vector2i((p-room_base+corner*radius).floor())):return false
 		return true
 	if town and land.PORT.has_point(p) and town.blocks(p):
 		return false
-	if land.obstruction(p,radius) or deck(p)<SHORE:
+	# Fish can be observed through the surface. Keep solid objects and structures.
+	if land.obstruction(p,radius) or (not over_water and deck(p)<SHORE):
 		return false
 	for id in nearby(p, radius + 0.7):
 		var obj := objects[id]

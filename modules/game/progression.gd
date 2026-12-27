@@ -127,7 +127,7 @@ const CORE := {
 	# nature
 	"watch":{"track":"nature","name":"Полевой бинокль","type":"passive","cap":1,"routes":[],"effect":"Изучайте зверей для бестиария на 3 м дальше. Без других бонусов — с 7 м вместо 4 м. Зверь должен быть в кадре и на открытом месте."},
 	"steps":{"track":"nature","name":"Тихий шаг","type":"passive","cap":1,"routes":[],"effect":"Травоядные замечают вас на 1,2 м ближе. В сводах бег слышен часовым с 3,74 вместо 4,54 м."},
-	"night_eye":{"track":"nature","name":"Сумерки","type":"passive","cap":1,"routes":[["watch"]],"effect":"Ночью +2 м к дальности наблюдения."},
+	"night_eye":{"track":"nature","name":"Ночной взгляд","type":"passive","cap":1,"routes":[["watch"]],"effect":"После 18:57:36 и до 05:31:12 +2 м к изучению животных в кадре."},
 	"caution":{"track":"nature","name":"Следопыт","type":"passive","cap":1,"routes":[["steps"]],"effect":"Радиус защиты территории волком и кабаном сокращается с 5 до 4 м."},
 	"study":{"track":"nature","name":"Дневник","type":"passive","cap":1,"routes":[["night_eye"]],"effect":"За впервые встреченный вид ещё 5 опыта натуралиста."},
 	"birdsong":{"track":"nature","name":"Свист","type":"passive","cap":1,"routes":[["caution"]],"effect":"На 1,5 м ближе к птицам до их взлёта."},
@@ -160,13 +160,13 @@ const CORE := {
 	"cleave":{"track":"hunt","name":"Противовес","type":"passive","cap":1,"routes":[["riposte"],["heavy"]],"effect":"После тяжёлого попадания восстановление короче на 0,15 с."},
 	"blade":{"track":"hunt","name":"Подрез","type":"key","cap":1,"routes":[["heavy"],["cleave","quiver"]],"effect":"Раненому противнику ниже трети здоровья клинок наносит +2."},
 	"den":{"track":"nature","name":"К логову","type":"passive","cap":1,"routes":[["watch"]],"effect":"Волков, лис и кабанов можно изучать на 3 м дальше."},
-	"banks":{"track":"nature","name":"Чистый омут","type":"passive","cap":1,"routes":[["steps"]],"effect":"Наблюдайте за рыбой на 4 м дальше."},
-	"dawn":{"track":"nature","name":"Первая заря","type":"passive","cap":1,"routes":[["night_eye"],["caution"]],"effect":"С 5 до 8 утра обзор дальше на 4 м."},
-	"dusk":{"track":"nature","name":"Сумерки","type":"key","cap":1,"routes":[["caution"],["dawn","banks"]],"effect":"С 18 до 21 часа обзор дальше на 4 м."},
-	"scars":{"track":"nature","name":"Шрамы","type":"passive","cap":1,"routes":[["study"]],"effect":"Элитные звери заметны на 5 м дальше."},
+	"banks":{"track":"nature","name":"Чистый омут","type":"passive","cap":1,"routes":[["steps"]],"effect":"Изучайте окуня и форель в кадре на 4 м дальше. Для записи об улове всё равно нужна удочка."},
+	"dawn":{"track":"nature","name":"Первая заря","type":"passive","cap":1,"routes":[["night_eye"],["caution"]],"effect":"С 5 до 8 утра дальность изучения больше на 4 м."},
+	"dusk":{"track":"nature","name":"Вечерний дозор","type":"key","cap":1,"routes":[["caution"],["dawn","banks"]],"effect":"С 18 до 21 часа дальность изучения больше на 4 м."},
+	"scars":{"track":"nature","name":"Шрамы","type":"passive","cap":1,"routes":[["study"]],"effect":"Изучайте элитных зверей на 5 м дальше."},
 	"burrows":{"track":"nature","name":"Тихая тропа","type":"passive","cap":1,"routes":[["birdsong"]],"effect":"Кролик позволяет подойти на метр ближе."},
 	"bough":{"track":"nature","name":"Ветви","type":"passive","cap":1,"routes":[["plume"],["recognise"]],"effect":"Олень подпускает ещё на 0,8 м ближе."},
-	"oldstone":{"track":"nature","name":"Гул камней","type":"key","cap":1,"routes":[["recognise"],["bough","burrows"]],"effect":"Заметить подземных существ можно на 3 м дальше."},
+	"oldstone":{"track":"nature","name":"Гул камней","type":"key","cap":1,"routes":[["recognise"],["bough","burrows"]],"effect":"Изучать подземных существ можно на 3 м дальше."},
 	"cork":{"track":"adventure","name":"Пробка","type":"passive","cap":1,"routes":[["wind"]],"effect":"Фляга восполняет ещё 20 воды."},
 	"linen":{"track":"adventure","name":"Компресс","type":"passive","cap":1,"routes":[["stride"]],"effect":"Перевязка даёт ещё 7 ОЗ."},
 	"tread":{"track":"adventure","name":"Босой шаг","type":"passive","cap":1,"routes":[["spring"],["camping"]],"effect":"Босиком восстановление стоя +1,5 энергии/с."},
@@ -376,12 +376,13 @@ func capacity(base_grams: int, extra: int=0) -> int:
 	return base_grams+roundi(1000.0*bonus("strength",extra))+2000*rank("pack")
 
 const BASE_OBSERVATION_M := 4.0
+const WATCH_M := 3.0
 
 func observation_radius(a: RefCounted, clock: float, field_bonus: float) -> float:
 	return BASE_OBSERVATION_M+observation(a,clock)+field_bonus
 
 func range_bonus(extra: int=0) -> float:
-	return 3.0*rank("watch")+2.0*bonus("sense",extra)
+	return WATCH_M*rank("watch")+2.0*bonus("sense",extra)
 
 func observation(a: RefCounted, clock: float) -> float:
 	var bonus_m := range_bonus()

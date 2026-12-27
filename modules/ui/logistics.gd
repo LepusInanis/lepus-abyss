@@ -682,6 +682,8 @@ func chart_key()->void:
 	var sources:=PackedStringArray()
 	for k:String in observed:sources.append(g.regions.SOURCES[k])
 	facts.text=Encyclopedia.NAMES[id]+" · "+", ".join(sources)
+	if id not in ["mullet","moonfish"]:
+		facts.text+="\nИзучение здесь и сейчас · "+Journey.metres(g.local_reach(id))+" для обычной особи в кадре без преград."
 	if places:facts.text+="\nОбласти · "+", ".join(places)
 	if observed.has("seen") or observed.has("combat"):
 		facts.text+="\n"+Journey.Ecology.Frontier.NOTES.get(id,FieldBadge.BEHAVIOR.get(id,""))

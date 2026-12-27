@@ -173,17 +173,18 @@ func resume() -> void:
 	prompt()
 
 func observable(id: int) -> bool:
-	if not scene.wildlife.actors.has(id):
+	if id<0 or id>=game.ecology.animals.size() or not scene.wildlife.actors.has(id):
 		return false
 	var actor := scene.wildlife.actors[id]
 	var a := game.ecology.animals[id]
-	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>game.skills.rpg.observation_radius(a,game.clock,game.Fields.sight(game,a)):
+	if a.retired or a.absent>0 or not is_instance_valid(actor) or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>game.study_reach(a):
 		return false
-	return scene.camera.is_position_in_frustum(actor.global_position+Vector3.UP*0.3) and game.encounter.clear_path(game.ecology,game.site,game.position,a.pos)
+	return scene.camera.is_position_in_frustum(actor.global_position+Vector3.UP*0.3) and game.encounter.clear_path(game.ecology,game.site,game.position,a.pos,a.fish)
 
 func observe_wildlife() -> void:
 	if screen=="play" and not game.guide.explaining:
 		for id: int in scene.wildlife.actors:
+			if id<0 or id>=game.ecology.animals.size():continue
 			var kind := game.ecology.animals[id].kind
 			var at := game.ecology.animals[id].pos
 			var seen: int = game.regions.sightings.get(kind,{}).get("seen",0)
@@ -191,10 +192,10 @@ func observe_wildlife() -> void:
 			if (fresh or game.ecology.journal.eligible(game,kind)) and observable(id):
 				if fresh:
 					game.discover(kind,"seen",at)
-					if not seen and game.regions.sightings.get(kind,{}).get("seen",0):
+					if seen!=game.regions.sightings.get(kind,{}).get("seen",0):
 						var species: String = preload("res://modules/game/encyclopedia.gd").NAMES.get(kind,kind)
-						var metres := ("%.1f"%game.position.distance_to(at)).replace(".",",")
-						toast("Бестиарий · %s · изучено с %s м"%[species,metres])
+						var marker := "Новая область" if seen else "Бестиарий"
+						toast("✓ %s · %s · %s"%[marker,species,Journey.metres(game.position.distance_to(at))])
 				game.ecology.journal.study(game,game.ecology.animals[id],fresh)
 
 func refresh_hud() -> void:
@@ -1981,6 +1982,8 @@ func mark_destination() -> void:
 		if step=="animal" and not game.guide.explaining and not game.observed.is_empty():
 			for id: int in scene.wildlife.actors:
 				if observable(id):
+					var animal := game.ecology.animals[id]
+					if animal.fish or not (game.regions.sightings.get(animal.kind,{}).get("seen",0) & (1<<game.regions.sector(animal.pos))):continue
 					learn("animal")
 					return
 	elif step in ["seed","sow","water","harvest"]:

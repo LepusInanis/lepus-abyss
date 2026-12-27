@@ -11,12 +11,37 @@ var market:=preload("res://modules/game/market.gd").new()
 var regions := preload("res://modules/game/regions.gd").new()
 var observed: Array[String] = []
 
+# Cards give an honest example for the current time, terrain and equipment.
+# Runtime uses the actual living subject, including its form and location.
+func study_reach(a: Ecology.Creature) -> float:
+	return skills.rpg.observation_radius(a,clock,Fields.sight(self,a))
+
+static func metres(value: float) -> String:
+	return ("%.2f"%value).trim_suffix("0").trim_suffix(".0").replace(".",",")+" м"
+
+func local_reach(kind: String = "deer") -> float:
+	var a := Ecology.Creature.new()
+	a.kind = kind
+	a.bird = kind in Ecology.BIRDS
+	a.fish = kind in Ecology.AQUATIC
+	a.pos = position
+	return study_reach(a)
+
+func watch_description() -> String:
+	var r := skills.rpg
+	var start := local_reach()-r.WATCH_M*r.rank("watch")
+	return "Бестиарий · +3 м. База 4 → 7 м.\nОлень здесь и сейчас · %s → %s. В кадре без преград."%[metres(start),metres(start+r.WATCH_M)]
+
 func discover(kind: String, source: String, at: Vector2) -> void:
 	if not kind in preload("res://modules/game/encyclopedia.gd").NAMES or not regions.SOURCES.has(source):
 		return
 	if kind not in observed:
 		observed.append(kind)
 		skills.rpg.earn("nature",5+5*skills.rpg.rank("study")+Fields.first(self,kind,source))
+	elif source=="study" and not regions.sightings.get(kind,{}).get("study",0):
+		# A sighting in open water must not spend the first catch bonus.
+		var first := Fields.first(self,kind,source)
+		if first:skills.rpg.earn("nature",first)
 	elif source=="seen" and not (regions.sightings.get(kind,{}).get("seen",0) & (1<<regions.sector(at))):
 		skills.rpg.earn("nature",10)
 	regions.discover(kind,source,at)

@@ -558,7 +558,7 @@ func talent_detail(g: Journey, i: int, note: String) -> void:
 	text(talent_pane,node.name,Rect2(8,8,314,42),23,GOLD)
 	text(talent_pane,"%s  ·  %d/%d"%[category,rank,node.cap],Rect2(8,49,314,33),17)
 	text(talent_pane,r.TRACKS[node.track]+"  ·  Очки "+str(r.available(node.track)),Rect2(6,84,318,38),16,GOLD)
-	text(talent_pane,node.effect,Rect2(14,125,302,93),17).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text(talent_pane,g.watch_description() if talent_id=="watch" else node.effect,Rect2(14,125,302,93),17).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var req := "Требуется "+r.requires(talent_id) if node.routes else "Без предварительных талантов"
 	text(talent_pane,req,Rect2(14,219,302,76),16,VDUI.TEXT_DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text(talent_pane,note,Rect2(8,291,314,39),15,GOLD)

@@ -71,11 +71,11 @@ func stop_windup() -> void:
 		winding = null
 	warning = -1
 
-func clear_path(e: Ecology, site: Site, p: Vector2, q: Vector2) -> bool:
+func clear_path(e: Ecology, site: Site, p: Vector2, q: Vector2, over_water: bool = false) -> bool:
 	var steps := maxi(10,ceili(p.distance_to(q)/0.17))
 	for i in range(1,steps):
 		var at := p.lerp(q,float(i)/steps)
-		if site.blocked(at,0.08) or not e.world.clear_at(at,0.04):
+		if site.blocked(at,0.08) or not e.world.clear_at(at,0.04,over_water):
 			return false
 	return true
 
