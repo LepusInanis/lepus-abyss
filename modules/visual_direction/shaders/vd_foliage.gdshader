@@ -26,10 +26,14 @@ uniform float vd_full = 0.0;   // hide everywhere (roof while the hero is inside
 uniform float vd_keep_y = -1000.0;   // set by VDOcclusion: walls keep their base while the hero is inside
 uniform vec4 vd_hole = vec4(0.5, 0.5, 0.0, 0.0);   // set every frame by VDOcclusion
 
+uniform sampler2D grove_strokes : filter_linear_mipmap, repeat_enable;
+uniform bool on_tree = false;
+varying vec3 branch;
 varying float v_fade;
 varying vec3 v_wp;
 
 void vertex() {
+	branch = VERTEX;
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (fade_end > 0.0) {
 		// far clumps sink into the ground one after another: no dots, and no pixels to discard
@@ -77,6 +81,14 @@ void fragment() {
 	}
 #endif
 	vec3 c = vd_albedo(vd_grade(COLOR.rgb, saturation, tint.rgb));
+	if (on_tree) {
+		// Complementary projections break up stretched strokes on a bent
+		// bough. Local coordinates follow the mesh through wind and camera pans.
+		vec2 uv = vec2(branch.x + 0.45 * branch.z, branch.z + 0.78 * branch.y);
+		vec2 alt = vec2(branch.z - 0.45 * branch.x, 0.78 * branch.y - branch.x);
+		float marks = texture(grove_strokes, uv * .44).r + texture(grove_strokes, alt * .63).r;
+		c *= vec3(1.) + (marks - 1.) * vec3(.56, .42, .34);
+	}
 	float ao = mix(1.0, COLOR.a, ao_strength);
 	ALBEDO = c * mix(1.0, ao, 0.7) * rim_dark;
 	AO = ao;

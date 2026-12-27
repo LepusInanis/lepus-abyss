@@ -5,14 +5,12 @@ extends RefCounted
 ##
 ## Every tree is grown as a branch skeleton first (trunk -> limbs -> branches -> twig tips), from
 ## one seed; all three LODs are emitted from the same skeleton, so a tree keeps its silhouette when
-## the LOD switches. Geometry is vertex coloured (no textures):
+## the LOD switches. Vertex colours carry the palette and baked light:
 ##   * bark: tapered tubes with vertical grooves (darker) and ridges (lighter), root flare and
 ##     surface roots at the base, moss on old trunks, dead grey limbs on old / damaged trees;
-##   * broadleaf crowns: clumps of serrated, domed leaf plates around a small dark core, normals
-##     bent away from the crown centre (soft volume light), lighter outer tips, darker interior,
-##     warm / cool colour shift per clump, gaps through which the branches are visible;
-##   * conifers: whorls of drooping needle sprays that curl up at the tips, darker towards the
-##     trunk and the bottom; bare lower trunk with dead stubs on old pines.
+##   * broadleaf crowns: closed lobes around shared branch-tip bundles, folded edges, vein
+##     highlights on new shoots, different droop and colour per species. Only shrubs use plates.
+##   * conifers: seven solid whorls anchored at the trunk and six irregular branch tips per layer.
 ## Ages and forms per variant (VARIANTS = 6): 0 young, 1..3 adult, 4 old, 5 special (oak: storm
 ## damaged with a broken limb and a scar, pine: wind-bent with a snapped top, birch: three
 ## leaning stems). pick_variant() weights them for scattering (young 3, adult 9, old 2, special 2
@@ -71,7 +69,7 @@ static func build(kind: StringName, style: StringName, variant: int, lod: int, b
 	var r := RandomNumberGenerator.new()
 	r.seed = hash("tree|%s|%d" % [kind, variant])
 	var ctx := {"style": style, "lod": lod, "bark": bark, "leaves": leaves, "age": age(variant),
-		"h": height(kind, variant), "r": r}
+		"h": height(kind, variant), "r": r, "extent": AABB()}
 	match kind:
 		&"pine":
 			_pine(ctx)
@@ -79,6 +77,13 @@ static func build(kind: StringName, style: StringName, variant: int, lod: int, b
 			_birch(ctx,kind==&"ash")
 		_:
 			_oak(ctx)
+	# Keep the six shared ridges and caps of every lobe as boundaries.
+	# Detail can decorate a silhouette without changing the model bounds
+	# the camera and cutaway use. Bounds include crowns far from the stem.
+	if lod < 2:
+		var bounds: AABB = ctx.extent
+		for i in leaves.pos.size():
+			leaves.pos[i] = leaves.pos[i].clamp(bounds.position, bounds.end)
 
 
 # ------------------------------------------------------------------ skeleton
@@ -128,17 +133,19 @@ static func _grow(r: RandomNumberGenerator, sk: Dictionary, pr: Dictionary, star
 ## Bark tube: grooves (every other vertex inset and darker), ridges lighter, root flare on the
 ## first ring(s), moss on one side near the base, sway from s0 to s1.
 static func bark_tube(m: VDMesh, pts: Array, rs: Array, sides: int, c_dark: Color, c_light: Color, grooves: float,
-		flare := 0.0, s0 := 0.0, s1 := 0.0, moss := Color(0, 0, 0, 0), cap := true, ao_base := 0.75) -> void:
+		flare := 0.0, s0 := 0.0, s1 := 0.0, moss := Color(0, 0, 0, 0), cap := true, ao_base := 0.75, sink := 0.) -> void:
 	var n := pts.size()
 	if n < 2 or sides < 3:
 		return
 	var rings := []
 	var prev_side := Vector3.RIGHT
-	var ph := m.rng.randf() * TAU
+	var ph := 8. * float(rs[0]) + (pts[0] as Vector3).length()
 	var lobes := 5
 	var moss_dir := Vector3(-0.35, 0, -0.94)
 	for i in n:
 		var p: Vector3 = pts[i]
+		if i == 0:
+			p.y -= sink
 		var dir: Vector3 = ((pts[mini(i + 1, n - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
 		var side := prev_side - dir * prev_side.dot(dir)
 		if side.length_squared() < 1e-6:
@@ -214,43 +221,6 @@ static func plate(m: VDMesh, c: Vector3, n: Vector3, radius: float, k: int, col_
 		m.tri(ci, rim[(i + 1) % cnt], rim[i])
 
 
-## Needle spray of a conifer branch: a flat serrated leaf shape along dir, edges hanging down,
-## tip curling up. segs spine segments (4 tris each).
-static func spray(m: VDMesh, start: Vector3, dir: Vector3, length: float, width: float, segs: int, c_base: Color,
-		c_tip: Color, ao0: float, s0: float, s1: float, droop: float) -> void:
-	var side := dir.cross(Vector3.UP)
-	if side.length_squared() < 1e-4:
-		side = Vector3.RIGHT
-	side = side.normalized()
-	var up := side.cross(dir).normalized()
-	var pc := -1
-	var pl := -1
-	var pr := -1
-	for i in segs + 1:
-		var t := float(i) / segs
-		var sp := start + dir * length * t + up * (length * 0.05 * sin(PI * t))
-		sp.y += length * (0.12 * t * t * t - droop * t * (1.0 - t))
-		# Avoid an inverted final sample at sin(PI)~=0. Alternate
-		# asymmetrical needle fans with long drooping branch tips.
-		var w := width * pow(maxf(0.,sin(PI * clampf(t * .93 + .07, 0., 1.))), .67) * (1.15 if i % 2 else .78)
-		var cc := c_base.lerp(c_tip, smoothstep(0.0, 1.0, t))
-		cc.a = lerpf(ao0, 1.0, t)
-		var ce := cc.darkened(0.12)
-		ce.a = cc.a * 0.9
-		var sw := lerpf(s0, s1, t)
-		var ic := m._add(sp + up * w * 0.1, (up + dir * 0.1).normalized(), cc, sw)
-		var il := m._add(sp - side * w - up * w * 0.50 + dir * w * .16, (up - side * 0.7).normalized(), ce, sw + 0.1)
-		var ir := m._add(sp + side * w - up * w * 0.39 - dir * w * .13, (up + side * 0.7).normalized(), ce, sw + 0.1)
-		if i > 0:
-			m.tri(pc, pl, il)
-			m.tri(pc, il, ic)
-			m.tri(pc, ic, ir)
-			m.tri(pc, ir, pr)
-		pc = ic
-		pl = il
-		pr = ir
-
-
 ## Clump of leaf plates around a small dark core, at a branch tip.
 static func clump(ctx: Dictionary, c: Vector3, radius: float, plates: int, k: int, core_subdiv: int, crown_c: Vector3,
 		crown_r: float, cols: Array, sway: float, hang := 0.0) -> void:
@@ -292,43 +262,121 @@ static func _bark_cols(style: StringName, bare := false) -> Array:
 	return [cd, cl]
 
 
-## Emits skeleton branches for a LOD: L0 all, L1 all with fewer sides, L2 only the top depth.
+## Keep every fork. Collapse intermediate rings only on the lightest twigs.
 static func _emit_branches(ctx: Dictionary, sk: Dictionary, max_depth: int, base_sides: int) -> void:
 	var lod: int = ctx.lod
 	var m: VDMesh = ctx.bark
 	for sg: Dictionary in sk.segs:
 		var dep: int = sg.depth
-		if lod == 2 and dep < max_depth:
+		if lod == 2 and dep == 1:
+			var c := _bark_cols(ctx.style, sg.bare)
+			bark_tube(m, [sg.pts[0], sg.pts[-1]], [sg.rs[0], sg.rs[-1]], 3,
+				c[0], c[1], .4, 0., sg.s0, sg.s1)
 			continue
 		var sides: int = maxi(3, base_sides - (max_depth - dep) - lod * 2)
 		var cols := _bark_cols(ctx.style, sg.bare)
 		bark_tube(m, sg.pts, sg.rs, sides, cols[0], cols[1], 0.5 if lod == 0 else 0.0, 0.0, sg.s0, sg.s1)
 
 
-## Emits the foliage of a broadleaf skeleton: L0 clump per tip, L1 clump per depth-1 branch,
-## L2 a small volume and two sprays per primary scaffold branch.
-static func _emit_crown(ctx: Dictionary, sk: Dictionary, crown_c: Vector3, crown_r: float, cols: Array, clump_r: float,
-		pl: Array, l2_merge := 1, hang := 0.0) -> void:
-	var lod: int = ctx.lod
+# The same meridians, clump centres, tips and wind anchors survive every
+# reduction. L1 adds a fold between anchors, L0 curls the edge and adds
+# smaller shoots. Closed surfaces give the shadow pass the same volume.
+static func _sew(m: VDMesh, top: int, start: int, rings: int, sides: int, base: int) -> void:
+	for i in sides:
+		var a := start + i
+		var b := start + (i + 1) % sides
+		m.tri(top, a, b)
+		for j in rings - 1:
+			m.tri(a, a + sides, b)
+			m.tri(b, a + sides, b + sides)
+			a += sides
+			b += sides
+		m.tri(base, b, a)
+
+
+# A short folded cluster, top lit and undercut, growing out of a larger
+# lobe. All five points stay inside the parent bounds including in wind.
+static func _shoot(m: VDMesh, root: Vector3, end: Vector3, side: Vector3, tint: Color,
+		normal: Vector3, sway: float) -> void:
+	var mid := root.lerp(end, .65)
+	var a := m._add(root, normal, tint.darkened(.16), sway)
+	var b := m._add(mid + side, normal, tint, sway)
+	var c := m._add(mid + normal * side.length() * .58, normal, tint.lightened(.055), sway)
+	var d := m._add(mid - side, normal, tint.darkened(.06), sway)
+	var e := m._add(end, normal, tint.lightened(.03), sway)
+	m.tri(a, b, c)
+	m.tri(a, c, d)
+	m.tri(a, d, b)
+	m.tri(e, c, b)
+	m.tri(e, d, c)
+	m.tri(e, b, d)
+
+
+static func _lobe(ctx: Dictionary, centre: Vector3, radius: float, crown: Vector3,
+		cols: Array, sway: float, hang: float) -> void:
 	var m: VDMesh = ctx.leaves
-	var tips: Array = sk.tips.filter(func(t: Dictionary) -> bool: return not t.bare)
-	if tips.is_empty():
+	var lod: int = ctx.lod
+	var step := 3 - lod
+	var sides := 6 * step
+	var ph := centre.dot(Vector3(1.7, 3.2, 2.8))
+	var d := (centre - crown).normalized()
+	var outward := Vector3(d.x, 0, d.z)
+	var rel := clampf(.45 + (centre.y - crown.y) / (ctx.h * .51), 0., 1.)
+	var tint := Color(.042, .018, -.025, 0) * sin(ph)
+	var shade: Color = cols[0].lerp(cols[1], .23 + rel * .25) + tint
+	var light: Color = cols[1].lerp(cols[2], .32 + rel * .43) + tint
+	var high := radius * (.77 + hang * .21 + .07 * sin(ph))
+	var drift := outward * radius * .22
+	var top := m._add(centre + Vector3.UP * high - drift, Vector3.UP, light, sway + .22)
+	var base := m._add(centre - Vector3.UP * high * (.84 + hang), Vector3.DOWN, Color(shade,.61), sway)
+	var start := m.vcount()
+	var bounds: AABB = ctx.extent.expand(m.pos[top]).expand(m.pos[base])
+	for ring in 2:
+		for i in sides:
+			# Six shared irregular ridges, drooping on birch, lifted on ash.
+			var a := ph + TAU * i / sides + ring * .39
+			var axis := Vector3(cos(a),0,sin(a))
+			var rib := sin(3. * a + ph) * .105 + cos(2. * a + ph) * .08
+			var notch := .0 if i % step == 0 else (.115 if i % step == 1 else -.042)
+			var r := (.80 if ring == 0 else .92) + rib - notch
+			var y := .41 + rib + notch if ring == 0 else -.22 - hang + rib * 1.68 + notch * 1.5
+			var p := centre + (axis * r + Vector3.UP * y) * radius + drift * ring
+			p.y += .14 * radius * cos(a + ph + ring * .62)
+			if i % step == 0:
+				bounds = bounds.expand(p)
+			var n := (axis + Vector3.UP * (y * 1.4 + notch) + d * .47).normalized()
+			var c := shade.lerp(light, .67 if ring == 0 else .15)
+			c = VDMesh._shade(c, rib * .57 - notch * .8)
+			c.a = .96 if ring == 0 else .78
+			m._add(p, n, c, sway + .27 + rib * .4)
+	ctx.extent = bounds
+	_sew(m, top, start, 2, sides, base)
+	if lod != 0:
 		return
-	if lod == 0:
-		for t: Dictionary in tips:
-			var rad: float = clump_r * clampf(float(t.size) / maxf(float(sk.tip_ref), 0.01), 0.75, 1.25)
-			clump(ctx, t.pos, rad, pl[0], pl[1], 0, crown_c, crown_r, cols, t.sway, hang)
-		return
+	for i in sides:
+		var j := start + i
+		var q := start + (i + 1) % sides
+		var v := m.pos[j]
+		var normal := (m.nrm[j] + Vector3.UP * .72).normalized()
+		var t := (m.pos[q] - v).normalized()
+		var edge := v.lerp(m.pos[q], .44)
+		var upper := i % 3 == 2
+		var root := m.pos[top].lerp(edge,.22) if upper else edge.lerp(centre,.12)
+		var end := edge.lerp(m.pos[top],.36) if upper else edge.lerp(m.pos[sides + j],1.13)
+		_shoot(m, root, end + normal * radius * .092, t * radius * .15,
+			m.col[j].lerp(shade,.21), normal, sway + .27)
+
+
+static func _emit_crown(ctx: Dictionary, sk: Dictionary, crown_c: Vector3, cols: Array,
+		clump_r: float, hang := 0.0) -> void:
 	var groups := {}
-	for t: Dictionary in tips:
-		var key: int = int(t.g1) if lod == 1 and int(t.g1) >= 0 else int(t.g2) / l2_merge
-		if lod == 1 and int(t.g1) < 0:
-			key = 100000 + groups.size()
+	for t: Dictionary in sk.tips:
+		if t.bare: continue
+		var key: int = t.g1
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(t)
-	for key: int in groups:
-		var g: Array = groups[key]
+	for g: Array in groups.values():
 		var avg := Vector3.ZERO
 		var sw := 0.0
 		for t: Dictionary in g:
@@ -339,28 +387,14 @@ static func _emit_crown(ctx: Dictionary, sk: Dictionary, crown_c: Vector3, crown
 		var ext := 0.0
 		for t: Dictionary in g:
 			ext = maxf(ext, (t.pos as Vector3).distance_to(avg))
-		var rad := ext * .96 + clump_r * 1.04
-		if lod == 1:
-			clump(ctx, avg, rad * 0.92, 5, 4, 0, crown_c, crown_r, cols, sw, hang)
-		else:
-			var rel := clampf((avg.y - (crown_c.y - crown_r)) / maxf(crown_r * 2.0, 0.01), 0.0, 1.0)
-			var c_lo: Color = (cols[0] as Color).darkened(0.08)
-			var c_hi: Color = (cols[1] as Color).lerp(cols[2], rel * 0.55)
-			# Preserve irregular outlines on Low using two six-triangle
-			# sprays per volume, without another surface or material.
-			m.blob(avg, Vector3(rad*.94, rad * .74, rad*.94), 0, .32, [c_lo, c_hi], sw + .3, .5)
-			var axis := (avg-crown_c+Vector3.UP*.16).normalized()
-			for sign_x:float in ([-1.] if ctx.age==&"special" else [-1.,1.]):
-				var outward := (axis+Vector3(sign_x,.34,.15)*.45).normalized()
-				plate(m,avg+outward*rad*.51,outward,rad*.85,3,c_lo,c_hi,crown_c,sw,sw+.32,.76,.25)
+		_lobe(ctx, avg, clump_r + ext * .77, crown_c, cols, sw, hang)
 
 
 static func _roots(ctx: Dictionary, base_r: float, count: int, reach: float) -> void:
-	if int(ctx.lod) == 2:
-		return
 	var m: VDMesh = ctx.bark
-	# Root detail must not advance the structural RNG when L2 skips roots.
-	var r: RandomNumberGenerator = m.rng
+	# Root paths do not change when a higher tier adds bark rings.
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Vector2(ctx.h, base_r))
 	var cols := _bark_cols(ctx.style)
 	for i in count:
 		var a := TAU * (i + r.randf_range(-0.25, 0.25)) / count
@@ -373,6 +407,18 @@ static func _roots(ctx: Dictionary, base_r: float, count: int, reach: float) -> 
 		var pts := [d*base_r*.71 + Vector3.UP*base_r*.89,
 			d*(base_r+length*.32) + Vector3.UP*base_r*.14 + bend,
 			d*(base_r+length) + Vector3.DOWN*maxf(.14,length*.29) + bend*1.35]
+		if int(ctx.lod) == 2:
+			var k := m.vcount()
+			for sign_x: float in [-1.,1.]:
+				var side := Vector3(-d.z,0,d.x) * sign_x
+				m._add(pts[1] + side * base_r * .21, side, cols[0])
+			m._add(pts[0] + Vector3.UP * .04, Vector3.UP, cols[1])
+			m._add(pts[2], Vector3.UP, cols[0])
+			m.tri(k, k + 1, k + 2)
+			m.tri(k + 3, k + 1, k)
+			m.tri(k + 3, k + 2, k + 1)
+			m.tri(k + 3, k, k + 2)
+			continue
 		bark_tube(m, pts, [base_r*.39,base_r*.245,base_r*.075], 5 if ctx.lod == 0 else 4, cols[0], cols[1],
 			0.53, 0.0, 0.0, 0.0, Color(0, 0, 0, 0), false, 0.6)
 
@@ -399,14 +445,14 @@ static func _oak(ctx: Dictionary) -> void:
 	var cols := _bark_cols(style)
 	var moss := Color(VDStyle.c(style, "moss"), 0.65 if (old or special) else 0.0)
 	var lod: int = ctx.lod
-	bark_tube(ctx.bark, pts, rs, [11, 8, 6][lod], cols[0], cols[1], 1.0 if lod < 2 else 0.4,
-		0.0 if young else (0.75 if old or special else 0.5), 0.0, 0.0, moss, false, 0.6)
+	bark_tube(ctx.bark, pts, rs, [11, 8, 6][lod], cols[0], cols[1], 1.0,
+		0.0 if young else (0.75 if old or special else 0.5), 0.0, 0.0, moss, true, 0.6, .18)
 	if not young:
 		_roots(ctx, tr, 5 if old or special else 4, tr * (4.2 if old else 3.2))
 	# skeleton
 	var pr := {"wiggle": 0.22, "rise": 0.08, "taper": 0.5, "sway_step": 0.18, "kids": 2, "kid_extra": 0.4,
 		"spread_min": 28.0, "spread_max": 52.0, "kid_rise": 0.05}
-	var sk := {"segs": [], "tips": [], "g1": 0, "tip_ref": 1.0}
+	var sk := {"segs": [], "tips": [], "g1": 0}
 	var limbs := 3 if young else 4
 	var depth := 1 if young else 2
 	var limb_len := h * (0.34 if young else 0.3) * (1.12 if old else 1.0)
@@ -415,7 +461,7 @@ static func _oak(ctx: Dictionary) -> void:
 		var a := ph + TAU * (i + r.randf_range(-0.2, 0.2)) / limbs
 		var spread := r.randf_range(0.75, 1.15) * (0.6 if young else 1.0)
 		var d := Vector3(cos(a) * spread, r.randf_range(0.85, 1.25), sin(a) * spread).normalized()
-		var at: Vector3 = top - Vector3(0, r.randf_range(0.0, fork * 0.18), 0) + Vector3(0, 0, 0)
+		var at := _along(pts, 1. - r.randf_range(0., .2))
 		var bare := special and i == 0
 		var L := limb_len * r.randf_range(0.85, 1.12) * (0.45 if bare else 1.0)
 		_grow(r, sk, pr, at, d, L, tr * 0.62, depth, 0.0, -1, i, bare)
@@ -426,23 +472,16 @@ static func _oak(ctx: Dictionary) -> void:
 		if lod < 2:
 			ctx.bark.blob(Vector3(0, fork * 0.42, tr * 0.88) + lean * 0.3, Vector3(tr * 0.32, fork * 0.2, tr * 0.12), 0, 0.05,
 				[Color(0.74, 0.6, 0.42), Color(0.84, 0.72, 0.52)], 0.0, 0.3)
-	var tip_sum := 0.0
-	for t: Dictionary in sk.tips:
-		tip_sum += float(t.size)
-	sk.tip_ref = tip_sum / maxf(float(sk.tips.size()), 1.0)
 	_emit_branches(ctx, sk, depth, 7)
 	var crown_c := top + Vector3(0, h * 0.26, 0)
 	var crown_r := h * 0.36
 	var lc := [VDStyle.c(style, "leaf_dark"), VDStyle.c(style, "leaf"), VDStyle.c(style, "leaf_light")]
 	var cr := h * (0.19 if young else 0.155)
-	_emit_crown(ctx, sk, crown_c, crown_r, lc, cr, [6, 6])
+	_emit_crown(ctx, sk, crown_c, lc, cr)
 	# crown top cap so the crown never reads hollow from the game camera
 	if not special:
 		var cap_c := crown_c + Vector3(0, crown_r * 0.25, 0)
-		if lod == 0:
-			clump(ctx, cap_c, cr * 1.15, 6, 5, 0, crown_c, crown_r, lc, 0.45)
-		elif lod == 1:
-			clump(ctx, cap_c, cr * 1.2, 5, 4, 0, crown_c, crown_r, lc, 0.45)
+		_lobe(ctx, cap_c, cr * 1.15, crown_c, lc, .45, .0)
 
 
 static func _pine(ctx: Dictionary) -> void:
@@ -465,83 +504,67 @@ static func _pine(ctx: Dictionary) -> void:
 		pts.append(Vector3(0, top_h * t * 0.9, 0) + bend * t * t + Vector3(sin(t * 4.0 + h) * 0.04, 0, 0))
 		rs.append(lerpf(tr, tr * 0.1, pow(t, 0.8)) * (1.15 if i == 0 else 1.0))
 	var cols := _bark_cols(style)
-	bark_tube(ctx.bark, pts, rs, [9, 7, 5][lod], cols[0], cols[1], 1.0 if lod < 2 else 0.3, 0.0 if young else 0.45, 0.0,
-		0.12, Color(VDStyle.c(style, "moss"), 0.5 if old else 0.0), not special, 0.6)
+	bark_tube(ctx.bark, pts, rs, [9, 7, 4][lod], cols[0], cols[1], 1.0, 0.0 if young else 0.45, 0.0,
+		0.12, Color(VDStyle.c(style, "moss"), 0.5 if old else 0.0), true, 0.6, .18)
 	if not young:
 		_roots(ctx, tr, 4 if old else 3, tr * 2.6)
 	var c0 := VDStyle.c(style, "pine_dark")
 	var c1 := VDStyle.c(style, "pine")
 	var c2 := VDStyle.c(style, "pine_light")
-	var whorls := 6 if young else (10 if old else 9)
-	var y0 := h * (0.06 if young else (0.34 if old else 0.2))
-	var y1 := top_h * 0.86
+	var y0 := h * (.19 if young else (.38 if old else .29))
 	var wind_dir := bend.normalized() if special else Vector3.ZERO
-	# The same overlapping radial layers anchor inner needles at all
-	# distances. At the far tier keep these alone. Never replace the
-	# entire live silhouette with four disconnected cones.
-	for t in 6:
-		var f := float(t)/5.
-		var y := lerpf(y0,y1-h*.037,f)
-		var rad := lerpf(.23,.05,f)*h*(.79 if young else 1.)
-		var at := _along(pts,y/(top_h*.9))
-		VDNature._skirt(ctx.leaves, at, rad*(1. if lod==2 else .71),
-			h*lerpf(.195,.155,f),6,c0.lerp(c1,f*.32),c1.lerp(c2,.1+f*.39),t*2.4)
-	if lod==2:return
-	# dead stubs on the bare lower trunk of old trees
-	if old or special:
-		var dead := _bark_cols(style, true)
-		for i in (6 if old else 3):
-			var y := r.randf_range(h * 0.12, y0)
-			var a := r.randf() * TAU
-			var at := _along(pts, y / (top_h * 0.9))
-			var d := Vector3(cos(a), r.randf_range(-0.25, 0.1), sin(a)).normalized()
-			if lod == 0:
-				bark_tube(ctx.bark, [at, at + d * ctx.bark.rng.randf_range(0.4, 0.9)], [tr * 0.22, tr * 0.06], 4, dead[0], dead[1], 0.0)
-	for w in whorls:
-		var f := float(w) / (whorls - 1)
-		var y := lerpf(y0, y1, pow(f, 0.92))
-		var at := _along(pts, y / (top_h * 0.9))
-		var n := 5 + (1 if r.randf() < 0.5 else 0) + (1 if f < 0.4 and not young else 0)
-		var ph := r.randf() * TAU
-		var base_len := lerpf(h * 0.3, h * 0.07, f) * (0.85 if young else 1.0) * (1.08 if old else 1.0)
-		for b in n:
-			if r.randf() < (0.22 if old or special else 0.08):
-				continue
-			var a := ph + TAU * (b + r.randf_range(-0.2, 0.2)) / n
-			var d := Vector3(cos(a), 0, sin(a))
-			var L := base_len * r.randf_range(0.82, 1.14)
-			if special:
-				L *= lerpf(0.45, 1.25, clampf(d.dot(-wind_dir) * 0.5 + 0.5, 0.0, 1.0))
-			var droop := lerpf(0.5, 0.12, f) * (1.2 if old else 1.0)
-			d = (d + Vector3(0, -0.12 - 0.22 * (1.0 - f), 0)).normalized()
-			var sw0 := 0.05 + f * 0.25
-			var lo := clampf(f * 0.8 + 0.2, 0.0, 1.0)
-			var cb := c0.lerp(c1, lo * 0.55)
-			var ct := c1.lerp(c2, 0.25 + 0.55 * lo)
-			var shift := r.randf_range(-0.04, 0.04)
-			cb = VDMesh._shade(cb, shift)
-			ct = VDMesh._shade(ct, shift)
-			var start := at + d * tr * (1.0 - f) * 0.42
-			if lod == 0 and f < 0.55:
-				var dc := _bark_cols(style)
-				bark_tube(ctx.bark, [start, start + d * L * 0.55 + Vector3(0, -droop * L * 0.12, 0)], [tr * 0.14, tr * 0.05], 3,
-					dc[0], dc[1], 0.0, 0.0, sw0 * 0.5, sw0 + 0.2, Color(0, 0, 0, 0), false)
-			var segs_s := 4 if lod == 0 else (2 if f<.65 else 1)
-			spray(ctx.leaves, start, d, L, L * .50, segs_s, cb, ct, lerpf(0.45, 0.75, lo), sw0, sw0 + 0.6, droop)
-			if lod == 0 and f < 0.6 and ctx.leaves.rng.randf() < 0.7:
-				# a second, shorter and darker layer under the first: depth in the skirt
-				var d2 := (d + Vector3(ctx.leaves.rng.randf_range(-0.25, 0.25), -0.18, ctx.leaves.rng.randf_range(-0.25, 0.25))).normalized()
-				spray(ctx.leaves, start - Vector3(0, L * 0.08, 0), d2, L * 0.72, L * 0.28, 3, cb.darkened(0.15), ct.darkened(0.1),
-					0.4, sw0, sw0 + 0.5, droop * 1.2)
-	if not special:
-		var tip: Vector3 = pts[pts.size() - 1]
-		spray(ctx.leaves, tip - Vector3(0, h * 0.03, 0), Vector3(0.05, 1, 0).normalized(), h * 0.09, h * 0.018, 2, c1, c2, 0.85,
-			0.3, 0.6, 0.0)
-	else:
-		# snapped top: jagged pale wood
-		var tip2: Vector3 = pts[pts.size() - 1]
-		bark_tube(ctx.bark, [tip2, tip2 + Vector3(0.05, 0.3, 0.02)], [tr * 0.13, tr * 0.03], 4, cols[0],
-			Color(0.8, 0.68, 0.5), 0.0, 0.0, 0.12, 0.12)
+	var m: VDMesh = ctx.leaves
+	var sides := 24 if lod == 0 else 12
+	var rings := 3 - lod
+	# Each tier grows six distinct, folded, downward-curving boughs.
+	# Anchor every branch to the bowed stem even on the wind-swept pine.
+	for layer in 7:
+		var f := float(layer) / 6.
+		var y := lerpf(y0, top_h * .87, f)
+		var centre := _along(pts, y / (top_h * .9))
+		var radius := h * lerpf(.279, .053, f) * (.8 if young else 1.)
+		var rise := top_h * lerpf(.163, .118, f)
+		var sw := .12 * y / (top_h * .9)
+		var ph := f * 16. + h + .33 * sin(2. * layer)
+		var gradient := clampf(f + .09 * cos(ph), 0., 1.)
+		var dark := c0.lerp(c1, .32 * gradient)
+		var light := c1.lerp(c2, .28 + .58 * gradient)
+		var top := m._add(centre + Vector3.UP * rise, Vector3.UP, light, sw)
+		var base := m._add(centre - Vector3.UP * radius * .23, Vector3.DOWN, Color(dark,.55), sw)
+		var start := m.vcount()
+		var bounds: AABB = ctx.extent.expand(m.pos[top]).expand(m.pos[base])
+		for ring in rings:
+			var u := float(ring + 1) / rings
+			for i in sides:
+				var a := ph + TAU * i / sides
+				var d := Vector3(cos(a), 0, sin(a))
+				var fan := .5 + .5 * cos((a - ph) * 6.)
+				var span := radius * (.72 + fan * .26 + .105 * sin(3. * a + f))
+				span *= 1. - .31 * d.dot(wind_dir)
+				var drop := span * (.21 + .12 * fan) * (.98 - .4 * f)
+				var p := centre + d * span * u
+				p.y += lerpf(rise, -drop, u) + sin(u * PI) * span * (.17 * fan - .06)
+				if ring == rings - 1 and (sides == 12 or i % 2 == 0):
+					bounds = bounds.expand(p)
+				var n := (d * .89 + Vector3.UP * (.32 + fan)).normalized()
+				var c := dark.lerp(light, .29 + .6 * fan)
+				c.a = .7 + .28 * u
+				m._add(p, n, c, sw + u * .55)
+				if lod == 0 and layer < 4 and i % 4 == 0 and ring == 0:
+					# Each exposed lower rib reaches into the folded volume.
+					bark_tube(ctx.bark, [centre, centre + d * span * .73 - Vector3.UP * drop * .7],
+						[tr * .15, tr * .034], 3, cols[0], cols[1], .3, 0., sw, sw + .39,
+						Color.TRANSPARENT, false)
+		ctx.extent = bounds
+		_sew(m, top, start, rings, sides, base)
+		if lod == 0:
+			for i in range(0,sides,2):
+				var v := start + sides + i
+				var n := m.nrm[v]
+				var side := n.cross(Vector3.UP).normalized() * radius * .16
+				var tip := m.pos[v + sides]
+				_shoot(m, m.pos[v - sides], tip.lerp(m.pos[v],.1) + n * radius * .12, side,
+					m.col[v], n, sw + .48)
 
 
 static func _birch(ctx: Dictionary, ash:bool=false) -> void:
@@ -571,9 +594,9 @@ static func _birch(ctx: Dictionary, ash:bool=false) -> void:
 		pr.kid_rise=.09
 		pr.wiggle=.1
 	var crown_c := Vector3(0, h * 0.68, 0)
-	var crown_r := h * 0.27
+
 	for k in stems:
-		var sk := {"segs": [], "tips": [], "g1": 0, "tip_ref": 1.0}
+		var sk := {"segs": [], "tips": [], "g1": 0}
 		var tr := (0.07 if young else (0.2 if old else 0.15)) * (0.75 if special else 1.0)
 		if ash:tr*=1.43
 		var a0 := TAU * k / stems + r.randf() * 0.6
@@ -590,13 +613,15 @@ static func _birch(ctx: Dictionary, ash:bool=false) -> void:
 			rs.append(lerpf(tr, tr * 0.2, t) * (1.12 if i == 0 else 1.0))
 		var bm: VDMesh = ctx.bark
 		var start := bm.vcount()
-		bark_tube(bm, pts, rs, [9, 7, 5][lod], cw.darkened(.49 if ash else .09), cw, .92 if ash else .25, 0.0 if young else 0.3)
+		bark_tube(bm, pts, rs, [9, 7, 5][lod], cw.darkened(.49 if ash else .09), cw, .92 if ash else .25, 0.0 if young else 0.3, 0., 0., Color.TRANSPARENT, true, .6, .18)
+		if not young and k == 0:
+			_roots(ctx,tr,3,tr * 3.)
 		# dark horizontal lenticel dashes and a rough dark base (old birches darker and higher)
 		var base_h := hh * (0.2 if old else 0.1)
 		for i in range(start, bm.vcount()):
 			var p: Vector3 = bm.pos[i]
 			var c: Color = bm.col[i]
-			var mark := bm.rng.randf() < .11 or (p.y < base_h and bm.rng.randf() < .75)
+			var mark := not ash and (sin(p.y * 6. + p.z * 12. + p.x * 23.) > .89 or p.y < base_h)
 			if mark:
 				var cc := cm if p.y >= base_h else cm.lerp(VDStyle.c(style, "bark_dark"), 0.5)
 				cc.a = c.a
@@ -613,15 +638,11 @@ static func _birch(ctx: Dictionary, ash:bool=false) -> void:
 				d=Vector3(cos(pair_angle),.22,sin(pair_angle)).normalized()
 			_grow(r, sk, pr, at, d, h * r.randf_range(0.2, 0.27) * (1.0 - t * 0.35) * (1.34 if ash else 1.), tr * 0.4, 1, 0.05,
 				-1, b + k * 20, false)
-		var tip_sum := 0.0
-		for tp: Dictionary in sk.tips:
-			tip_sum += float(tp.size)
-		sk.tip_ref = tip_sum / maxf(float(sk.tips.size()), 1.0)
 		_emit_branches(ctx, sk, 1, 5)
 		var cc_k := crown_c + lean * 0.7
-		_emit_crown(ctx, sk, cc_k, crown_r, lc, h * (.157 if not young else .17), [5, 6], 1, -.09 if ash else .28)
+		_emit_crown(ctx, sk, cc_k, lc, h * (.157 if not young else .17), -.09 if ash else .28)
 		var top: Vector3 = pts[pts.size() - 1]
-		clump(ctx, top, h * .131, 5 if lod<2 else 0, 5, 0, cc_k, crown_r, lc, .4, .2)
+		_lobe(ctx, top, h * .131, cc_k, lc, .4, .2)
 
 
 ## Point at fraction t (0..1) along a polyline.

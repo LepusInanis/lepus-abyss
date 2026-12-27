@@ -23,10 +23,14 @@ uniform float vd_full = 0.0;   // hide everywhere (roof while the hero is inside
 uniform float vd_keep_y = -1000.0;   // set by VDOcclusion: walls keep their base while the hero is inside
 uniform vec4 vd_hole = vec4(0.5, 0.5, 0.0, 0.0);   // set every frame by VDOcclusion
 
+uniform sampler2D grove_strokes : filter_linear_mipmap, repeat_enable;
+uniform bool on_tree = false;
+varying vec3 branch;
 varying float v_fade;
 varying vec3 v_wp;
 
 void vertex() {
+	branch = VERTEX;
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float w = UV.x;
 	if (w > 0.0 && wind_strength > 0.0) {
@@ -57,6 +61,12 @@ void fragment() {
 	}
 #endif
 	vec3 c = vd_albedo(vd_grade(COLOR.rgb, saturation, tint.rgb));
+	if (on_tree) {
+		vec2 uv = vec2(branch.x + .67 * branch.z, branch.y * .54);
+		vec2 bark = texture(grove_strokes, uv).gb;
+		float silver = smoothstep(.44, .75, COLOR.g);
+		c *= 1. + mix(.63 * (bark.x - .45), 1.5 * (bark.y - .5), silver);
+	}
 	float ao = mix(1.0, COLOR.a, ao_strength);
 	ALBEDO = c * mix(1.0, ao, 0.6) * rim_dark;
 	AO = ao;

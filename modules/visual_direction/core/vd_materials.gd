@@ -34,6 +34,10 @@ static func get_set(style: StringName) -> Dictionary:
 	s.grass.set_shader_parameter(&"use_custom_fade", false)
 	s.trees.set_shader_parameter(&"wind_strength", 0.07)
 	s.trunks = _mat("vd_lit")
+	if style != &"A":
+		for material: ShaderMaterial in [s.trunks, s.trees]:
+			material.set_shader_parameter(&"grove_strokes", grove_texture())
+			material.set_shader_parameter(&"on_tree", true)
 	s.trunks.set_shader_parameter(&"use_custom_fade", true)
 	s.trunks.set_shader_parameter(&"wind_strength", 0.07)   # branch sway = the leaves' sway
 	s.trunks.set_shader_parameter(&"wind_speed", 1.6)
@@ -228,3 +232,50 @@ static func _mat(file: String) -> ShaderMaterial:
 	m.shader = load(DIR + file + ".gdshader")
 	m.resource_name = file
 	return m
+
+# One original, tileable brush sheet for every tree and its cutaway twin.
+# R = paired leaf strokes, G = furrows, B = birch lenticels. Paint once,
+# then mipmap so the texture resolves to the same mid-grey at a distance.
+static var _grove: ImageTexture
+
+static func grove_texture() -> ImageTexture:
+	if _grove:
+		return _grove
+	const N := 128
+	var paint := PackedByteArray()
+	paint.resize(N * N * 3)
+	paint.fill(128)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 246025
+	for patch in 166:
+		var x := rng.randi_range(0, N - 1)
+		var y := rng.randi_range(0, N - 1)
+		var shade := rng.randi_range(66, 180)
+		var bend := rng.randf_range(-.47, .47)
+		for leaf in 3:
+			var width := rng.randi_range(4, 8)
+			var dx := x + (leaf - 1) * width
+			var dy := y + 3 * absi(leaf - 1) + leaf
+			for i in width:
+				var t := float(i) / width
+				var cx := dx + roundi(i * (bend + .48 * (leaf - 1)))
+				var radius := roundi(.41 * width * sin(PI * pow(t,.82)))
+				for j in range(-radius,radius+1):
+					var v := shade + (-32 if i == 0 else (48 if j > 0 else 8))
+					paint[3 * (posmod(dy + i,N) * N + posmod(cx + j,N))] = v
+	for streak in 188:
+		var x := rng.randi_range(0,N-1)
+		var y := rng.randi_range(0,N-1)
+		var length := rng.randi_range(6,42)
+		var shade := rng.randi_range(14,106)
+		for i in length:
+			if rng.randf() < .18: x += rng.randi_range(-1,1)
+			var j := posmod(y + i,N) * N
+			paint[3 * (j + posmod(x,N)) + 1] = shade
+			paint[3 * (j + posmod(x + 1,N)) + 1] = 172
+			if i < length / 3:
+				paint[3 * (posmod(y,N) * N + posmod(x+i,N)) + 2] = shade
+	var im := Image.create_from_data(N,N,false,Image.FORMAT_RGB8,paint)
+	im.generate_mipmaps()
+	_grove = ImageTexture.create_from_image(im)
+	return _grove
