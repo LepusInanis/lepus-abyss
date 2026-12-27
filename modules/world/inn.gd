@@ -79,7 +79,9 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 		curtain.set_shader_parameter(key,paint.get_shader_parameter(key))
 	api.shared_material = exterior
 	if state.city:
-		add_child(api.create_visual("arch.fountain" if close_detail else "arch.fountain.far",0))
+		var fountain:=api.create_visual("arch.fountain" if close_detail else "arch.fountain.far",0)
+		add_child(fountain)
+		register_occluder(fountain)
 	for id: String in state.transforms:
 		var base := Node3D.new()
 		base.transform = state.transforms[id]
@@ -94,6 +96,9 @@ func setup(quality: int, abyss: bool, clock: float, visit: District) -> void:
 			kits[id] = {"id":id,"outside":facade,"distant":facade,"inside":interior}
 			if id=="tavern":
 				house = base
+		else:
+			# The two market awnings also stand between camera and player.
+			register_occluder(facade)
 	api.shared_material = paint
 	for id:String in kits:register_occluder(kits[id].distant)
 	for child in get_children():
