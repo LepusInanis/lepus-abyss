@@ -74,7 +74,7 @@ static func place(port:Node3D,lots:Array[Rect2],material:Material)->void:
 			m.box(Vector3(0,2.95,d+.23),Vector3(door+.75,.26,.88),DARK)
 		waterfront(m,i,d,top,tile)
 		var node:=MeshInstance3D.new()
-		node.mesh=m.mesh()
+		node.mesh=painted(m)
 		node.material_override=material
 		node.position=Vector3(point.x,0,point.y)
 		if point.y>0:node.rotation.y=PI
@@ -121,3 +121,26 @@ static func waterfront(m:Facets,i:int,d:float,top:float,tile:Color)->void:
 			m.box(p,Vector3(1.13,.22,.21),DARK)
 			for k in 5:
 				m.lump(p+Vector3((k-2)*.201,.15,.028),Vector3(.18,.19+.065*((k+i)%2),.12),Color("59934d").darkened(.13*(k%3)),4)
+
+# C01 pigments expects linear vertex paint, UV grain and a zero (opaque)
+# signal on the plaster. Facets normally carries just authored sRGB.
+static func painted(m:Facets)->ArrayMesh:
+	var uv:=PackedVector2Array()
+	var signal_id:=PackedVector2Array()
+	var count:=m.vertices.size()
+	uv.resize(count)
+	signal_id.resize(count)
+	for j in count:
+		var v:=m.vertices[j]
+		m.colors[j]=m.colors[j].srgb_to_linear()
+		uv[j]=Vector2(v.x+v.z,v.y+v.z*.44)*.31
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=m.vertices
+	arrays[Mesh.ARRAY_NORMAL]=m.normals
+	arrays[Mesh.ARRAY_COLOR]=m.colors
+	arrays[Mesh.ARRAY_TEX_UV]=uv
+	arrays[Mesh.ARRAY_TEX_UV2]=signal_id
+	var shell:=ArrayMesh.new()
+	shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return shell

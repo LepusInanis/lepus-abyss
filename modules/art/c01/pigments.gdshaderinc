@@ -32,7 +32,7 @@ void vertex(){
 }
 void fragment(){
 #ifdef CITY_VEIL
-    ALPHA = transmission(veil_delta);
+    DEPTH = sight_depth(veil_delta, INV_VIEW_MATRIX[2].y, PROJECTION_MATRIX[2].z / (1. - CLIP_SPACE_FAR), FRAGCOORD.z);
 #endif
 #ifdef ROOF_CUT
     if (cut > 0.0 && fract(52.982 * fract(dot(FRAGCOORD.xy, vec2(0.06711056,0.00583715)))) < cut) {
