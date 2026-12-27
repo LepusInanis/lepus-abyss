@@ -10,7 +10,8 @@ var safe_day := false
 const Journey := preload("res://modules/game/journey.gd")
 const Landscape := preload("res://modules/world/landscape.gd")
 const Island := Journey.Island
-const CAMERA := Vector3(12, 14, 12)
+const Depth := preload("res://modules/world/view_depth.gd")
+const CAMERA := Vector3(12, 14, 12) * (Depth.EYE / sqrt(484.0))
 # G01.2 lighting and particle budget stays at High on mobile. Geometry,
 # ground detail and decorative plants can use Ultra independently.
 var preset := 1
@@ -105,7 +106,7 @@ func follow(pos: Vector3, dt: float, region_inside: int=-1) -> void:
 	var t := 1.0 if dt<=0 or focus.distance_squared_to(goal)>9 else 1.0-exp(-18*dt)
 	focus = goal if t>=1 else focus.lerp(goal,t)
 	var pitch := deg_to_rad(profile.y)
-	var target_offset := Vector3(sin(PI/4+yaw)*cos(pitch),sin(pitch),cos(PI/4+yaw)*cos(pitch))*22
+	var target_offset := Vector3(sin(PI/4+yaw)*cos(pitch),sin(pitch),cos(PI/4+yaw)*cos(pitch))*Depth.EYE
 	# slerp has no well-defined axis at the last fraction of a degree.
 	if t>=1 or camera_offset.distance_squared_to(target_offset)<.000001:
 		camera_offset = target_offset
@@ -224,7 +225,7 @@ func setup(state: Journey, quality: int, detail: int = -1) -> void:
 		add_child(sun)
 	set_quality(quality)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.far = [58.0,68.0,80.0,94.0][detail_tier]
+	camera.far = Depth.EXTRA + [58.0,68.0,80.0,94.0][detail_tier]
 	add_child(camera)
 	camera.current = true
 	camera.position = game.island.point(game.position) + CAMERA
@@ -281,7 +282,9 @@ func set_quality(level: int) -> void:
 	# VDQuality owns the shadow-enable decision, including diagnostic overrides.
 	VDQuality.apply(null,sun,level)
 	light_anchor = Vector2.INF
-	sun.directional_shadow_max_distance = [0.0,23.0,36.0,42.0][level]
+	sun.directional_shadow_max_distance = Depth.EXTRA + [0.0,23.0,36.0,42.0][level] if level else 0.0
+	# Keep the cascade seam relative to the player.
+	if level>=2:sun.directional_shadow_split_1=(Depth.EXTRA+0.1*(sun.directional_shadow_max_distance-Depth.EXTRA))/sun.directional_shadow_max_distance
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if level < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 func terrain_shadows(chunk: Node3D) -> void:
@@ -584,9 +587,9 @@ func coastal_view(pos: Vector3) -> Vector3:
 		add_child(port)
 		port.setup(detail_tier,active_style()=="C",.5 if safe_day else game.clock,game.town)
 		cover_paving(game.town.walk.open_world)
-	if port and near<=34:
+	if port and (near<=34 or port.active):
 		port.step(Vector2.ZERO,0)
-		return port.spot
+		if near<=34:return port.spot
 	return pos
 
 func lighting() -> void:

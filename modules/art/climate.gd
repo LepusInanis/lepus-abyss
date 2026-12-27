@@ -1,5 +1,6 @@
 extends Node3D
 
+const Depth:=preload("res://modules/world/view_depth.gd")
 const Island := preload("res://modules/world/island.gd")
 const NAMES := ["Авто", "Ясно", "Дождь", "Снег", "Туман"]
 
@@ -25,8 +26,8 @@ func setup(hero: Node3D, quality: int, detail: int = -1) -> void:
 		for key: String in ["lod","rim","water","detail"]:
 			atmosphere.preset[key] = art[key]
 	atmosphere.preset.water = [0.0,0.55,0.85,1.0][tier]
-	# The ortho rig sits 22 m from the player. Exponential fog was applied
-	# across those empty 22 m even at the character's feet.
+	# Keep fog distances relative to the focus plane. Exponential fog was applied
+	# across empty space even at the character's feet.
 	atmosphere.env.fog_mode = Environment.FOG_MODE_DEPTH
 	atmosphere.env.fog_depth_curve = 1.65
 	add_child(atmosphere)
@@ -52,8 +53,8 @@ func sync(island: Island, pos: Vector2, clock: float, abyss: float, dusk: float)
 	atmosphere.sun.light_energy *= 1.0-0.45*atmosphere.overcast
 	var mist := clampf(atmosphere.fog_amount/0.612,0,1)
 	var env := atmosphere.env
-	env.fog_depth_begin = lerpf(23.5,21.7,mist)
-	env.fog_depth_end = lerpf(38.0,30.5,mist)
+	env.fog_depth_begin = Depth.EXTRA + lerpf(23.5,21.7,mist)
+	env.fog_depth_end = Depth.EXTRA + lerpf(38.0,30.5,mist)
 	env.fog_density = clampf(env.fog_density*12.0 + mist*0.59,0,0.66)
 	var haze := Color("83a6b5").lerp(Color("9285b0"),abyss)
 	env.fog_light_color = env.fog_light_color.lerp(haze,0.58*mist*(1.0-dusk))

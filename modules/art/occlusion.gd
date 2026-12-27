@@ -7,10 +7,10 @@ const MASK := """
 	if (!field_inside && INV_VIEW_MATRIX[2].y > 0.4) {
 		vec2 offset = VERTEX.xy;
 		offset.y -= clamp(offset.y, -0.25, 0.63);
-		float front = smoothstep(0.02, 0.35, VERTEX.z + 22.0 - (INV_VIEW_MATRIX[2].y / max(length(INV_VIEW_MATRIX[2].xz),0.1)) * VERTEX.y);
+		float front = smoothstep(0.02, 0.35, VERTEX.z + FIELD_EYE - (INV_VIEW_MATRIX[2].y / max(length(INV_VIEW_MATRIX[2].xz),0.1)) * VERTEX.y);
 		float visibility_cut = (1.0 - smoothstep(0.32, 0.87, length(offset))) * front * 0.94;
 #ifdef FIELD_ROOF
-		vec2 hero_xz = INV_VIEW_MATRIX[3].xz - INV_VIEW_MATRIX[2].xz * 22.0;
+		vec2 hero_xz = INV_VIEW_MATRIX[3].xz - INV_VIEW_MATRIX[2].xz * FIELD_EYE;
 		vec2 tile = abs(MODEL_MATRIX[3].xz - hero_xz);
 		visibility_cut = max(visibility_cut, 1.0 - smoothstep(0.98, 1.42, max(tile.x, tile.y)));
 #endif
@@ -68,7 +68,7 @@ func variant_for(base: Material, roof: bool, building: bool=false) -> Material:
 		if not code.contains(entry):
 			return base
 		var shader := Shader.new()
-		shader.code = ("#define FIELD_ROOF\n" if roof else "")+code.replace(entry,"uniform bool field_inside = false;\n"+entry+MASK)
+		shader.code = ("#define FIELD_ROOF\n" if roof else "")+code.replace(entry,"uniform bool field_inside = false;\n"+entry+MASK.replace("FIELD_EYE", "%.2f" % preload("res://modules/world/view_depth.gd").EYE))
 		shaders[key] = shader
 	result.shader = shaders[key]
 	result.set_shader_parameter("field_inside",inside and building and not roof)
