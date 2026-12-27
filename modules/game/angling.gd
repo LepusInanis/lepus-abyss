@@ -95,12 +95,8 @@ func cast(world: Island, p: Vector2, clock: float, grade: int, bait: bool, clima
 	var night := clock < 0.25 or clock > 0.75
 	rig = "bait" if bait else tackle
 	var trout_window := [0.0,-.07,.05,.16 if deep else -.04]
-	var rare := 0.02 + 0.02 * grade + (0.12+0.10*float(perks.has("night_line")) if rig=="bait" else 0.0)
-	if layer==1:
-		rare+=.04
-		if rig=="berry" and perks.has("an_silver"):rare+=.06
+	var rare:=night_chance(grade,rig=="bait")
 	if deep and climate==2 and perks.has("an_drizzle"):trout_window[layer]+=.09
-	if layer==3:rare*=.7
 	if night and roll < rare:
 		fish = "moonfish"
 	elif roll < (0.35 if gulf or lake else 0.14)+(0.13 if deep else 0.0)+(0.1 if climate==2 else 0.0)+(0.25 if rig=="spinner" else 0.0)+trout_window[layer]:
@@ -361,3 +357,10 @@ func restore(d: Variant, world: Island, p: Vector2) -> bool:
 	length_cm = int(l[1])
 	phase = "landed"
 	return true
+
+func night_chance(grade:int,bait:bool)->float:
+	var rare := 0.02 + 0.02 * grade + (0.12+0.10*float(perks.has("night_line")) if bait else 0.0)
+	if layer==1:
+		rare+=.04
+		if rig=="berry" and perks.has("an_silver"):rare+=.06
+	return rare*.7 if layer==3 else rare
