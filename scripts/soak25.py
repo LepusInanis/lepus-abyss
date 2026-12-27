@@ -14,6 +14,7 @@ def counters(profile, filename):
     minutes = []
     gameplay = []
     swaps = 0
+    phase = None
     for line in text.splitlines():
         if line.startswith('MINUTE '):
             _, n, level, detail, frames = line.split(' ', 4)
@@ -23,13 +24,20 @@ def counters(profile, filename):
                                 B=count.get('B', 0), C=count.get('C', 0)))
         if line.startswith('SAMPLE '):
             row = json.loads(line[7:])
-            assert 'sec' not in minutes[-1] and row['signal_links'] == 1
-            minutes[-1].update(row)
+            assert row['signal_links'] == 1
+            # endurance24 samples once per wall minute. long23 also calls
+            # sample() immediately before PLAY23, per simulated minute.
+            if 'sec' not in minutes[-1]:
+                minutes[-1].update(row)
+            else:
+                assert phase is None
+                phase = row
         if line.startswith('PLAY23 '):
             game = json.loads(line[7:])
-            assert game.pop('error') == ''
+            assert game.pop('error') == '' and phase
             game['depths'] = json.dumps(game['depths'], sort_keys=True)
-            gameplay.append(dict(profile=profile, **game))
+            gameplay.append(dict(profile=profile, **game, **{'sample_'+k:v for k,v in phase.items()}))
+            phase = None
         if line.startswith('HOT25 '):
             assert line.split()[-1] == '0'
             swaps += 1
