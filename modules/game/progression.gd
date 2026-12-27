@@ -138,7 +138,7 @@ const CORE := {
 	"archery":{"track":"hunt","name":"Дальнобой","type":"passive","cap":1,"routes":[],"effect":"При выстреле лук достаёт на 2 м дальше."},
 	"shield":{"track":"hunt","name":"Стойка","type":"passive","cap":1,"routes":[["parry"]],"effect":"После блока щитом перезарядка защиты на 0,3 с короче."},
 	"tracking":{"track":"hunt","name":"Натяжка","type":"passive","cap":1,"routes":[["archery"]],"effect":"После выстрела на 0,25 с быстрее готов следующий."},
-	"opening":{"track":"hunt","name":"Контрудар","type":"passive","cap":1,"routes":[["shield"]],"effect":"+1 к урону ответа после успешной защиты."},
+	"opening":{"track":"hunt","name":"Контрудар","type":"passive","cap":1,"routes":[["shield"]],"effect":"Ответ после защиты наносит 165 % базового урона вместо 150 % до округления."},
 	"spearwork":{"track":"hunt","name":"Остриё","type":"passive","cap":1,"routes":[["tracking"]],"effect":"Базовая цена выпада копьём ниже на 5 энергии до учёта нагрузки и навыков."},
 	"riposte":{"track":"hunt","name":"Сталь","type":"key","cap":1,"routes":[["opening"]],"effect":"При блоке мечом окно защиты ещё на 0,15 с длиннее."},
 	"heavy":{"track":"hunt","name":"Замах","type":"key","cap":1,"routes":[["spearwork"]],"effect":"Секира, молот, клевец · до учёта нагрузки и навыков удар дешевле на 6 энергии."},

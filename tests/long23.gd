@@ -169,6 +169,7 @@ func run()->void:
 	app.settings.activate(3 if "ultra" in args else 1)
 	app.settings.style_mode=2
 	app.settings.cap=30
+	if "profile25" in args:app.apply_settings()
 	var g:=Main.Journey.new("Парус",7 if extended else 6,true)
 	g.guide.configure(false)
 	g.vitals.mode=0
@@ -212,7 +213,7 @@ func run()->void:
 		seconds+=frame
 		travelled+=g.position.distance_to(from)
 		app.scene.update_view(minf(.1,frame),from!=g.position)
-		app.refresh_hud()
+		if app.screen=="play":app.refresh_hud()
 		ticks+=1
 		cpu_ms+=Time.get_ticks_usec()-now
 		peak_cells=maxi(peak_cells,g.island.distant.size())

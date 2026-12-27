@@ -71,7 +71,7 @@ func configure(ui:Control,key:String,owned:int,art:String)->void:
 		"gather":
 			actor="pick" if subject in STONE or id in STONE or id in ["streak","coldrock","field_picktip","field_gravel","field_faces","field_quarry","field_frost","field_chips","field_salts","field_grip","field_point","field_glow","field_panning"] else "axe"
 			if id=="pack":actor="walk"
-		"angler":actor="rod"
+		"angler":actor="give" if cue[0]=="Рецепт" else "rod"
 		"builder","smith","engineer":actor="hammer"
 		"merchant":other="shop"
 		"farmer":actor="hoe" if id in ["soil","soilbed","mulch","furrow","field_terrace"] else "plant"
@@ -227,7 +227,7 @@ func landscape(t:float)->void:
 
 func workbench(t:float,p:float,done:float,amount:float)->void:
 	var x:=256.
-	if track in ["engineer","builder"]:
+	if track in ["engineer","builder","angler"]:
 		for i in 4:
 			var y:=218-i*13.
 			var drift:=(1.-smoothstep(.2+i*.08,.37+i*.08,t))*54
@@ -296,9 +296,10 @@ func side(index:int,t:float)->void:
 	if actor in ["walk","idle","rest","rod"]:phase=fmod(t*(4. if actor in ["walk","rod"] else 1.65),1.)
 	if actor=="walk":x=96.+t*264.
 	if actor=="dodge":x=168.-step*78.
+	if cue[0]=="Рецепт" and not value:pose="idle"
 	if t<.16 and actor not in ["walk","idle","rest"]:pose="idle"
 	landscape(t)
-	if track in ["smith","builder","engineer","cook","alchemist"]:
+	if (track in ["smith","builder","engineer","cook","alchemist"] and cue[0]!="Рецепт") or (cue[0]=="Рецепт" and value):
 		workbench(t,p,step,amount)
 	if track=="merchant":
 		stamp(other,375,242,208,fmod(t*1.6,1.))
@@ -313,7 +314,7 @@ func side(index:int,t:float)->void:
 		badge(lerpf(289,206,step if pay else 1.-step),144,46)
 		if cue[0] in ["Покупка","Продажа"] and t>.4:
 			label("Кошелёк   "+str(200+int(amount*step)*(-1 if pay else 1)),213,82,219,19,colour)
-	if track=="angler" or id in WATER:pond(t,step,amount)
+	if (track=="angler" and cue[0]!="Рецепт") or id in WATER:pond(t,step,amount)
 	if track=="nature":
 		if other:
 			var distance:=317.
@@ -371,7 +372,7 @@ func side(index:int,t:float)->void:
 			line(target-54,96,target+54,96,DARK,9)
 			line(target-54,96,target+54-minf(amount*3.,108.)*step,96,Color("ee807e"),6)
 		if p>0:draw_arc(Vector2(248+gap,165),7.+p*48.,-.9,3.8,34,Color(1,.92,.72,1-p),4)
-	if track=="process":
+	if track=="process" and (cue[0]!="Рецепт" or value):
 		oval(281,226,93,15,Color("2b2735"))
 		oval(277,201,74,25,Color("976045"))
 		for j in 6:
@@ -397,6 +398,7 @@ func side(index:int,t:float)->void:
 		var qty:=clampi(int(amount),0,5) if cue[0] in ["Добыча","Урожай","Порции","Добавка","Семена"] else int(not (value is bool and not value))
 		for j in qty:
 			badge(418-j*32,189-step*52+sin(t*15+j)*4,44)
+	if t>.4 and id not in CHANCE:outcome(t,rank,value)
 	draw_rect(Rect2(0,0,490,43),INK)
 	label(("С талантом" if trained else ("Без таланта" if not rank else "Предыдущий ранг"))+"    ·    "+str(rank),0,29,490,19,colour)
 	draw_rect(Rect2(0,284,490,53),INK)
@@ -419,3 +421,48 @@ func _draw()->void:
 	draw_set_transform(Vector2.ZERO)
 	line(22,418,1014,418,INK,4)
 	line(22,418,22+992*t,418,VIOLET,4)
+
+# Results are sampled from both arms of the same experiment. The dial
+# represents a measured delay; pips are discrete items, never percentages.
+func outcome(t:float,rank:int,value:Variant)->void:
+	var meter:String=cue[0]
+	var flash:=smoothstep(.40,.58,t)
+	var ink:=Color("171626e8")
+	var at:=Vector2(429,94-(1.-flash)*15.)
+	if value is bool:
+		var succeeds:bool=not value if id in ["an_reeds","an_soft","caution"] else value
+		draw_circle(at,25,ink,true,-1,true)
+		var p:=at.x
+		var h:=at.y
+		if succeeds:
+			line(p-11,h,p-3,h+9,MINT,5)
+			line(p-3,h+9,p+13,h-11,MINT,5)
+		else:
+			line(p-9,h-9,p+9,h+9,Color("ff979c"),4)
+			line(p-9,h+9,p+9,h-9,Color("ff979c"),4)
+		if meter=="Рецепт" and rank:
+			var row:Array=preload("res://modules/game/balance.gd").RECIPES[id]
+			draw_rect(Rect2(167,52,224,45),ink)
+			label("До %d  ·  %s"%[row[3],Catalog.ITEMS.get(row[2],row[2])],173,80,212,17,MINT)
+	elif meter.ends_with(", с") or meter=="Пауза ×":
+		var maximum:=maxf(.001,maxf(float(cue[2]),float(cue[-1])))
+		draw_circle(at,25,ink,true,-1,true)
+		var tip:=TAU*flash*float(value)/maximum
+		if tip>.001:draw_arc(at,18,-PI/2,tip-PI/2,35,GOLD,4,true)
+		var b:=at+Vector2.UP.rotated(tip)*15
+		line(at.x,at.y,b.x,b.y,TEXT,2)
+	elif meter in ["Энергия","Цена энергии","ОЗ","Усталость","Вода","Сытость","Прочность","Расход","Удар","Удар +","Опыт","Чистота","Точность","Точность, %","Жар, °","Влага, %","Рост, %","Интерес","Чистота, %","Путь","Температура, °"]:
+		var tone:Color={"ОЗ":Color("ff8686"),"Энергия":GOLD,"Цена энергии":GOLD,"Вода":Color("7edaff"),"Жар, °":Color("ff7958"),"Усталость":VIOLET}.get(meter,MINT)
+		var upper:=maxf(.001,maxf(absf(float(cue[2])),absf(float(cue[-1]))))
+		var r:=clampf(absf(float(value))/upper,0,1)
+		# Pair-relative scale with both endpoints marked (not the hero's max).
+		var height:=55.*flash*r
+		draw_rect(Rect2(431,67,23,65),ink)
+		draw_rect(Rect2(435,127-height,15,height),tone)
+		line(431,72,454,72,TEXT)
+		line(431,127,454,127,TEXT)
+		if meter=="Жар, °":draw_circle(Vector2(442,132),12,tone,true,-1,true)
+	if node.type=="active":
+		var use:Dictionary={"wind":"Восстановление 90 с","poultice":"−1 ягода  ·  50 с","cross_step":"−12 энергии  ·  32 с","brace_again":"−8 энергии  ·  26 с"}
+		draw_rect(Rect2(141,242,248,35),ink)
+		label(use.get(id,"") if rank else "Приём закрыт",146,265,238,17,MINT if rank else GOLD)
