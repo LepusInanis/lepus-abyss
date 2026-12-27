@@ -22,6 +22,43 @@ func boundary(a:G.Ecology.Creature,base:float)->void:
 		check(app.observable(a.id)==(d<=base),"deer %s of %s"%[d,base])
 	focus(a,6.)
 
+func first_two_catches(kind:String)->void:
+	# The line samples a catch, not a particular fish actor. Cast in the gulf,
+	# release other species and check the same naturalist track on both landings.
+	g.workshop.tools.rod={"grade":1,"left":40}
+	g.inventory.bait=32
+	check(g.equip("rod"),"rod")
+	var spot:=Vector2.INF
+	for z in range(-9,0):
+		for x in range(2,15):
+			var p:=Vector2(x,z)
+			if not g.island.clear_at(p,.4):continue
+			g.position=p
+			if not g.cast_error(true) and g.line.gulf:
+				spot=g.line.spot
+				break
+		if spot.is_finite():break
+	check(spot.is_finite(),"casting spot")
+	var kept:=0
+	var r:=g.skills.rpg
+	for n in 32:
+		if g.cast(true,spot,1):break
+		for i in 550:
+			if g.line.phase=="bite":g.line.hook()
+			var landed:=g.reel(.05,g.line.phase=="fight" and g.line.tension<g.line.target,-signf(g.line.direction))
+			if landed<0:break
+			if landed==1:
+				var caught:=g.line.fish
+				var previous:int=r.tracks.nature
+				var message:=g.decide_catch(caught==kind)
+				if caught==kind:
+					print("Reel #",n+1," · ",message," · nature +",r.tracks.nature-previous)
+					check(r.tracks.nature-previous==(6 if kept==0 else 0),"catch XP once")
+					kept+=1
+				break
+		if kept==2:break
+	check(kept==2,"two catches of spotted species")
+
 func run()->void:
 	if DisplayServer.get_name()!="headless":directory=OS.get_cmdline_user_args()[0]
 	if not directory:root.size=Vector2i(1536,690)
@@ -115,6 +152,10 @@ func run()->void:
 	app.observe_wildlife()
 	check(r.tracks.nature==pts+10,"new sector")
 	var native:=g.study_reach(a)
+	r.gear.sense=1
+	check(is_equal_approx(g.study_reach(a),native+1./7.),"perception stacks")
+	check("4,14 м → 7,14 м" in g.watch_description(),"perception card")
+	r.gear.clear()
 	r.ranks.merge({"den":1,"night_eye":1,"dusk":1,"banks":1,"plume":1,"recognise":1})
 	g.clock=.8
 	check(g.study_reach(a)==native+6,"dusk and night")
@@ -148,10 +189,11 @@ func run()->void:
 	r.ranks.field_ring=1
 	app.observe_wildlife()
 	check(fish.kind in g.observed,"real fish in journal")
-	var before:int=r.tracks.nature
-	g.discover(fish.kind,"study",fish.pos)
-	g.discover(fish.kind,"study",fish.pos)
-	check(r.tracks.nature==before+6,"first catch bonus distinct")
+	first_two_catches(fish.kind)
 	print("WATCH25 · frames ",frames," errors ",errors)
 	app.free()
+	var stop:=Time.get_ticks_msec()+180
+	while Time.get_ticks_msec()<stop:
+		OS.delay_msec(8)
+		await process_frame
 	quit(int(errors>0))
