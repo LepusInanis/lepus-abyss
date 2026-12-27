@@ -1,4 +1,5 @@
 extends SceneTree
+const Log25:=preload("res://tests/trace25.gd")
 # Isolated delta tests. Never count fixture ranks, stock or placement as progression.
 const J:=preload("res://modules/game/journey.gd")
 const Schools:=preload("res://modules/game/home_schools.gd")
@@ -20,7 +21,9 @@ func diff(id:String,fn:Callable,delta:=0.)->void:
 	if is_equal_approx(before,after) or (delta and not is_equal_approx(after-before,delta)):
 		printerr("No effect ",id," ",before," -> ",after," expected ",delta)
 		errors+=1
-	else:seen[id]=true
+	else:
+		seen[id]=true
+		Log25.put(id,before,after)
 
 func compare_sales()->void:
 	diff("commission",func():return g.contracts.merit(g,10).x,1)
@@ -119,6 +122,7 @@ func traveler()->void:
 		v.health=20
 		v.stamina=35
 		g.inventory.berry=1
+		var prior:float=v.health if key=="poultice" else (g.encounter.cooldown if key=="cross_step" else g.encounter.guard_wait)
 		assert(g.techniques.reason(g,key))
 		r.ranks[key]=1
 		assert(not g.techniques.invoke(g,key))
@@ -126,6 +130,7 @@ func traveler()->void:
 		if key=="poultice":assert(v.health==36 and not g.inventory.berry)
 		elif key=="cross_step":assert(v.stamina==23 and not g.encounter.cooldown)
 		else:assert(v.stamina==27 and not g.encounter.guard_wait)
+		Log25.put(key,prior,v.health if key=="poultice" else (g.encounter.cooldown if key=="cross_step" else g.encounter.guard_wait),"ОЗ" if key=="poultice" else "Ожидание, с")
 		seen[key]=true
 	diff("damp_cloak",func():return walk(false,true,"wet"))
 	diff("provisions",func():return walk(false,false,"food"))

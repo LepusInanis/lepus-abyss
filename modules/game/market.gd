@@ -316,7 +316,7 @@ func trade(g:RefCounted,key:String,buy:bool,n:int,addr:String="")->String:
 	if id=="square":budget+=signum*total
 	else:stalls[id].funds+=signum*total
 	if key in Data.Folio.GOODS:return ""
-	var xp:=mini(credit,mini(n,total)+g.skills.rpg.rank("account"))
+	var xp:=experience(g,n,total)
 	credit-=xp
 	g.skills.rpg.earn("merchant",xp)
 	return ""
@@ -384,3 +384,6 @@ func restore(row:Variant,legacy:bool=false,required:bool=false,current:bool=fals
 			if not valid(record.goods.get(item),10000000):return false
 			shop.items[item]=int(record.goods[item])
 	return true
+
+func experience(g:RefCounted,n:int,total:int)->int:
+	return mini(credit,mini(n,total)+g.skills.rpg.rank("account"))

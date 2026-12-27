@@ -850,8 +850,7 @@ func loot_action(op: String, key: String) -> void:
 				if game.encounter.loot.sources[id].get("body",{}).get(cut_part,false):
 					return
 				work_recipe = ""
-				work_duration = 3.0*(1.0-0.5*game.skills.effect("skinning")+game.skills.rpg.bonus("agility")/100.0)
-				work_duration = maxf(0.4,(work_duration*(1.0-0.25*game.skills.rpg.rank("quickcut"))-0.25*game.skills.rpg.rank("paring"))*.55)
+				work_duration = game.cut_duration()
 				var body: Dictionary=game.encounter.loot.sources[id].get("body",{})
 				precise_cut = ui.preserve_first and not body.is_empty() and not body.skin and not body.meat
 				if precise_cut:
@@ -1678,7 +1677,6 @@ func fight(action: String) -> void:
 	if action=="block":
 		if combat.block(game.vitals,guard_pointer!=-1,game.direction):
 			sound.cue("cloth",.8,.82)
-			combat.guard += 0.25*game.skills.rpg.rank("parry")
 			learn("guard")
 			scene.traveler.defend(combat.weapon,combat.guard)
 		else:
@@ -2592,12 +2590,7 @@ func _physics_process(delta: float) -> void:
 		scene.update_view(delta,false)
 		if rest_left <= 0:
 			learn("rest")
-			game.vitals.recover(sleeping)
-			Journey.Yard.rest(game,sleeping)
-			if not sleeping:
-				game.vitals.fatigue = maxf(0,game.vitals.fatigue-15*game.skills.rpg.rank("camping"))
-				game.vitals.health = minf(game.vitals.max_health,game.vitals.health+8*game.skills.rpg.rank("forage"))
-			game.vitals.health = minf(game.vitals.max_health,game.vitals.health+game.skills.rpg.bonus("vitality"))
+			game.finish_rest(sleeping)
 			scene.traveler.stop()
 			resume()
 			toast(persist("Энергия восстановлена"))

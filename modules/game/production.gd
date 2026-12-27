@@ -458,6 +458,9 @@ func pour_error(level:float)->float:
 	if offset>0 and perks.has("sm_rim"):offset=maxf(0,offset-.15)
 	return absf(offset)*120
 
+func fitting_tolerance(base:float)->float:
+	return base+96*deg_to_rad(15) if perks.has("dowel") else base
+
 func simmer_tolerance()->float:
 	var span:=precision
 	if fish_dish() and perks.has("ck_pan"):span+=.64*46

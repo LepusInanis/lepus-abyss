@@ -1,4 +1,5 @@
 extends SceneTree
+const Log25:=preload("res://tests/trace25.gd")
 # Isolated differential fixtures. No save or progression evidence.
 const J:=preload("res://modules/game/journey.gd")
 const F:=J.Fields
@@ -210,6 +211,7 @@ func run()->void:
 			printerr("Invalid delta ",id," ",a," -> ",b," -> ",restored," expected ",expected)
 			missing.append(id)
 		else:
+			Log25.put(id,a,b)
 			counts[track]=counts.get(track,0)+1
 			print(id," ",a," -> ",b)
 	print("FieldDeltas23 ",counts," missing ",missing)

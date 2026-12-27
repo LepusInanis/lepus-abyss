@@ -665,13 +665,7 @@ func think(a: Creature, dt: float, clock: float, hero: Vector2, site: Site, near
 	a.alarm = maxf(0,a.alarm-dt)
 	var night := clock<0.23 or clock>0.79
 	var predator := a.kind in PREDATORS
-	var flight_distance := 1.6 if a.fish else (2.7 if predator else 3.4)
-	if a.bird and perks.has("birdsong"):
-		flight_distance -= 1.5
-	elif not a.fish and not predator and not a.bird and perks.has("steps"):
-		flight_distance -= 1.2
-	if a.kind=="rabbit" and perks.has("burrows"):flight_distance-=1.
-	if a.kind=="deer" and perks.has("bough"):flight_distance-=.8
+	var flight_distance := flight_limit(a)
 	var danger := hero
 	var flee := a.alarm>0 or a.pos.distance_to(hero)<flight_distance
 	var prey: Creature
@@ -877,3 +871,14 @@ func restore(data: Variant, legacy: bool=false) -> bool:
 			if not bounded(row[4],-1068,1068) or not bounded(row[5],-1068,1068):return false
 			actor.anchor=Vector2(row[4],row[5])
 	return true
+
+func flight_limit(a:Creature)->float:
+	var predator:=a.kind in PREDATORS
+	var flight_distance := 1.6 if a.fish else (2.7 if predator else 3.4)
+	if a.bird and perks.has("birdsong"):
+		flight_distance -= 1.5
+	elif not a.fish and not predator and not a.bird and perks.has("steps"):
+		flight_distance -= 1.2
+	if a.kind=="rabbit" and perks.has("burrows"):flight_distance-=1.
+	if a.kind=="deer" and perks.has("bough"):flight_distance-=.8
+	return flight_distance

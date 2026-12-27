@@ -150,8 +150,7 @@ func input(board: Control, at: Vector2, idx: int, down: bool, move: bool) -> voi
 			error = cut/travel
 		"join","fit","bind":
 			error = 96*absf(angle_difference(angle,target))
-			if op=="fit" and board.plan.perks.has("dowel"):
-				tolerance += 96*deg_to_rad(15)
+			if op=="fit":tolerance=board.plan.fitting_tolerance(tolerance)
 			if at.distance_to(CENTER)<53 or error>tolerance+70:
 				board.tip.text = "Поверните острие к золотой риске. Можно коснуться её сразу."
 				return

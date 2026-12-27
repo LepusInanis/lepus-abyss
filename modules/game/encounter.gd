@@ -120,6 +120,7 @@ func block(v: Vitals, sustained:=false, direction:=Vector2.ZERO) -> bool:
 	parry_time=(.29 if style in ["sword","sabre"] else .21)+(.09 if perks.has("riposte") else 0.)
 	if style=="shield" and perks.has("buckler"):parry_time+=.09
 	guard=.8 if style=="shield" else (.55 if style in ["sword","sabre"] else .38)
+	guard+=.25*int(perks.get("parry",0))
 	guard_wait=.68 if style=="shield" and perks.has("shield") else .92
 	return true
 

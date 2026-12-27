@@ -1,4 +1,5 @@
 extends SceneTree
+const Log25:=preload("res://tests/trace25.gd")
 # Controlled unit fixtures. Every node has to change a real strike, defence,
 # dodge, cut, or its price. No changes to the game or ordinary playthrough.
 const G:=preload("res://modules/game/journey.gd")
@@ -12,6 +13,12 @@ func _initialize()->void:
 	for key:String in S.NODES:
 		var old:=effect(key,false)
 		var fresh:=effect(key,true)
+		if Log25.enabled():
+			var metric:="Энергия|Урон|Замах, с|Возврат, с|Блок, с|Защита"
+			if key.begins_with("p_"):metric="Добыча|Запас|Энергия" if key!="p_brace" else "Стоимость"
+			elif key in ["h_buffer","h_redoubt","h_rebind","h_sling","h_wing","h_circle","h_slip"]:
+				metric="Энергия" if key=="h_sling" else "Пауза, с|Ответ, с|Энергия|ОЗ"
+			Log25.delta(key,old,fresh,metric,g.encounter.weapon)
 		if old==fresh or key not in g.skills.rpg.TREE:
 			printerr(key," inactive ",fresh)
 			errors+=1

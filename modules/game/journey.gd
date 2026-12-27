@@ -552,6 +552,33 @@ func swing_cost(id: String) -> float:
 func breath(cost: float) -> String:
 	return "Нужно %.1f энергии · передохните"%cost if vitals.stamina<cost else ""
 
+func cut_duration()->float:
+	var base := 3.0*(1.0-0.5*skills.effect("skinning")+skills.rpg.bonus("agility")/100.0)
+	return maxf(0.4,(base*(1.0-0.25*skills.rpg.rank("quickcut"))-0.25*skills.rpg.rank("paring"))*.55)
+
+func finish_rest(sleeping:bool)->void:
+	vitals.recover(sleeping)
+	Yard.rest(self,sleeping)
+	if not sleeping:
+		vitals.fatigue = maxf(0,vitals.fatigue-15*skills.rpg.rank("camping"))
+		vitals.health = minf(vitals.max_health,vitals.health+8*skills.rpg.rank("forage"))
+	vitals.health = minf(vitals.max_health,vitals.health+skills.rpg.bonus("vitality"))
+
+func resource_bonus(items:Dictionary,item:String,tree:bool,size:int,loot:String="")->void:
+	if tree and size==2:
+		items[item] += skills.rpg.rank("timber")
+	if tree and (item=="ash" or loot=="resin") and skills.rpg.rank("bark"):
+		items.fiber = 1
+	if item=="stone" and size==2 and skills.rpg.rank("geode"):
+		items.quartz = items.get("quartz",0)+1
+	var r:=skills.rpg
+	if tree and size==1 and r.rank("kindling"):items.wood=items.get("wood",0)+1
+	if tree and size==2 and r.rank("wedges"):items.fiber=items.get("fiber",0)+1
+	if item=="ash" and r.rank("sapwood"):items.resin=items.get("resin",0)+1
+	if item=="stone" and size==1:items.stone+=r.rank("shale")
+	if item=="copper_ore" and size==2:items.copper_ore+=r.rank("seam")
+	if item=="ore" and r.rank("vein"):items.stone=items.get("stone",0)+1
+
 func gather() -> String:
 	hit = false
 	if visit:
@@ -603,19 +630,7 @@ func gather() -> String:
 		var items := {item:amount}
 		if loot:
 			items[loot] = 1
-		if tree and size==2:
-			items[item] += skills.rpg.rank("timber")
-		if tree and (item=="ash" or loot=="resin") and skills.rpg.rank("bark"):
-			items.fiber = 1
-		if item=="stone" and size==2 and skills.rpg.rank("geode"):
-			items.quartz = items.get("quartz",0)+1
-		var r:=skills.rpg
-		if tree and size==1 and r.rank("kindling"):items.wood=items.get("wood",0)+1
-		if tree and size==2 and r.rank("wedges"):items.fiber=items.get("fiber",0)+1
-		if item=="ash" and r.rank("sapwood"):items.resin=items.get("resin",0)+1
-		if item=="stone" and size==1:items.stone+=r.rank("shale")
-		if item=="copper_ore" and size==2:items.copper_ore+=r.rank("seam")
-		if item=="ore" and r.rank("vein"):items.stone=items.get("stone",0)+1
+		resource_bonus(items,item,tree,size,loot)
 		Fields.extras(self,id,items)
 		encounter.loot.drop(island.objects[id].at,items)
 	else:
@@ -999,7 +1014,7 @@ func craft(key: String) -> String:
 		var tool: Dictionary = workshop.tools[r[2]]
 		var extra := 3 if workpiece.skilled and ("handle" in r[0] or "ash" in r[0]) else 0
 		extra+=station_allowance(r[1],true)
-		if r[1]=="hand": extra += 5*skills.rpg.rank("axle")
+		extra += durability_allowance(r[1],true)
 		tool.left = mini(tool.left,roundi(tool.left*(0.8+quality*0.2))+extra)
 		if r[1]!="hand":
 			var trim := workpiece.form.trim("ash_haft" in r[0] or "heartwood" in r[0] or "ash" in r[0])
@@ -1010,7 +1025,7 @@ func craft(key: String) -> String:
 		var cap:=Cargo.limit_of(r[2])
 		var left := roundi(cap*(0.8+quality*0.2))
 		left=mini(cap,left+station_allowance(r[1],false))
-		if r[1]=="forge": left = mini(cap,left+3*skills.rpg.rank("harden"))
+		left = mini(cap,left+durability_allowance(r[1],false))
 		Cargo.post(r[2],inventory[r[2]]-1,{"left":left,"temper":roundi(quality*100)},cargo.pieces,encounter.durability,encounter.temper)
 		finish_label += " · прочность %d"%left
 	elif r[1]=="fire" or r[2]=="bait":
@@ -1129,10 +1144,13 @@ func cast(bait: bool, point: Vector2=Vector2.INF, weather: int=0, rig: String="p
 	line.coached = guide.active and guide.step in ["cast","hooked"]
 	if not line.cast(island,position,clock,workshop.grade("rod"),bait,climate,rig):
 		return "Подойдите к воде"
+	cast_bonus(rig)
+	return ""
+
+func cast_bonus(rig:String)->void:
 	line.margin += skills.effect("fish")*0.08+skills.rpg.bonus("aim")/100.0+skills.rpg.rank("line")*0.02
 	if rig in ["bait","berry"] and not (skills.rpg.rank("baitsave") and line.casts%3==0):
 		inventory[rig] -= 1
-	return ""
 
 func reel(delta: float, active: bool, angle: float=0) -> int:
 	var result := line.step(delta,active,angle)
@@ -1183,11 +1201,7 @@ func tool_use(tool: String) -> int:
 		return 0
 	warning = ""
 	uses += 1
-	var preserve := skills.effect("craft")*0.25+0.1*skills.rpg.rank("brace")
-	if tool=="axe" and skills.rpg.rank("field_whet"):preserve+=.16
-	if tool=="pick":
-		preserve += 0.25*skills.rpg.rank("wedge")
-	if island.sample(uses,1,153)<preserve:
+	if island.sample(uses,1,153)<wear_saving(tool):
 		return Data.GRADES[grade].bonus
 	var bonus := workshop.wear(tool)
 	var left: int = workshop.tools[tool].left
@@ -1380,3 +1394,15 @@ func advance_time(delta: float, moving: bool) -> void:
 	garden.advance(delta*(1+skills.effect("farm")*0.4+skills.rpg.rank("soil")*0.1),clock,island)
 	if not guide.protected_intro():
 		vitals.advance(delta,moving)
+
+func wear_saving(tool:String)->float:
+	var preserve := skills.effect("craft")*0.25+0.1*skills.rpg.rank("brace")
+	if tool=="axe" and skills.rpg.rank("field_whet"):preserve+=.16
+	if tool=="pick":
+		preserve += 0.25*skills.rpg.rank("wedge")
+	return preserve
+
+func durability_allowance(station:String,tool:bool)->int:
+	if station=="hand" and tool:return 5*skills.rpg.rank("axle")
+	if station=="forge" and not tool:return 3*skills.rpg.rank("harden")
+	return 0
