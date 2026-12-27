@@ -330,7 +330,11 @@ func field_resource(obj: Dictionary) -> Node3D:
 	# camera-to-player corridor. Only nearby occluders enter the alpha pass.
 	var holder := Node3D.new()
 	holder.add_child(mesh)
-	if tree:holder.set_meta("tree_render",[zone,kind,variant,lod])
+	if tree:
+		# Include the maximum wind displacement on the colour and shadow
+		# instances even when their rest bounds only graze the frustum.
+		mesh.extra_cull_margin = .16
+		holder.set_meta("tree_render",[zone,kind,variant,lod])
 	return holder
 
 func fade_tree(id: String) -> void:
@@ -360,6 +364,7 @@ func fade_tree(id: String) -> void:
 		mesh.add_child(shade)
 	shade.show()
 	shade.mesh = mesh.mesh
+	shade.extra_cull_margin = mesh.extra_cull_margin
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	masked[id] = shade
 
@@ -396,25 +401,39 @@ func cutaway(pos: Vector3) -> void:
 	previous_hero = pos
 	previous_axis = axis
 	previous_mask = capsule
-	var dir := Vector2(axis.x,axis.z).normalized()
 	var near: Array[String] = []
-	# A short cylinder bounds each rotating crown. The shader then tests
-	# actual fragments in front of the character, including camera lag.
-	for id: String in game.island.nearby(game.position,13):
-		if not models.has(id) or game.island.objects[id].kind!="tree" or not game.size_of(id):
-			continue
+	# A tilted sightline can pass through foliage rooted much further
+	# away than a fixed horizontal query. Project the rotated local box
+	# onto all three camera axes. Reject scenery wholly behind the hero.
+	# Only actual, nearer fragments in the soft capsule will then fade.
+	var horizontal := camera.basis.x
+	var vertical := camera.basis.y
+	var flat := Vector3(axis.x,0,axis.z).normalized()
+	for id: String in models:
 		var model := models[id]
-		var delta := model.position-center
-		var d := Vector2(delta.x,delta.z)
-		var margin := 2.15 if id in masked else 1.86
-		if d.dot(dir)<-margin or absf(d.cross(dir))>margin+2.0:
+		var offset := model.position - center
+		if not model.visible or absf(horizontal.dot(offset)) > 9.0:
 			continue
+		if not model.has_meta("tree_render"):
+			if climate or not game.island.objects.has(id) or game.island.objects[id].kind != "tree" or not game.size_of(id):
+				continue
 		if not model.get_child_count() or not model.get_child(0) is MeshInstance3D:
 			continue
-		var bounds := (model.get_child(0) as MeshInstance3D).get_aabb()
-		var radius := maxf(bounds.size.x,bounds.size.z)*model.scale.x*0.55
-		var v := camera.basis.y.dot(delta)
-		if absf(d.cross(dir))>radius+margin or v>radius+margin or v+bounds.end.y*model.scale.y*camera.basis.y.y < -margin-radius:
+		var mesh := model.get_child(0) as MeshInstance3D
+		var bounds := mesh.get_aabb()
+		var mid := model.transform * bounds.get_center() - center
+		var half := bounds.size * .5
+		var project := model.basis.transposed()
+		var margin := mesh.extra_cull_margin + (.28 if id in masked else .03)
+		if absf(horizontal.dot(mid)) > (project * horizontal).abs().dot(half) + 1.38 + margin:
+			continue
+		if absf(vertical.dot(mid)) > (project * vertical).abs().dot(half) + 2.22 + margin:
+			continue
+		# The horizontal axis also separates boxes whose raised crown
+		# is high in the frame and whose roots sit behind the hero.
+		if flat.dot(mid) + (project * flat).abs().dot(half) < -2.22 * axis.y - margin:
+			continue
+		if axis.dot(mid) + (project * axis).abs().dot(half) < .06 - margin:
 			continue
 		near.append(id)
 		if not id in masked:
@@ -495,6 +514,9 @@ func contact_point(id: String, tree: bool, aim: Vector2) -> Vector2:
 		return Vector2.INF
 	var model := models[id]
 	var lip := Vector2(.21,.91) if tree else Vector2(.51,.47)
+	if tree and model.has_meta("tree_render"):
+		var spec: Array = model.get_meta("tree_render")
+		lip.x = VDTrees.stem_radius(spec[1],spec[2]) * .91
 	if not tree and climate and not aim.is_zero_approx():
 		var toward := model.basis.inverse()*Vector3(-aim.x,0,-aim.y)
 		var above := -1.0
@@ -520,13 +542,33 @@ func strike_resource(id: String, tree: bool, aim: Vector2, finished: bool, mark:
 	if finished:
 		remove_model(id)
 
+const CUT_HEIGHT := .14
+
+func spawn_stump(chunk: Node3D, record: Vector3) -> void:
+	if not climate:
+		return
+	var at := Vector2(record.x,record.z)
+	var cut := MeshInstance3D.new()
+	cut.mesh = VDZone.mesh(terrain.zone(at),&"stump",0,1)
+	var width := .58 + record.y * .52
+	cut.scale = Vector3(width, CUT_HEIGHT / .42, width)
+	cut.position = game.island.point(at)
+	cut.rotation.y = TAU * record.y
+	cut.name = "Cut"
+	chunk.add_child(cut)
+
 func remove_model(id: String) -> void:
 	# A shadow proxy is a child of the canopy. Retire both in one render
 	# boundary without material swaps, direct free or delayed callbacks.
 	masked.erase(id)
 	if models.has(id):
-		models[id].hide()
-		models[id].queue_free()
+		var model := models[id]
+		if model.has_meta("tree_render"):
+			var cell := game.island.chunk_at(Vector2(model.position.x,model.position.z))
+			if game.island.stumps.get(cell,{}).has(id):
+				spawn_stump(model.get_parent(), game.island.stumps[cell][id])
+		model.hide()
+		model.queue_free()
 		models.erase(id)
 		if log_event.is_valid():
 			log_event.call("deposit","retire")
@@ -692,6 +734,12 @@ func sync_loot() -> void:
 		node.mesh=drop_meshes[shape]
 		node.rotation.y=float(id.to_int()%17)*.91
 		node.position = Vector3(drop.at.x,game.island.deck(drop.at)+.025,drop.at.y)
+		if climate and shape in ["wood","ash"]:
+			var cell := game.island.chunk_at(drop.at)
+			for cut: Vector3 in game.island.stumps.get(cell,{}).values():
+				if drop.at.distance_squared_to(Vector2(cut.x,cut.z)) < .01:
+					node.position.y += CUT_HEIGHT
+					break
 		add_child(node)
 		bundles[id] = node
 
@@ -845,6 +893,8 @@ func stream() -> void:
 		add_child(chunk)
 		for id: String in game.island.regions.get(cell,{}):
 			spawn(id)
+		for cut: Vector3 in game.island.stumps.get(cell,{}).values():
+			spawn_stump(chunk,cut)
 		seen_revision = -1
 		seen_garden = -1
 		last_cell = Vector2.INF

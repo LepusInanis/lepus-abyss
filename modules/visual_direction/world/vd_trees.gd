@@ -64,12 +64,23 @@ static func height(kind: StringName, variant: int) -> float:
 	return h
 
 
+# Shared with the strike marker. Never read a running mesh back from the GPU.
+static func stem_radius(kind: StringName, variant: int) -> float:
+	var a := age(variant)
+	if kind == &"pine":
+		return .13 if a == &"young" else (.36 if a == &"old" else .27)
+	if kind == &"ash" or kind == &"birch":
+		var width := .07 if a == &"young" else (.2 if a == &"old" else .15)
+		return width * (.75 if a == &"special" else 1.) * (1.43 if kind == &"ash" else 1.)
+	return .13 if a == &"young" else (.44 if a in [&"old", &"special"] else .3)
+
+
 ## Builds the tree into bark (trunks material) and leaves (trees material).
 static func build(kind: StringName, style: StringName, variant: int, lod: int, bark: VDMesh, leaves: VDMesh) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash("tree|%s|%d" % [kind, variant])
 	var ctx := {"style": style, "lod": lod, "bark": bark, "leaves": leaves, "age": age(variant),
-		"h": height(kind, variant), "r": r, "extent": AABB()}
+		"h": height(kind, variant), "r": r, "extent": AABB(), "tr": stem_radius(kind,variant)}
 	match kind:
 		&"pine":
 			_pine(ctx)
@@ -433,9 +444,7 @@ static func _oak(ctx: Dictionary) -> void:
 	var young := ag == &"young"
 	var old := ag == &"old"
 	var special := ag == &"special"
-	var tr := 0.3 if not young else 0.13
-	if old or special:
-		tr = 0.44
+	var tr: float = ctx.tr
 	var fork := h * (0.4 if young else (0.3 if old else 0.36))
 	var lean := Vector3(r.randf_range(-0.35, 0.35), 0, r.randf_range(-0.35, 0.35)) * (0.5 if young else 1.0)
 	var top := Vector3(0, fork, 0) + lean
@@ -493,7 +502,7 @@ static func _pine(ctx: Dictionary) -> void:
 	var young := ag == &"young"
 	var old := ag == &"old"
 	var special := ag == &"special"
-	var tr := 0.13 if young else (0.36 if old else 0.27)
+	var tr: float = ctx.tr
 	var bend := Vector3(r.randf_range(-1, 1), 0, r.randf_range(-1, 1)).normalized() * (0.9 if special else 0.12)
 	var top_h := h * (0.86 if special else 1.0)
 	var pts := []
@@ -597,8 +606,7 @@ static func _birch(ctx: Dictionary, ash:bool=false) -> void:
 
 	for k in stems:
 		var sk := {"segs": [], "tips": [], "g1": 0}
-		var tr := (0.07 if young else (0.2 if old else 0.15)) * (0.75 if special else 1.0)
-		if ash:tr*=1.43
+		var tr: float = ctx.tr
 		var a0 := TAU * k / stems + r.randf() * 0.6
 		var lean := Vector3(r.randf_range(-0.3, 0.3), 0, r.randf_range(-0.3, 0.3))
 		if special:

@@ -237,8 +237,24 @@ func insert(id: String, kind: String, p: Vector2, style: float) -> void:
 	regions[region][id] = true
 
 
+# Rebuild shallow cuts from the existing removal ledger. Island entries
+# are finite. Mainland descriptors live only with their simulation cells.
+# They are scenery and never enter resource, collision or save indexes.
+const WoodSize := preload("res://modules/game/balance.gd")
+var stumps: Dictionary[Vector2i, Dictionary] = {}
+
+func remember_cut(id: String, at: Vector2, style: float) -> void:
+	if not WoodSize.size_of(id, style):
+		return
+	var cell := chunk_at(at)
+	if not stumps.has(cell):
+		stumps[cell] = {}
+	stumps[cell][id] = Vector3(at.x, style, at.y)
+
 func erase(id: String) -> bool:
 	if not resolve_resource(id):return false
+	if objects[id].kind == "tree":
+		remember_cut(id, objects[id].at, objects[id].style)
 	if id.begins_with("w"):depleted[id]=true
 	return unindex(id)
 
@@ -314,8 +330,11 @@ func ensure_region(cell:Vector2i) -> void:
 	var list:=land.deposits(self,cell)
 	for i in list.size():
 		var id:=resource_id(cell,i)
-		if id in depleted: continue
 		var row:Array=list[i]
+		if id in depleted:
+			if row[1] in ["wood","ash"]:
+				remember_cut(id,row[0],row[2])
+			continue
 		insert(id,"tree" if row[1] in ["wood","ash"] else "stone",row[0],row[2])
 		objects[id].resource=row[1]
 		ids.append(id)
@@ -334,6 +353,7 @@ func prune(center: Vector2i) -> void:
 			for id:String in distant[c]:
 				if objects.has(id):unindex(id)
 			distant.erase(c)
+			stumps.erase(c)
 			if regions.get(c,{}).is_empty():regions.erase(c)
 	if heights.size()>18000:heights.clear()
 

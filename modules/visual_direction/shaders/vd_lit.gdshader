@@ -2,7 +2,13 @@
 // COLOR.rgb albedo, COLOR.a baked AO, UV.x wind weight, UV.y emission mask (see VDMesh).
 // Soft wrap lighting (diffuse_lambert_wrap) gives the painted, readable look; no textures.
 shader_type spatial;
+#ifdef FIELD_BLEND
+// Keep depth ordering outside the sightline. Without the prepass an
+// entire tree changes depth behaviour when the first leaf grazes the ray.
+render_mode depth_prepass_alpha, cull_back, diffuse_lambert_wrap, specular_schlick_ggx;
+#else
 render_mode cull_back, diffuse_lambert_wrap, specular_schlick_ggx;
+#endif
 #include "res://modules/visual_direction/shaders/vd_common.gdshaderinc"
 
 uniform float saturation = 1.0;
@@ -50,7 +56,9 @@ void vertex() {
 void fragment() {
 	float rim_dark = 1.0;
 #ifdef FIELD_BLEND
-	ALPHA = field_transmission(vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z);
+	float fade = field_transmission(vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z);
+	// Leave a readable root and a visual striking point under a cut crown.
+	ALPHA = mix(fade, 1., (1. - smoothstep(.26, 1.33, branch.y)) * .82);
 #else
 	if (!IN_SHADOW_PASS && max(v_fade, vd_full) > 0.001) {
 		float e = vd_cut(v_fade, vd_full, vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z, v_wp, vd_keep_y, 0.0);

@@ -3,7 +3,13 @@
 // of small plants (grass), per-instance colour variation (MultiMesh instance colours multiply COLOR;
 // a MultiMesh with custom data must also use colours on Compatibility, or COLOR reads as 0).
 shader_type spatial;
+#ifdef FIELD_BLEND
+// Keep depth ordering outside the sightline. Without the prepass an
+// entire tree changes depth behaviour when the first leaf grazes the ray.
+render_mode depth_prepass_alpha, cull_disabled, diffuse_lambert_wrap, specular_disabled;
+#else
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+#endif
 #include "res://modules/visual_direction/shaders/vd_common.gdshaderinc"
 
 uniform float saturation = 1.0;
