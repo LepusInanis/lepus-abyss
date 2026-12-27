@@ -47,6 +47,8 @@ func run()->void:
 	g=G.new("Парус",G.Island.VERSION,true)
 	g.clock=.5
 	g.guide.configure(false)
+	var manual:=preload("res://modules/game/encyclopedia.gd").new(g)
+	check("При 50 % работа" in manual.entries.survival.body and "Всего" in manual.entries.combat.body,"energy help")
 	g.encounter.mode=1
 	app.settings.activate(1)
 	app.settings.weather=1
