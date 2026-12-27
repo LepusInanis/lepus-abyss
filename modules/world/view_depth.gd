@@ -21,7 +21,9 @@ static func plan(world:RefCounted, at:Vector2, view:Vector2, pitch:float, eye:Ve
 	var side:=view.x*.5
 	var extent:=SIDE*.5*(absf(eye.x)+absf(eye.y))
 	# Even when an orbit reverses, all four edges have a prepared apron.
-	var orbit:=Vector2(side,depth).length()+4.
+	# Stable swept footprint for any bearing. The directional extension is
+	# needed only at grazing angles. Never churn the apron on an ordinary pan.
+	var orbit:=minf(32.,Vector2(side,depth+7.5/tan(pitch)).length()+2.5)
 	var ranks:Dictionary[Vector2i,float]={}
 	var harbour:Rect2=world.land.PORT.grow(10)
 	for x in range(center.x-4,center.x+5):
@@ -36,7 +38,7 @@ static func plan(world:RefCounted, at:Vector2, view:Vector2, pitch:float, eye:Ve
 			var gap:=maxf(lateral,maxf(forward-crest,-forward-shore)-depth-extent)
 			var closest:=(offset.abs()-Vector2.ONE*SIDE*.5).max(Vector2.ZERO).length()
 			var keep:=live.has(cell)
-			if gap>(10. if keep else 5.) and closest>orbit+(5. if keep else 0.):continue
+			if closest>orbit+(5. if keep else 0.) and not (orbit>=32. and gap<(6. if keep else 2.8)):continue
 			var imminent:=gap<2.8
 			var advance:=offset.distance_to(lead)
 			ranks[cell]=advance+(0. if imminent else 80.+maxf(gap,0.))-(5. if keep else 0.)

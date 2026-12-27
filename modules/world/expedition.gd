@@ -624,7 +624,7 @@ func coastal_view(pos: Vector3) -> Vector3:
 	var pitch:=deg_to_rad(profile.y)
 	var reach:=Vector2(zoom*.5*frame.x/maxf(1.,frame.y),zoom*.5/sin(pitch)+16./tan(pitch))
 	var approach:=maxf(61.,36.+reach.length())
-	if near>approach+9. and port:
+	if near>maxf(approach+9.,94.) and port:
 		port.hide()
 		port.queue_free()
 		port=null
@@ -846,14 +846,16 @@ func stream() -> void:
 	var moved:=anchor.distance_squared_to(game.position)
 	var jump:=moved>36.
 	var heading:=Vector2(sin(PI/4+yaw),cos(PI/4+yaw))
-	if jump or moved>=1. or coverage.distance_squared_to(view)>.16 or absf(profile.y-streamed_pitch)>1.5 or heading.dot(sight)<.9975:
+	var pitch:=deg_to_rad(profile.y)
+	var grazing:=Vector2(view.x*.5,view.y*.5/sin(pitch)+7.5/tan(pitch)).length()>=29.5
+	if jump or moved>=1. or coverage.distance_squared_to(view)>.16 or absf(profile.y-streamed_pitch)>1.5 or (grazing and heading.dot(sight)<.99):
 		streamed_pitch=profile.y
 		sight=heading
 		var lead:=Vector2.ZERO if jump else anchor.direction_to(game.position)*3.0
 		anchor = game.position
 		coverage = view
 		pending.clear()
-		var chosen:=Depth.plan(game.island,anchor,view,deg_to_rad(streamed_pitch),sight,lead,chunks)
+		var chosen:=Depth.plan(game.island,anchor,view,pitch,sight,lead,chunks)
 		if not terrain.detailed:
 			backdrop.position.x = roundf(anchor.x/12)*12
 			backdrop.position.z = roundf(anchor.y/12)*12
