@@ -576,13 +576,18 @@ func coastal_view(pos: Vector3) -> Vector3:
 	var d:Vector2=(game.position-game.island.land.CITY).abs()
 	var near:=maxf(d.x,d.y)
 	# The port is a 68m square. Expand the on-ramp for shallow, wide views.
-	var approach:=maxf(61.,38.+.5*zoom/sin(deg_to_rad(profile.y))+zoom*.74)
+	# The guild ridge rises 16m, well above the near edge of the
+	# ground footprint. Keep its silhouette even through a fast orbit.
+	var frame:=get_viewport().get_visible_rect().size
+	var pitch:=deg_to_rad(profile.y)
+	var reach:=Vector2(zoom*.5*frame.x/maxf(1.,frame.y),zoom*.5/sin(pitch)+16./tan(pitch))
+	var approach:=maxf(61.,36.+reach.length())
 	if near>approach+9. and port:
 		port.hide()
 		port.queue_free()
 		port=null
 		cover_paving(false)
-	if near<approach and not port:
+	if near<=approach and not port:
 		port=Inn.new()
 		add_child(port)
 		port.setup(detail_tier,active_style()=="C",.5 if safe_day else game.clock,game.town)
@@ -793,43 +798,22 @@ func stream() -> void:
 	var moved:=anchor.distance_squared_to(game.position)
 	var jump:=moved>36.
 	var heading:=Vector2(sin(PI/4+yaw),cos(PI/4+yaw))
-	if jump or moved>=1. or coverage.distance_squared_to(view)>.16 or absf(profile.y-streamed_pitch)>1.5 or heading.dot(sight)<.965:
+	if jump or moved>=1. or coverage.distance_squared_to(view)>.16 or absf(profile.y-streamed_pitch)>1.5 or heading.dot(sight)<.9975:
 		streamed_pitch=profile.y
 		sight=heading
 		var lead:=Vector2.ZERO if jump else anchor.direction_to(game.position)*3.0
 		anchor = game.position
 		coverage = view
 		pending.clear()
-		# Circumscribe the orthographic ground rectangle, then reserve
-		# room for the crown above a near edge and travel during zoom.
-		# Keep the draw ring inside the separate radius-four simulation.
-		var pitch:=deg_to_rad(streamed_pitch)
-		var footprint:=.5*Vector2(view.x,view.y/sin(pitch)).length()
-		var radius:=minf(28.7,footprint+3.8+3.1/tan(pitch))
-		var origin := game.island.chunk_at(anchor - Vector2.ONE * radius + lead.min(Vector2.ZERO))
-		var end := game.island.chunk_at(anchor + Vector2.ONE * radius + lead.max(Vector2.ZERO))
-		var bound := game.island.extent
+		var chosen:=Depth.plan(game.island,anchor,view,deg_to_rad(streamed_pitch),sight,lead,chunks)
 		if not terrain.detailed:
 			backdrop.position.x = roundf(anchor.x/12)*12
 			backdrop.position.z = roundf(anchor.y/12)*12
-		for x in range(origin.x,end.x+1):
-			for z in range(origin.y,end.y+1):
-				var cell := Vector2i(x,z)
-				if x< -bound or x>=bound or z< -bound or z>=bound:
-					var near_port:=game.island.land.PORT.grow(10).intersects(Rect2(Vector2(cell)*12.,Vector2(12,12)))
-					if x>= -4 and not (x<0 and z in [-1,0]) and not near_port:continue
-				if not chunks.has(cell):
-					pending.append(cell)
-		# Prioritise the next few metres of travel, not the NW corner.
-		var ahead:=(anchor+lead+heading*minf(4.,2./tan(pitch)))/Island.SIDE-Vector2(.5,.5)
-		pending.sort_custom(func(a:Vector2i,b:Vector2i)->bool:
-			return Vector2(a).distance_squared_to(ahead)<Vector2(b).distance_squared_to(ahead))
+		for cell:Vector2i in chosen:
+			if not chunks.has(cell):pending.append(cell)
 		peak_queue=maxi(peak_queue,pending.size())
-		for cell: Vector2i in chunks.keys():
-			# A small unload margin prevents churn at the boundary.
-			var center := (Vector2(cell) + Vector2.ONE * 0.5) * Island.SIDE
-			var d := (anchor - center).abs()
-			if maxf(d.x,d.y) > minf(35.9,radius + Island.SIDE / 2.0 + 4.5):
+		for cell:Vector2i in chunks.keys():
+			if not chosen.has(cell):
 				for id: String in game.island.regions.get(cell,{}):
 					models.erase(id)
 				var old := chunks[cell]
