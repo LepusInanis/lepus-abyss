@@ -36,6 +36,23 @@ func visit(i:int)->void:
 	check(app.ui.focus_key=="news/"+str(i),"context")
 	app.command("nearby")
 
+func first_job(who:String,op:String)->void:
+	var spot:Vector2=preload("res://tests/apprentice23.gd").APPROACH[who]
+	var where:Vector3=g.town.transforms.guild*Vector3(spot.x,0,spot.y)
+	g.position=g.town.center+Vector2(where.x,where.z)
+	g.town.align(g.position)
+	app.scene.update_view(0.,false)
+	app.refresh_hud()
+	check(app.ui.focus_key=="speak/"+who,"guild "+who+" "+app.ui.focus_key)
+	app.command("nearby")
+	check(app.screen=="orders","orders")
+	app.command("contract/view/registry")
+	await hold(5 if directory else 1)
+	app.command("contract/"+op+"/registry")
+	check(g.contracts.state("registry")== (1 if op=="accept" else 2),"registry "+op)
+	await hold(6 if directory else 1)
+	app.command("back")
+
 func run()->void:
 	if DisplayServer.get_name()!="headless":directory=OS.get_cmdline_user_args()[0]
 	root.add_child(app)
@@ -66,21 +83,38 @@ func run()->void:
 	app.command("pack")
 	app.show_notice(.01)
 	check(app.screen=="play" and actual==q.current(),"return to HUD")
+	app.pause_game()
+	await process_frame
+	app.command("resume")
+	check(app.screen=="play" and actual==q.current(),"pause")
+	app.command("lesson/start/wild")
+	check(app.screen=="lesson","open lesson")
+	await process_frame
+	app.back()
+	check(app.screen=="play" and actual==q.current(),"lesson")
 	await visit(0)
 	var other:=g.town.news(g,0)
 	check(other and q._waiting.size()==1,"second speech")
-	for i in 10:app.toast("Дерево")
-	app.toast("✓ Заказ выполнен")
+	for i in 10:
+		g.encounter.loot.drop(g.position,{"wood":1})
+		app.open_loot(g.drop_near())
+		if i==0:await hold(8 if directory else 1)
+		app.command("take/all")
+		check(app.screen=="play" and g.inventory.wood==i+1,"pickup")
+		await process_frame
+	await first_job("notice","accept")
+	await first_job("warden","deliver")
+	check(g.market.purse==16,"payment")
 	app.toast("Опасность! Смена караула")
 	check(q.current()==actual and q._waiting.size()==4 and q._waiting[0].urgent,"priority")
 	var played:=PackedStringArray([actual])
-	for i in 135:
+	for i in 145:
 		app.scene.update_view(.1,false)
 		app.show_notice(.1)
 		if played[-1]!=q.current():played.append(q.current())
 		await frame()
 	print("SPEECH25 · ",played)
-	check(played.size()>=5 and played[1].begins_with("Опасность") and played[2]==other and played[3]=="Дерево ×10" and played[4]=="✓ Заказ выполнен","order")
+	check(played.size()>=5 and played[1].begins_with("Опасность") and played[2]==other and played[3]=="Подобрано · Дерево ×10" and played[4]=="✓ Первая доставка · +16 мон.","order")
 	q.reset()
 	app.toast("Ошибка сохранения")
 	app.toast(actual,true)

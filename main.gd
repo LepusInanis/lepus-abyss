@@ -253,6 +253,7 @@ func show_notice(delta: float) -> void:
 		ui.message.hide()
 		return
 	var holes:=ui.notice_holes(scene.camera,scene.hero.global_position)
+	ui.field_numbers.avoid(holes)
 	if is_instance_valid(ui.task) and ui.task.visible:holes.append(ui.task.get_rect().grow(5.))
 	notices.render(ui.message,ui.quick,ui.frame.size,ui.hint,ui.seeds,holes)
 
@@ -913,7 +914,15 @@ func loot_action(op: String, key: String) -> void:
 				for item in ["wood","stone"]:
 					if before[item]<game.inventory[item]:
 						learn("take_"+item)
-				note = persist(note if note else "Получено")
+				if not note:
+					var taken:=PackedStringArray()
+					for item:String in game.inventory:
+						var count:int=game.inventory[item]-before.get(item,0)
+						if count>0:
+							taken.append(str(Journey.ITEMS.get(item,item))+(" · %d шт."%count if count>1 else ""))
+							if taken.size()>1:break
+					note="Подобрано · "+taken[0] if taken.size()==1 else "Получено"
+				note = persist(note)
 				if id not in game.encounter.loot.sources and obj.get("kind")=="ground":
 					var another := game.drop_near()
 					if another and game.encounter.loot.sources[another].kind=="ground":
@@ -3129,5 +3138,9 @@ func handle_orders(action:String) -> void:
 			why="Получено %d мон.   ·   Прилив +2"%board.offer(id)[5]
 			sound.cue("pickup")
 		else:why="Часть заказа передана"
-		if write_game("order")!=OK:why="Не записано на диск. Сохраните мир ещё раз."
+		if write_game("order")!=OK:
+			why="Не записано на диск. Сохраните мир ещё раз."
+			toast("Ошибка сохранения · "+why)
+		elif board.state(id)==board.DONE:
+			toast("✓ %s · +%d мон."%[board.offer(id)[2],board.offer(id)[5]],true)
 	ui.commissions(game,ui.client,why,id)

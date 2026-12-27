@@ -110,6 +110,10 @@ func push(kind: String, note: String) -> void:
 	_paint(0.0)
 	set_process(true)
 
+func avoid(holes:Array[Rect2])->void:
+	for row in _labels:
+		if row.visible:holes.append(row.get_rect().grow(4.))
+
 func _process(delta: float) -> void:
 	_paint(delta)
 
