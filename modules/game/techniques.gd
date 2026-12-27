@@ -5,6 +5,7 @@ const ARTS:={"wind":"need_stamina","cross_step":"action_evade","brace_again":"ac
 const SUPPLIES:=["wrap","spring","berry","radish","stew","supper","broth"]
 var slots:Array[String]=["","",""]
 var last_note:=""
+var field_note:=""
 
 func candidates(g:RefCounted)->Array[String]:
 	var ids:Array[String]=[]
@@ -43,8 +44,8 @@ func wait_time(g:RefCounted,key:String)->float:
 
 func cost(g:RefCounted,key:String)->String:
 	if key=="wind":return "+%d"%(30+15*g.skills.rpg.rank("spring")+(16*g.skills.rpg.rank("brink") if g.vitals.stamina<20 else 0))
-	if key=="cross_step":return "12 сил"
-	if key=="brace_again":return "8 сил"
+	if key=="cross_step":return "12 энергии"
+	if key=="brace_again":return "8 энергии"
 	if key=="poultice":return "×%d"%g.inventory.get("berry",0)
 	return "×%d"%g.inventory.get(key,0)
 
@@ -58,17 +59,17 @@ func reason(g:RefCounted,key:String)->String:
 	if seconds>0:return "Восстановление · %d с"%ceili(seconds)
 	match key.trim_suffix(".prime"):
 		"wind","elixir.tide":
-			if v.stamina>=v.max_stamina:return "Силы восстановлены"
+			if v.stamina>=v.max_stamina:return "Энергия восстановлена"
 		"cross_step","brace_again":
 			var dodge:=key=="cross_step"
 			if not combat.mode:return "Бой отключён"
 			if combat.stagger or combat.evade or combat.held:return "Завершите движение"
 			if (combat.cooldown if dodge else combat.guard_wait)<=0:return "Уклон уже готов" if dodge else "Блок уже готов"
-			if v.stamina<(12 if dodge else 8):return "Мало сил"
+			if v.stamina<(12 if dodge else 8):return "Мало энергии"
 		"poultice","wrap","elixir.moon":
 			if v.health>=v.max_health:return "Нет ран"
 			if key=="poultice" and not g.inventory.get("berry",0):return "Нужны ягоды"
-			if key=="wrap" and v.stamina<4-3*g.skills.rpg.rank("restitch"):return "Мало сил для перевязки"
+			if key=="wrap" and v.stamina<4-3*g.skills.rpg.rank("restitch"):return "Мало энергии для перевязки"
 		"elixir.hearth","elixir.sap","elixir.edge","elixir.focus":
 			var kind:=key.get_slice(".",1)
 			if kind=="hearth" and not v.mode:return "В этом мире холод не опасен"
@@ -108,17 +109,25 @@ func invoke(g:RefCounted,key:String)->String:
 	if why:return why
 	g.cargo.sync(g.inventory,g.workshop.tools)
 	var changes:=PackedStringArray()
+	var details:=PackedStringArray()
 	var after:=[v.health,v.stamina,v.water,v.food,v.fatigue,v.chill,v.heat]
 	for i in before.size():
 		var diff:float=after[i]-before[i]
-		if absf(diff)>.001:changes.append("%+.1f %s"%[diff*(100 if i>=5 else 1),["ОЗ","сил","воды","еды","уст.","% холода","% жары"][i]])
+		if absf(diff)>.001:
+			var change:String=(("%+.1f"%(diff*(100 if i>=5 else 1))).trim_suffix(".0").replace(".",",")+" "+["ОЗ","энергии","воды","еды","усталости","% холода","% жары"][i])
+			changes.append(change)
+			if i>1 or diff<0:details.append(change)
 	if key.begins_with("elixir.") and g.elixirs.power(key.get_slice(".",1)):
 		var data:Array=g.elixirs.describe_active(key.get_slice(".",1))
 		changes.insert(0,data[0]+" · "+data[1])
-	if key=="broth":changes.insert(0,"+3 силы/с в покое на 90 с")
+		details.insert(0,data[0]+" · "+data[1])
+	if key=="broth":
+		changes.insert(0,"+3 энергии/с в покое на 90 с")
+		details.insert(0,changes[0])
 	if key=="cross_step":changes.insert(0,"Уклон готов")
 	if key=="brace_again":changes.insert(0,"Блок готов")
 	last_note=title(g,key)+" · "+"  ".join(changes.slice(0,2))
+	field_note=title(g,key)+" · "+"  ".join(details.slice(0,2)) if not details.is_empty() else ""
 	return ""
 
 # [icon, label, source and magnitude, expiration, negative]
@@ -129,11 +138,12 @@ func effects(g:RefCounted)->Array:
 		var data:Array=g.elixirs.describe_active(key)
 		rows.append([{"edge":"action_chop","sap":"skill_craft","hearth":"action_camp","focus":"need_stamina"}[key],g.elixirs.NAMES[g.elixirs.KINDS.find(key)],"Алхимия · "+data[0],data[1],false])
 	if v.mode:
-		for a:Array in [["need_food","Голод",.19*(38-v.food)/38,"Еда"],["need_water","Жажда",.14*(32-v.water)/32,"Вода"],["need_fatigue","Усталость",.22*(v.fatigue-60)/40,"Отдых"]]:
-			if a[2]>0:rows.append([a[0],a[1],"Потребности · работа −%.1f п.п."%(100*a[2]),a[3],true])
-		if v.chill>0 or v.heat>0:rows.append(["need_temperature","Холод" if v.chill>v.heat else "Жара","Климат · работа −%.1f п.п."%(20*maxf(v.chill,v.heat)),"До нормы",true])
+		if v.food<38:rows.append(["need_food","Голод",v.work_comparison(&"need_food"),"Поешьте",true])
+		if v.water<32:rows.append(["need_water","Жажда",v.work_comparison(&"need_water"),"Выпейте воды",true])
+		if v.fatigue>60:rows.append(["need_fatigue","Усталость",v.work_comparison(&"need_fatigue"),"Отдохните",true])
+		if v.chill>0 or v.heat>0:rows.append(["need_temperature","Холод" if v.chill>v.heat else "Жара",v.work_comparison(&"need_temperature"),"До нормы",true])
 		if v.wet>.01:rows.append(["action_water","Промокание","Дождь · ощущается на %.1f° холоднее"%(9*v.wet),"До сушки",true])
-	if g.artisans.fed:rows.append(["broth","Семь вёсел","Походный суп · в покое ещё 3 силы/с","%d с"%ceili(g.artisans.fed),false])
+	if g.artisans.fed:rows.append(["broth","Семь вёсел","Походный суп · в покое ещё 3 энергии/с","%d с"%ceili(g.artisans.fed),false])
 	if g.meals:rows.append(["action_eat","Сытость","Горячее блюдо · +1 к добыче и выносливости","×%d"%g.meals,false])
 	if g.encounter.grace>0:rows.append(["action_block","Передышка","Защита после перехода · урон врагов 0","%d с"%ceili(g.encounter.grace),false])
 	if v.warm:rows.append(["action_camp","Очаг","У костра · сушка 5,5%/с, не ниже 20°","Рядом",false])

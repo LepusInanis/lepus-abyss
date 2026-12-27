@@ -525,7 +525,7 @@ func swing_cost(id: String) -> float:
 	return labor("logging" if tree else "mining","axe" if tree else "pick",5.0+size_of(id)+(0.0 if tree else 1.5))*Fields.demand(self,id)
 
 func breath(cost: float) -> String:
-	return "Нужно %.1f сил · передохните"%cost if vitals.stamina<cost else ""
+	return "Нужно %.1f энергии · передохните"%cost if vitals.stamina<cost else ""
 
 func gather() -> String:
 	hit = false

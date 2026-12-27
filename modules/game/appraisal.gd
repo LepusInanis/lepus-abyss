@@ -98,7 +98,7 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 	if key in Data.Arsenal.LIFE:
 		var w:Dictionary=Data.Arsenal.WEAPONS[key]
 		var damage:=maxi(1,roundi(w.damage*(1.+.0028*(quality(p)-50))))
-		s+="\n%s %d · %.2f м · %.2f с · %d сил"%[["Руб.","Кол.","Дроб."][w.type],damage,w.reach,w.period,w.cost]
+		s+="\n%s %d · %.2f м · %.2f с · %d энергии"%[["Руб.","Кол.","Дроб."][w.type],damage,w.reach,w.period,w.cost]
 		s+="\n"+w.style+(" В этом мире охота выключена." if not g.encounter.mode else " При нуле ломается.")
 	elif key in Data.TOOLS:
 		var grade:int=p.grade
@@ -106,7 +106,7 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 		else:
 			var skill:String={"axe":"logging","pick":"mining"}.get(key,"farm")
 			var effort:=6. if key=="axe" else 7.5 if key=="pick" else 4.
-			s+="\n%s · %.1f сил"%[{"axe":"Деревья","pick":"Камень и руда","spade":"Убрать грядку","hoe":"Вскопать почву"}[key],g.labor(skill,key,effort,p)]
+			s+="\n%s · %.1f энергии"%[{"axe":"Деревья","pick":"Камень и руда","spade":"Убрать грядку","hoe":"Вскопать почву"}[key],g.labor(skill,key,effort,p)]
 			if key in ["axe","pick"]:
 				var power:int=Data.Balance.POWER[grade+1]+floori(g.skills.effect(skill)*3)
 				if key=="axe":power+=r.rank("splitter")
@@ -143,7 +143,7 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 		if extra.heat:s+=" · жар −%d"%extra.heat
 	elif key.begins_with("elixir.") and "elixirs" in g:s+="\n"+g.elixirs.preview(key,r)
 	elif key=="spring":s+="\nВода +%d. Нужна ячейка для пустой фляги."%(65+20*r.rank("cork"))
-	elif key=="wrap":s+="\nЗдоровье +%d за %d сил. Перерыв до 15 с."%[26+7*r.rank("linen")+(4*r.rank("field_medic") if g.vitals.food>=65 else 0),4-3*r.rank("restitch")]
+	elif key=="wrap":s+="\nЗдоровье +%d за %d энергии. Перерыв до 15 с."%[26+7*r.rank("linen")+(4*r.rank("field_medic") if g.vitals.food>=65 else 0),4-3*r.rank("restitch")]
 	else:
 		var uses:=PackedStringArray()
 		for recipe: String in g.workshop.recipes:

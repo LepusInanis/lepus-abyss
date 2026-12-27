@@ -45,7 +45,7 @@ var inn: Inn
 var game: Journey
 var screen := "home"
 var previous_screen := ""
-var toast_time := 0.0
+var notices := preload("res://modules/ui/notice_queue.gd").new()
 var auto_time := 0.0
 var pending_strike := {}
 const SWING := 0.82
@@ -121,6 +121,7 @@ func show_world(state: Journey) -> void:
 func show_home(note: String = "") -> void:
 	screen = "home"
 	game = null
+	notices.reset()
 	ui.in_world = false
 	show_world(Journey.new("Лагуна",3,true))
 	scene.target.hide()
@@ -137,6 +138,7 @@ func write_game(reason: String="action") -> Error:
 	return error
 
 func start(state: Journey) -> void:
+	notices.reset()
 	game = state
 	show_world(game)
 	history.enter(game.guide.enabled,ui.probe)
@@ -168,7 +170,6 @@ func resume() -> void:
 	ui.guide_hud(game)
 	refresh_hud()
 	scene.update_view(0, false)
-	toast_time = 0
 	prompt()
 
 func observable(id: int) -> bool:
@@ -176,7 +177,7 @@ func observable(id: int) -> bool:
 		return false
 	var actor := scene.wildlife.actors[id]
 	var a := game.ecology.animals[id]
-	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>4+game.skills.rpg.observation(a,game.clock)+game.Fields.sight(game,a):
+	if a.fish or a.absent>0 or not actor.is_visible_in_tree() or game.position.distance_to(a.pos)>game.skills.rpg.observation_radius(a,game.clock,game.Fields.sight(game,a)):
 		return false
 	return scene.camera.is_position_in_frustum(actor.global_position+Vector3.UP*0.3) and game.encounter.clear_path(game.ecology,game.site,game.position,a.pos)
 
@@ -188,7 +189,12 @@ func observe_wildlife() -> void:
 			var seen: int = game.regions.sightings.get(kind,{}).get("seen",0)
 			var fresh:=not (seen & (1<<game.regions.sector(at)))
 			if (fresh or game.ecology.journal.eligible(game,kind)) and observable(id):
-				if fresh:game.discover(kind,"seen",at)
+				if fresh:
+					game.discover(kind,"seen",at)
+					if not seen and game.regions.sightings.get(kind,{}).get("seen",0):
+						var species: String = preload("res://modules/game/encyclopedia.gd").NAMES.get(kind,kind)
+						var metres := ("%.1f"%game.position.distance_to(at)).replace(".",",")
+						toast("Бестиарий · %s · изучено с %s м"%[species,metres])
 				game.ecology.journal.study(game,game.ecology.animals[id],fresh)
 
 func refresh_hud() -> void:
@@ -213,9 +219,13 @@ func refresh_hud() -> void:
 		ui.meter.chunks = scene.chunks.size()
 
 func toast(note: String) -> void:
-	ui.message.text = note
-	ui.message.show()
-	toast_time = 2.4
+	notices.post(note,note.contains("Ошибка сохранения") or note.contains("Ошибка автосохранения") or note.begins_with("Не удалось записать"))
+	if screen=="play" and game and is_instance_valid(ui.message) and not game.guide.explaining:
+		show_notice(0.0)
+
+func show_notice(delta: float) -> void:
+	notices.tick(delta)
+	notices.render(ui.message,ui.quick,ui.frame.size,ui.hint,ui.seeds)
 
 func pause_game(note: String = "") -> void:
 	cancel_strike()
@@ -418,7 +428,6 @@ func prompt() -> void:
 	controls.reset()
 	if screen=="play":
 		ui.message.hide()
-		toast_time = 0
 		ui.last_step = "?"
 		refresh_hud()
 	elif screen=="pack":
@@ -478,6 +487,8 @@ func field_action(index:int)->void:
 		command("belt/"+str(index))
 		return
 	history.action(screen,"field/"+key)
+	var before_energy: float=game.vitals.stamina
+	var before_health: float=game.vitals.health
 	var why:=t.invoke(game,key)
 	if why:
 		toast(why)
@@ -489,7 +500,16 @@ func field_action(index:int)->void:
 	ui.badges.rebuild(game,true)
 	sound.cue("cloth",.7,1.08)
 	refresh_hud()
-	toast(t.last_note)
+	var restored_hp:float=game.vitals.health-before_health
+	var restored_energy:float=game.vitals.stamina-before_energy
+	if restored_hp>0.0:
+		ui.field_numbers.push("health","+"+Interface.FieldNumbers.amount(restored_hp)+" ОЗ")
+	if restored_energy>0.0:
+		ui.field_numbers.push("energy","+"+Interface.FieldNumbers.amount(restored_energy)+" энергии")
+	if restored_hp<=0 and restored_energy<=0:
+		toast(t.last_note)
+	elif t.field_note:
+		toast(t.field_note)
 	# Keep the normal combat save cadence. Saving here would stall a swing.
 
 func command(action: String) -> void:
@@ -1107,7 +1127,7 @@ func execute(action: String) -> void:
 			tab = key
 		elif action=="wind":
 			if game.second_wind():
-				note = persist("Силы восстановлены")
+				note = persist("Энергия восстановлена")
 		elif action=="refund":
 			if game.jobs or game.line.fish:
 				note = "Перед сбросом завершите заготовки и рыбалку"
@@ -1661,7 +1681,7 @@ func fight(action: String) -> void:
 			learn("guard")
 			scene.traveler.defend(combat.weapon,combat.guard)
 		else:
-			toast("Для блока нужны силы и передышка")
+			toast("Для блока нужны энергия и передышка")
 	elif action=="evade":
 		if combat.dodge(controls.movement(get_viewport().get_mouse_position()-get_viewport().get_visible_rect().size/2).rotated(-scene.yaw),game.direction,game.vitals):
 			sound.cue("cast",.74,.77)
@@ -1958,12 +1978,11 @@ func mark_destination() -> void:
 			if d<best:
 				point = a.pos
 				best = d
-		if step=="animal" and best<=4 and not game.guide.explaining and not game.observed.is_empty():
+		if step=="animal" and not game.guide.explaining and not game.observed.is_empty():
 			for id: int in scene.wildlife.actors:
 				if observable(id):
 					learn("animal")
 					return
-			return
 	elif step in ["seed","sow","water","harvest"]:
 		for plot in game.garden.plots:
 			if (plot.crop=="")!=(step in ["seed","sow"]):
@@ -2578,7 +2597,7 @@ func _physics_process(delta: float) -> void:
 			game.vitals.health = minf(game.vitals.max_health,game.vitals.health+game.skills.rpg.bonus("vitality"))
 			scene.traveler.stop()
 			resume()
-			toast(persist("Силы восстановлены"))
+			toast(persist("Энергия восстановлена"))
 		return
 	if screen == "place":
 		if pending_strike:
@@ -2646,6 +2665,12 @@ func _physics_process(delta: float) -> void:
 		scene.traveler.root.rotation.y=atan2(game.direction.x,game.direction.y)
 		if scene.traveler.remaining<.14:scene.traveler.defend(combat.weapon,.84)
 	var result := combat.advance(delta,game.ecology,game.site,game.position,game.vitals,game.inventory)
+	for entry:Array in combat.feedback:
+		var label: String=entry[2]
+		match entry[0]:
+			"attack":label+=" · "+Interface.FieldNumbers.amount(entry[1])
+			"damage":label="−"+Interface.FieldNumbers.amount(entry[1])+" ОЗ"
+		ui.field_numbers.push(entry[0],label)
 	if result.begins_with("Блок") or result.begins_with("Защита пробита") or (combat.opening>opening and combat.evade<=0):
 		sound.cue("block")
 	if combat.broken:
@@ -2662,9 +2687,14 @@ func _physics_process(delta: float) -> void:
 			game.discover(combat.last_species,"combat",combat.last_spot)
 			if combat.killed:
 				game.skills.rpg.earn("hunt",6)
-				if game.contracts.hunt(game,combat.last_species):result+=" · Отчёт для Сай"
+				if game.contracts.hunt(game,combat.last_species):
+					combat.victory_note+=" · Отчёт для Сай"
 			learn("strike")
-		toast(result)
+		if combat.feedback.is_empty():
+			toast(result)
+		else:
+			if combat.victory_note:toast(combat.victory_note)
+			if combat.broken:toast("Сломано · "+Journey.ITEMS[combat.broken])
 		if write_game()!=OK:
 			toast("Ошибка сохранения")
 	scene.update_view(delta, previous != game.position)
@@ -2673,10 +2703,8 @@ func _physics_process(delta: float) -> void:
 		observe_wildlife()
 		refresh_hud()
 		refresh_time = 0.15
-	if toast_time > 0:
-		toast_time -= delta
-		if toast_time <= 0:
-			ui.message.hide()
+	if screen=="play" and not game.guide.explaining:
+		show_notice(delta)
 	auto_time += delta
 	if auto_time >= 30:
 		auto_time = 0
@@ -2878,7 +2906,7 @@ func refresh_ghost() -> void:
 	var effort:=game.effort_at(build_kind,point)
 	if not reason:reason=game.breath(effort)
 	scene.preview(build_kind, point, turn, reason == "")
-	ui.details.text = "%s   ·   %d°   ·   %s\n%s" % [data[0],turn * 90,ui.costs(game.inventory,data[1]),"%.1f сил · Ведите по земле"%effort if not reason else reason]
+	ui.details.text = "%s   ·   %d°   ·   %s\n%s" % [data[0],turn * 90,ui.costs(game.inventory,data[1]),"%.1f энергии · Ведите по земле"%effort if not reason else reason]
 	ui.primary.disabled = reason != ""
 	ui.mode.text = "Свободно" if free_mode else "Сетка"
 

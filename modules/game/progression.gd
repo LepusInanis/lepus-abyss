@@ -16,11 +16,11 @@ const GEAR := {"armor.hood":"sense","armor.bracers":"aim","boots":"agility","arm
 const STATS := {
 	"strength":["Сила","Груз и усилие","кг",12.0],
 	"agility":["Ловкость","Разделка и уклон","% времени",-20.0],
-	"endurance":["Выносливость","Силы и отдых","/с",3.0],
+	"endurance":["Выносливость","Энергия и отдых","/с",3.0],
 	"vitality":["Живучесть","ОЗ и лечение","ОЗ",8.0],
 	"mind":["Интеллект","Нагрев и допуск","%",50.0],
 	"sense":["Восприятие","Сбор и обзор","м",0.5],
-	"aim":["Точность","Леска и рез","п. п.",6.0]
+	"aim":["Точность","Леска и рез","из 100",6.0]
 }
 # Show only paths with a source of XP and at least one playable technique.
 const SOURCES := {
@@ -45,7 +45,7 @@ const PRACTICES := {"alchemist":["alchemy"],"gather":["logging","mining"],"build
 const CORE := {
 	# gather
 	"pack":{"track":"gather","name":"Укладка","type":"passive","cap":3,"routes":[],"effect":"+2 кг за ранг"},
-	"stroke":{"track":"gather","name":"Ритм","type":"passive","cap":1,"routes":[],"effect":"Тяжёлая работа топором и киркой требует на 20% меньше сил."},
+	"stroke":{"track":"gather","name":"Ритм","type":"passive","cap":1,"routes":[],"effect":"Тяжёлая работа топором и киркой требует на 20% меньше энергии."},
 	"timber":{"track":"gather","name":"Роспуск","type":"passive","cap":1,"routes":[["pack"]],"effect":"+1 древесина при валке крупного дерева."},
 	"streak":{"track":"gather","name":"Жила","type":"passive","cap":1,"routes":[["stroke"]],"effect":"+1 к силе удара кирки по руде."},
 	"splitter":{"track":"gather","name":"Клинья","type":"passive","cap":1,"routes":[["timber"]],"effect":"+1 к силе топора при рубке."},
@@ -53,23 +53,23 @@ const CORE := {
 	"bark":{"track":"gather","name":"Луб","type":"key","cap":1,"routes":[["splitter"]],"effect":"+1 шнур при рубке ясеня или дерева со смолой."},
 	"wedge":{"track":"gather","name":"Щадящий скол","type":"key","cap":1,"routes":[["geode"]],"effect":"1 из 4 взмахов киркой в среднем не изнашивает инструмент."},
 	# smith
-	"temper":{"track":"smith","name":"Чутьё горна","type":"passive","cap":2,"routes":[],"effect":"Нагрев быстрее на 8% базовой скорости, +8 п. п. к оценке и медленнее остывание за ранг"},
+	"temper":{"track":"smith","name":"Чутьё горна","type":"passive","cap":2,"routes":[],"effect":"За ранг заготовка нагревается на 8 % базовой скорости быстрее и медленнее остывает. Оценка изделия растёт на 8 из 100."},
 	"jig":{"track":"smith","name":"Кондуктор","type":"passive","cap":1,"routes":[],"effect":"При ковке +12 пикселей к допуску позиционирования."},
-	"flux":{"track":"smith","name":"Флюс","type":"passive","cap":1,"routes":[["temper"]],"effect":"При плавке меньше потерь от примесей, +20 п.п. к чистоте."},
-	"hammer":{"track":"smith","name":"Боёк","type":"passive","cap":1,"routes":[["jig"]],"effect":"Металл остывает на 8° за единицу силы вместо 16°, конец стороны на 10° вместо 28°."},
+	"flux":{"track":"smith","name":"Флюс","type":"passive","cap":1,"routes":[["temper"]],"effect":"Плавка даёт меньше потерь от примесей. Чистота металла +20 из 100."},
+	"hammer":{"track":"smith","name":"Боёк","type":"passive","cap":1,"routes":[["jig"]],"effect":"Металл остывает на 8° за единицу усилия вместо 16°, конец стороны на 10° вместо 28°."},
 	"tongs":{"track":"smith","name":"Клещи","type":"passive","cap":1,"routes":[["flux"]],"effect":"Можно лить и ковать от 70% температуры вместо 78%."},
 	"harden":{"track":"smith","name":"Закалка","type":"passive","cap":1,"routes":[["hammer"]],"effect":"+3 прочности к кованому оружию, до предела."},
 	"draft":{"track":"smith","name":"Тяга","type":"key","cap":1,"routes":[["tongs"]],"effect":"Ручная подкачка мехов даёт на 40% больше тепла."},
 	"salvage":{"track":"smith","name":"Рихтовка","type":"key","cap":1,"routes":[["harden"]],"effect":"В кузнице и печи можно исправить два дефекта вместо одного."},
 	# angler
-	"line":{"track":"angler","name":"Чуткая леска","type":"passive","cap":2,"routes":[],"effect":"+2 п. п. допуска натяжения за ранг"},
-	"twitch":{"track":"angler","name":"Пульсация","type":"passive","cap":1,"routes":[],"effect":"+12 п.п. интереса к правильно ведомой блесне."},
+	"line":{"track":"angler","name":"Чуткая леска","type":"passive","cap":2,"routes":[],"effect":"За каждый ранг допустимый диапазон натяжения шире на 2 деления из 100."},
+	"twitch":{"track":"angler","name":"Пульсация","type":"passive","cap":1,"routes":[],"effect":"Правильная проводка блесны добавляет 12 из 100 к интересу рыбы."},
 	"release":{"track":"angler","name":"Бережный отпуск","type":"passive","cap":1,"routes":[["line"]],"effect":"Отпущенный улов не расходует прочность снасти."},
 	"strike_time":{"track":"angler","name":"Подсечка","type":"passive","cap":1,"routes":[["twitch"]],"effect":"+1 с на подсечку при всплеске."},
 	"baitsave":{"track":"angler","name":"Прикорм","type":"passive","cap":1,"routes":[["release"]],"effect":"Каждый третий заброс сохраняет наживку."},
 	"slack":{"track":"angler","name":"Фрикцион","type":"passive","cap":1,"routes":[["strike_time"]],"effect":"2,5 с до схода на слабине вместо 1,65."},
 	"current":{"track":"angler","name":"Заводь","type":"key","cap":1,"routes":[["baitsave"]],"effect":"Вдвое меньше прирост ухода кефали в укрытие."},
-	"night_line":{"track":"angler","name":"Сияние","type":"key","cap":1,"routes":[["slack"]],"effect":"Ночью +10 п.п. к встрече лунника на наживку."},
+	"night_line":{"track":"angler","name":"Сияние","type":"key","cap":1,"routes":[["slack"]],"effect":"Ночью с наживкой шанс встретить лунника растёт на 10 из 100."},
 	# merchant
 	"bargain":{"track":"merchant","name":"Договор поставки","type":"passive","cap":1,"routes":[],"effect":"Снижает закупочную цену у городского купца на 20% с округлением в монетах."},
 	"fresh":{"track":"merchant","name":"Прилавок","type":"passive","cap":1,"routes":[],"effect":"+1 монета за свежую рыбу, ниже цены обратного выкупа."},
@@ -87,22 +87,22 @@ const CORE := {
 	"axle":{"track":"engineer","name":"Втулка","type":"passive","cap":1,"routes":[["fiberwork"]],"effect":"При ручной сборке +5 к прочности инструмента, до предела."},
 	"dowel":{"track":"engineer","name":"Шкант","type":"passive","cap":1,"routes":[["truing"]],"effect":"Подгонка рукояти допускает отклонение угла ещё на 15°."},
 	"sawyer":{"track":"engineer","name":"Распил","type":"key","cap":1,"routes":[["axle"]],"effect":"С полена 3 бруса вместо 2 при качестве не ниже 90%."},
-	"brace":{"track":"engineer","name":"Укрепление","type":"key","cap":1,"routes":[["dowel"]],"effect":"В среднем +10 п.п. к вероятности не износить рабочий инструмент."},
+	"brace":{"track":"engineer","name":"Укрепление","type":"key","cap":1,"routes":[["dowel"]],"effect":"В среднем ещё 10 действий из 100 проходят без износа инструмента."},
 	# farmer
 	"soil":{"track":"farmer","name":"Живая почва","type":"passive","cap":2,"routes":[],"effect":"+10% роста за ранг"},
 	"mulch":{"track":"farmer","name":"Мульча","type":"passive","cap":1,"routes":[],"effect":"Свежеобработанная земля содержит 75% воды вместо 40%."},
 	"irrigate":{"track":"farmer","name":"Борозды","type":"passive","cap":1,"routes":[["soil"]],"effect":"Поливайте одновременно грядку и четыре соседние по сторонам света."},
 	"seeds":{"track":"farmer","name":"Отбор","type":"passive","cap":1,"routes":[["mulch"]],"effect":"Собирайте ещё одно семя с каждой зрелой грядки."},
-	"furrow":{"track":"farmer","name":"Борона","type":"passive","cap":1,"routes":[["irrigate"]],"effect":"Мотыга и лопата расходуют вдвое меньше сил."},
+	"furrow":{"track":"farmer","name":"Борона","type":"passive","cap":1,"routes":[["irrigate"]],"effect":"Мотыга и лопата расходуют вдвое меньше энергии."},
 	"sprout":{"track":"farmer","name":"Рассада","type":"passive","cap":1,"routes":[["seeds"]],"effect":"При посадке уже пройдено 15% роста."},
 	"sickle":{"track":"farmer","name":"Серп","type":"key","cap":1,"routes":[["furrow"]],"effect":"При сборе пшеницы +1 зерно."},
 	"berries":{"track":"farmer","name":"Садовод","type":"key","cap":1,"routes":[["sprout"]],"effect":"При сборе ягод +1 плод."},
 	# builder
-	"scaffold":{"track":"builder","name":"Помост","type":"passive","cap":1,"routes":[],"effect":"Строительство требует на треть меньше сил."},
+	"scaffold":{"track":"builder","name":"Помост","type":"passive","cap":1,"routes":[],"effect":"Строительство требует на треть меньше энергии."},
 	"mason":{"track":"builder","name":"Кладка","type":"passive","cap":1,"routes":[],"effect":"Для фундамента достаточно 2 камней вместо 3."},
 	"survey":{"track":"builder","name":"Землемер","type":"key","cap":1,"routes":[["pack"],["soil","line"],["scaffold"]],"effect":"Строительство на 1 м дальше"},
 	"stud":{"track":"builder","name":"Каркас","type":"passive","cap":1,"routes":[["mason"]],"effect":"Стена и окно требуют 1 дерево вместо 2."},
-	"crane":{"track":"builder","name":"Подъёмник","type":"passive","cap":1,"routes":[["survey"]],"effect":"При сборке крыши расход сил равен нулю."},
+	"crane":{"track":"builder","name":"Подъёмник","type":"passive","cap":1,"routes":[["survey"]],"effect":"При сборке крыши расход энергии равен нулю."},
 	"beam":{"track":"builder","name":"Ферма","type":"passive","cap":1,"routes":[["stud"]],"effect":"Для стойки требуется 1 дерево вместо 2."},
 	"hearth":{"track":"builder","name":"Печник","type":"key","cap":1,"routes":[["crane"]],"effect":"Дрова поддерживают костёр 150 с вместо 120."},
 	"yard":{"track":"builder","name":"Мастерская","type":"key","cap":1,"routes":[["beam"]],"effect":"Для кузницы достаточно 3 камней вместо 4."},
@@ -114,18 +114,18 @@ const CORE := {
 	"ration":{"track":"cook","name":"Паёк","type":"passive","cap":1,"routes":[["snack"]],"effect":"У сытости после горячей еды на один ударный сбор больше."},
 	"stewpot":{"track":"cook","name":"Похлёбка","type":"passive","cap":1,"routes":[["fish_broth"]],"effect":"Похлёбка снимает 12 усталости."},
 	"tea":{"track":"cook","name":"Настой","type":"key","cap":1,"routes":[["ration"]],"effect":"Ягоды утоляют жажду ещё на 12."},
-	"carbs":{"track":"cook","name":"Крахмал","type":"key","cap":1,"routes":[["stewpot"]],"effect":"Горячая еда сразу восстанавливает ещё 30 сил."},
+	"carbs":{"track":"cook","name":"Крахмал","type":"key","cap":1,"routes":[["stewpot"]],"effect":"Горячая еда сразу восстанавливает ещё 30 энергии."},
 	# adventure
-	"wind":{"track":"adventure","name":"Второе дыхание","type":"active","cap":1,"routes":[],"effect":"+30 сил раз в 90 с"},
-	"stride":{"track":"adventure","name":"Привал","type":"passive","cap":1,"routes":[],"effect":"+2 силы в секунду в покое после физической работы."},
-	"spring":{"track":"adventure","name":"Порыв","type":"passive","cap":1,"routes":[["wind"]],"effect":"Второе дыхание восстанавливает 45 сил вместо 30."},
+	"wind":{"track":"adventure","name":"Второе дыхание","type":"active","cap":1,"routes":[],"effect":"+30 энергии раз в 90 с"},
+	"stride":{"track":"adventure","name":"Привал","type":"passive","cap":1,"routes":[],"effect":"+2 энергии в секунду в покое после физической работы."},
+	"spring":{"track":"adventure","name":"Порыв","type":"passive","cap":1,"routes":[["wind"]],"effect":"Второе дыхание восстанавливает 45 энергии вместо 30."},
 	"camping":{"track":"adventure","name":"Постель","type":"passive","cap":1,"routes":[["stride"]],"effect":"Короткий отдых снимает ещё 15 усталости."},
 	"olympus":{"track":"adventure","name":"Резерв","type":"passive","cap":1,"routes":[["spring"]],"effect":"Второе дыхание восстанавливается за 60 с вместо 90."},
 	"forage":{"track":"adventure","name":"Привал в пути","type":"passive","cap":1,"routes":[["camping"]],"effect":"Отдых без сна дополнительно лечит на 8 ОЗ."},
-	"breathe":{"track":"adventure","name":"Вдох","type":"key","cap":1,"routes":[["olympus"]],"effect":"Возвращает 4 силы после успешного начала уклонения."},
+	"breathe":{"track":"adventure","name":"Вдох","type":"key","cap":1,"routes":[["olympus"]],"effect":"Возвращает 4 энергии после успешного начала уклонения."},
 	"scout":{"track":"adventure","name":"Разведка","type":"key","cap":1,"routes":[["forage"]],"effect":"За каждые два новых участка даётся 2 опыта вместо 1."},
 	# nature
-	"watch":{"track":"nature","name":"Полевой бинокль","type":"passive","cap":1,"routes":[],"effect":"Замечайте зверей на 3 м дальше. По-прежнему требуется прямая видимость."},
+	"watch":{"track":"nature","name":"Полевой бинокль","type":"passive","cap":1,"routes":[],"effect":"Изучайте зверей для бестиария на 3 м дальше. Без других бонусов — с 7 м вместо 4 м. Зверь должен быть в кадре и на открытом месте."},
 	"steps":{"track":"nature","name":"Тихий шаг","type":"passive","cap":1,"routes":[],"effect":"Травоядные замечают вас на 1,2 м ближе. В сводах бег слышен часовым с 3,74 вместо 4,54 м."},
 	"night_eye":{"track":"nature","name":"Сумерки","type":"passive","cap":1,"routes":[["watch"]],"effect":"Ночью +2 м к дальности наблюдения."},
 	"caution":{"track":"nature","name":"Следопыт","type":"passive","cap":1,"routes":[["steps"]],"effect":"Радиус защиты территории волком и кабаном сокращается с 5 до 4 м."},
@@ -139,9 +139,9 @@ const CORE := {
 	"shield":{"track":"hunt","name":"Стойка","type":"passive","cap":1,"routes":[["parry"]],"effect":"После блока щитом перезарядка защиты на 0,3 с короче."},
 	"tracking":{"track":"hunt","name":"Натяжка","type":"passive","cap":1,"routes":[["archery"]],"effect":"После выстрела на 0,25 с быстрее готов следующий."},
 	"opening":{"track":"hunt","name":"Контрудар","type":"passive","cap":1,"routes":[["shield"]],"effect":"+1 к урону ответа после успешной защиты."},
-	"spearwork":{"track":"hunt","name":"Остриё","type":"passive","cap":1,"routes":[["tracking"]],"effect":"После удара копьём возвращается 5 сил."},
+	"spearwork":{"track":"hunt","name":"Остриё","type":"passive","cap":1,"routes":[["tracking"]],"effect":"После удара копьём возвращается 5 энергии."},
 	"riposte":{"track":"hunt","name":"Сталь","type":"key","cap":1,"routes":[["opening"]],"effect":"При блоке мечом окно защиты ещё на 0,15 с длиннее."},
-	"heavy":{"track":"hunt","name":"Замах","type":"key","cap":1,"routes":[["spearwork"]],"effect":"Секира и молот возвращают 6 сил после начала удара."},
+	"heavy":{"track":"hunt","name":"Замах","type":"key","cap":1,"routes":[["spearwork"]],"effect":"Секира и молот возвращают 6 энергии после начала удара."},
 	# process
 	"carve":{"track":"process","name":"Цельная шкура","type":"passive","cap":1,"routes":[],"effect":"Сохраняет ещё одну пригодную часть шкуры при разделке пушного зверя."},
 	"quickcut":{"track":"process","name":"Надрез","type":"passive","cap":1,"routes":[],"effect":"Сокращает время разделки на 25%."},
@@ -152,14 +152,14 @@ const CORE := {
 	"paring":{"track":"process","name":"Заточка","type":"key","cap":1,"routes":[["pelt"]],"effect":"Ещё на 0,25 с быстрее разделка, минимум 0,4 с."},
 	"tallow":{"track":"process","name":"Жировик","type":"key","cap":1,"routes":[["marrow"]],"effect":"Ещё 1 жир с крупного зверя."},
 	"buckler":{"track":"hunt","name":"Отбив","type":"passive","cap":1,"routes":[["parry"]],"effect":"+0,09 с окна точного блока щитом."},
-	"sidestep":{"track":"hunt","name":"Перекат","type":"passive","cap":1,"routes":[["archery"]],"effect":"Уклон с лёгким оружием до 1,3 кг требует на 3 силы меньше."},
+	"sidestep":{"track":"hunt","name":"Перекат","type":"passive","cap":1,"routes":[["archery"]],"effect":"Уклон с лёгким оружием до 1,3 кг требует на 3 энергии меньше."},
 	"haft":{"track":"hunt","name":"Тыльный удар","type":"passive","cap":1,"routes":[["shield"],["tracking"]],"effect":"Копьё наносит 62% вместо 42% урона в упор."},
 	"pivot":{"track":"hunt","name":"Разворот","type":"key","cap":1,"routes":[["tracking"],["haft","sidestep"]],"effect":"После парирования можно сразу сменить стойку и уклониться."},
-	"skewer":{"track":"hunt","name":"Остриё","type":"passive","cap":1,"routes":[["opening"]],"effect":"За точный выпад копьём с 2,4 м верните 4 силы."},
+	"skewer":{"track":"hunt","name":"Остриё","type":"passive","cap":1,"routes":[["opening"]],"effect":"За точный выпад копьём с 2,4 м верните 4 энергии."},
 	"quiver":{"track":"hunt","name":"Второе перо","type":"passive","cap":1,"routes":[["spearwork"]],"effect":"При стрельбе с расстояния от 5 м +2 урона."},
 	"cleave":{"track":"hunt","name":"Противовес","type":"passive","cap":1,"routes":[["riposte"],["heavy"]],"effect":"После тяжёлого попадания восстановление короче на 0,15 с."},
 	"blade":{"track":"hunt","name":"Подрез","type":"key","cap":1,"routes":[["heavy"],["cleave","quiver"]],"effect":"Раненому противнику ниже трети здоровья клинок наносит +2."},
-	"den":{"track":"nature","name":"К логову","type":"passive","cap":1,"routes":[["watch"]],"effect":"Видите хищников на 3 м дальше."},
+	"den":{"track":"nature","name":"К логову","type":"passive","cap":1,"routes":[["watch"]],"effect":"Волков, лис и кабанов можно изучать на 3 м дальше."},
 	"banks":{"track":"nature","name":"Чистый омут","type":"passive","cap":1,"routes":[["steps"]],"effect":"Наблюдайте за рыбой на 4 м дальше."},
 	"dawn":{"track":"nature","name":"Первая заря","type":"passive","cap":1,"routes":[["night_eye"],["caution"]],"effect":"С 5 до 8 утра обзор дальше на 4 м."},
 	"dusk":{"track":"nature","name":"Сумерки","type":"key","cap":1,"routes":[["caution"],["dawn","banks"]],"effect":"С 18 до 21 часа обзор дальше на 4 м."},
@@ -169,10 +169,10 @@ const CORE := {
 	"oldstone":{"track":"nature","name":"Гул камней","type":"key","cap":1,"routes":[["recognise"],["bough","burrows"]],"effect":"Заметить подземных существ можно на 3 м дальше."},
 	"cork":{"track":"adventure","name":"Пробка","type":"passive","cap":1,"routes":[["wind"]],"effect":"Фляга восполняет ещё 20 воды."},
 	"linen":{"track":"adventure","name":"Компресс","type":"passive","cap":1,"routes":[["stride"]],"effect":"Перевязка даёт ещё 7 ОЗ."},
-	"tread":{"track":"adventure","name":"Босой шаг","type":"passive","cap":1,"routes":[["spring"],["camping"]],"effect":"Босиком восстановление стоя +1,5 сил/с."},
-	"brink":{"track":"adventure","name":"На пределе","type":"key","cap":1,"routes":[["camping"],["tread","linen"]],"effect":"Второе дыхание ниже 20 сил восстанавливает ещё 16."},
-	"restitch":{"track":"adventure","name":"Вторая петля","type":"passive","cap":1,"routes":[["olympus"]],"effect":"Перевязка требует на 3 силы меньше."},
-	"bivouac":{"track":"adventure","name":"Бивак","type":"passive","cap":1,"routes":[["forage"]],"effect":"Под землёй отдых стоя даёт ещё 2 силы/с."},
+	"tread":{"track":"adventure","name":"Босой шаг","type":"passive","cap":1,"routes":[["spring"],["camping"]],"effect":"Босиком восстановление стоя +1,5 энергии/с."},
+	"brink":{"track":"adventure","name":"На пределе","type":"key","cap":1,"routes":[["camping"],["tread","linen"]],"effect":"Второе дыхание ниже 20 энергии восстанавливает ещё 16."},
+	"restitch":{"track":"adventure","name":"Вторая петля","type":"passive","cap":1,"routes":[["olympus"]],"effect":"Перевязка требует на 3 энергии меньше."},
+	"bivouac":{"track":"adventure","name":"Бивак","type":"passive","cap":1,"routes":[["forage"]],"effect":"Под землёй отдых стоя даёт ещё 2 энергии/с."},
 	"knots":{"track":"adventure","name":"Узел спасателя","type":"passive","cap":1,"routes":[["breathe"],["scout"]],"effect":"На перевязку при ОЗ ниже 30 нужно на 4 с меньше ожидания."},
 	"ascent":{"track":"adventure","name":"Подъём","type":"key","cap":1,"routes":[["scout"],["knots","bivouac"]],"effect":"Второе дыхание снимает 8 усталости."},
 	"kindling":{"track":"gather","name":"Хворост","type":"passive","cap":1,"routes":[["pack"]],"effect":"При валке небольшого дерева найдите ещё 1 древесину."},
@@ -181,8 +181,8 @@ const CORE := {
 	"sapwood":{"track":"gather","name":"Заболонь","type":"key","cap":1,"routes":[["streak"],["shale","seam"]],"effect":"С ясеня можно собрать смолу."},
 	"vein":{"track":"gather","name":"Вкрапление","type":"passive","cap":1,"routes":[["splitter"]],"effect":"Залежи железа дают ещё камень."},
 	"wedges":{"track":"gather","name":"Лучина","type":"passive","cap":1,"routes":[["geode"]],"effect":"К крупному дереву +1 волокно."},
-	"coldrock":{"track":"gather","name":"Горный воздух","type":"passive","cap":1,"routes":[["bark"],["wedge"]],"effect":"Ночью добыча руды и камня требует на 20% меньше сил."},
-	"logger":{"track":"gather","name":"Вальщик","type":"key","cap":1,"routes":[["wedge"],["coldrock","wedges"]],"effect":"Если вы сыты, рубка требует на четверть меньше сил."},
+	"coldrock":{"track":"gather","name":"Горный воздух","type":"passive","cap":1,"routes":[["bark"],["wedge"]],"effect":"Ночью добыча руды и камня требует на 20% меньше энергии."},
+	"logger":{"track":"gather","name":"Вальщик","type":"key","cap":1,"routes":[["wedge"],["coldrock","wedges"]],"effect":"Если вы сыты, рубка требует на четверть меньше энергии."},
 	"brush":{"track":"process","name":"Очёс","type":"passive","cap":1,"routes":[["carve"]],"effect":"При съёме лисьей шкуры остаётся волокно."},
 	"lard":{"track":"process","name":"Шпик","type":"passive","cap":1,"routes":[["quickcut"]],"effect":"При разделке мяса кабана +1 жир."},
 	"awl":{"track":"process","name":"Шило","type":"passive","cap":1,"routes":[["sinew"],["anatomy"]],"effect":"При аккуратном первом снятии шкуры сохраняется костяная заготовка."},
@@ -225,14 +225,14 @@ const CORE := {
 	"beacon":{"track":"angler","name":"Сигнал","type":"key","cap":1,"routes":[["night_line"],["longfight","silk"]],"effect":"Погоня за блесной заметна после трети ожидания."},
 	"banked":{"track":"smith","name":"Угли","type":"passive","cap":1,"routes":[["temper"]],"effect":"Удвоено время остывания при ковке."},
 	"crucible":{"track":"smith","name":"Тигель","type":"passive","cap":1,"routes":[["jig"]],"effect":"На плавке нагрев останавливается на целевой температуре."},
-	"evenheat":{"track":"smith","name":"Отпуск","type":"passive","cap":1,"routes":[["flux"],["hammer"]],"effect":"Повторный нагрев без затрат сил."},
+	"evenheat":{"track":"smith","name":"Отпуск","type":"passive","cap":1,"routes":[["flux"],["hammer"]],"effect":"Повторный нагрев без затрат энергии."},
 	"apron":{"track":"smith","name":"Фартук","type":"key","cap":1,"routes":[["hammer"],["evenheat","crucible"]],"effect":"При работе с бронёй снижена на треть потеря качества формы."},
-	"anvil":{"track":"smith","name":"Край наковальни","type":"passive","cap":1,"routes":[["tongs"]],"effect":"Сильные удары требуют на четверть меньше сил."},
-	"mandrel":{"track":"smith","name":"Оправка","type":"passive","cap":1,"routes":[["harden"]],"effect":"Вдвое проще исправить дефект по затратам сил."},
+	"anvil":{"track":"smith","name":"Край наковальни","type":"passive","cap":1,"routes":[["tongs"]],"effect":"Сильные удары требуют на четверть меньше энергии."},
+	"mandrel":{"track":"smith","name":"Оправка","type":"passive","cap":1,"routes":[["harden"]],"effect":"Вдвое проще исправить дефект по затратам энергии."},
 	"pattern":{"track":"smith","name":"Профиль","type":"passive","cap":1,"routes":[["draft"],["salvage"]],"effect":"У клинков снижена на четверть потеря качества формы."},
 	"ladle":{"track":"smith","name":"Ковш","type":"key","cap":1,"routes":[["salvage"],["pattern","mandrel"]],"effect":"Партия слитков сохраняет выход от 60% качества."},
 	"vise":{"track":"engineer","name":"Тиски","type":"passive","cap":1,"routes":[["joinery"]],"effect":"Вдвое меньше усилие на установку упора."},
-	"bladeguide":{"track":"engineer","name":"Направляющая","type":"passive","cap":1,"routes":[["fixture"]],"effect":"При пилении меньше затраты сил на треть."},
+	"bladeguide":{"track":"engineer","name":"Направляющая","type":"passive","cap":1,"routes":[["fixture"]],"effect":"При пилении меньше затраты энергии на треть."},
 	"glueline":{"track":"engineer","name":"Проклейка","type":"passive","cap":1,"routes":[["fiberwork"],["truing"]],"effect":"При распиле досок с клеем нет потери выхода."},
 	"stitcher":{"track":"engineer","name":"Намётка","type":"key","cap":1,"routes":[["truing"],["glueline","bladeguide"]],"effect":"Ошибка крепления на коже снижает оценку вполовину меньше."},
 	"bending":{"track":"engineer","name":"Гнутьё","type":"passive","cap":1,"routes":[["axle"]],"effect":"При выточке рукоятей усилие снижено вдвое."},
@@ -245,19 +245,19 @@ const CORE := {
 	"ember":{"track":"cook","name":"Угли костра","type":"key","cap":1,"routes":[["fish_broth"],["salt","sorbet"]],"effect":"Ошибочная последовательность варки сохраняет не менее 90% оценки этапа."},
 	"bouillon":{"track":"cook","name":"Горячее","type":"passive","cap":1,"routes":[["ration"]],"effect":"Похлёбка уменьшает переохлаждение на 12 пунктов."},
 	"potluck":{"track":"cook","name":"Общий котёл","type":"passive","cap":1,"routes":[["stewpot"]],"effect":"От 60% качества при готовке сохраняется вся партия."},
-	"pickle":{"track":"cook","name":"Закуска","type":"passive","cap":1,"routes":[["tea"],["carbs"]],"effect":"После редьки +8 сил."},
+	"pickle":{"track":"cook","name":"Закуска","type":"passive","cap":1,"routes":[["tea"],["carbs"]],"effect":"После редьки +8 энергии."},
 	"smoke":{"track":"cook","name":"Копчение","type":"key","cap":1,"routes":[["carbs"],["pickle","potluck"]],"effect":"Рыбный ужин даёт ещё один сытный сбор."},
 	"clarify":{"track":"alchemist","name":"Светлый осадок","type":"passive","cap":2,"routes":[],"effect":"+1 чистота при отжиме"},
 	"decant":{"track":"alchemist","name":"Мерная колба","type":"passive","cap":1,"routes":[],"effect":"+1 флакон при чистоте от 95%"},
 	"macerate":{"track":"alchemist","name":"Зеркальная проба","type":"passive","cap":2,"routes":[["clarify"]],"effect":"+1 бесплатная коррекция"},
-	"essence":{"track":"alchemist","name":"Концентрат","type":"passive","cap":2,"routes":[["decant"]],"effect":"−5 п.п. к порогу густого состава"},
+	"essence":{"track":"alchemist","name":"Концентрат","type":"passive","cap":2,"routes":[["decant"]],"effect":"Для густого состава требуется на 5 единиц качества из 100 меньше."},
 	"conserve":{"track":"alchemist","name":"Капельница","type":"passive","cap":3,"routes":[["macerate"]],"effect":"−15% усилие в лаборатории"},
 	"distill":{"track":"alchemist","name":"Перегонка","type":"passive","cap":3,"routes":[["essence"]],"effect":"−2 с между дозами"},
 	"catalyst":{"track":"alchemist","name":"Долгая выдержка","type":"passive","cap":3,"routes":[["conserve"]],"effect":"+10% длительность принятой дозы"},
 	"bloom":{"track":"alchemist","name":"Полное цветение","type":"passive","cap":2,"routes":[["distill"]],"effect":"+1 чистота с растениями"},
 	"water":{"track":"alchemist","name":"Водная школа","type":"passive","cap":2,"routes":[["catalyst"],["bloom"]],"effect":"+1 чистота водных компонентов"},
 	"oiling":{"track":"alchemist","name":"Холодное масло","type":"passive","cap":3,"routes":[["bloom"]],"effect":"+10 с действия масла"},
-	"quicksilver":{"track":"alchemist","name":"Второе дыхание Прилива","type":"passive","cap":3,"routes":[["water"]],"effect":"+5 сил при приёме Прилива"},
+	"quicksilver":{"track":"alchemist","name":"Второе дыхание Прилива","type":"passive","cap":3,"routes":[["water"]],"effect":"+5 энергии при приёме Прилива"},
 	"sparks":{"track":"alchemist","name":"Горячее сердце","type":"passive","cap":2,"routes":[["oiling"]],"effect":"+1 сила Светоча"},
 	"cask":{"track":"alchemist","name":"Резерв","type":"key","cap":1,"routes":[["quicksilver"]],"effect":"Без штрафа за неверное крепление шва"},
 	"herb":{"track":"alchemist","name":"Горькая трава","type":"key","cap":1,"routes":[["sparks"]],"effect":"Слёзы луны лечат ещё на 6 ОЗ"},
@@ -375,6 +375,11 @@ func bonus(key: String, extra: int=0) -> float:
 func capacity(base_grams: int, extra: int=0) -> int:
 	return base_grams+roundi(1000.0*bonus("strength",extra))+2000*rank("pack")
 
+const BASE_OBSERVATION_M := 4.0
+
+func observation_radius(a: RefCounted, clock: float, field_bonus: float) -> float:
+	return BASE_OBSERVATION_M+observation(a,clock)+field_bonus
+
 func range_bonus(extra: int=0) -> float:
 	return 3.0*rank("watch")+2.0*bonus("sense",extra)
 
@@ -402,9 +407,9 @@ func preview(key: String, extra: int) -> String:
 	match key:
 		"agility": return "−%.2f%% · уклон −%.2f с"%[-amount,dodge_discount(extra)]
 		"strength": return "%.2f кг · труд −%.1f%%"%[capacity(preload("res://modules/game/cargo.gd").BASE_LIMIT,extra)*0.001,stat(key,extra)*25]
-		"endurance": return "%d сил · +%.1f/с"%[max_energy(extra),amount]
+		"endurance": return "%d энергии · +%.1f/с"%[max_energy(extra),amount]
 		"vitality": return "%d ОЗ · +%.1f ОЗ"%[max_hp(extra),amount]
-		"aim": return "+%.1f п.п. · +%.1f пкс"%[amount,stat(key,extra)*16]
+		"aim": return "+%.1f из 100 · +%.1f пикс."%[amount,stat(key,extra)*16]
 		"mind": return "+%.1f%% · +%.1f пкс"%[amount,stat(key,extra)*12]
 		"sense": return "+%.2f м · обзор +%.2f м"%[amount,range_bonus(extra)]
 	return "+%.2f %s"%[amount,STATS[key][2]]

@@ -223,7 +223,7 @@ func strike(e: Ecology, site: Site, p: Vector2, v: Vitals, axis: Vector2=Vector2
 	var demand:=energy(v,power,foe)
 	if v.stamina<demand:
 		target=-1
-		return "Нужно сил · %.1f"%demand
+		return "Нужно энергии · %.1f"%demand
 	# A clean return stroke, only on the next beat after an actual hit.
 	link=chain==1 and not power and not heavy and landed_last and rhythm>.32 and family in ["dirk","sabre","sword","club","dagger"]
 	landed_last=false
@@ -380,6 +380,8 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 	last_species = a.kind
 	last_spot = a.pos
 	wear(bag)
+	# Health resets when a dead actor is retired. Measure before that reset.
+	feedback.append(["attack",mini(damage,a.health),("Ответ" if charged else ("Тяжёлый" if heavy else ("Связка" if link else "Удар")))])
 	a.health -= damage
 	if a.health>0:
 		var verb:="Тяжёлый" if heavy else ("Ответ" if charged else ("Связка" if link else "Удар"))
@@ -401,11 +403,19 @@ func resolve(e: Ecology, site: Site, p: Vector2, bag: Dictionary, breath:Vitals=
 		if a.elite or a.variant=="unique":
 			items.heart_shard = items.get("heart_shard",0)+1
 		loot.drop(a.pos,items,"humanoid" if a.kind=="bandit" else "monster",a.kind)
-		return "Противник повержен · обыскать"
-	loot.carcass(a.pos,a.kind,a.variant,a.elite)
-	return "Добудьте шкуру и мясо ножом"
+		victory_note="Противник повержен · обыскать"
+	else:
+		loot.carcass(a.pos,a.kind,a.variant,a.elite)
+		victory_note="Добудьте шкуру и мясо ножом"
+	return victory_note
+
+# Per-step results only. Never persisted, and deliberately independent of the UI.
+var feedback: Array[Array] = []
+var victory_note := ""
 
 func advance(dt: float, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: Dictionary) -> String:
+	feedback.clear()
+	victory_note=""
 	landed = false
 	killed = false
 	broken = ""
@@ -851,17 +861,24 @@ func impact(z: Dictionary, e: Ecology, site: Site, p: Vector2, v: Vitals, bag: D
 				loss*=.35
 				reset_rhythm()
 			elif breaker:loss=maxf(loss,.35)
+			var hp_before_block: float = v.health
 			if loss:v.hurt(ceilf(z.damage*loss*(1-v.plating[z.type]/100.)),Vitals.CAUSES[7])
+			feedback.append(["guard",0.0,"Парирование" if perfect else ("Блок сбоку" if flank else "Блок")])
+			if hp_before_block>v.health:
+				feedback.append(["damage",hp_before_block-v.health,""])
 			if perfect or not held:
 				opening=1.8
 				counter_target=foe.id
 			if perfect and perks.has("h_redoubt") and shield:recovery=0
 			if broken:release()
-			return "Парирование · ответ" if perfect else ("Блок сбоку · −%d сил" if flank else "Блок · −%d сил")%ceili(strain)
+			return "Парирование · ответ" if perfect else ("Блок сбоку · −%d энергии" if flank else "Блок · −%d энергии")%ceili(strain)
 	elif guard>0:notice="Удар со спины · "
 	foe.repels=0
 	var amount := maxi(1,roundi(z.damage*(1-v.plating[z.type]/100.0)))
+	var hp_before_hit: float = v.health
 	v.hurt(amount,Vitals.CAUSES[7])
+	if notice:feedback.append(["guard",0.0,notice.trim_suffix(" · ")])
+	if hp_before_hit>v.health:feedback.append(["damage",hp_before_hit-v.health,""])
 	if (amount>=18 or (amount>=11 and heavy and delay>.19)) and target>=0:
 		target=-1
 		recovery=maxf(.52,recovery)

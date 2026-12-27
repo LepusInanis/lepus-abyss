@@ -407,7 +407,7 @@ func loot_view(g: Journey, note: String="") -> void:
 			if not body.skin and not body.meat:
 				area.size.y=268
 				var price:=g.cut_cost(loot_id)
-				button(panel,"Бережно · %.1f сил %s"%[price,"✓" if preserve_first else "○"],"precision_cut",Rect2(22,420,362,63))
+				button(panel,"Бережно · %.1f энергии %s"%[price,"✓" if preserve_first else "○"],"precision_cut",Rect2(22,420,362,63))
 				if not note:
 					note="Бережный первый надрез даст ещё один материал выбранной части. Вторую часть снимете обычным способом."
 			if not body.skin:
@@ -570,7 +570,7 @@ func bazaar(g:Journey, note:String="")->void:
 	button(card,"+","batch/plus",Rect2(156,484,60,60)).disabled=trade_amount==20
 	text(card,note if note else "За снаряжение платят по износу и качеству. Проданные вещи разбирают.",Rect2(230,470,410,83),16,GOLD).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if not offer_key:
-		notes(card,"Справка о товаре\n\nНажмите i, чтобы сверить цену и свойства до оплаты. Силы и урон указаны для обычного удара до навыков и сопротивлений.\nВещи в продаже новые. Если своих несколько, выберите нужную перед продажей.",Rect2(696,124,326,350))
+		notes(card,"Справка о товаре\n\nНажмите i, чтобы сверить цену и свойства до оплаты. Расход энергии и урон указаны для обычного удара до навыков и сопротивлений.\nВещи в продаже новые. Если своих несколько, выберите нужную перед продажей.",Rect2(696,124,326,350))
 		return
 	var current:=m.sample(offer_key)
 	var variants:=m.copies(g,offer_key)

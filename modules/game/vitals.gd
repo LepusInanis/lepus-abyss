@@ -90,8 +90,31 @@ func climate(clock: float, altitude: float, sky: int, fire: bool, sheltered: boo
 	if warm:temperature = maxf(temperature,20)
 
 func efficiency() -> float:
-	if not mode:return 1
-	return maxf(.50,1-.19*clampf((38-food)/38,0,1)-.14*clampf((32-water)/32,0,1)-.22*clampf((fatigue-60)/40,0,1)-.20*maxf(chill,heat))
+	return efficiency_excluding(&"")
+
+# Compare the current state with that same state minus one need.
+# Use the same clamp and order of operations as the actual work cost.
+func efficiency_excluding(skip: StringName) -> float:
+	if not mode:return 1.0
+	var factor := 1.0
+	if skip!=&"need_food":factor-=.19*clampf((38-food)/38,0,1)
+	if skip!=&"need_water":factor-=.14*clampf((32-water)/32,0,1)
+	if skip!=&"need_fatigue":factor-=.22*clampf((fatigue-60)/40,0,1)
+	if skip!=&"need_temperature":factor-=.20*maxf(chill,heat)
+	return maxf(.50,factor)
+
+func ratio_label(value: float) -> String:
+	return ("%.1f"%(100.0*value)).trim_suffix(".0").replace(".",",")+" %"
+
+func work_comparison(key: StringName) -> String:
+	var actual := efficiency()
+	var relieved := efficiency_excluding(key)
+	var current := ratio_label(actual)
+	if actual==relieved:
+		return "Работа · "+current+" (достигнут предел)"
+	if current==ratio_label(relieved):
+		return "Работа · "+current+" (слабое влияние)"
+	return "Работа без эффекта "+ratio_label(relieved)+" → сейчас "+current
 
 func regen() -> float:
 	return efficiency()*(1 if not mode else (.35+.65*minf(1,minf(food,water)/25)))

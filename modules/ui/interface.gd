@@ -177,6 +177,8 @@ var nearby: Button
 var stock: Button
 var progress: ProgressBar
 var hint: Label
+const FieldNumbers := preload("res://modules/ui/field_numbers.gd")
+var field_numbers: FieldNumbers
 var message: Label
 # Presets live only on the creation form. Readers of legacy slots keep their own defaults.
 const NORMAL_NEEDS := 1
@@ -740,7 +742,10 @@ func play(settings: Settings=Settings.new()) -> void:
 	progress.add_theme_stylebox_override("background",style(DARK,5))
 	place(use,progress,Vector2.ZERO,Rect2(15,44,150,5))
 	progress.mouse_filter = MOUSE_FILTER_IGNORE
-	message = text(frame, "", Rect2(-238, 166, 476, 56), 18, GOLD, Vector2(0.5, 0))
+	field_numbers=FieldNumbers.new()
+	frame.add_child(field_numbers)
+	message = text(frame, "", Rect2(0,0,492,52), 18, GOLD)
+	message.mouse_filter = MOUSE_FILTER_IGNORE
 	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	message.add_theme_stylebox_override("normal", style(DARK, 24))
 	message.hide()
@@ -845,7 +850,7 @@ func refresh(game: Journey) -> void:
 			var animal := game.ecology.animals[selected_id]
 			enemy.text = "%s%s · Ур. %d · ♥ %d/%d"%["◆ " if animal.boss else animal.qualifier(),preload("res://modules/game/encyclopedia.gd").NAMES[animal.kind],fight.LEVEL[animal.kind],animal.health,animal.max_health()]
 			enemy.visible = not danger.visible
-	condition.text = "ОЗ %d   ·   Силы %d" % [roundi(v.health),roundi(v.stamina)]
+	condition.text = "ОЗ %d  ·  Энергия %d" % [roundi(v.health),roundi(v.stamina)]
 	if v.water<15 or v.food<15 or v.fatigue>90:
 		condition.text += "   ·   "+("Вода" if v.water<15 else ("Еда" if v.food<15 else "Сон"))
 	resolve_actions(game)

@@ -52,9 +52,9 @@ var stat_rows := {}
 var stat_note: Label
 var stat_help: Panel
 const ABILITY := {
-	"strength":"Поднимайте больше груза. Тяжёлая работа, в том числе рубка, стройка и добыча, расходует меньше сил.",
+	"strength":"Поднимайте больше груза. Тяжёлая работа, в том числе рубка, стройка и добыча, расходует меньше энергии.",
 	"agility":"Разделка занимает меньше времени. После уклона можно быстрее уйти от следующего удара.",
-	"endurance":"Повышает запас сил и ускоряет их восстановление, когда стоите на месте после работы.",
+	"endurance":"Повышает запас энергии и ускоряет её восстановление, когда стоите на месте после работы.",
 	"vitality":"Повышает запас здоровья. Еда и завершённый отдых восстанавливают больше здоровья.",
 	"mind":"Ускоряет нагрев в горне и печи. Допускает большее отклонение от рабочей метки в мастерской.",
 	"sense":"Замечайте зверей и доставайте природные ресурсы чуть дальше. Для сбора нужен свободный подход.",
@@ -117,7 +117,7 @@ func overview(game: Journey, note: String) -> void:
 	var mode: String = "Укрытие" if game.sheltered() else v.MODES[v.mode]
 	text(sheet,mode,Rect2(282,209,142,37),15,Color("c7bccf"))
 	text(sheet,"↔ Поворот",Rect2(7,209,112,37),15,Color("c7bccf"))
-	var labels := ["Здоровье","Силы","Сытость","Вода","Бодрость"]
+	var labels := ["Здоровье","Энергия","Сытость","Вода","Бодрость"]
 	var values := [v.health,v.stamina,v.food,v.water,100-v.fatigue]
 	for i in 5:
 		var x := 22+86*i
@@ -587,11 +587,12 @@ func effect_cards(card:Control,g:Journey)->void:
 	var list:=t.effects(g)
 	var keys:=t.candidates(g)
 	text(card,"Состояние",Rect2(0,84,480,39),23,GOLD)
-	text(card,"Работа %d%%   ·   Силы %d%%   ·   %.0f°"%[roundi(v.efficiency()*100),roundi(v.regen()*100),v.temperature],Rect2(0,123,480,36),17)
+	text(card,"Энергия %d/%d   ·   %.0f °C"%[roundi(v.stamina),roundi(v.max_stamina),v.temperature],Rect2(0,119,480,22),17)
+	text(card,"Работа %s   ·   Темп восстановления энергии %s"%[v.ratio_label(v.efficiency()),v.ratio_label(v.regen())],Rect2(0,142,480,24),15)
 	var effects_layer:=ledger_list(card,Rect2(-22,170,506,361),maxi(335,list.size()*96))
 	if not list:
 		text(effects_layer,"Нет временных эффектов",Rect2(10,52,454,44),20,VDUI.TEXT_DIM)
-		text(effects_layer,"Выпейте состав или приготовьте горячую еду.\nЗначки появятся под полосой сил.",Rect2(6,103,463,82),17)
+		text(effects_layer,"Выпейте состав или приготовьте горячую еду.\nЗначки появятся под полосой энергии.",Rect2(6,103,463,82),17)
 	var order:=[]
 	for row:Array in list:
 		if row[0]==read_effect:order.push_front(row)
@@ -604,8 +605,8 @@ func effect_cards(card:Control,g:Journey)->void:
 		var badge:=VDMenu.icon_rect(row[0],38)
 		badge.mouse_filter=MOUSE_FILTER_IGNORE
 		place(tile_row,badge,Vector2.ZERO,Rect2(11,22,40,40))
-		text(tile_row,row[1],Rect2(64,5,286,34),19,ink).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-		text(tile_row,row[3],Rect2(351,6,118,32),16,ink)
+		text(tile_row,row[1],Rect2(64,5,270,34),19,ink).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		text(tile_row,row[3],Rect2(337,6,138,32),16,ink)
 		text(tile_row,row[2],Rect2(64,36,408,48),16).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	text(card,"Быстрые действия",Rect2(492,84,410,39),23,GOLD)
 	for i in t.slots.size():

@@ -2,7 +2,7 @@ extends RefCounted
 ## Only fictional essences. Batch quality is represented by two compatible
 ## stock grades, never by a mean that changes when a stack is split or sold.
 const KINDS := ["tide","hearth","edge","sap","moon","focus"]
-const NAMES := ["Прилив сил","Светоч","Масло","Глаз мастера","Слёзы луны","Сосновый шаг"]
+const NAMES := ["Прилив энергии","Светоч","Масло","Глаз мастера","Слёзы луны","Сосновый шаг"]
 const COLOR := ["70e7c9","ff9e67","e6cd6f","a4caff","d7a4ff","89dec0"]
 const PROFILES := {
 	# Dominant component, optimal strength, coarseness of the filter.
@@ -38,10 +38,10 @@ static func describe(key: String) -> String:
 	var n: int = [60,90][strong]
 	match key.get_slice(".",1):
 		"focus":return "Восстановление начинается быстрее · спад утомления +%d%% на %d с"%[[15,25][strong],n]
-		"tide":return "+%d сил сейчас · перерыв 20 с"%[26,40][strong]
+		"tide":return "+%d энергии сейчас · перерыв 20 с"%[26,40][strong]
 		"hearth":return "+%d° в холод на %d с · перерыв 20 с"%[[7,11][strong],n]
-		"edge":return "Труд −%d%% сил на %d с · перерыв 20 с"%[[16,24][strong],n]
-		"sap":return "Работа +%d%% точности на %d с · перерыв 20 с"%[[12,20][strong],n]
+		"edge":return "Труд −%d%% энергии на %d с · перерыв 20 с"%[[16,24][strong],n]
+		"sap":return "Допуск при резе +%d из 100 на %d с · перерыв 20 с"%[[12,20][strong],n]
 		"moon":return "+%d здоровья сейчас · перерыв 20 с"%[18,28][strong]
 	return ""
 
@@ -49,14 +49,14 @@ func apply(g: RefCounted, id: String) -> String:
 	if id.trim_suffix(".prime")!="elixir."+id.get_slice(".",1) or id.get_slice(".",1) not in KINDS:
 		return "Неизвестный состав"
 	if g.inventory.get(id,0)<=0:return "Нет в сумке"
-	if g.vitals.health<=0:return "Нет сил"
+	if g.vitals.health<=0:return "Персонаж без сознания"
 	if cooldown>0:return "Следующая доза через %d с"%ceili(cooldown)
 	var kind := id.get_slice(".",1)
 	var prime := int(id.ends_with(".prime"))
 	var r: RefCounted = g.skills.rpg
 	var v: RefCounted = g.vitals
 	if kind=="tide":
-		if v.stamina>=v.max_stamina:return "Силы восстановлены"
+		if v.stamina>=v.max_stamina:return "Энергия восстановлена"
 		v.fatigue=maxf(0,v.fatigue-5*r.rank("moonrise"))
 		v.stamina=minf(v.max_stamina,v.stamina+[26,40][prime]+5*r.rank("quicksilver"))
 	elif kind=="moon":
@@ -106,8 +106,8 @@ func describe_active(kind:String)->Array:
 	var amount:=power(kind)
 	match kind:
 		"focus":return ["Спад утомления +%d%%"%(5+10*amount),"%d с"%ceili(active[kind][0])]
-		"edge":return ["Труд с инструментом −%d%% сил"%(8+8*amount),"%d с"%ceili(active[kind][0])]
-		"sap":return ["Точность реза +%d п.п."%(4+8*amount),"%d с"%ceili(active[kind][0])]
+		"edge":return ["Труд с инструментом −%d%% энергии"%(8+8*amount),"%d с"%ceili(active[kind][0])]
+		"sap":return ["Допуск при резе +%d из 100"%(4+8*amount),"%d с"%ceili(active[kind][0])]
 		"hearth":return ["В холод +%d° до 16°"%(3+4*amount),"%d с"%ceili(active[kind][0])]
 	return []
 
@@ -117,9 +117,9 @@ static func preview(id:String,r:RefCounted)->String:
 	var suffix:=" · перерыв %d с"%maxi(14,20-2*r.rank("distill"))
 	match id.get_slice(".",1):
 		"focus":return "Спад утомления +%d%% на %d с"%[[15,25][prime],seconds]+suffix
-		"tide":return "+%d сил, −%d усталости"%[[26,40][prime]+5*r.rank("quicksilver"),5*r.rank("moonrise")]+suffix
+		"tide":return "+%d энергии, −%d усталости"%[[26,40][prime]+5*r.rank("quicksilver"),5*r.rank("moonrise")]+suffix
 		"moon":return "+%d ОЗ, лечение занято 15 с"%([18,28][prime]+6*r.rank("herb"))+suffix
-		"edge":return "Труд с инструментом −%d%% сил на %d с"%[[16,24][prime],seconds+10*r.rank("oiling")]+suffix
+		"edge":return "Труд с инструментом −%d%% энергии на %d с"%[[16,24][prime],seconds+10*r.rank("oiling")]+suffix
 		"hearth":return "+%d° до 16° на %d с"%[[7,11][prime]+4*r.rank("sparks"),seconds]+suffix
-		"sap":return "Точность реза +%d п.п. на %d с"%[[12,20][prime],seconds]+suffix
+		"sap":return "Допуск при резе +%d из 100 на %d с"%[[12,20][prime],seconds]+suffix
 	return ""
