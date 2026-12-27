@@ -33,29 +33,29 @@ func exercise_grid() -> void:
 	g.farm("water","")
 	assert(g.garden.plots[0].water==1.0 and g.garden.plots[1].water==0.4)
 	g.garden.plots[0].water = 0.4
-	g.skills.award("farm",40)
+	g.skills.award("farm",r.threshold(2,"farmer")-r.tracks.farmer)
 	assert(not r.invest("irrigate") and r.invest("soil") and r.invest("irrigate"))
 	g.farm("water","")
 	assert(g.garden.plots[1].water==1.0 and g.garden.plots[2].water==1.0 and g.garden.plots[3].water==0.4)
-	r.earn("nature",10)
+	r.earn("nature",r.threshold(1,"nature"))
 	var before := r.range_bonus()
 	assert(r.invest("watch") and is_equal_approx(r.range_bonus()-before,3.0))
 	assert(not r.assign({"mind":1,"aim":99}) and r.spent.is_empty())
 	for id: String in r.STATS:
-		assert(r.total(id)==10 and r.preview(id,0)!=r.preview(id,1))
+		assert(r.total(id)==10+r.training(id) and r.preview(id,0)!=r.preview(id,1))
 	assert(r.valid_graph(r.TREE))
 	for id: String in r.SOURCES:
 		var count := 0
 		for t: Dictionary in r.TREE.values():
 			if t.track==id:
 				count += 1
-		assert(count>0,id)
+		assert(count==40,id)
 
 func run() -> void:
 	exercise_grid()
 	VDQuality.simulate_mobile = true
-	app.slot = Main.SaveSlot.new("user://hero16-%d.json"%randi())
 	root.add_child(app)
+	app.slot = Main.SaveSlot.new("user://hero16-%d.json"%randi())
 	app.set_physics_process(false)
 	var g := Main.Journey.new("Тихая долина",3,true)
 	g.guide.configure(false)
@@ -73,6 +73,11 @@ func run() -> void:
 	g.skills.award("craft",24,"smith")
 	g.skills.award("farm",13)
 	var r := g.skills.rpg
+	# Keep training for strength below 120 so the +1 comparison remains
+	# exactly 42.00 -> 43.71 kg. Earn the rest outside the strength paths.
+	g.skills.award("logging",r.threshold(1,"gather")-r.tracks.gather)
+	g.skills.award("craft",r.threshold(1)-r.experience,"smith")
+	assert(r.available()==1 and r.training("strength")==0)
 	assert(r.invest("pack"))
 	g.apply_stats()
 	assert(r.total("agility")==11 and r.total("endurance")==11)
@@ -113,7 +118,7 @@ func run() -> void:
 		tap(app.ui.reset_stats)
 		assert(not app.ui.draft_cost() and r.spent.is_empty())
 	tap(app.ui.stat_rows.strength.plus)
-	assert("42.00" in app.ui.stat_note.text and "43.71" in app.ui.stat_note.text)
+	assert("42,00" in app.ui.stat_note.text and "43,71" in app.ui.stat_note.text)
 	await capture("overview")
 	tap(app.ui.commit_stats)
 	assert(r.spent.strength==1 and g.cargo.limit==43714)

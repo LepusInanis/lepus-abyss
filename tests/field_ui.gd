@@ -25,8 +25,11 @@ func tap(b: Button) -> void:
 	touch(p,false)
 
 func run() -> void:
-	app.slot = Main.SaveSlot.new("user://hud-test.json")
+	# The width budget is for the target landscape viewport. Headless defaults to a square.
+	root.size=Vector2i(1536,690)
 	root.add_child(app)
+	app.slot = Main.SaveSlot.new("user://hud-test.json")
+	app.settings=Main.Settings.new()
 	app.set_physics_process(false)
 	var g := Main.Journey.new("Ступени",3,true)
 	g.guide.configure(false)
@@ -56,10 +59,17 @@ func run() -> void:
 	assert(g.inventory.stone==2 and g.inventory.wood==4 and not g.stock("1"))
 	g.inventory["bag.pouch"] = 1
 	assert(not g.cargo.dress("bag.pouch",g.inventory,g.workshop.tools))
+	await process_frame
 	tap(ui.stock)
+	print("After bag touch ",app.screen," panel=",ui.panel.size," available=",ui.frame.size)
 	assert(app.screen=="cargo" and ui.panel.size.x<ui.frame.size.x*0.6)
 	app.command("bag/all")
-	assert(ui.boxes.size()==24)
+	# The bag panel now includes gear and five quick slots as well.
+	var goods:=g.cargo.slots()
+	assert(goods.size()==24 and ui.boxes.has_all(goods))
+	for slot:String in Main.Card.Slots:assert(ui.boxes.has("wear:"+slot))
+	for i in g.SLOT_COUNT:assert(ui.boxes.has("pin:"+str(i)))
+	assert(ui.boxes.size()==goods.size()+Main.Card.Slots.size()+g.SLOT_COUNT)
 	app.command("back")
 	app.command("pause")
 	app.command("settings")
@@ -77,15 +87,15 @@ func run() -> void:
 	app.command("back")
 	app.command("resume")
 	assert(ui.stick.get_global_rect().get_center()!=at)
-	g.skills.rpg.earn("builder",10)
-	g.skills.rpg.earn("farmer",10)
-	g.skills.rpg.earn("angler",10)
+	for branch:String in ["builder","farmer","angler"]:
+		g.skills.rpg.earn(branch,g.skills.rpg.threshold(1,branch))
+		assert(g.skills.rpg.available(branch)==1)
 	app.command("break/open")
 	app.command("hero/tracks")
 	app.command("track/builder")
 	await process_frame
 	var chart := ui.graph
-	assert(chart.count==8 and not chart.indices.has("line"))
+	assert(chart.count==40 and not chart.indices.has("line"))
 	assert(not chart.can_learn(chart.indices.survey))
 	app.command("invest/soil")
 	assert(not ui.graph.can_learn(ui.graph.indices.survey))
