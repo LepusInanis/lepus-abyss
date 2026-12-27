@@ -1,5 +1,11 @@
 # Прогресс разработки
 
+## TASK-025 · 0.6.0-dev.4
+
+**[Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/52110083717/artifacts/17975673845)** · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/52110083717) · [Игра bc7ae18](https://github.com/LepusInanis/lepus-abyss/commit/bc7ae18d97332249149915dd05cab3b68f12823c) · [Доставка 64d26cc](https://github.com/LepusInanis/lepus-abyss/commit/64d26cc592d324124ed6f755648f5f6ead64da59)
+
+Код 24, формат 16, генератор 7. Игровая ревизия bc7ae18. [Текущий отчёт](TASK025.md) и [передача](handoff/CODEX.md). Камера больше не режет контрольные вершины на воспроизведённом маршруте. Переделаны выбор ячеек, вывод закрытых фасадов и форма кроны. Дальность изучения отделена от показа модели, возвращено наблюдение за рыбой. В карточках деревьев работает автономное сравнение 541 ранга. Изменены эффекты, приоритет сообщений и боевые числа. Сохраняются риски по времени кадра и наглядности отдельных сравнений. Физическая приёмка впереди.
+
 ## TASK-024 · 0.6.0-dev.3
 
 **[Скачать ZIP с APK](https://github.com/LepusInanis/lepus-abyss/actions/runs/51995111540/artifacts/17930835395)** · [GitHub Actions](https://github.com/LepusInanis/lepus-abyss/actions/runs/51995111540) · [Игра 2a67165](https://github.com/LepusInanis/lepus-abyss/commit/2a671650229152619b66a55c03e967fa93fcca95) · [Доставка 9bde052](https://github.com/LepusInanis/lepus-abyss/commit/9bde052e2dfe53f22f0e3e0b26a2d73710d31da4)
