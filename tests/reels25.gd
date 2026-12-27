@@ -67,6 +67,10 @@ func run()->void:
 	var active:=get_node_count()
 	var render:=DisplayServer.get_name()!="headless"
 	first_kib=rss()
+	var sweep:="full" in args
+	if sweep:
+		# Suppress redraws of the paused world only. Render the real UI every step.
+		root.disable_3d=true
 	var records:=[]
 	var ids:=EXAMPLES if directory else Player.R.TREE.keys()
 	for k:String in ids:
@@ -87,15 +91,19 @@ func run()->void:
 				if render:
 					var pixels:PackedByteArray
 					var old:=reel.frame_serial
-					for at:float in [.19,.76]:
+					var steps:=24 if sweep else 2
+					reel.paused=true
+					for i in steps:
+						var at:float=float(i)/steps if sweep else [.19,.76][i]
 						reel.elapsed=at*reel.DURATION
 						reel.queue_redraw()
 						await RenderingServer.frame_post_draw
+						if sweep and i not in [5,18]:continue
 						var img:=root.get_texture().get_image()
 						img.resize(96,54,Image.INTERPOLATE_BILINEAR)
 						if pixels==img.get_data():missing.append(k)
 						pixels=img.get_data()
-					assert(reel.frame_serial>=old+2)
+					assert(reel.frame_serial>=old+steps)
 				else:await process_frame
 				if rank>1:
 					reel.control("step")
@@ -113,6 +121,11 @@ func run()->void:
 			if i<10:
 				app.command("reel/pause")
 				var stamp:=player.elapsed
+				if i==0:
+					player.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+					assert(player.suspended)
+					player.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+					assert(not player.suspended)
 				await process_frame
 				assert(player.elapsed==stamp)
 				app.command("reel/again")

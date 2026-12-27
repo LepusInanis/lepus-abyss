@@ -793,7 +793,7 @@ func draw_field(delta:float,moving:bool)->void:
 	if port and not game.depths.active:
 		port.screen_walls(pos,camera.basis.z)
 	if terrain.gate_parts and not game.depths.active:terrain.gate_view(pos,camera.basis.z)
-	if not game.depths.active and (covered_quay or port and port.loaded>=0):quay_visibility()
+	if not game.depths.active and (covered_quay or port):quay_visibility()
 	if climate:refresh_field()
 	if probe!="crown":
 		cutaway(pos)
@@ -818,7 +818,7 @@ func draw_field(delta:float,moving:bool)->void:
 # fits inside it. The shore, passing roofs and shadows remain visible.
 var covered_quay:=false
 func quay_visibility()->void:
-	var covered:=port!=null and port.loaded>=0 and game.town.walk.open_world
+	var covered:=port!=null and game.town.walk.open_world
 	if covered:
 		var frame:=get_viewport().get_visible_rect().size
 		var axis:=camera.basis.z
@@ -829,7 +829,10 @@ func quay_visibility()->void:
 			if not ground.has_point(Vector2(p.x,p.z)):
 				covered=false
 				break
+	# Outside, opaque paving can obscure the entire deep-water skirt too.
+	# Keep trees, shore cells and distant shadow casters until actually inside.
 	if port:port.horizon.visible=not covered
+	covered=covered and port.loaded>=0
 	if covered==covered_quay:return
 	if log_event.is_valid():log_event.call("visibility","roofed-quay" if covered else "shore")
 	covered_quay=covered

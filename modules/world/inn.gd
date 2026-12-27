@@ -215,7 +215,7 @@ func screen_walls(feet:Vector3,ray:Vector3)->void:
 	previous_eye=feet
 	previous_ray=ray
 	var chest:=feet+Vector3.UP*.94
-	var far:=chest+ray*32.
+	var far:=chest+ray*preload("res://modules/world/view_depth.gd").EYE
 	var used:=false
 	for node:Node3D in blockers:
 		var item:Array=blockers[node]
