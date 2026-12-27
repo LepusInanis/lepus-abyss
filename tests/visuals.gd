@@ -14,6 +14,12 @@ func check(ok: bool, detail: String) -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+func animated(scene: Main.Expedition) -> bool:
+	var rig := scene.traveler.rig
+	return rig!=null and rig.model.get_parent()==scene.hero and rig.player.is_playing() \
+		and rig.model.is_visible_in_tree() and rig.Studio.skeleton(rig.model).find_bone("grip_r")>=0 \
+		and scene.hero.find_children("*","Skeleton3D",true,false).size()==1
+
 func run() -> void:
 	var game := Slot.new("res://tests/fixtures/island-v2.json").read_game()
 	var snapshot := Slot.serialize(game)
@@ -22,7 +28,7 @@ func run() -> void:
 	root.add_child(app)
 	app.settings.detailed = false
 	app.start(game)
-	check(not app.scene.climate and app.scene.hero is CLHeroRoot and app.scene.provider is CLProvider,"simple presentation")
+	check(not app.scene.climate and animated(app.scene) and app.scene.provider is CLProvider,"simple presentation")
 	var ids := app.scene.models.keys()
 	var weather := [VLWeather.Kind.CLEAR,VLWeather.Kind.RAIN,VLWeather.Kind.SNOW,VLWeather.Kind.FOG]
 	app.settings.detailed = true
@@ -38,7 +44,7 @@ func run() -> void:
 		check(scene.climate.weather.kind == weather[level] and not scene.climate.atmosphere.advance_time and is_equal_approx(scene.climate.atmosphere.time_of_day,game.clock),"weather follows clock")
 		check(scene.sun.shadow_enabled == (level > 0),"preset shadows")
 		check(scene.models.keys()==ids and scene.structures.get_child_count()==3 and scene.crops.get_child_count()==1,"same actors")
-		check(scene.chunks[Vector2i.ZERO].get_child(1) is VLScatter and scene.hero is CLHeroRoot,"batched foliage and animated traveler")
+		check(scene.chunks[Vector2i.ZERO].get_child(1) is VLScatter and animated(scene),"batched foliage and animated traveler")
 		check(scene.wildlife.actors.size()>0 and scene.wildlife.actors.size()<=scene.wildlife.CAPS[level],"skeletal budget")
 		check(Slot.serialize(game)==snapshot,"unchanged game")
 		await process_frame
@@ -62,10 +68,10 @@ func run() -> void:
 		for part: MeshInstance3D in view.models[key].find_children("*","MeshInstance3D",true,false):
 			for index in part.mesh.get_surface_count():
 				var variant := part.get_active_material(index)
-				if variant is ShaderMaterial and variant.shader.code.contains("visibility_cut"):
+				if variant is ShaderMaterial and variant.shader.code.begins_with("#define FIELD_BLEND") and variant.get_shader_parameter("vd_hole").z>0:
 					surface = true
 					check(variant!=part.mesh.surface_get_material(index),"provider material isolated")
-		check(surface,"foreground tree uses pixel coverage")
+		check(surface,"foreground tree uses depth blend and isolated surface")
 		game.position = obj.at + Vector2.ONE
 		view.update_view(0,false)
 		check(view.models[key].scale.is_equal_approx(initial),"restore full scale")

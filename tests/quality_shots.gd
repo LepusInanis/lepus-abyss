@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 
 func _initialize() -> void:
@@ -25,7 +26,7 @@ func run() -> void:
 	app.set_physics_process(false)
 	await snap("guide041")
 	g.inventory.merge({"wood":12,"stone":8,"trout":3,"radish":4,"sword":1,"wheat":2},true)
-	g.craft("axe0")
+	Steps.craft(g,"axe0")
 	g.guide.active = false
 	app.book("pack","wood")
 	await snap("pack041")

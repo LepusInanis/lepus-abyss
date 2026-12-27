@@ -2,7 +2,7 @@ extends RefCounted
 
 const Slot := preload("res://modules/core/save_slot.gd")
 const FORMAT := "lepus-world-1"
-const LIMIT := 2 * 1048576
+const LIMIT := 8 * 1048576
 var legacy: Slot
 var directory: String
 var entries: Array[Slot] = []

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Lepus: Abyss · Сравнение dev.11 и dev.12</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f6f1ff;--muted:#c1bad1;--line:#393249;--violet:#cab0ff;--mint:#88e4d3;background:#110f19;color:var(--ink);font:16px/1.55 system-ui,sans-serif;scroll-padding-top:75px}
+body{margin:0}main,header,.rail{max-width:1120px;margin:auto;padding:0 min(5vw,40px)}
+header{padding-top:42px;padding-bottom:24px;background:linear-gradient(105deg,#211c30,transparent)}
+h1,h2,h3,p,figure{margin:0}h1,h2{line-height:1.1;letter-spacing:-.035em;font-weight:640}
+h1{font-size:clamp(2rem,6vw,4.7rem);margin:.2em 0}h2{font-size:clamp(1.7rem,4vw,2.65rem);margin:8px 0 16px}
+h3{font-size:1.15rem}b{color:var(--mint)}small{color:var(--violet);font-size:.81rem;font-weight:700;letter-spacing:.12em}
+p,figcaption{color:var(--muted);max-width:74ch}figcaption{font-size:.93rem;margin:9px 0 0}a{color:var(--violet);text-underline-offset:4px}
+nav{position:sticky;z-index:3;top:0;background:#161220f7;border-block:1px solid var(--line)}
+.rail{display:flex;overflow-x:auto;white-space:nowrap;gap:21px}.rail a{padding:14px 0;text-decoration:none;font-weight:600}
+section{padding:36px 0;border-bottom:1px solid var(--line)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:20px 0}
+img,video{display:block;width:100%;height:auto;aspect-ratio:auto;border-radius:10px;background:#1f1b2a}
+video{aspect-ratio:16/9;object-fit:contain;background:#07060a}figure img,figure video{margin:10px 0}
+button,select{padding:10px 13px;min-height:46px;border-radius:9px;font:inherit;cursor:pointer;border:1px solid #514763;color:var(--ink);background:#231e30;max-width:100%}
+button[aria-pressed=true]{background:#523887;border-color:#b69cec}button:hover,select:hover{border-color:#cdb6f8}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:16px 0}.row select{margin-right:auto}.row a{padding:6px 0}
+#pair img{margin:3px 0 15px;border-radius:6px}.wide{margin:18px 0}footer{padding:22px 0 60px}summary{padding:14px 0;color:var(--violet);cursor:pointer;font-weight:600}
+@media(max-width:750px){.grid{grid-template-columns:1fr}header{padding-top:22px}.rail{gap:16px}section{padding:26px 0}button,select{font-size:.95rem}.row select{width:100%}}
+</style>
+<header>
+<small>LEPUS: ABYSS &nbsp; / &nbsp; TASK-022</small>
+<h1>Прилив &nbsp;·&nbsp; dev.12</h1>
+<p>Сравнение с dev.11. Кадры Godot 4.7.2, Linux, Compatibility. Нажмите на изображение, чтобы рассмотреть оригинал. Видео записаны без звука.</p>
+</header>
+<nav><div class="rail"><a href="#route">Прохождение</a><a href="#portraits">Лица и одежда</a><a href="#motion">Кисти и стопы</a><a href="#orders">Заказы</a><a href="#port">Город</a><a href="#time">Память</a></div></nav>
+<main>
+<section id="route">
+<small>01 &nbsp; / &nbsp; ОСНОВНОЙ КЛИЕНТ</small>
+<h2>От первой монеты до шахты</h2>
+<p>Два самостоятельных непрерывных фрагмента. Действиями управляет сценарий проверки. В обоих стартах деньги и снаряжение получены в игре.</p>
+<div class="grid">
+<figure><h3>Утро в порту</h3><video controls playsinline preload="none" poster="port-frame.jpg" src="morning.mp4"></video>
+<figcaption>Новый городской старт. Доска, карта, Сай, портная, примерка, письмо в трактир и топор у кузнеца. <a href="morning.mp4">MP4</a></figcaption></figure>
+<figure><h3>Шахта отлива</h3><video controls id="mine" playsinline preload="none" poster="mine-frame.jpg" src="adventure.mp4"></video>
+<figcaption>Финальная часть длинного маршрута Ивы. Последний удар по боссу на 67-й секунде, затем ручной подбор и выход. <a href="adventure.mp4">MP4</a></figcaption>
+<div class="row"><button data-seek="42">К боссу</button><button data-seek="66">К трофею</button></div></figure>
+</div>
+<details><summary>12 контрольных точек пути Ивы</summary><figure>
+<p>Старт, доска, адресат, первые покупки, удочка, улов, охота, отдых, контракты, шахта, награда и продажа руды. Игровая симуляция между кадрами ускорена. Последняя проверка после загрузки дала <b>128 монет и 304 опыта</b>.</p>
+<a href="route22.jpg"><img loading="lazy" src="route22.jpg" alt="Контрольные точки слева направо в каждом из четырёх рядов"></a>
+</figure></details>
+</section>
+<section id="portraits">
+<small>02 &nbsp; / &nbsp; СРАВНЕНИЕ МОДЕЛЕЙ</small>
+<h2>Форма, выражение и крой</h2>
+<p>Студийный свет и одинаковый масштаб для обеих версий. Для проверки мелких различий переключайте версии на одном месте.</p>
+<div class="row">
+<select aria-label="Что сравнить" id="part">
+<option value="mood">Человек · мимика</option><option value="crest">Дракониды · головы</option>
+<option value="drape">Дракониды · силуэты</option><option value="vest">Дракониды · рубаха</option>
+<option value="kit">Дракониды · броня</option><option value="cloth">Базовая одежда</option>
+</select>
+<button data-mode="before" aria-pressed="false">dev.11</button><button data-mode="after" aria-pressed="false">dev.12</button><button data-mode="both" aria-pressed="true">Обе версии</button>
+</div>
+<div id="pair">
+<figure id="before"><small>DEV.11</small><a href="face-mood-before.jpg"><img src="face-mood-before.jpg" alt="Предыдущая мимика"></a></figure>
+<figure id="after"><small>DEV.12</small><a href="face-mood-after.jpg"><img src="face-mood-after.jpg" alt="Мимика после доработки"></a></figure>
+</div>
+<div class="row"><a href="face-profile-after.jpg">Профиль</a> · <a href="face-liner-after.jpg">Базовый слой</a> · <a href="face-cloak-after.jpg">Плащ и капюшон</a></div>
+<details><summary>Редактор персонажа в игре</summary>
+<div class="grid">
+<a href="face-ui0.jpg"><img loading="lazy" src="face-ui0.jpg" alt="Портрет в редакторе"></a>
+<a href="face-ui1.jpg"><img loading="lazy" src="face-ui1.jpg" alt="Вариант внешности"></a>
+<a href="face-ui2.jpg"><img loading="lazy" src="face-ui2.jpg" alt="Драконид в редакторе"></a>
+<a href="face-ui3.jpg"><img loading="lazy" src="face-ui3.jpg" alt="Драконидка в редакторе"></a>
+</div></details>
+</section>
+<section id="motion">
+<small>03 &nbsp; / &nbsp; ДВИЖЕНИЕ</small>
+<h2>Хват и опора</h2>
+<div class="grid">
+<figure><h3>Работа в игровом мире</h3><video controls playsinline preload="none" poster="work-frame.jpg" src="grips.mp4"></video>
+<figcaption>Шесть последовательностей в Main с приближённой камерой. В каждой видны подход, удар и возврат. Между ними меняются герой и рабочее место. Инструменты выданы для проверки. <a href="grips.mp4">MP4</a></figcaption></figure>
+<figure><h3>Шесть моделей синхронно</h3><video controls playsinline preload="none" poster="six-frame.jpg" src="limb_motion.mp4"></video>
+<figcaption>Проверочная сцена, шаг на месте. Снято до финальной отделки плеч и кончиков пальцев ног. <a href="limb_motion.mp4">MP4</a></figcaption></figure>
+</div>
+<p>В каждом сравнении слева dev.11, справа dev.12. Откройте крупный план для проверки пальцев и швов.</p>
+<div class="grid">
+<figure><h3>Обе руки и рукоять</h3><a href="limb_hands.jpg"><img loading="lazy" src="limb_hands.jpg" alt="Кисти шести персонажей"></a></figure>
+<figure><h3>Босые стопы, лапы и обувь</h3><a href="limb_paws.jpg"><img loading="lazy" src="limb_paws.jpg" alt="Сравнение ног шести персонажей"></a></figure>
+</div>
+</section>
+<section id="orders">
+<small>04 &nbsp; / &nbsp; ГИЛЬДИЯ</small>
+<h2>Цель и область поиска</h2>
+<div class="grid">
+<figure><video playsinline controls preload="none" poster="job-card.jpg" src="jobs.mp4"></video><figcaption>Принятая разведка сохраняется при смене заказов. Ожидание в гильдии ускорено. <a href="jobs.mp4">MP4</a></figcaption></figure>
+<figure><a href="job-letter.jpg"><img loading="lazy" src="job-letter.jpg" alt="Сдача первой ведомости"></a><figcaption>Адресат известен. Карта показывает место сдачи в здании гильдии.</figcaption></figure>
+<figure><a href="job-map.jpg"><img loading="lazy" src="job-map.jpg" alt="Точный маркер разведки"></a><figcaption>Вход в шахту по сведениям гильдии. Остальная местность остаётся закрытой.</figcaption></figure>
+<figure><a href="job-search.jpg"><img loading="lazy" src="job-search.jpg" alt="Область обитания"></a><figcaption>Район охоты сохраняет границы. Текущее место зверя скрыто.</figcaption></figure>
+</div>
+<div class="row"><a href="job-initial.jpg">Первое предложение</a> · <a href="job-renewed.jpg">После смены</a> · <a href="job-dev11-card.jpg">Карточка в dev.11</a> · <a href="job-help.jpg">Справка</a></div>
+</section>
+<section id="port">
+<small>05 &nbsp; / &nbsp; ПРИЛИВ</small>
+<h2>Город и побережье</h2>
+<p>Слева dev.11, справа dev.12. Снимки в основном клиенте с фиксированными точками наблюдения.</p>
+<figure class="wide"><a href="city22.jpg"><img loading="lazy" src="city22.jpg" alt="День, ночь и тень гильдии"></a><figcaption>Площадь днём и ночью. В нижнем ряду герой стоит в тени гильдии.</figcaption></figure>
+<details><summary>Тень гильдии · четыре качества и два стиля</summary><figure><a href="lighting22.jpg"><img loading="lazy" src="lighting22.jpg" alt="Проверка тени на 16 кадрах"></a><figcaption>Сверху вниз LOW, MEDIUM, HIGH и ULTRA. В каждом ряду B днём и ночью, затем C днём и ночью.</figcaption></figure></details>
+<details><summary>Рыбный двор, портная, Сай и кузнец</summary><a href="residents22.jpg"><img loading="lazy" src="residents22.jpg" alt="Рабочие места в интерьерах"></a></details>
+<details><summary>До и после поставки</summary><figure><a href="goods22.jpg"><img loading="lazy" src="goods22.jpg" alt="Остатки и касса кузнеца"></a><figcaption>Сверху исходное состояние, снизу тот же прилавок после ожидания. В правой колонке у кузнеца стало два щита вместо одного.</figcaption></figure></details>
+<details><summary>Берег, лес, руда и материалы на земле</summary><a href="world22.jpg"><img loading="lazy" src="world22.jpg" alt="Природа и добыча"></a></details>
+</section>
+<section id="time">
+<small>06 &nbsp; / &nbsp; ПРОДОЛЖИТЕЛЬНАЯ ПРОВЕРКА</small>
+<h2>Полчаса в мире</h2>
+<p>RSS включает весь процесс и программную отрисовку. На общем стенде за одинаковое время пройдены разные расстояния. По этому графику нельзя судить о частоте кадров и памяти на Pixel.</p>
+<figure class="wide"><a href="rss.svg"><img loading="lazy" src="rss.svg" alt="Динамика памяти двух запусков"></a></figure>
+<div class="row"><a href="dev11.csv">dev.11 CSV</a> · <a href="dev12.csv">dev.12 CSV</a> · <a href="logic.csv">Без отрисовки CSV</a></div>
+</section>
+<footer><p>Кандидат v0.5.0-dev.12 · a33473a · физическая и художественная приёмка открыта.</p></footer>
+<script>
+const part=document.querySelector('#part'), modes=[...document.querySelectorAll('[data-mode]')];
+function update(mode){
+ for (const button of modes) button.setAttribute('aria-pressed',String(mode===button.dataset.mode));
+ for (const key of ['before','after']){
+  const f=document.getElementById(key),img=f.querySelector('img'),path='face-'+part.value+'-'+key+'.jpg';
+  f.hidden=mode!=='both'&&mode!==key;
+  img.src=path;img.alt=part.selectedOptions[0].text+' · '+(key==='before'?'dev.11':'dev.12');f.querySelector('a').href=path;
+ }
+}
+modes.forEach(b=>b.onclick=()=>update(b.dataset.mode));
+part.onchange=()=>update(modes.find(b=>b.getAttribute('aria-pressed')==='true').dataset.mode);
+document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>{const v=document.getElementById('mine');v.currentTime=Number(b.dataset.seek);v.play()});
+document.querySelectorAll('video').forEach(v=>v.onplay=()=>document.querySelectorAll('video').forEach(o=>{if(v!==o)o.pause()}));
+</script>
+</main>
+</html>

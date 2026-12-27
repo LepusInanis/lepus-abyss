@@ -1,4 +1,5 @@
 extends SceneTree
+const Steps := preload("res://tests/production_steps.gd")
 const Main := preload("res://main.gd")
 
 func _initialize() -> void:
@@ -29,10 +30,11 @@ func run() -> void:
 	scene.update_view(0,false)
 	await snap("living")
 	app.command("look/open")
-	app.command("look/0")
-	app.command("look/2")
+	app.creator.look.outfit = 1
+	app.creator.look.ears = 2
+	app.creator._rebuild_hero()
 	await snap("outfit")
-	app.back()
+	app.creator.apply()
 	app.command("break/open")
 	app.command("break/mode")
 	app.command("break/hunt")
@@ -53,7 +55,7 @@ func run() -> void:
 			break
 		g.position.y += 0.14
 	g.inventory.wood = 8
-	g.craft("rod0")
+	Steps.craft(g,"rod0")
 	scene.zoom = 7.5
 	scene.update_view(0,false)
 	app.command("pack")
@@ -62,7 +64,7 @@ func run() -> void:
 	if app.screen!="fish":
 		push_error("No fishing spot")
 	else:
-		scene.traveler.actor.player.advance(2.0)
+		scene.traveler.rig.player.advance(2.0)
 		scene.target.hide()
 	await snap("angler")
 	var path := app.slot.path

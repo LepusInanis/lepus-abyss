@@ -1,0 +1,41 @@
+extends "res://tests/interiors23b.gd"
+const History:=preload("res://modules/core/frame_history.gd")
+
+func run()->void:
+	var h:=History.new()
+	for i in 200:
+		h.add(i*1000,10000,{"second":i})
+		h.mark("sample",i,i*1000)
+	var window:=h.report()
+	assert(window.timeline.size()==60 and window.timeline[0].scene.second==140 and window.summary.frames==60)
+	var exact:=PackedInt32Array()
+	for i in 100:exact.append((i+1)*1000)
+	var stats:=History.stats(exact)
+	assert(stats.p95_ms==95. and stats.p99_ms==99. and stats.low_1pct_fps==10.)
+	assert(stats.over_33==67 and stats.over_50==50 and not stats.over_100)
+	app.slot=Main.SaveSlot.new("user://lag.json")
+	g=Main.Journey.new("PrivateTag",7,true)
+	root.add_child(app)
+	app.set_physics_process(false)
+	g.guide.configure(false)
+	assert(g.origin.begin(g,"haven"))
+	app.start(g)
+	await process_frame
+	h=app.history.recent
+	h.sample(app,{})
+	position_at("tavern",Places.tavern)
+	app.scene.update_view(0.,false)
+	OS.delay_msec(130)
+	h.sample(app,{})
+	app.command("pause")
+	h.sample(app,{})
+	var path:="user://slow-"+str(randi())+".json"
+	app.lag_chosen(true,PackedStringArray([path]),0,JSON.stringify(h.report()))
+	var data:=FileAccess.get_file_as_string(path)
+	var record:Dictionary=JSON.parse_string(data)
+	assert(not data.contains("PrivateTag") and record.summary.over_100>=1)
+	assert(record.timeline.back().scene.place=="tavern" and record.timeline.back().max_ms>=130)
+	assert(record.events.any(func(a:Array)->bool:return a[1]=="crossing" and a[2][2]=="tavern"))
+	print("Lag24 · recent intervals, 60s window, eligible events, pause and file export · ",record.timeline.back().max_ms," ms · tavern")
+	app.free()
+	quit()

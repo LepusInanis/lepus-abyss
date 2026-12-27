@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lepus: Abyss · Проверка dev.4</title>
+<style>
+*{box-sizing:border-box}html{background:#121117;color:#efeff6;font:16px/1.53 system-ui,sans-serif;color-scheme:dark;scroll-behavior:smooth}
+body{margin:auto;max-width:1460px;padding:24px clamp(15px,4vw,70px) 60px}a{color:#d7c6ff;text-underline-offset:4px}a:hover{color:white}
+header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:1px solid #36303e;padding:4px 0 16px}
+strong,h3{letter-spacing:.11em;text-transform:uppercase;font-size:.81rem}strong{color:#dfceff}header nav{display:flex;gap:18px;flex-wrap:wrap}
+h1{font-size:clamp(2rem,4vw,3.8rem);line-height:1.04;letter-spacing:-.04em;margin:28px 0 14px}h2{font-size:1.65rem;letter-spacing:-.025em;margin:42px 0 8px}h3{margin:18px 12px 7px;color:#b1a2c6}
+p{color:#c6c2cf;max-width:87ch}small{color:#a7e6d3;font-size:.94rem}video{width:100%;display:block;border-radius:12px;background:#0d0c10;aspect-ratio:16/9;object-fit:contain}
+main{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(270px,1fr);gap:22px;align-items:start;margin-top:24px}
+aside{background:#1b1922;padding:0 6px 12px;max-height:min(65vh,635px);border:1px solid #34313c;border-radius:14px;overflow:auto;scrollbar-color:#746488 transparent}
+aside a{display:flex;align-items:center;justify-content:space-between;line-height:1.36;min-height:44px;padding:9px 12px;gap:12px;color:#e4e0ea;text-decoration:none;border-radius:8px}
+aside a[aria-current]{background:#473562;color:white}aside a:hover{background:#382b4e}time{font-variant-numeric:tabular-nums;color:#c9bddc;font-size:.87rem}
+#caption{display:flex;gap:18px;align-items:center;justify-content:space-between;margin-top:14px}#title{font-weight:680;font-size:1.25rem}
+#note{margin:5px 0 0}.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
+input,select{background:#211e2a;padding:11px 14px;font:inherit;border:1px solid #51465d;border-radius:9px;min-width:0}input[type=search]{flex:1;min-width:min(275px,95vw)}
+table{border-collapse:collapse;font-size:.95rem;min-width:710px;width:100%}td,th{text-align:left;padding:12px 14px;border-bottom:1px solid #39343f}td:nth-child(3){color:#b4edda;font-variant-numeric:tabular-nums}th{position:sticky;top:0;background:#292333;font-size:.87rem;color:#cbb6ef}
+#ledger{max-height:62vh;overflow:auto;border-radius:10px;border:1px solid #39343f}tr:nth-child(even){background:#1b1922}
+#stills{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(238px,1fr));align-items:center}img{width:100%;border-radius:8px;display:block}footer{margin-top:42px;padding-top:12px;border-top:1px solid #36303e}
+@media(max-width:850px){main{grid-template-columns:1fr}aside{max-height:36vh}#title{font-size:1.05rem}body{padding-top:16px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><strong>Lepus: Abyss　/　0.6.0-dev.4</strong><nav><a href="#films">Видео</a><a href="#talents">Таланты</a><a href="#pictures">Кадры</a><a href="#files">Данные</a></nav></header>
+<h1>Проверка игрового клиента</h1>
+<small>TASK-025　·　Linux　/　Godot 4.7.2　·　Офлайн</small>
+<p>Начните с похода без стартового имущества. Для проверки домов откройте «Крыши и кроны» и остановитесь на кадре 22. В парных видео слева dev.3, справа dev.4. Первые пять сравнений мира используют ресурсы двух подписанных APK. Остальные фрагменты сняты на разных этапах интеграции.</p>
+<main id="films">
+<section><video controls playsinline preload="metadata" id="v" poster="docs/proof25/walk/w0574.jpg" src="@@start@@"></video>
+<div id="caption"><div id="title">Первый день в Приливе</div><a id="raw" href="@@start@@">MP4</a></div>
+<p id="note">@@note@@</p></section>
+<aside aria-label="Записи">@@listing@@</aside>
+</main>
+<p>Ролики записаны со сценарным управлением, без звука. Подготовленные сравнения и дуэль показывают конкретные ситуации с заданными условиями. Частота видео не измеряет быстродействие телефона.</p>
+<h2 id="talents">Проверка талантов</h2>
+<p>Поиск по названию, эффекту и ID. Столбец «Изменение» показывает измеренный результат в условиях примера. Фильтр выделяет пары, где в двух контрольных кадрах разница вне подписей найдена только у края сцены. Это приоритет для проверки читаемости.</p>
+<div class="controls">
+<input type="search" aria-label="Поиск по талантам" placeholder="Например, бинокль или watch" id="q">
+<select id="track" aria-label="Специальность"><option value="">Все специальности</option>@@options@@</select>
+<label><input id="edge" type="checkbox"> Только у края</label><small id="count" aria-live="polite"></small></div>
+<div id="ledger"><table><thead><tr><th>Талант · ранг</th><th>Показатель</th><th>Изменение</th><th>Описание в игре</th></tr></thead><tbody id="rows"></tbody></table></div>
+<h2 id="pictures">Игровые кадры</h2>
+<p>Нажмите на изображение, чтобы открыть его в полном размере. На парных студийных снимках пород деревьев сверху dev.3, снизу dev.4. На снимках четырёх пресетов слева стиль B, справа C.</p>
+<div id="stills">@@stills@@</div>
+<footer id="files"><h2>Данные и методика</h2>
+<p><a href="docs/proof25/checklist.json">541 запись JSON</a> · <a href="docs/proof25/videos.csv">Список записей</a> · <a href="docs/proof25/bench/final.csv">Сравнение времени кадра</a> · <a href="docs/proof25/bench/soak25.csv">Длительные прогоны</a></p>
+<p>Отчёты Markdown читаются в текстовом редакторе. Относительные ссылки на исходники внутри них ведут в структуру репозитория.</p><p>@@docs@@</p></footer>
+<script>
+const data=@@pairs@@;
+const el=id=>document.getElementById(id);
+const links=document.querySelectorAll('aside a');
+links[0].setAttribute('aria-current','true');
+links.forEach(link=>link.addEventListener('click',e=>{
+ if(e.ctrlKey||e.shiftKey||e.metaKey||e.altKey)return;
+ e.preventDefault();
+ links.forEach(l=>l.removeAttribute('aria-current'));
+ link.setAttribute('aria-current','true');
+ const v=el('v');v.removeAttribute('poster');v.src=link.href;
+ el('raw').href=link.href;
+ el('title').textContent=link.firstChild.textContent;
+ el('note').textContent=link.dataset.note;
+ v.play().catch(()=>{});
+ if(v.getBoundingClientRect().top<0)v.scrollIntoView({block:'start'});
+}));
+const fmt=x=>typeof x==='boolean'?(x?'Да':'Нет'):String(x).replace('.',',');
+function update(){
+ const s=el('q').value.toLowerCase().trim(),t=el('track').value,edge=el('edge').checked;
+ const matches=data.filter(x=>(!t||x[0]===t)&&(!edge||x[8]===0)&&x.join(' ').toLowerCase().includes(s));
+ el('count').textContent=matches.length+' / '+data.length;
+ const fragment=document.createDocumentFragment();
+ for(const [,id,rank,name,unit,a,b,desc] of matches){
+  const tr=document.createElement('tr');
+  for(const text of [name+' · '+rank,unit,fmt(a)+' → '+fmt(b),desc]){
+   const td=document.createElement('td');td.textContent=text;tr.appendChild(td);
+  }
+  const key=document.createElement('small');key.textContent=id;
+  tr.firstChild.append(document.createElement('br'),key);
+  fragment.appendChild(tr);
+ }
+ el('rows').replaceChildren(fragment);el('ledger').scrollTop=0;
+}
+for(const id of ['q','track','edge'])el(id).addEventListener('input',update);
+update();
+</script>
+</body></html>

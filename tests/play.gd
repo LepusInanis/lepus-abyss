@@ -53,6 +53,19 @@ func run() -> void:
 	app.ui.field.text = "Туманная бухта"
 	click(app.ui.first.get_global_rect().get_center())
 	await process_frame
+	check(app.screen=="creator","create hero")
+	app.creator.nickname.text = "Лира"
+	app.creator.set_race(&"human")
+	check(app.creator._height_label.visible,"appearance controls after changing race")
+	await process_frame
+	for b: Button in app.creator._opts.find_children("*","Button",true,false):
+		if b.text=="Женский" and b.is_visible_in_tree():
+			click(b.get_global_rect().get_center())
+			break
+	await process_frame
+	check(app.creator.portrait.model.scene_file_path.ends_with("human_f_0.glb"),"female Studio preview")
+	app.creator.apply()
+	check(app.game.identity.race=="human" and app.slot.read_game().identity.style.sex=="f","chosen race and sex")
 	check(app.screen == "play" and app.game.guide.active,"nonblocking tutorial")
 	app.command("lesson/next")
 	check(app.game.guide.step=="move","cannot skip by turning pages")
@@ -74,12 +87,13 @@ func run() -> void:
 	key(KEY_E)
 	check(app.game.inventory.stone == 1, "keyboard gathers stone")
 	key(KEY_I)
-	check(app.screen == "pack", "open inventory")
+	check(app.screen == "cargo" and app.ui.boxes.size()>=20, "open physical inventory")
 	key(KEY_I)
 	key(KEY_C)
 	app.command("preview")
 	app.cursor = Vector2(0,2)
 	app.command("confirm")
+	app._physics_process(.42)
 	app.command("cancel")
 	check(app.game.site.parts.size() == 1 and app.scene.structures.get_child_count()==1, "camp appears")
 	var pad := InputEventJoypadButton.new()
@@ -130,6 +144,7 @@ func run() -> void:
 	app.command("rule/lesson")
 	app.ui.field.text = "Другой"
 	app.command("start")
+	app.creator.apply()
 	check(app.screen=="play" and not app.game.guide.active and app.game.island.key=="Другой" and app.worlds.entries.size()==4,"new independent world without tutorial")
 	app.command("leave")
 	app.command("world/list")

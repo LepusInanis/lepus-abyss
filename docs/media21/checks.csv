@@ -1,0 +1,43 @@
+game,pack_test,final_status,script,detail
+6194ef3,loop19,pass,tests/loop19.gd,"Loop19: 7 exact PCM wrap comparisons, terminal frame used by 5"
+6194ef3,archive19,pass,tests/archive19.gd,"Archive19 OK · API gates, mock bulk and byte streams, absent tombstone, raw+decoded, selected document read-back, cancel"
+6194ef3,migration16,pass,tests/migration16.gd,MIGRATION16_READ_OK 5/5
+6194ef3,old6,pass,tests/migration17.gd,Migration17 · 0.5.0-dev.11 read 9/9
+6194ef3,old7,pass,tests/migration17.gd,Migration17 · 0.5.0-dev.11 read 9/9
+6194ef3,old8,pass,tests/migration17.gd,Migration17 · 0.5.0-dev.11 read 9/9
+6194ef3,old9,pass,tests/migration17.gd,Migration17 · 0.5.0-dev.11 read 9/9
+6194ef3,migration17,pass,tests/migration17.gd,Migration17 · 0.5.0-dev.11 read 9/9
+6194ef3,survival21,pass,tests/survival21.gd,Survival21 failures 0
+6194ef3,combat21,pass,tests/combat21.gd,Combat21 failures 0
+6194ef3,depths21,pass,tests/depths21.gd,"Depths21 crypt · partial, death, sealed trophy, cache, re-entry, receipt, two clears, skipped cycle, delayed report"
+6194ef3,form21,pass,tests/form21.gd,Form21 · two charges · two woods · interruption · 5-zone profiles · damage · ownership OK
+6194ef3,practice21,pass,tests/practice21.gd,Practice21 · layers · touch · body order · one preservation only · no retry XP · reload OK
+6194ef3,stock21,pass,tests/stock21.gd,Stock21 OK · nested pouch −2 fiber · soup ×1 / ×2 · two zones per jig · repaired 133/144
+6194ef3,pace21,pass,tests/pace21.gd,"Pace21 · 7×3600 active seconds · continuous XP, legacy + no replay OK"
+6194ef3,session21,pass,tests/session21.gd,"Session21 OK · one active fishing hour, no resets · elapsed 3611.84312482467"
+6194ef3,talents20,pass,tests/talents20.gd,"Talents20 OK · 12 paths × 8 reachable, independent budgets, multi-path save, forged, cook, builder, adventurer, market"
+6194ef3,port21,pass,tests/port21.gd,"Port21 · 8 indoor NPCs, 7 staffed shops, all doors, full bag payout, sale, tool, reload, dungeon receipt cycle OK"
+6194ef3,orders20,pass,tests/orders20.gd,Orders20 OK · 8 contacts + board • 4 paid • 63 earned • 36 remaining • 2 reloads • duplicate & supply checks
+6194ef3,parcel20,pass,tests/parcel20.gd,"PARCEL20_OK · UID, chest, old tool locked away, wear, drops, partial group, wall, denial"
+6194ef3,tools20,pass,tests/tools20.gd,"TOOLS20_OK · 45 recipes incl absent, broken, worn tools, isolated repair, hotbar and save"
+6194ef3,bags20,pass,tests/bags20.gd,"BAGS20_OK · touch + mouse, partial, batch, tool drop confirmation, reload, hero"
+6194ef3,origins20,pass,tests/origins20.gd,ORIGIN_OK 4 • independent road positions 7
+6194ef3,roof16,pass,tests/roof16.gd,"Roof 3x3, reversed load, span, second support and demolition OK"
+6194ef3,loot18,pass,tests/loot18.gd,"LOOT18_OK · 40 passes, three deposits, delayed pickup, save/load, mainland, carcass and four isolation modes"
+6194ef3,stream21,pass,tests/stream21.gd,STREAM21 OK 107 steps · ash w-7:0:0 · 2 shared fade materials
+6194ef3,field_trials21,pass,tests/field_trials21.gd,"Field21 · 271 frames, failures 0"
+6194ef3,graphics19,pass,tests/graphics19.gd,"GRAPHICS19 OK, protected restart, suspended switch, B x4, C night, fallback, world reload"
+6194ef3,night15,pass,tests/night15.gd,"Compatibility field B → C → zero direct light → C → B, 0.75x MSAA guard, diagnostic export OK"
+6194ef3,entry19,pass,tests/entry19.gd,Entry19 complete
+6194ef3,crossing21,pass,tests/crossing21.gd,Crossing21 OK
+6194ef3,line20,pass,tests/line20.gd,"Line20 OK · stationary, bait, berry and three retrieve strategies"
+6194ef3,timber21,pass,tests/timber21.gd,TIMBER21 OK 72 meshes
+6194ef3,chart20,pass,tests/chart20.gd,"Chart20 · minimap, hidden sites, mixed sources, pan/zoom, flags, shore walk and reload OK"
+6194ef3,district,pass,tests/district.gd,"District · eight doors, four stairways, markers, three equipped races, disk restore and v7 OK"
+6194ef3,cut20,pass,tests/cut20.gd,"CUT20_OK · body, separate skin & meat, resume, no second claim, knife preserved"
+6194ef3,surfaces20,pass,tests/surfaces20.gd,Surfaces20 OK · rough 38 trained 39 fitted 40 · forge precision 18.0 → 36.3815384615385 · heat 1.0 → 1.36653846153846
+6194ef3,quality,pass,tests/quality.gd,"34 quality checks, 0 failures"
+6194ef3,identity,pass,tests/identity.gd,"Three races, save, attachment and equipment switching OK"
+6194ef3,property,pass,tests/property.gd,"Inventory, carry limits, loot, skinning, migration and drag OK"
+6194ef3,inn,pass,tests/inn.gd,"C02 · walk through doorway, climb and descend, cook, unload, return OK"
+6194ef3,labor20,pass,tests/labor20.gd,Labor20 OK · oak I 7.0 → III 5.3 → trained 3.9 → +1 strength 3.9 → +3 strength 3.8 · kg 46.857 · health 109.0 · energy 111.0
