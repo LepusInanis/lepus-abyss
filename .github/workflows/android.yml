@@ -48,7 +48,11 @@ jobs:
           echo "Game commit: $COMMIT" >> "$GITHUB_STEP_SUMMARY"
           code=$(sed -n 's/^version\/code=\([0-9]*\)$/\1/p' game/export_presets.cfg | head -1)
           [[ "$code" =~ ^[1-9][0-9]{0,8}$ && "$code" -ge 4 ]]
-          if [[ "$code" == 23 ]]; then
+          if [[ "$code" == 24 ]]; then
+            grep -Fxq 'version/name="0.6.0-dev.4"' game/export_presets.cfg
+            echo 'version=0.6.0-dev.4' >> "$GITHUB_OUTPUT"
+            echo 'update=false' >> "$GITHUB_OUTPUT"
+          elif [[ "$code" == 23 ]]; then
             grep -Fxq 'version/name="0.6.0-dev.3"' game/export_presets.cfg
             echo 'version=0.6.0-dev.3' >> "$GITHUB_OUTPUT"
             echo 'update=false' >> "$GITHUB_OUTPUT"
@@ -211,6 +215,7 @@ jobs:
           case "$VERSION" in
             0.4.0) sha=b6e4ea59801ba4bbda56adb26bedb1b8a8a096b539784962c0d87a58303dc552 ;;
             0.4.1) sha=92fc4eeb4621df4691bbbee972f01b6251c508ff1f959f364b48971cc1bfcd11 ;;
+            0.6.0-dev.4) sha=68cdc024b3540463160d19be3d39ec50dd9a2a0c99c36dfa515cfd461b4b2473 ;;
             0.6.0-dev.3) sha=e3538c19e3cfd23243127d1bd6f00d4ec2df99150d8f79eab5d1639b232c0234 ;;
             0.6.0-dev.2) sha=f253f138451c0d3b4bc235ec23cf4de6996932d38de237f9d4897677536ab8d3 ;;
             0.6.0-dev.1) sha=5ab91e0c95cbfbad77f30653c88652abfb27cbc0f45b2106960b73613ad480d6 ;;
@@ -234,3 +239,15 @@ jobs:
           echo "$sha  lepus-$VERSION.apk" | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "lepus-$VERSION.apk" > "$RUNNER_TEMP/certs"
           grep -Fx 'Signer #1 certificate SHA-256 digest: 569b3c7f7749f5367d4bb557c1943280054cb7cf87d9c7445c37572ac5d5a410' "$RUNNER_TEMP/certs"
+          if [[ "$VERSION" == 0.6.0-dev.4 ]]; then
+            tools="$ANDROID_HOME/build-tools/36.0.0"
+            apk="lepus-$VERSION.apk"
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/package"
+            grep -F "package: name='org.lepusinanis.abyss' versionCode='24' versionName='$VERSION'" "$RUNNER_TEMP/package"
+            grep -Fx "native-code: 'arm64-v8a' 'armeabi-v7a'" "$RUNNER_TEMP/package"
+            if grep -Fq android.permission.INTERNET "$RUNNER_TEMP/package"; then exit 1; fi
+            "$tools/apksigner" verify --verbose "$apk" > "$RUNNER_TEMP/schemes"
+            grep -E '^Verified using v2 .*: true$' "$RUNNER_TEMP/schemes"
+            grep -E '^Verified using v3 .*: true$' "$RUNNER_TEMP/schemes"
+          fi
