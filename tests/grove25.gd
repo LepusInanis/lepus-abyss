@@ -64,6 +64,10 @@ func run() -> void:
 	app.start(g)
 	var before := Main.SaveSlot.serialize(g)
 	var view := Vector3(50,36,8.5)
+	var args := OS.get_cmdline_user_args()
+	if args and DisplayServer.get_name() != "headless":
+		directory = args[0]
+		assert(DirAccess.make_dir_recursive_absolute(directory) == OK)
 	for level in 4:
 		await switch_profile(level)
 		for style in 2:
@@ -77,12 +81,12 @@ func run() -> void:
 				update_tree(view)
 				await process_frame
 			assert(app.scene.active_style() == ("C" if style else "B"))
+			if directory:
+				await RenderingServer.frame_post_draw
+				var filename := directory.path_join("profile-%d-%d.jpg"%[level,style])
+				assert(root.get_texture().get_image().save_jpg(filename,.94) == OK)
 			print("GROVE25 hot ", level," ",app.scene.active_style()," ",app.scene.models[target].get_meta("tree_render"))
 	assert(Main.SaveSlot.serialize(g) == before)
-	var args := OS.get_cmdline_user_args()
-	if args and DisplayServer.get_name() != "headless":
-		directory = args[0]
-		assert(DirAccess.make_dir_recursive_absolute(directory) == OK)
 	g.clock = .02
 	app.scene.update_view(0.,false)
 	var sun := app.scene.sun.get_base()

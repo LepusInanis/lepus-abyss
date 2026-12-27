@@ -58,7 +58,8 @@ void fragment() {
 #ifdef FIELD_BLEND
 	float fade = field_transmission(vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z);
 	// Leave a readable root and a visual striking point under a cut crown.
-	ALPHA = mix(fade, 1., (1. - smoothstep(.26, 1.33, branch.y)) * .82);
+	float stem = mix(.29, .10, smoothstep(1.35, 3.2, branch.y));
+	ALPHA = mix(max(fade, stem), 1., (1. - smoothstep(.26, 1.33, branch.y)) * .82);
 #else
 	if (!IN_SHADOW_PASS && max(v_fade, vd_full) > 0.001) {
 		float e = vd_cut(v_fade, vd_full, vd_hole, SCREEN_UV, VIEWPORT_SIZE, -VERTEX.z, v_wp, vd_keep_y, 0.0);
