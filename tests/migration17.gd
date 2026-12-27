@@ -130,7 +130,12 @@ func check(slot: RefCounted, needs: int, wildlife: int) -> void:
 	var replica := Save.new("user://test17-%d-%d-%d-%d.json"%[original.version,needs,wildlife,slot.path.hash()])
 	assert(DirAccess.copy_absolute(slot.path,replica.path)==OK)
 	var err := replica.write(game)
-	assert(FileAccess.get_file_as_string(replica.path+(".pre%d"%(int(original.version)+1)))==source)
+	# The current format rotates .bak without creating a fictitious migration.
+	assert(err==OK and FileAccess.get_file_as_string(replica.path+".bak")==source)
+	if original.version<Save.VERSION:
+		assert(FileAccess.get_file_as_string(replica.path+(".pre%d"%(int(original.version)+1)))==source)
+	else:
+		assert(original.version==Save.VERSION and not FileAccess.file_exists(replica.path+".pre%d"%(Save.VERSION+1)))
 	var copy := replica.read_game()
 	assert(err==OK and copy and copy.identity.encode()==game.identity.encode() and not replica.recovered)
 	assert(FileAccess.get_file_as_string(slot.path)==source)
