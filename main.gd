@@ -302,6 +302,9 @@ var chart_paused:=false
 var chart_order:=""
 
 func back() -> void:
+	if ui.watching():
+		ui.reel_action("close")
+		return
 	cancel_strike()
 	if screen=="death":
 		return
@@ -520,6 +523,12 @@ func field_action(index:int)->void:
 	# Keep the normal combat save cadence. Saving here would stall a swing.
 
 func command(action: String) -> void:
+	if action.begins_with("reel/"):
+		ui.reel_action(action.get_slice("/",1))
+		return
+	if ui.watching():
+		if action=="back":back()
+		return
 	if screen=="play" and action.begins_with("field/") and not game.guide.explaining:
 		var slot_index:=action.get_slice("/",1).to_int()
 		if slot_index>=0 and slot_index<3:field_action(slot_index)

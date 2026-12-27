@@ -396,6 +396,30 @@ const TalentView := preload("res://modules/visual_direction/menus/vd_talent_view
 var graph: TalentView
 var talent_id := ""
 var talent_pane: Panel
+const Comparison:=preload("res://modules/ui/reel25.gd")
+var player25:Comparison
+var shown_rank:=0
+func watching()->bool:
+	return is_instance_valid(player25) and player25.is_inside_tree()
+
+func reel_action(action:String)->void:
+	if watching():
+		if action=="close":
+			player25.get_parent().remove_child(player25)
+			player25.queue_free()
+			player25=null
+			panel.show()
+			if is_instance_valid(talent_pane):
+				var back:=talent_pane.get_node_or_null("Compare") as Button
+				if back:back.grab_focus()
+		else:player25.control(action)
+	elif action=="open" and is_instance_valid(talent_pane) and talent_pane.is_visible_in_tree() and talent_id in Comparison.DATA:
+		var talent:Dictionary=Comparison.R.TREE[talent_id]
+		panel.hide()
+		player25=Comparison.new()
+		place(frame,player25,Vector2(.5,.5),Rect2(-518,-286,1036,572))
+		player25.configure(self,talent_id,shown_rank,PERK_ART.get(talent_id,TRACK_ICONS[talent.track]))
+
 var talent_query := ""
 var graph_cameras:={}
 var filter_state := -1
@@ -554,14 +578,17 @@ func talent_detail(g: Journey, i: int, note: String) -> void:
 	var r := g.skills.rpg
 	var node: Dictionary = r.TREE[talent_id]
 	var rank := r.rank(talent_id)
+	shown_rank=rank
 	var category: String = {"active":"Активный","passive":"Пассивный","key":"Ключевой"}[node.type]
 	text(talent_pane,node.name,Rect2(8,8,314,42),23,GOLD)
 	text(talent_pane,"%s  ·  %d/%d"%[category,rank,node.cap],Rect2(8,49,314,33),17)
 	text(talent_pane,r.TRACKS[node.track]+"  ·  Очки "+str(r.available(node.track)),Rect2(6,84,318,38),16,GOLD)
 	text(talent_pane,g.watch_description() if talent_id=="watch" else node.effect,Rect2(14,125,302,93),17).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var req := "Требуется "+r.requires(talent_id) if node.routes else "Без предварительных талантов"
-	text(talent_pane,req,Rect2(14,219,302,76),16,VDUI.TEXT_DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text(talent_pane,note,Rect2(8,291,314,39),15,GOLD)
+	text(talent_pane,req,Rect2(12,212,306,57),15,VDUI.TEXT_DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var compare:=small_button(talent_pane,"▶  Сравнить","reel/open",Rect2(12,272,306 if not note else 149,52))
+	compare.name="Compare"
+	if note:text(talent_pane,note,Rect2(164,270,157,58),14,GOLD).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if talent_id in g.techniques.ARTS and rank:
 		button(talent_pane,"%d с"%ceili(r.cooldown) if r.cooldown else "Применить","invoke/"+talent_id,Rect2(12,333,149,54),true).disabled = r.cooldown>0
 		button(talent_pane,"На панель","belt/"+str(maxi(0,g.techniques.slots.find(""))),Rect2(169,333,149,54))
