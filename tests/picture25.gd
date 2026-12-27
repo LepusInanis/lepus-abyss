@@ -9,6 +9,7 @@ func run()->void:
 	app.set_physics_process(false)
 	g=Main.Journey.new("Парус",7,true)
 	g.guide.configure(false)
+	g.encounter.mode=2
 	assert(g.origin.begin(g,"haven"))
 	app.start(g)
 	app.command("break/open")

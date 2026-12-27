@@ -79,7 +79,7 @@ func run()->void:
 			for i in 7:await record()
 		var reel:=begin()
 		if directory:
-			for i in 47:await record()
+			for i in 49:await record()
 			print("MOVIE ",k," ",frames)
 		else:
 			var node:Dictionary=Player.R.TREE[k]

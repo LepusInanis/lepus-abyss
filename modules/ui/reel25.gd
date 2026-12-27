@@ -87,10 +87,16 @@ func configure(ui:Control,key:String,owned:int,art:String)->void:
 			if id in ["sidestep","h_slip"]:actor="dodge"
 			elif id in ["parry","pivot","riposte"]:actor="shield"
 			other="sentinel" if id in ["h_anchor","h_ribs"] else "boar"
-	if key in ["night_line","night_eye","coldrock","field_tidebook","field_glow","field_lichen","oldstone","dew","canopy","bivouac","below","bank_fire"]:sky="night"
+	if key in ["night_line","night_eye","coldrock","field_tidebook","field_glow","field_lichen","oldstone","dew","canopy","bivouac","below","flue","bank_fire"]:sky="night"
 	if key in ["dawn","dusk"]:sky=key
 	if key in RAIN:sky="rain"
 	if key in ["field_frost","field_hothouse","quilt","cold_stride"]:sky="snow"
+	if key=="field_wool":
+		actor="axe"
+		other=""
+		event="Дерево с гнездом  ·  25 % мест"
+		symbol=VDUI.icon("feather")
+	if key in ["flue","bank_fire"]:event="Костёр  ·  остаток от 50 с"
 	if key in CHANCE:event+="  ·  20 равных интервалов"
 	elif key!="watch" and subject in Catalog.ITEMS and cue[0]!="Рецепт":
 		var title:String=Catalog.ITEMS[subject]
@@ -294,7 +300,7 @@ func side(index:int,t:float)->void:
 	var y:=240.
 	var pose:=actor
 	if actor in ["walk","idle","rest","rod"]:phase=fmod(t*(4. if actor in ["walk","rod"] else 1.65),1.)
-	if actor=="walk":x=96.+t*264.
+	if actor=="walk":x=96.+t*(62. if id in ["pack","pack_lace"] else 264.)
 	if actor=="dodge":x=168.-step*78.
 	if cue[0]=="Рецепт" and not value:pose="idle"
 	if t<.16 and actor not in ["walk","idle","rest"]:pose="idle"
@@ -315,7 +321,7 @@ func side(index:int,t:float)->void:
 		if cue[0] in ["Покупка","Продажа"] and t>.4:
 			label("Кошелёк   "+str(200+int(amount*step)*(-1 if pay else 1)),213,82,219,19,colour)
 	if (track=="angler" and cue[0]!="Рецепт") or id in WATER:pond(t,step,amount)
-	if track=="nature":
+	if track=="nature" and id!="field_wool":
 		if other:
 			var distance:=317.
 			if cue[0]=="Бегство, м":distance+=smoothstep(.25,.65,t)*maxf(0,amount-2.)*45.
@@ -323,8 +329,9 @@ func side(index:int,t:float)->void:
 			stamp(other,distance,231,236,fmod(t*1.78,1.))
 		if id in ["birdsong","plume","field_pinion","field_bankwatch","field_reeds"]:
 			var flight:=sin(t*31)*11.
-			line(336,125,312,115+flight,TEXT,4)
-			line(336,125,358,115+flight,TEXT,4)
+			var drift:=smoothstep(.31,.67,t)*maxf(0,amount-1.9)*42. if id=="birdsong" else 0.
+			line(336+drift,125,312+drift,115+flight,TEXT,4)
+			line(336+drift,125,358+drift,115+flight,TEXT,4)
 		var reach:bool=cue[0]=="Дальность, м"
 		if reach:
 			var target:=6. if id=="watch" else minf(cue[3],cue[2]+2.)
@@ -337,7 +344,7 @@ func side(index:int,t:float)->void:
 			if t>.4:
 				label("Запись в бестиарии" if amount>=target else "Далеко для записи",8,80,295,18,colour)
 		draw_arc(Vector2(319,158),92.-push*34,0,TAU,60,Color("ebeaec96"),1.8,true)
-	if track=="gather" and actor!="walk":
+	if (track=="gather" or id=="field_wool") and actor!="walk":
 		if actor=="pick":
 			for j in 3:
 				oval(249+j*32,204+step*8,32,44-absf(j-1)*15,Color("7d8293"))
@@ -348,6 +355,10 @@ func side(index:int,t:float)->void:
 			line(254,225,249+lean,96,Color("926451"),6)
 			for j in 3:
 				oval(236+j*28+lean,108-27*(j%2),43,35,Color("2a6555") if j!=1 else Color("58865c"))
+		if id=="field_wool":
+			oval(287,140+sin(t*12)*2,23,9,Color("674235"))
+			line(261,136,302,145,GOLD)
+			line(296,133,273,143,GOLD)
 		for j in 8:
 			var direction:=Vector2.from_angle(PI*j/7+PI)
 			var chip:=Vector2(245,174)+direction*p*75+Vector2(0,p*p*55)
@@ -394,11 +405,13 @@ func side(index:int,t:float)->void:
 		for j in 6:
 			var ang:=TAU*j/6.+t*3.
 			draw_circle(Vector2(x,165)+Vector2.from_angle(ang)*(37+step*28),2.+step*2,colour)
-	if t>.40 and track not in ["nature","merchant"]:
+	if t>.40 and (track not in ["nature","merchant"] or id=="field_wool"):
 		var qty:=clampi(int(amount),0,5) if cue[0] in ["Добыча","Урожай","Порции","Добавка","Семена"] else int(not (value is bool and not value))
 		for j in qty:
 			badge(418-j*32,189-step*52+sin(t*15+j)*4,44)
-	if t>.4 and id not in CHANCE:outcome(t,rank,value)
+	if t>.4 and id not in CHANCE:
+		outcome(t,rank,value)
+		if value is not bool:instrument(t,rank,amount)
 	draw_rect(Rect2(0,0,490,43),INK)
 	label(("С талантом" if trained else ("Без таланта" if not rank else "Предыдущий ранг"))+"    ·    "+str(rank),0,29,490,19,colour)
 	draw_rect(Rect2(0,284,490,53),INK)
@@ -466,3 +479,90 @@ func outcome(t:float,rank:int,value:Variant)->void:
 		var use:Dictionary={"wind":"Восстановление 90 с","poultice":"−1 ягода  ·  50 с","cross_step":"−12 энергии  ·  32 с","brace_again":"−8 энергии  ·  26 с"}
 		draw_rect(Rect2(141,242,248,35),ink)
 		label(use.get(id,"") if rank else "Приём закрыт",146,265,238,17,MINT if rank else GOLD)
+
+# Object-space action cues. Dials and rulers have the same endpoints on
+# both sides; a small difference gets a magnified inset with real tick labels.
+func instrument(t:float,rank:int,amount:float)->void:
+	var name_id:String=cue[0]
+	var flash:=smoothstep(.405,.65,t)
+	var ink:=Color("171626e8")
+	var maximum:=maxf(.001,maxf(absf(float(cue[2])),absf(float(cue[-1]))))
+	var part:=absf(amount)/maximum
+	if name_id=="Топливо, с" and id in ["flue","bank_fire"]:
+		var rate:=(50.-amount)*flash
+		for i in 5:
+			oval(242+i*11,160.,7.,16.+sin(t*39+i)*6.,Color("ffd17d"))
+		line(188,241,383,241,ink,13)
+		line(188,241,383-rate*140.,241,GOLD,8)
+		label("Сгорело "+format_value(50.-amount)+" с",170,270,240,16,TEXT)
+		return
+	if name_id in ["Предел, кг","Нагрузка, %"]:
+		# Field pack with the measured carrying capacity. The player
+		# attempts the same load at the first new limit on both sides.
+		var at:=Vector2(310,169+12*sin(t*4.))
+		draw_rect(Rect2(at-Vector2(41,36),Vector2(82,90)),Color("674235"))
+		for j in 2:draw_rect(Rect2(at+Vector2(-30+50*j,-38),Vector2(9,90)),GOLD)
+		var fits:=amount>=float(cue[3]) if id=="pack" else amount<=float(cue[3])
+		var pos:=Vector2(309,93).lerp(at+Vector2(0,-29) if fits else Vector2(412,217),flash)
+		badge(pos.x,pos.y,55)
+		if id=="pack":label("Груз "+format_value(cue[3])+" кг",216,75,183,17,TEXT)
+		return
+	if name_id in ["Дальность, м","Реакция, м","Бегство, м","Дальность +м","Заброс, м","Путь, м"]:
+		if track=="nature" and name_id=="Дальность, м":return
+		var distance:=part*294.
+		var right:=94.+distance*flash
+		line(94,260,388,260,ink,8)
+		for j in 11:line(94+29.4*j,255,94+29.4*j,266,TEXT)
+		line(94,260,right,260,MINT,4)
+		line(right,260,right,206,GOLD)
+		draw_circle(Vector2(right,206),6,GOLD,true,-1,true)
+		return
+	if name_id in ["Операции","Запас ресурса","Выход","Навык","Заметки","Наживка","Ножи","Запас","Сила зелья","Бесплатно","Репутация","Ремонт","Награда","Импульсы","Тепло","Мастерская","Заказ ×6 · сверху","Плодородие","Режим","Напряжение","Форма"] and maximum<=9 and is_equal_approx(roundf(amount),amount):
+		var num:=int(maximum)
+		for j in num:
+			var x:=322.+(j-(num-1)*.5)*32.
+			draw_circle(Vector2(x,256),14,ink,true,-1,true)
+			if j<int(amount) and t>.42+j*.04:
+				draw_circle(Vector2(x,256),14,GOLD,true,-1,true)
+				badge(x,256,23)
+		return
+	if name_id.begins_with("Допуск") or name_id.begins_with("Точность"):
+		# Two jaws of the same guide. A common moving tool crosses both.
+		var a:=80.*part
+		line(146,254,338,254,ink,20)
+		for d:int in [-1,1]:
+			var x:=242.+d*a*flash
+			line(x,244,x,264,MINT,5)
+		var mark:=242.+cos((t-.42)*12.)*88
+		line(mark,238,mark,270,GOLD,4)
+		return
+	if name_id in ["Заказ ×6 · сверху","Касса","Поставки ×50","Покупка","Продажа","Стоимость"]:
+		var n:=clampi(roundi(part*25),0,25)
+		for i in n:
+			if flash*25.>=i:
+				var pos:=Vector2(228+18*(i%5),225-6*(i/5))
+				oval(pos.x,pos.y+2,8,4,Color("a75f36"))
+				oval(pos.x,pos.y,8,4,GOLD)
+		if absf(float(cue[-1])-float(cue[2]))>=maximum*.04:return
+	if name_id in ["Добыча","Урожай","Добавка","Семена","Порции"] and maximum<=5:return
+	if name_id in ["Без износа, %","Лунник, %","Урон"] or name_id.ends_with(", с") or name_id=="Пауза ×":return
+	if node.type=="active":return
+	if name_id in ["Энергия","Цена энергии","ОЗ","Усталость","Вода","Сытость","Прочность","Расход","Удар","Удар +","Опыт","Чистота","Влага, %","Рост, %","Интерес","Чистота, %","Путь","Температура, °"] and absf(float(cue[3])-float(cue[2]))>maximum*.14:return
+	# Graduated close-up. No invented health bars or implied win rates.
+	var lo:=minf(float(cue[2]),float(cue[-1]))
+	var hi:=maxf(float(cue[2]),float(cue[-1]))
+	for i in range(3,cue.size()-1):
+		lo=minf(lo,float(cue[i]))
+		hi=maxf(hi,float(cue[i]))
+	var w:=maxf(.000001,hi-lo)
+	var v:=lerpf((float(cue[2])-lo)/w,(amount-lo)/w,flash)
+	var x:=223.+134.*v
+	draw_rect(Rect2(130,236,319,41),ink)
+	label(format_value(lo),132,263,84,17,TEXT)
+	label(format_value(hi),364,263,82,17,TEXT)
+	for j in 11:
+		var y:=223.+13.4*j
+		line(y,248 if j%5==0 else 254,y,264,Color("a69bbd"))
+	var hue:=Color("ff9762") if name_id in ["Жар, °","Жара, %","Температура, °"] else MINT
+	line(x,245,x,268,hue,4)
+	draw_circle(Vector2(x,246),5,hue,true,-1,true)
