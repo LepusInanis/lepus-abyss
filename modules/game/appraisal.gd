@@ -93,7 +93,7 @@ static func meal_details(r:RefCounted,key:String)->Dictionary:
 
 static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 	var key: String=p.id
-	var s:="%.2f кг   %s"%[Cargo.tool_grams(key,p)*p.get("n",1)*.001,wear(p)]
+	var s:=("%.2f кг   "%(Cargo.tool_grams(key,p)*p.get("n",1)*.001)).replace(".",",")+wear(p)
 	if key in Data.Folio.GOODS:return s+"\n"+Data.Folio.page(g,Data.Folio.route(key),true)
 	if key=="rule":return s+"\n"+Data.Folio.SHEETS.bench_rule[5]
 	if key=="broth":s+="\n"+Data.Folio.SHEETS.broth[5]
@@ -101,15 +101,15 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 	if key in Data.Arsenal.LIFE:
 		var w:Dictionary=Data.Arsenal.WEAPONS[key]
 		var damage:=maxi(1,roundi(w.damage*(1.+.0028*(quality(p)-50))))
-		s+="\n%s %d · %.2f м · %.2f с · %d энергии"%[["Руб.","Кол.","Дроб."][w.type],damage,w.reach,w.period,w.cost]
+		s+="\n%s %d · "%[["Руб.","Кол.","Дроб."][w.type],damage]+("%.2f м · %.2f с · база %d энергии"%[w.reach,w.period,w.cost]).replace(".",",")
 		s+="\n"+w.style+(" В этом мире охота выключена." if not g.encounter.mode else " При нуле ломается.")
 	elif key in Data.TOOLS:
 		var grade:int=p.grade
-		if key=="rod":s+="\nРыбалка до %.1f м. Нужна вода."%g.line.reach(grade)
+		if key=="rod":s+="\nРыбалка до "+("%.1f"%g.line.reach(grade)).replace(".",",")+" м. Нужна вода."
 		else:
 			var skill:String={"axe":"logging","pick":"mining"}.get(key,"farm")
 			var effort:=6. if key=="axe" else 7.5 if key=="pick" else 4.
-			s+="\n%s · %.1f энергии"%[{"axe":"Деревья","pick":"Камень и руда","spade":"Убрать грядку","hoe":"Вскопать почву"}[key],g.labor(skill,key,effort,p)]
+			s+=("\n%s · %.1f энергии"%[{"axe":"Деревья","pick":"Камень и руда","spade":"Убрать грядку","hoe":"Вскопать почву"}[key],g.labor(skill,key,effort,p)]).replace(".",",")
 			if key in ["axe","pick"]:
 				var power:int=Data.Balance.POWER[grade+1]+floori(g.skills.effect(skill)*3)
 				if key=="axe":power+=r.rank("splitter")
@@ -138,9 +138,9 @@ static func details(g: RefCounted,p: Dictionary,compare: bool=true) -> String:
 			a[0]+=10*r.rank("snack")
 			if key=="berry":a[1]+=12*r.rank("tea")
 			else:a[1]+=7*r.rank("ck_crisp")
-		s+="\nСытость +%d · вода +%d · здоровье +%.1f. Вне боя."%a
+		s+=("\nСытость +%d · вода +%d · здоровье до +%.1f"%a).replace(".",",")+". Вне боя."
 		var extra:=meal_details(r,key)
-		if extra.stamina:s+="\nЭнергия +%d"%extra.stamina
+		if extra.stamina:s+="\nЭнергия до +%d"%extra.stamina
 		if extra.fatigue:s+=" · усталость −%d"%extra.fatigue
 		if extra.chill:s+=" · холод −%d"%extra.chill
 		if extra.heat:s+=" · жар −%d"%extra.heat

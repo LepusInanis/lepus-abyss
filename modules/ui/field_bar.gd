@@ -46,7 +46,12 @@ func rebuild(g:RefCounted,force_now:=false)->void:
 			if key=="wrap":icon="need_health"
 			if key=="spring":icon="action_drink"
 			var seconds:=ceili(t.wait_time(g,key))
-			next.append([icon,t.cost(g,key),not t.reason(g,key).is_empty(),seconds,i,key.begins_with("elixir.")])
+			# Costs are written out in the effects sheet. The narrow
+			# in-world icon keeps the sign and the colour of the energy bar.
+			var price:String=t.cost(g,key)
+			if key in ["cross_step","brace_again"]:price="−"+price.trim_suffix(" энергии")
+			if key=="wind":price=price.trim_prefix("до ").trim_suffix(" энергии")
+			next.append([icon,price,not t.reason(g,key).is_empty(),seconds,i,key.begins_with("elixir.")])
 		if next.size()<3:next.append(["","+",false,0,t.slots.find("")])
 	if now>=flash_until and flash!=-1:
 		flash=-1
@@ -90,4 +95,5 @@ func _draw()->void:
 		var sz:=22 if not row[0] else 15 if row[3] else 14
 		var off:=Vector2(-box.size.x*.5,7 if sz==22 else rad-4)
 		draw_string_outline(font,at_point+off,caption,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,sz,5,Color("140f1d"))
-		draw_string(font,at_point+off,caption,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,sz,Color.WHITE)
+		var energy_cost:bool=not badges and (caption.begins_with("−") or (row[0] and caption.begins_with("+")))
+		draw_string(font,at_point+off,caption,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,sz,Color("ffe16d") if energy_cost else Color.WHITE)

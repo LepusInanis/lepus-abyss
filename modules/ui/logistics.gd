@@ -13,7 +13,7 @@ var work_bar: ProgressBar
 
 func capacity(g: Journey) -> String:
 	var c := g.cargo
-	return "%d/%d ячеек  ·  %.2f / %.1f кг"%[c.cells.size(),c.slots().size(),c.mass(g.inventory,g.workshop.tools)/1000.0,c.limit/1000.0]
+	return ("%d/%d ячеек  ·  %.2f / %.1f кг"%[c.cells.size(),c.slots().size(),c.mass(g.inventory,g.workshop.tools)/1000.0,c.limit/1000.0]).replace(".",",")
 
 func cargo_view(g: Journey, note: String="") -> void:
 	clear()
@@ -407,7 +407,7 @@ func loot_view(g: Journey, note: String="") -> void:
 			if not body.skin and not body.meat:
 				area.size.y=268
 				var price:=g.cut_cost(loot_id)
-				button(panel,"Бережно · %.1f энергии %s"%[price,"✓" if preserve_first else "○"],"precision_cut",Rect2(22,420,362,63))
+				button(panel,("Бережно · %.1f энергии %s"%[price,"✓" if preserve_first else "○"]).replace(".",","),"precision_cut",Rect2(22,420,362,63))
 				if not note:
 					note="Бережный первый надрез даст ещё один материал выбранной части. Вторую часть снимете обычным способом."
 			if not body.skin:

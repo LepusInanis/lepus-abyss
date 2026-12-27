@@ -12,7 +12,7 @@ func check_view(note:String)->void:
 	var line:=ui.message
 	var panel:=ui.quick
 	var box:=line.get_rect()
-	var holes:=ui.notice_holes(app.scene.camera,app.scene.hero.global_position)
+	var holes:=app.notice_bounds()
 	var now:=panel.get_global_rect()
 	now.position-=ui.frame.global_position
 	check(line.visible and not box.intersects(now),"clear bar "+note)
@@ -112,6 +112,8 @@ func run()->void:
 		app.scene.update_view(.1,false)
 		app.show_notice(.1)
 		if played[-1]!=q.current():played.append(q.current())
+		if q.current() and ui.stair_marker.visible:
+			check(not ui.message.get_rect().intersects(ui.stair_marker.get_rect()),"keep stairs free")
 		await frame()
 	print("SPEECH25 · ",played)
 	check(played.size()>=5 and played[1].begins_with("Опасность") and played[2]==other and played[3]=="Подобрано · Дерево ×10" and played[4]=="✓ Первая доставка · +16 мон.","order")

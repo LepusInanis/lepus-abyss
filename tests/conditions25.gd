@@ -24,13 +24,19 @@ func sample(key:String,row:Array)->void:
 	if row[0]==0 and key=="need_water":
 		check("предел" in matches[0][2],"limit")
 	v.stamina=minf(v.energy_ceiling(),98.)
+	var live_rows:=g.techniques.effects(g)
+	var actual_row:=live_rows.filter(func(r:Array)->bool:return r[0]==key)
+	check(not actual_row.is_empty(),"current row")
 	app.ui.read_effect=key
 	app.command("hero/effects")
 	await process_frame
+	var found:=false
 	for entry:Node in app.ui.panel.find_children("*","Label",true,false):
 		var label_control:=entry as Label
-		if label_control.text==matches[0][2]:
+		if label_control.text==actual_row[0][2]:
+			found=label_control.is_visible_in_tree()
 			check(label_control.get_line_count()<=label_control.get_visible_line_count(),"visible effects "+label_control.text)
+	check(found,"actual UI card "+key)
 	await hold(14 if directory else 1)
 
 func run()->void:
@@ -72,7 +78,36 @@ func run()->void:
 	g.vitals.health=g.vitals.max_health
 	g.vitals.stamina=40
 	check(not g.techniques.invoke(g,"berry") and g.vitals.stamina==46,"berry can still help a fed scout")
+	app.resume()
+	for slot:int in 3:
+		var action:String=["cross_step","brace_again","wind"][slot]
+		g.skills.rpg.ranks[action]=1
+		check(g.techniques.assign(g,slot,action),"field art "+action)
+	app.ui.belt.rebuild(g,true)
+	for i in 3:check(app.ui.belt.cells[i][1]==["−12","−8","+30"][i],"narrow price")
+	g.vitals.mode=1
+	g.vitals.food=2.
+	g.vitals.water=13.
+	g.vitals.heat=.76
+	g.vitals.wet=.85
+	g.vitals.fatigue=96.
+	g.vitals.health=108.
+	g.vitals.max_health=118.
+	g.vitals.stamina=111.
+	g.vitals.max_stamina=115.
+	app.ui.badges.rebuild(g,true)
+	app.refresh_hud()
+	for i in 5:check(app.ui.badges.cells[i][0]==g.techniques.effects(g)[i][0],"badge "+str(i))
+	var banner:=app.ui.condition
+	var font:=banner.get_theme_font("font")
+	var width:=font.get_string_size(banner.text,HORIZONTAL_ALIGNMENT_LEFT,-1,banner.get_theme_font_size("font_size")).x
+	check(width<=banner.size.x and "Энергия 111/115" in banner.text,"status line")
+	print("Three-digit status ",width," / ",banner.size.x)
 	print("CONDITIONS25 · frames ",frames," errors ",errors)
 	label.free()
 	app.free()
+	var stop:=Time.get_ticks_msec()+180
+	while Time.get_ticks_msec()<stop:
+		OS.delay_msec(8)
+		await process_frame
 	quit(int(errors>0))

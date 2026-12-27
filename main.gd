@@ -252,10 +252,15 @@ func show_notice(delta: float) -> void:
 	if not notices.current():
 		ui.message.hide()
 		return
+	notices.render(ui.message,ui.quick,ui.frame.size,ui.hint,ui.seeds,notice_bounds())
+
+func notice_bounds()->Array[Rect2]:
 	var holes:=ui.notice_holes(scene.camera,scene.hero.global_position)
 	ui.field_numbers.avoid(holes)
-	if is_instance_valid(ui.task) and ui.task.visible:holes.append(ui.task.get_rect().grow(5.))
-	notices.render(ui.message,ui.quick,ui.frame.size,ui.hint,ui.seeds,holes)
+	for tag in [ui.task,ui.marker,ui.progress,ui.door_marker,ui.stair_marker]:
+		if is_instance_valid(tag) and tag.visible and tag.get_parent()==ui.frame:
+			holes.append(tag.get_rect().grow(5.))
+	return holes
 
 func pause_game(note: String = "") -> void:
 	cancel_strike()
@@ -2958,7 +2963,7 @@ func refresh_ghost() -> void:
 	var effort:=game.effort_at(build_kind,point)
 	if not reason:reason=game.breath(effort)
 	scene.preview(build_kind, point, turn, reason == "")
-	ui.details.text = "%s   ·   %d°   ·   %s\n%s" % [data[0],turn * 90,ui.costs(game.inventory,data[1]),"%.1f энергии · Ведите по земле"%effort if not reason else reason]
+	ui.details.text = "%s   ·   %d°   ·   %s\n%s" % [data[0],turn * 90,ui.costs(game.inventory,data[1]),("%.1f энергии · Ведите по земле"%effort).replace(".",",") if not reason else reason]
 	ui.primary.disabled = reason != ""
 	ui.mode.text = "Свободно" if free_mode else "Сетка"
 

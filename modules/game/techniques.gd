@@ -43,7 +43,7 @@ func wait_time(g:RefCounted,key:String)->float:
 	return 0.
 
 func cost(g:RefCounted,key:String)->String:
-	if key=="wind":return "+%d"%(30+15*g.skills.rpg.rank("spring")+(16*g.skills.rpg.rank("brink") if g.vitals.stamina<20 else 0))
+	if key=="wind":return "до +%d энергии"%(30+15*g.skills.rpg.rank("spring")+(16*g.skills.rpg.rank("brink") if g.vitals.stamina<20 else 0))
 	if key=="cross_step":return "12 энергии"
 	if key=="brace_again":return "8 энергии"
 	if key=="poultice":return "×%d"%g.inventory.get("berry",0)

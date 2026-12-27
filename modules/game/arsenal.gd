@@ -53,4 +53,5 @@ static func family(id: String) -> String:
 
 static func describe(id: String) -> String:
 	var w: Dictionary = WEAPONS[id]
-	return "Ур. %d · %s · %s %d ·  %.2f м  ·  %.2f с\n%d энергии  ·  %.1f кг\n%s"%[w.tier,w.material,["Руб.","Кол.","Дроб."][w.type],w.damage,w.reach,w.period,w.cost,w.kg,w.style]
+	var base:="Ур. %d · %s · %s %d ·  "%[w.tier,w.material,["Руб.","Кол.","Дроб."][w.type],w.damage]
+	return base+("%.2f м  ·  %.2f с\nБаза %d энергии  ·  %.1f кг"%[w.reach,w.period,w.cost,w.kg]).replace(".",",")+"\n"+w.style
